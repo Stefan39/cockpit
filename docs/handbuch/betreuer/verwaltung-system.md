@@ -1,6 +1,6 @@
 # Verwaltung → System und Betrieb (für Betreuer)
 
-Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früheren Einstellungen geblieben sind. Die Rechte sind dieselben wie vorher (Entscheidung E5); nur die Seiten sind aufgeteilt.
+Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früheren Einstellungen geblieben sind. Die Rechte sind wie vorher (Entscheidung E5), mit einer Ausnahme: Die Versionen (Updates) sieht der Mitarbeiter nicht mehr, weil sie zum Bereich System gehören. Die Seiten sind aufgeteilt.
 
 [Zurück zum Handbuch für Betreuer](README.md)
 

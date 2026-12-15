@@ -32,9 +32,9 @@ Hier laden Sie ein eigenes Logo als App-Symbol hoch oder setzen auf den Standard
 
 ## Was sich gegenüber den Einstellungen geändert hat
 
-Die Rechte sind dieselben wie vorher; nur die Orte sind neu:
+Die Rechte sind wie vorher, mit einer Ausnahme (Versionen, siehe erster Punkt); die Orte sind neu:
 
-- Versionen, Freigabemodus und Update-Antrag: **Verwaltung → Updates** (vorher Abschnitt „Versionen“). Der Mitarbeiter sah dort bisher einen Satz je Bereich; die Seite gehört jetzt zum Bereich System und ist für ihn nicht mehr erreichbar.
+- Versionen, Freigabemodus und Update-Antrag: **Verwaltung → Updates** (vorher Abschnitt „Versionen“). Ausnahme: Der Mitarbeiter sah dort bisher einen Satz je Bereich; die Seite gehört jetzt zum Bereich System und ist für ihn nicht mehr erreichbar.
 - Betreuer-Zugriff: **Verwaltung → Betreuung**.
 - App-Symbol: **Verwaltung → Erscheinungsbild**.
 - Anmeldung & Sicherheit, Benachrichtigungen: **Mein Konto** ([Mein Konto](../benutzer/mein-konto.md)).
