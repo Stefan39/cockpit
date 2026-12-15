@@ -124,7 +124,11 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | Art | Kennungen |
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
+| Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
 | Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung` (alle `sicherheit`); `update-verfuegbar` (`info`); `freigabe-offen` (`achtung`) |
+
+Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
+Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).
 
 Widgets des Kerns (Schlüssel `kern.<kennung>`); ein Widget mit Recht erscheint nur Zugängen, die es halten:
 

@@ -48,6 +48,7 @@ import { registriereWiederherstellungRoute } from './routes/wiederherstellung.js
 import { registrierePasskeyRoutes } from './routes/passkey.js';
 import { registriereAnmeldenRouten } from './routes/anmelden.js';
 import { registriereSicherheitRouten } from './routes/sicherheit.js';
+import { zugangLesenMitNavigation } from './navigation-lesen.js';
 import { registriereErweiterungen, zugangLesenMitErweiterungen, type Erweiterung } from './erweiterungen.js';
 import { registriereClientIp } from '../auth/client-ip.js';
 import { registriereInternApi, type InterneRoutenErgaenzer } from '../intern/zugang.js';
@@ -304,8 +305,11 @@ export function buildApp(
   const repowacheAbruf = abhaengigkeiten.repowache
     ? abrufMitZwischenspeicher(abhaengigkeiten.repowache, jetzt, abhaengigkeiten.holen ? { holen: abhaengigkeiten.holen } : {})
     : undefined;
-  const zugangLesen =
+  const zugangLesenFreigaben =
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
+  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`. Nur der selbst gebaute Zugangsleser
+  // bekommt sie; ein von außen gereichter (die meisten Tests) bleibt unverändert.
+  const zugangLesen = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
 
   // Was die angemeldeten Seiten brauchen: Uhr, Datenbank und Zugang, soweit vorhanden.
   const seiten = {

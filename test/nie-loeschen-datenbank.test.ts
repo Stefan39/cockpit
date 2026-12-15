@@ -49,6 +49,8 @@ const NACHWEISTABELLEN = [
   'modul_gelesen',
   'nachricht',
   'nachricht_lesestand',
+  'nav_gruppe',
+  'nav_modul_gruppe',
   'pipeline_aufwand',
   'pipeline_job',
   'pipeline_job_event',

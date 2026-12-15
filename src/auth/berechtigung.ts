@@ -32,6 +32,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { ungeleseneGesamt } from '../chat/nachricht-speicher.js';
+import type { NavGruppe } from '../module/manifest/navigation-gruppen.js';
 import type { PosteingangAnsicht } from '../posteingang/posteingang.js';
 import { SITZUNGS_COOKIE_NAME, type CockpitAuth } from './konfiguration.js';
 
@@ -135,6 +136,12 @@ export interface Zugang {
    * Ohne Angabe: kein Eintrag. `offen` ist `undefined`, wenn die Repo-Wache gerade nicht antwortet.
    */
   readonly freigaben?: { readonly offen: number | undefined };
+  /**
+   * Die Navigationsgruppen der Seitennavigation (COPI-259): Registry, Erweiterungen und Einstellungen der Instanz in einer
+   * Liste, schon nach Sichtbarkeit und Recht gefiltert. Ergänzt in `server/app.ts` (`server/navigation-lesen.ts`) nur für
+   * angezeigte Seiten, hinter `erweiterungen` und `freigaben`. Ohne Angabe: keine Gruppen.
+   */
+  readonly navigation?: { readonly gruppen: readonly NavGruppe[] };
 }
 
 /** Ein angeheftetes Modul in der Navigation (COPI-121): Kennung und Menüname, mehr braucht der Eintrag nicht. */

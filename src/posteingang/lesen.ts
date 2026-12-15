@@ -250,7 +250,7 @@ export async function mitFrischemPosteingang(pool: pg.Pool, zugang: Zugang, jetz
 }
 
 /** Nur angezeigte Seiten lesen den Posteingang (siehe Kopf). */
-function seitenAnfrage(request: FastifyRequest): boolean {
+export function seitenAnfrage(request: FastifyRequest): boolean {
   return request.method === 'GET' && !request.url.split('?')[0]?.endsWith('/ereignisse');
 }
 

@@ -13,7 +13,7 @@
  * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt mit dem sichtbaren Modul.
  *
  * Der Kern steuert Widgets (`kern.<kennung>`) für jeden Zugang mit Sitzung und zweitem Faktor und seine Ereignisse
- * bei; Menüeinträge hat er in dieser Registry keine.
+ * bei; sein Menü (Betrieb: Agenten, Zeitplan, Freigaben, E9) steht vor dem der Module.
  */
 import { hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
@@ -114,8 +114,25 @@ export interface MenueEintrag {
   readonly badge: boolean;
 }
 
+/** Das Menü des Kerns (E9): nur mit Sitzung und zweitem Faktor, Freigaben nur mit konfigurierter Repo-Wache. */
+function kernMenue(zugang: Zugang): MenueEintrag[] {
+  if (!angemeldetMitFaktor(zugang)) {
+    return [];
+  }
+  return KERN_MANIFEST.menue
+    .filter((eintrag) => (eintrag.recht === undefined || hatRecht(zugang, eintrag.recht)) && (eintrag.nurMitRepoWache !== true || zugang.freigaben !== undefined))
+    .map((eintrag) => ({
+      schluessel: schluessel(KERN_KENNUNG, eintrag.kennung),
+      modul: KERN_KENNUNG,
+      gruppe: { kennung: KERN_MANIFEST.gruppe.kennung, name: KERN_MANIFEST.gruppe.name },
+      text: eintrag.text,
+      pfad: eintrag.pfad,
+      badge: false,
+    }));
+}
+
 export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintrag[] {
-  return sichtbareModule(stand, zugang).flatMap((modul) =>
+  const module = sichtbareModule(stand, zugang).flatMap((modul) =>
     modul.manifest.menue
       .filter((eintrag) => rechtErfuellt(zugang, eintrag.recht))
       .map((eintrag) => ({
@@ -127,6 +144,7 @@ export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintr
         badge: eintrag.badge ?? false,
       })),
   );
+  return [...kernMenue(zugang), ...module];
 }
 
 export interface WidgetEintrag {
