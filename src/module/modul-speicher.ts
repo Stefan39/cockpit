@@ -31,6 +31,8 @@ import { fachVersionPruefen } from './fach-migration.js';
 import { manifestPruefen, type ModulManifest } from './manifest/schema.js';
 import { katalogPruefen } from './registry.js';
 
+export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
+
 export function pruefsummeBerechnen(rohtext: string): string {
   return createHash('sha256').update(rohtext, 'utf8').digest('hex');
 }
@@ -40,6 +42,11 @@ export interface ModulEinspielenEingabe {
   readonly rohtext: string;
   readonly herkunft?: string | undefined;
   readonly akteur: string;
+  /**
+   * Ein geprüftes Manifest (COPI-258): dann ist `rohtext` das ganze Manifest-Dokument (Prüfsumme und `block_roh`),
+   * und der Block der Registry ist `manifest.ansicht`.
+   */
+  readonly manifest?: ModulManifest | undefined;
 }
 
 export type ModulEinspielenErgebnis =
@@ -59,11 +66,18 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
   if (rohtext === '') {
     return { ok: false, grund: 'Der Modul-Block ist leer.' };
   }
-  const geparst = modulBlockAusText(rohtext);
-  if (!geparst.ok) {
-    return { ok: false, grund: geparst.grund };
+  let block: ModulBlock;
+  if (eingabe.manifest === undefined) {
+    const geparst = modulBlockAusText(rohtext);
+    if (!geparst.ok) {
+      return { ok: false, grund: geparst.grund };
+    }
+    block = geparst.block;
+  } else if (eingabe.manifest.ansicht === undefined) {
+    return { ok: false, grund: MANIFEST_OHNE_ANSICHT };
+  } else {
+    block = eingabe.manifest.ansicht;
   }
-  const block = geparst.block;
   const ohneKunde = kundenrolleFehlt(block);
   if (ohneKunde !== undefined) {
     return { ok: false, grund: ohneKunde };
@@ -114,10 +128,10 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
     const version = naechsteVersion.rows[0]?.naechste ?? 1;
 
     const eingefuegt = await client.query<{ id: number }>(
-      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von)
-       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)
+      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, manifest)
+       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb)
        RETURNING id::int AS id`,
-      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur],
+      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur, eingabe.manifest === undefined ? null : JSON.stringify(eingabe.manifest)],
     );
     const id = eingefuegt.rows[0]?.id;
     if (id === undefined) {

@@ -14,7 +14,7 @@
  * (COPI-41) — ein erfundener Digest könnte das vortäuschen.
  */
 import { describe, expect, it } from 'vitest';
-import { anzeigeVersion, instanzAngaben, paketVersionLesen } from '../src/status/instanz.js';
+import { anzeigeVersion, instanzAngaben, kernVersion, paketVersionLesen } from '../src/status/instanz.js';
 
 const DIGEST = `sha256:${'a1'.repeat(32)}`;
 const COMMIT = '0123456789abcdef0123456789abcdef01234567';
@@ -130,5 +130,16 @@ describe('anzeigeVersion (COPI-84)', () => {
     ['+0620cc9', undefined],
   ])('macht aus %j die Anzeige %j', (roh, erwartet) => {
     expect(anzeigeVersion(roh)).toBe(erwartet);
+  });
+});
+
+describe('kernVersion', () => {
+  it('nimmt eine gültige COCKPIT_VERSION ohne Build-Metadaten', () => {
+    expect(kernVersion('1.9.0+abc1234')).toBe('1.9.0');
+  });
+
+  it('fällt ohne oder bei kaputter COCKPIT_VERSION auf package.json zurück', () => {
+    expect(kernVersion('')).toBe(paketVersionLesen());
+    expect(kernVersion('kaputt')).toBe(paketVersionLesen());
   });
 });
