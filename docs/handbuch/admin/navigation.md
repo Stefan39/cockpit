@@ -6,6 +6,8 @@ Die Seitennavigation gruppiert die Seiten der Module. Welche Gruppe ein Modul be
 
 ## Wer das darf
 
+
+![Verwaltung → System → Navigation mit zwei Gruppen](../bilder/verwaltung-navigation-desktop.png)
 Wer das Recht „Erscheinungsbild ändern“ hat: der Betreuer und der Betriebs-Admin. Alle anderen sehen die Seite nicht (die Adresse antwortet wie eine unbekannte Seite).
 
 Die Seite nennt alle Module mit Namen und Kennung, auch Fachmodule, die der Betreuer nicht freigegeben bekommen hat. Daten der Module zeigt sie nicht. Ob jemand ein Modul in der Navigation sieht, entscheidet weiterhin die Freigabe, nicht die Gruppe.

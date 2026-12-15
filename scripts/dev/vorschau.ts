@@ -22,6 +22,7 @@ import { ALLE_ROLLEN, type Rolle, type Zugang, type ZugangLesen } from '../../sr
 import { assetsBauen } from '../../src/assets/bauen.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
 import { buildApp } from '../../src/server/app.js';
+import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
 import { paketVersionLesen } from '../../src/status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../../src/status/update-hinweis.js';
 import type { SitzungLesen } from '../../src/auth/zwei-faktor-tor.js';
@@ -113,8 +114,9 @@ async function main(): Promise<void> {
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
       // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `updateVerfuegbar` (COPI-84) kommt aus dem
       // echten Befund der Versions-Wache.
-      // Ebenso der Posteingang im Kopf (COPI-112).
-      zugangLesen: zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(basisZugangLesen, pool), pool, () => new Date()),
+      // Ebenso der Posteingang im Kopf (COPI-112) und die Navigationsgruppen (COPI-259): `buildApp` hängt sie nur an den
+      // Zugangsleser, den es selbst baut, nicht an einen übergebenen.
+      zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(basisZugangLesen, pool), pool, () => new Date()), pool),
       instanzName: `Vorschau (${rolle})`,
     },
   );

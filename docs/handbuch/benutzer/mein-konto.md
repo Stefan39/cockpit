@@ -10,6 +10,10 @@
 
 Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht unter [Verwaltung](../admin/verwaltung.md). Die alte Adresse `/einstellungen` leitet hierher.
 
+![Mein Konto im hellen Modus](../bilder/konto-darstellung-hell.png)
+
+![Mein Konto im dunklen Modus](../bilder/konto-darstellung-dunkel.png)
+
 ### Zweite Faktoren verwalten (`/sicherheit`)
 
 „Anmeldung & Sicherheit" (COPI-94), erreichbar über den Abschnitt oben auf „Mein Konto“, für
