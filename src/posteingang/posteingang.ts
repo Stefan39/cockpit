@@ -69,6 +69,11 @@ export interface PosteingangAnsicht {
   readonly eintraege: readonly PosteingangEintragAnsicht[];
   /** Ungelesenes je Postfach (Modul-Kennung). */
   readonly postfaecher: Readonly<Record<string, number>>;
+  /**
+   * Die jüngsten schon gelesenen Einträge (COPI-259), die unter dem Ungelesenen die Liste der Glocke auffüllen — ohne
+   * Ungelesenes zeigt die Glocke so die letzten Einträge. Nur dort gesetzt, wo die Glocke sie liest.
+   */
+  readonly gelesene?: readonly PosteingangEintragAnsicht[];
 }
 
 export const POSTEINGANG_LEER: PosteingangAnsicht = { gesamt: 0, zahlen: { freigabe: 0, chat: 0, postfach: 0, meldung: 0 }, eintraege: [], postfaecher: {} };
@@ -78,6 +83,11 @@ export function anrissKuerzen(text: string, zeichen = ANRISS_ZEICHEN): string {
   const zeile = text.replace(/\s+/g, ' ').trim();
   const teile = Array.from(zeile);
   return teile.length > zeichen ? `${teile.slice(0, zeichen - 1).join('').trimEnd()}…` : zeile;
+}
+
+/** „vor 5 Min." — nie negativ, auch wenn die Uhr einer Quelle vorgeht. */
+export function zeitVor(zeit: Date, jetzt: Date): string {
+  return vorKurz(Math.max(0, Math.floor((jetzt.getTime() - zeit.getTime()) / 1000)));
 }
 
 /** Führt die Quellen zusammen: die jüngsten Einträge zuerst, höchstens `POSTEINGANG_HOECHSTENS`. */
@@ -97,7 +107,7 @@ export function posteingangAnsicht(teile: Partial<Record<PosteingangQuelle, Post
       herkunft: eintrag.herkunft,
       titel: anrissKuerzen(eintrag.titel, 80),
       anriss: anrissKuerzen(eintrag.anriss),
-      zeit: vorKurz(Math.max(0, Math.floor((jetzt.getTime() - eintrag.zeit.getTime()) / 1000))),
+      zeit: zeitVor(eintrag.zeit, jetzt),
       href: eintrag.href,
       rot: eintrag.rot === true,
       ...(eintrag.kennung === undefined ? {} : { kennung: eintrag.kennung }),

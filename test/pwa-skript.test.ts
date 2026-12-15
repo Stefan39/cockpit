@@ -3,7 +3,7 @@
  * gehen, und ob es ein iPhone oder iPad ist — auch eines, das sich als Mac ausgibt.
  */
 import { describe, expect, it } from 'vitest';
-import { bereichOffen, formularBeschaeftigt, istIos, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
+import { bereichOffen, formularBeschaeftigt, glockeReiterWaehlen, istIos, naechsterReiter, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 
 const DESKTOP: PushUmgebung = { ios: false, standalone: false, serviceWorker: true, pushManager: true, notification: true, erlaubnis: 'default' };
@@ -333,5 +333,65 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     lage.taste('Escape');
 
     expect(lage.klassen.size).toBe(0);
+  });
+});
+
+describe('glockeReiterWaehlen (COPI-259)', () => {
+  function reiterReihe() {
+    return ['alle', 'nachrichten', 'meldungen'].map((reiter) => {
+      const attribute = new Map<string, string>([['aria-selected', String(reiter === 'alle')]]);
+      return {
+        dataset: { reiter },
+        attribute: (name: string) => attribute.get(name),
+        setAttribute: (name: string, wert: string) => {
+          attribute.set(name, wert);
+        },
+      };
+    });
+  }
+
+  it('wählt genau einen Reiter, setzt den Tab-Stopp und blendet die Liste über data-reiter', () => {
+    const reiter = reiterReihe();
+    const liste: { dataset: { reiter?: string } } = { dataset: {} };
+
+    const gewaehlt = glockeReiterWaehlen(reiter, liste, 'meldungen');
+
+    expect(gewaehlt).toBe(reiter[2]);
+    expect(reiter.map((eintrag) => eintrag.attribute('aria-selected'))).toEqual(['false', 'false', 'true']);
+    expect(reiter.map((eintrag) => eintrag.attribute('tabindex'))).toEqual(['-1', '-1', '0']);
+    expect(liste.dataset.reiter).toBe('meldungen');
+  });
+
+  it('nimmt mit „alle" den Filter wieder weg', () => {
+    const reiter = reiterReihe();
+    const liste: { dataset: { reiter?: string } } = { dataset: { reiter: 'nachrichten' } };
+
+    glockeReiterWaehlen(reiter, liste, 'alle');
+
+    expect(liste.dataset.reiter).toBeUndefined();
+    expect(reiter[0]?.attribute('aria-selected')).toBe('true');
+  });
+
+  it('lässt bei einer unbekannten Wahl alles, wie es ist', () => {
+    const reiter = reiterReihe();
+    const liste: { dataset: { reiter?: string } } = { dataset: { reiter: 'nachrichten' } };
+
+    expect(glockeReiterWaehlen(reiter, liste, 'irgendwas')).toBeUndefined();
+    expect(liste.dataset.reiter).toBe('nachrichten');
+    expect(reiter[0]?.attribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('naechsterReiter (COPI-259)', () => {
+  it.each<[number, string, number | undefined]>([
+    [0, 'ArrowRight', 1],
+    [2, 'ArrowRight', 0],
+    [0, 'ArrowLeft', 2],
+    [1, 'ArrowLeft', 0],
+    [1, 'Home', 0],
+    [1, 'End', 2],
+    [1, 'Enter', undefined],
+  ])('von %i mit %s zu %s', (index, taste, erwartet) => {
+    expect(naechsterReiter(index, taste, 3)).toBe(erwartet);
   });
 });

@@ -18,6 +18,7 @@ Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Allt
 
 ## Glocke und Meldungen
 
+- [Benachrichtigungen](benachrichtigungen.md)
 - [Meldungen](meldungen.md)
 
 ## Ideen

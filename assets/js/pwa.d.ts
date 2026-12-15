@@ -73,3 +73,17 @@ export interface SchubladeDokument {
 
 /** Die Schublade der Seitennavigation: Knopf, Hintergrund, Escape, Fokus zurück an den Menüknopf. */
 export function schubladeVerdrahten(dokument: SchubladeDokument): void;
+
+/** Ein Reiter der Glocke (COPI-259), soweit `glockeReiterWaehlen` ihn liest und setzt. */
+export interface GlockeReiter {
+  readonly dataset: { readonly reiter?: string };
+  setAttribute(name: string, wert: string): void;
+}
+
+/** Die Liste der Glocke: `dataset.reiter` blendet die Einträge der anderen Gruppen aus. */
+export interface GlockeListe {
+  readonly dataset: { reiter?: string };
+}
+
+export function glockeReiterWaehlen<T extends GlockeReiter>(reiter: readonly T[], liste: GlockeListe, wahl: string | undefined): T | undefined;
+export function naechsterReiter(index: number, taste: string, anzahl: number): number | undefined;

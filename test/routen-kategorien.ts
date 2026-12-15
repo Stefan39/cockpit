@@ -182,6 +182,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /darstellung': 'geschuetzt',
   'GET /mehr': 'geschuetzt',
   'GET /meldungen': 'geschuetzt',
+  'GET /benachrichtigungen': 'geschuetzt',
   'GET /chat': 'geschuetzt',
   'POST /chat': 'geschuetzt',
   'GET /chat/team': 'geschuetzt',

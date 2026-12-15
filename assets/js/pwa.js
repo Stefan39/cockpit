@@ -249,21 +249,60 @@ function symbolZahlSetzen(posteingang) {
 /** So oft holt der zugeklappte Posteingang seinen Stand neu. */
 const POSTEINGANG_ALLE_MS = 60_000;
 
-/** Filter und Schließen eines (neu eingesetzten) Posteingangs. */
+/**
+ * Wählt einen Reiter der Glocke (COPI-259): nur er trägt `aria-selected="true"` und ist per Tab erreichbar (`tabindex`),
+ * die Liste blendet über `data-reiter` die Einträge der anderen Gruppen aus. „alle" nimmt den Filter weg. Gibt den
+ * gewählten Reiter zurück (`undefined` bei einer unbekannten Wahl; dann bleibt alles, wie es ist).
+ */
+export function glockeReiterWaehlen(reiter, liste, wahl) {
+  const gewaehlt = reiter.find((eintrag) => eintrag.dataset.reiter === wahl);
+  if (!gewaehlt) {
+    return undefined;
+  }
+  for (const eintrag of reiter) {
+    eintrag.setAttribute('aria-selected', String(eintrag === gewaehlt));
+    eintrag.setAttribute('tabindex', eintrag === gewaehlt ? '0' : '-1');
+  }
+  if (wahl === 'alle') {
+    delete liste.dataset.reiter;
+  } else {
+    liste.dataset.reiter = wahl;
+  }
+  return gewaehlt;
+}
+
+/** Welcher Reiter nach einer Pfeil-, Pos1- oder Ende-Taste dran ist (Reihe mit Umbruch); `undefined` bei jeder anderen Taste. */
+export function naechsterReiter(index, taste, anzahl) {
+  switch (taste) {
+    case 'ArrowRight':
+      return (index + 1) % anzahl;
+    case 'ArrowLeft':
+      return (index - 1 + anzahl) % anzahl;
+    case 'Home':
+      return 0;
+    case 'End':
+      return anzahl - 1;
+    default:
+      return undefined;
+  }
+}
+
+/** Reiter und Schließen eines (neu eingesetzten) Posteingangs. */
 function posteingangVerdrahten(posteingang) {
-  const filter = posteingang.querySelector('[data-posteingang-filter]');
+  const leiste = posteingang.querySelector('[data-posteingang-reiter]');
   const liste = posteingang.querySelector('[data-posteingang-liste]');
-  if (filter && liste) {
-    filter.hidden = false;
-    for (const chip of filter.querySelectorAll('[data-filter]')) {
-      chip.addEventListener('click', () => {
-        for (const anderer of filter.querySelectorAll('[data-filter]')) {
-          anderer.setAttribute('aria-pressed', String(anderer === chip));
-        }
-        if (chip.dataset.filter) {
-          liste.dataset.filter = chip.dataset.filter;
-        } else {
-          delete liste.dataset.filter;
+  if (leiste && liste) {
+    leiste.hidden = false;
+    const reiter = [...leiste.querySelectorAll('[data-reiter]')];
+    for (const [index, eintrag] of reiter.entries()) {
+      eintrag.addEventListener('click', () => {
+        glockeReiterWaehlen(reiter, liste, eintrag.dataset.reiter);
+      });
+      eintrag.addEventListener('keydown', (ereignis) => {
+        const ziel = naechsterReiter(index, ereignis.key, reiter.length);
+        if (ziel !== undefined) {
+          ereignis.preventDefault();
+          glockeReiterWaehlen(reiter, liste, reiter[ziel].dataset.reiter)?.focus();
         }
       });
     }

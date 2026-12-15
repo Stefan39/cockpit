@@ -679,6 +679,22 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
       { titel: 'postgres beendet', farbe: 'rot', zeit: 'vor 3 Min.', meta: 'vor 3 Min. · container', intern: true },
     ],
   },
+  // Benachrichtigungen (COPI-259)
+  'benachrichtigungen.eta': {
+    titel: 'Benachrichtigungen',
+    nav: navBeispiel('benachrichtigungen'),
+    filter: { art: 'meldung', quelle: '', modul: 'kommunikation', status: 'ungelesen', von: '2026-12-01', bis: '' },
+    arten: [{ wert: 'nachricht', text: 'Nachrichten' }, { wert: 'meldung', text: 'Meldungen' }],
+    quellen: [{ wert: 'agent', text: 'Chat' }, { wert: 'kern', text: 'Meldungen' }, { wert: 'modul', text: 'Postfächer der Module' }],
+    status: [{ wert: 'gelesen', text: 'Gelesen' }, { wert: 'ungelesen', text: 'Ungelesen' }],
+    module: [{ wert: 'kommunikation', text: 'Kommunikation' }],
+    gefiltert: true,
+    eintraege: [
+      { titel: 'Zertifikate: Läuft ab.', herkunft: 'Meldung', art: 'Meldung', zeit: 'vor 3 Min.', ungelesen: true, href: '/meldungen' },
+      { titel: 'Kommunikation: Anfrage', herkunft: 'Kommunikation', art: 'Nachricht', zeit: 'gestern, 09:12', ungelesen: false, href: '/module/kommunikation/m1?von=nachrichten' },
+    ],
+    stand: 'heute, 09:50',
+  },
   // Freigabe-Inbox (COPI-139)
   'freigaben.eta': {
     titel: 'Freigaben',
@@ -1340,6 +1356,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       expect(mitNav.sort()).toEqual([
         'agent-detail.eta',
         'agenten.eta',
+        'benachrichtigungen.eta',
         'benutzer-bearbeiten.eta',
         'benutzer-bestaetigen.eta',
         'benutzer-hinweis.eta',

@@ -1,0 +1,51 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Benachrichtigungen (COPI-259): alles, was die Glocke kennt, gelesen wie ungelesen, neueste zuerst. Angaben: `filter`
+  (die Werte des Formulars als Text), `arten`, `quellen`, `status`, `module` (je `{ wert, text }` für die Auswahlen),
+  `gefiltert`, `eintraege` (aus `benachrichtigungenAnsicht`). Titel sind Fremdtexte (Chat, Befund, Fach-View): escaped,
+  nie verlinkt — nur die ganze Zeile ist ein Link aufs Ziel. Das Formular ist ein GET und braucht kein Skript.
+*/%>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad }) %>
+<div class="benachrichtigungen-seite">
+  <form method="get" action="/benachrichtigungen" class="benachrichtigungen-filter" aria-label="Benachrichtigungen filtern">
+    <%~ include('partials/auswahl', { id: 'filter-art', name: 'art', label: 'Art', werte: it.arten, aktuell: it.filter.art }) %>
+    <%~ include('partials/auswahl', { id: 'filter-quelle', name: 'quelle', label: 'Quelle', werte: it.quellen, aktuell: it.filter.quelle }) %>
+    <% if (it.module.length > 0) { %>
+    <%~ include('partials/auswahl', { id: 'filter-modul', name: 'modul', label: 'Modul', werte: it.module, aktuell: it.filter.modul }) %>
+    <% } %>
+    <%~ include('partials/auswahl', { id: 'filter-status', name: 'status', label: 'Status', werte: it.status, aktuell: it.filter.status }) %>
+    <div class="feld">
+      <label for="filter-von">Von</label>
+      <input id="filter-von" type="date" name="von" value="<%= it.filter.von %>" class="eingabe" />
+    </div>
+    <div class="feld">
+      <label for="filter-bis">Bis</label>
+      <input id="filter-bis" type="date" name="bis" value="<%= it.filter.bis %>" class="eingabe" />
+    </div>
+    <div class="knopf-reihe">
+      <%~ include('partials/knopf', { text: 'Filtern' }) %>
+      <% if (it.gefiltert) { %><a href="/benachrichtigungen" class="knopf knopf-sekundaer">Zurücksetzen</a><% } %>
+    </div>
+  </form>
+  <% if (it.eintraege.length === 0) { %>
+  <% if (it.gefiltert) { %>
+  <%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Keine passenden Benachrichtigungen', detail: 'Zu diesem Filter gibt es nichts.' } }) %>
+  <% } else { %>
+  <%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Keine Benachrichtigungen', detail: 'Neue Chats, Mails und Meldungen erscheinen hier.' } }) %>
+  <% } %>
+  <% } else { %>
+  <ul class="meldungen-liste">
+    <% for (const eintrag of it.eintraege) { %>
+    <li>
+      <a href="<%= eintrag.href %>" class="benachrichtigungen-zeile">
+        <span class="benachrichtigungen-punkt<% if (eintrag.ungelesen) { %> benachrichtigungen-punkt-neu<% } %>" aria-hidden="true"></span>
+        <span class="min-w-0">
+          <span class="benachrichtigungen-titel<% if (eintrag.ungelesen) { %> benachrichtigungen-titel-neu<% } %>"><%= eintrag.titel %></span>
+          <span class="meldungen-meta"><%= eintrag.art %> · <%= eintrag.herkunft %> · <%= eintrag.zeit %><% if (eintrag.ungelesen) { %><span class="sr-only"> · ungelesen</span><% } %></span>
+        </span>
+      </a>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+</div>

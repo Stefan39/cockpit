@@ -311,6 +311,14 @@ export interface UngeleseneNachricht {
   readonly kanalArt: KanalArt;
 }
 
+/** Die Nachricht einer Zeile samt der Art ihres Kanals; eine unbekannte Art ist ein Fehler der Datenbank. */
+function mitKanalArt(zeile: Zeile & { kanal_art: string }): UngeleseneNachricht {
+  if (!istAus(KANAL_ARTEN, zeile.kanal_art)) {
+    throw new Error('Kanal hat eine unbekannte Art');
+  }
+  return { nachricht: zeileLesen(zeile), kanalArt: zeile.kanal_art };
+}
+
 /**
  * Die jüngsten ungelesenen Nachrichten über alle Kanäle des Benutzers, neueste zuerst — dieselbe Regel wie
  * `ungeleseneGesamt`. Als gelöscht markierte zählen nie (ohne Inhalt gäbe es auch nichts anzureißen).
@@ -322,12 +330,41 @@ export async function ungeleseneNachrichten(db: Abfrager, benutzerId: string, ho
       ORDER BY n.id DESC LIMIT $2`,
     [benutzerId, hoechstens],
   );
-  return ergebnis.rows.map((zeile) => {
-    if (!istAus(KANAL_ARTEN, zeile.kanal_art)) {
-      throw new Error('Kanal hat eine unbekannte Art');
-    }
-    return { nachricht: zeileLesen(zeile), kanalArt: zeile.kanal_art };
-  });
+  return ergebnis.rows.map(mitKanalArt);
+}
+
+/** Welche Nachrichten die Übersicht „Benachrichtigungen" (COPI-259) liest. Alle Angaben sind optional. */
+export interface NachrichtenAbfrage {
+  readonly hoechstens: number;
+  readonly von?: Date | undefined;
+  readonly bis?: Date | undefined;
+  /** `true` nur ungelesene, `false` nur gelesene, ohne Angabe beide. */
+  readonly ungelesen?: boolean | undefined;
+}
+
+/** Eine Nachricht der Übersicht, mit ihrem Lesestand. */
+export interface NachrichtMitStand extends UngeleseneNachricht {
+  readonly ungelesen: boolean;
+}
+
+/**
+ * Die jüngsten fremden Nachrichten der Kanäle des Benutzers (Assistent und Team), gelesene wie ungelesene, neueste
+ * zuerst — für die Übersicht „Benachrichtigungen". Eigene und als gelöscht markierte fehlen, `ungelesen` folgt derselben
+ * Regel wie `ungeleseneGesamt`.
+ */
+export async function nachrichtenMitStand(db: Abfrager, benutzerId: string, abfrage: NachrichtenAbfrage): Promise<NachrichtMitStand[]> {
+  const ergebnis = await db.query<Zeile & { kanal_art: string; ungelesen: boolean }>(
+    `SELECT ${SPALTEN}, k.art AS kanal_art, (${UNGELESEN}) AS ungelesen
+       FROM ${AUS} JOIN cockpit.kanal k ON k.id = n.kanal_id
+      WHERE (k.art = 'team' OR (k.art = 'assistent' AND k.besitzer_id = $1))
+        AND n.geloescht_am IS NULL AND n.absender_id IS DISTINCT FROM $1
+        AND ($2::timestamptz IS NULL OR n.erstellt_am >= $2)
+        AND ($3::timestamptz IS NULL OR n.erstellt_am <= $3)
+        AND ($4::boolean IS NULL OR (${UNGELESEN}) = $4)
+      ORDER BY n.erstellt_am DESC, n.id DESC LIMIT $5`,
+    [benutzerId, abfrage.von ?? null, abfrage.bis ?? null, abfrage.ungelesen ?? null, abfrage.hoechstens],
+  );
+  return ergebnis.rows.map((zeile) => ({ ...mitKanalArt(zeile), ungelesen: zeile.ungelesen }));
 }
 
 /**

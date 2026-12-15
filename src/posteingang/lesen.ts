@@ -21,39 +21,33 @@ import { absenderText } from '../chat/ansicht.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
-import { modulHandelnErlaubt, modulZugriffErlaubt } from '../module/sichtbarkeit.js';
+import { modulHandelnErlaubt } from '../module/sichtbarkeit.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { NAME_OHNE_ANZEIGENAME } from '../status/uebersicht.js';
+import { benachrichtigungenLesen, benachrichtigungFilterAus, herkunftText } from './benachrichtigungen.js';
 import {
+  anrissKuerzen,
   modulQuelle,
   posteingangZielPfad,
   posteingangAnsicht,
   POSTEINGANG_HOECHSTENS,
   QUELLE_MELDUNGEN,
+  zeitVor,
   type PosteingangAnsicht,
+  type PosteingangEintragAnsicht,
   type PosteingangEintrag,
   type PosteingangQuelle,
   type PosteingangTeil,
 } from './posteingang.js';
 import { postfachUngelesenLesen, standSichern } from './posteingang-speicher.js';
+import { sichtbarePostfaecher, type Postfach } from './postfaecher.js';
+
+export { sichtbarePostfaecher, type Postfach } from './postfaecher.js';
 import { entscheidungAlsAufgabe, freigabeErlaubt, inHauptnavigation } from '../module/block.js';
 import { offeneFreigabenLesen } from '../module/freigabe.js';
 
 /** So viele Wechsel liest der Posteingang höchstens aus den Meldungen — genug für Zahl und Liste. */
 const MELDUNGEN_HOECHSTENS = 50;
-
-/** Ein Modul mit `posteingang:`, das dieser Zugang sehen darf. */
-export interface Postfach {
-  readonly modul: AktivesModul;
-  readonly posteingang: NonNullable<AktivesModul['block']['posteingang']>;
-}
-
-/** Die Postfächer, die dieser Zugang sehen darf, nach Menüname. */
-export function sichtbarePostfaecher(module: readonly AktivesModul[], zugang: Zugang | undefined): Postfach[] {
-  return module
-    .flatMap((modul) => (modul.block.posteingang !== undefined && modulZugriffErlaubt(zugang, modul) ? [{ modul, posteingang: modul.block.posteingang }] : []))
-    .sort((a, b) => a.modul.block.menuename.localeCompare(b.modul.block.menuename, 'de'));
-}
 
 async function chatTeil(pool: pg.Pool, benutzerId: string): Promise<PosteingangTeil> {
   const [anzahl, ungelesen] = await Promise.all([ungeleseneGesamt(pool, benutzerId), ungeleseneNachrichten(pool, benutzerId, POSTEINGANG_HOECHSTENS)]);
@@ -211,7 +205,48 @@ export async function posteingangLesen(
   module?: readonly AktivesModul[],
 ): Promise<PosteingangAnsicht | undefined> {
   const teile = await posteingangTeileLesen(pool, zugang, jetzt, log, module);
-  return teile === undefined ? undefined : posteingangAnsicht(teile, jetzt);
+  if (teile === undefined) {
+    return undefined;
+  }
+  const ansicht = posteingangAnsicht(teile, jetzt);
+  return { ...ansicht, gelesene: await gelesenAuffuellen(pool, zugang, jetzt, POSTEINGANG_HOECHSTENS - ansicht.eintraege.length, log, module) };
+}
+
+const GELESEN_QUELLE = { agent: 'chat', modul: 'postfach', kern: 'meldung' } as const;
+
+/**
+ * Die jüngsten gelesenen Einträge für den Rest der Liste der Glocke (COPI-259): unter dem Ungelesenen, ohne Ungelesenes
+ * die letzten Einträge. Eine Randnotiz wie die Quellen: scheitert das Lesen, bleibt die Liste ohne sie (Grund im Log).
+ */
+async function gelesenAuffuellen(
+  pool: pg.Pool,
+  zugang: Zugang,
+  jetzt: Date,
+  platz: number,
+  log: Meldung | undefined,
+  module: readonly AktivesModul[] | undefined,
+): Promise<PosteingangEintragAnsicht[]> {
+  if (platz <= 0) {
+    return [];
+  }
+  try {
+    const alle = module ?? (await aktiveModule(pool));
+    const filter = benachrichtigungFilterAus({ status: 'gelesen' }, jetzt);
+    const liste = await benachrichtigungenLesen(pool, zugang, filter, jetzt, { hoechstens: platz, module: alle, ...(log ? { log } : {}) });
+    return liste.map((eintrag) => ({
+      quelle: GELESEN_QUELLE[eintrag.quelle],
+      herkunft: herkunftText(eintrag, alle),
+      titel: anrissKuerzen(eintrag.titel, 80),
+      anriss: '',
+      zeit: zeitVor(eintrag.zeit, jetzt),
+      href: eintrag.href,
+      rot: false,
+      ...(eintrag.modul === undefined ? {} : { kennung: eintrag.modul }),
+    }));
+  } catch (fehler) {
+    log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: gelesene Einträge nicht gelesen');
+    return [];
+  }
 }
 
 /** Die Teile des Posteingangs je Quelle, roh (mit Zeitpunkten) — für die Ansicht und für den Push (COPI-116). */

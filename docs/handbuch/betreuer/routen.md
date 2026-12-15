@@ -102,6 +102,7 @@ HEAD verhält sich wie GET.
 | `POST /darstellung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /mehr` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /meldungen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /benachrichtigungen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /chat` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /chat` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /chat/team` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

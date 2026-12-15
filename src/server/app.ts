@@ -37,6 +37,7 @@ import { zugangLesenMitFreigaben } from '../freigaben/zugang.js';
 import { registriereFreigabenRouten } from './routes/freigaben.js';
 import { registerMeldungenRoute } from './routes/meldungen.js';
 import { zugangLesenMitPosteingang } from '../posteingang/lesen.js';
+import { registriereBenachrichtigungenRoute } from './routes/benachrichtigungen.js';
 import { registrierePosteingangRouten } from './routes/posteingang.js';
 import { registerAgentDetailRoute } from './routes/agent-detail.js';
 import { registriereErststartRoute } from './routes/erststart.js';
@@ -345,6 +346,8 @@ export function buildApp(
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
+    // Die Übersicht „Benachrichtigungen“ (COPI-259): alles, was die Glocke kennt.
+    registriereBenachrichtigungenRoute(app, { pool, zugangLesen, jetzt });
     // Der Chat (COPI-53): ebenso nur mit Datenbank und Konto dahinter.
     registriereChatRouten(app, {
       pool,

@@ -2524,7 +2524,7 @@
     @apply cursor-pointer rounded-full border border-line bg-surface px-[11px] py-[5px] text-xs font-semibold text-ink-2 hover:bg-page;
   }
 
-  .posteingang-chip[aria-pressed='true'] {
+  .posteingang-chip[aria-selected='true'] {
     @apply border-accent-soft bg-accent-soft text-accent;
   }
 
@@ -2536,11 +2536,17 @@
     @apply border-t border-line;
   }
 
-  .posteingang-liste[data-filter='chat'] li:not([data-quelle='chat']),
-  .posteingang-liste[data-filter='postfach'] li:not([data-quelle='postfach']),
-  .posteingang-liste[data-filter='meldung'] li:not([data-quelle='meldung']),
-  .posteingang-liste[data-filter='freigabe'] li:not([data-quelle='freigabe']) {
+  .posteingang-liste[data-reiter='nachrichten'] li:not([data-gruppe='nachrichten']),
+  .posteingang-liste[data-reiter='meldungen'] li:not([data-gruppe='meldungen']) {
     @apply hidden;
+  }
+
+  .posteingang-eintrag-gelesen {
+    @apply text-ink-2;
+  }
+
+  .posteingang-eintrag-gelesen .posteingang-titel {
+    @apply font-semibold;
   }
 
   .posteingang-eintrag {
@@ -2672,6 +2678,43 @@
 
   .chip[aria-current='true'] {
     @apply border-primary bg-primary text-on-primary hover:bg-primary;
+  }
+
+  /* Benachrichtigungen (COPI-259): Filter als Raster über der Liste der Meldungen; je Zeile ein Link aufs Ziel. */
+  .benachrichtigungen-seite {
+    @apply grid min-w-0 max-w-[760px] gap-4.5;
+  }
+
+  .benachrichtigungen-filter {
+    @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-3;
+  }
+
+  .benachrichtigungen-filter .knopf-reihe {
+    @apply sm:col-span-2 lg:col-span-3;
+  }
+
+  .benachrichtigungen-zeile {
+    @apply flex items-start gap-3 border-line py-3.5 text-ink no-underline hover:bg-page lg:px-4.5;
+  }
+
+  li + li > .benachrichtigungen-zeile {
+    @apply border-t;
+  }
+
+  .benachrichtigungen-punkt {
+    @apply mt-[7px] size-[7px] shrink-0 rounded-full;
+  }
+
+  .benachrichtigungen-punkt-neu {
+    @apply bg-accent;
+  }
+
+  .benachrichtigungen-titel {
+    @apply block text-[13px] text-ink [overflow-wrap:anywhere];
+  }
+
+  .benachrichtigungen-titel-neu {
+    @apply font-bold;
   }
 
   .meldungen-liste {
