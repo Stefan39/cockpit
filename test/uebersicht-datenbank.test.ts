@@ -86,6 +86,13 @@ describe.skipIf(!datenbankUrl)('Übersicht (echte Datenbank)', () => {
   /** Ein Widget als Fragment, wie das Dashboard es nachlädt (COPI-259). */
   const widget = async (rolle: Rolle | undefined, schluessel: string): Promise<string> => (await seite(rolle, `/widget/${schluessel}`)).html;
 
+  /** Die Widgets, die die Kundensicht ihrer Befunde zeigen: „Letzte Meldungen" und „Agenten-Status" (beide 200). */
+  async function kundenWidgets(rolle: Rolle): Promise<string> {
+    const teile = await Promise.all(['kern.meldungen-letzte', 'kern.agenten-status'].map((schluessel) => seite(rolle, `/widget/${schluessel}`)));
+    expect(teile.map((teil) => teil.status)).toEqual([200, 200]);
+    return teile.map((teil) => teil.html).join('\n');
+  }
+
   describe.each<Rolle>(['betriebs_admin', 'betrieb_mitarbeiter'])('Kundensicht: %s', (rolle) => {
     it('zeigt eine Kachel mit Namen, Klartext, Statuswort und „zuletzt geprüft", dazu die Statuskarte', async () => {
       await befundMelden(
@@ -110,17 +117,20 @@ describe.skipIf(!datenbankUrl)('Übersicht (echte Datenbank)', () => {
       expect(kacheln(html)).toBe(1);
     });
 
-    it('lässt einen internen Befund an keiner Stelle der Seite auftauchen: kein Text, keine Kennung, kein Zähler, keine Farbe', async () => {
+    it('lässt einen internen Befund an keiner Stelle der Seite und ihrer Widgets auftauchen: kein Text, keine Kennung, kein Zähler, keine Farbe', async () => {
       // Eine Wache mit sichtbarem Befund und einem jüngeren, internen Rot, dazu eine, die nur intern meldet.
       await befundMelden(pool, meldung({ status: 'gruen', textKunde: 'Alles läuft.', kundensichtbar: true, anzeigename: 'Buchungs-Agent', jetzt: vor(120) }));
       await befundMelden(pool, meldung({ status: 'rot', textIntern: `${GEHEIM}-a`, jetzt: vor(60) }));
       await befundMelden(pool, meldung({ wache: 'interne-wache', status: 'rot', textIntern: `${GEHEIM}-b`, quelle: 'geheime-quelle' }));
 
       const { html } = await seite(rolle);
+      const widgets = await kundenWidgets(rolle);
 
       for (const verboten of [GEHEIM, 'interne-wache', 'geheime-quelle', 'admin-agent']) {
         expect(html, `Die Seite enthält „${verboten}"`).not.toContain(verboten);
+        expect(widgets, `Ein Widget enthält „${verboten}"`).not.toContain(verboten);
       }
+      expect(widgets).not.toMatch(/status-rot|kachel-rot|punkt-rot/);
       // Zähler: die interne Wache ist keine Kachel, und das interne Rot zählt nicht.
       expect(kacheln(html)).toBe(1);
       expect(html).toContain('Alles läuft');
@@ -131,16 +141,16 @@ describe.skipIf(!datenbankUrl)('Übersicht (echte Datenbank)', () => {
       expect(html).not.toContain('Störung');
     });
 
-    it('ist mit und ohne internen Befund Byte für Byte dieselbe Seite', async () => {
+    it('ist mit und ohne internen Befund Byte für Byte dieselbe Seite, samt „Letzte Meldungen" und „Agenten-Status"', async () => {
       await befundMelden(pool, meldung({ status: 'gruen', textKunde: 'Alles läuft.', kundensichtbar: true, anzeigename: 'Buchungs-Agent', jetzt: vor(120) }));
       await befundMelden(pool, meldung({ wache: 'reinigung', status: 'gelb', textKunde: 'Ein Termin wartet.', kundensichtbar: true, anzeigename: 'Reinigung', jetzt: vor(200) }));
-      const vorher = (await seite(rolle)).html;
+      const vorher = (await seite(rolle)).html + (await kundenWidgets(rolle));
 
       // Interne Befunde für dieselben Wachen (ohne Takt und Namen zu ändern) und für eine, die nur intern meldet.
       await befundMelden(pool, meldung({ status: 'rot', textIntern: `${GEHEIM}-a`, taktSekunden: undefined, jetzt: vor(30) }));
       await befundMelden(pool, meldung({ wache: 'reinigung', status: 'rot', textIntern: `${GEHEIM}-b`, taktSekunden: undefined, jetzt: vor(20) }));
       await befundMelden(pool, meldung({ wache: 'interne-wache', status: 'rot', textIntern: `${GEHEIM}-c` }));
-      const nachher = (await seite(rolle)).html;
+      const nachher = (await seite(rolle)).html + (await kundenWidgets(rolle));
 
       expect(nachher).toBe(vorher);
     });
@@ -282,13 +292,17 @@ describe.skipIf(!datenbankUrl)('Übersicht (echte Datenbank)', () => {
   });
 
   describe('Betreuersicht', () => {
-    it('zeigt die Kacheln nicht oben, solange das Dashboard das Widget „Server-Zustand" trägt', async () => {
+    it('zeigt Kacheln und Statuskarte nicht oben, solange das Dashboard das Widget „Server-Zustand" trägt: beide nur einmal', async () => {
       await befundMelden(pool, meldung({ wache: 'container', status: 'rot', textIntern: 'postgres beendet' }));
 
       const { html } = await seite('betreuer');
+      const ganz = html + (await widget('betreuer', 'kern.server-zustand'));
 
       expect(kacheln(html)).toBe(0);
+      expect(html).not.toContain('status-satz');
       expect(html).toContain('data-widget-src="/widget/kern.server-zustand"');
+      expect(ganz.match(/id="[^"]*status-satz"/g)).toHaveLength(1);
+      expect(ganz.match(/>Jetzt ansehen</g)).toHaveLength(1);
     });
 
     it('zeigt zusätzlich die Rohbefunde, die Kennung und ob ein Befund für Kunden sichtbar ist', async () => {
@@ -315,7 +329,7 @@ describe.skipIf(!datenbankUrl)('Übersicht (echte Datenbank)', () => {
     it('zählt für die Statuskarte alle Wachen, auch die, die der Kunde nie sähe', async () => {
       await befundMelden(pool, meldung({ wache: 'container', status: 'rot', textIntern: 'postgres beendet' }));
 
-      const { html } = await seite('betreuer');
+      const html = await widget('betreuer', 'kern.server-zustand');
 
       expect(html).toContain('1 Sache braucht Ihre Aufmerksamkeit');
       expect(html).toContain('postgres beendet');
@@ -344,7 +358,7 @@ describe.skipIf(!datenbankUrl)('Übersicht (echte Datenbank)', () => {
     });
 
     it('zeigt ohne jede Meldung denselben Leerzustand wie die Kundensicht', async () => {
-      const { html } = await seite('betreuer');
+      const html = await widget('betreuer', 'kern.server-zustand');
 
       expect(html).toContain('Noch keine Meldungen');
       expect(kacheln(html)).toBe(0);
@@ -429,12 +443,13 @@ describe.skipIf(!datenbankUrl)('Übersicht mit echten Sitzungen je Rolle (echte 
     expect(antwort.body).not.toContain('nur intern');
   });
 
-  it('gibt dem Betreuer die Betreuersicht: mit Rohbefund (Statuskarte oben, Kacheln im Widget „Server-Zustand")', async () => {
+  it('gibt dem Betreuer die Betreuersicht: mit Rohbefund (Statuskarte und Kacheln im Widget „Server-Zustand")', async () => {
     const antwort = await app.inject({ method: 'GET', url: '/', headers: { cookie: cookies.betreuer } });
     const wachen = await app.inject({ method: 'GET', url: '/widget/kern.server-zustand', headers: { cookie: cookies.betreuer } });
 
     expect(antwort.statusCode).toBe(200);
-    expect(antwort.body).toContain(GEHEIM);
+    expect(antwort.body).toContain('data-widget-src="/widget/kern.server-zustand"');
+    expect(wachen.body).toContain(GEHEIM);
     expect(wachen.body).toContain('nur intern');
   });
 
@@ -496,7 +511,13 @@ describe.skipIf(!datenbankUrl)('Übersicht mit echten Sitzungen je Rolle (echte 
     }
 
     const antwort = await app.inject({ method: 'GET', url: '/', headers: { cookie: cookies.betreuer } });
+    const wachen = await app.inject({ method: 'GET', url: '/widget/kern.server-zustand', headers: { cookie: cookies.betreuer } });
+    const meldungen = await app.inject({ method: 'GET', url: '/widget/kern.meldungen-letzte', headers: { cookie: cookies.betreuer } });
 
     expect(antwort.body).not.toContain(GEHEIM);
+    expect(antwort.body).not.toContain('/widget/kern.server-zustand');
+    expect(wachen.statusCode).toBe(404);
+    expect(meldungen.statusCode).toBe(200);
+    expect(meldungen.body).not.toContain(GEHEIM);
   });
 });

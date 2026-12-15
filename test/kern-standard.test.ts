@@ -9,7 +9,7 @@ import { KERN_MANIFEST } from '../src/module/manifest/kern.js';
 import type { WidgetEintrag } from '../src/module/manifest/registry.js';
 
 const kern = (kennung: string, titel = kennung): WidgetEintrag => ({ schluessel: `kern.${kennung}`, modul: 'kern', titel, groessen: { min: '1x1', standard: '1x1' }, quelle: 'kern', modulArt: undefined });
-const bestand = (modul: string): WidgetEintrag => ({ schluessel: `${modul}.uebersicht`, modul, titel: modul, groessen: { min: '1x1', standard: '2x1' }, quelle: 'bestand', modulArt: 'fach' });
+const bestand = (modul: string, modulArt: 'fach' | 'betrieb' = 'fach'): WidgetEintrag => ({ schluessel: `${modul}.uebersicht`, modul, titel: modul, groessen: { min: '1x1', standard: '2x1' }, quelle: 'bestand', modulArt });
 const manifestWidget: WidgetEintrag = { schluessel: 'lager.zahlen', modul: 'lager', titel: 'Zahlen', groessen: { min: '1x1', standard: '1x1' }, quelle: 'modul', modulArt: 'fach', view: 'v_modul_lager_zahlen' };
 
 describe('KERN_STANDARD_DASHBOARD', () => {
@@ -41,19 +41,21 @@ describe('KERN_STANDARD_DASHBOARD', () => {
 });
 
 describe('kernStandardDashboard', () => {
-  const katalog = [kern('meldungen-letzte'), kern('agenten-status'), bestand('lager'), bestand('buero'), manifestWidget];
+  const katalog = [kern('meldungen-letzte'), kern('agenten-status'), bestand('lager'), bestand('buero'), bestand('dienste', 'betrieb'), manifestWidget];
 
   it('hängt beim Betriebs-Admin und Mitarbeiter die Übersichten der sichtbaren Bestandsmodule an (2x1), keine Manifest-Widgets', () => {
     for (const rolle of ['betriebs_admin', 'betrieb_mitarbeiter'] as const) {
       const dashboard = kernStandardDashboard(rolle, katalog);
       const kernTeil = KERN_STANDARD_DASHBOARD[rolle].map((e) => e.schluessel);
-      expect(dashboard.widgets.map((w) => w.schluessel)).toEqual([...kernTeil, 'lager.uebersicht', 'buero.uebersicht']);
+      expect(dashboard.widgets.map((w) => w.schluessel)).toEqual([...kernTeil, 'lager.uebersicht', 'buero.uebersicht', 'dienste.uebersicht']);
       expect(dashboard.widgets.slice(kernTeil.length).every((w) => w.groesse === '2x1')).toBe(true);
     }
   });
 
-  it('der Betreuer bekommt keine Bestandsübersichten, nur seine Kern-Widgets', () => {
-    expect(kernStandardDashboard('betreuer', katalog).widgets.map((w) => w.schluessel)).toEqual(KERN_STANDARD_DASHBOARD.betreuer.map((e) => e.schluessel));
+  it('der Betreuer bekommt zu seinen Kern-Widgets nur die Übersichten der Betriebsmodule (2x1), keine Fachmodule', () => {
+    const dashboard = kernStandardDashboard('betreuer', katalog);
+    expect(dashboard.widgets.map((w) => w.schluessel)).toEqual([...KERN_STANDARD_DASHBOARD.betreuer.map((e) => e.schluessel), 'dienste.uebersicht']);
+    expect(dashboard.widgets.at(-1)?.groesse).toBe('2x1');
   });
 
   it('ist ein Kern-Dashboard ohne ID, Positionen fortlaufend, Einstellungen leer', () => {

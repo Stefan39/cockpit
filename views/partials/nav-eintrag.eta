@@ -1,5 +1,5 @@
 <%/*
   Ein Eintrag der Seitennavigation (COPI-259). Angaben: `eintrag` (`NavEintragAnsicht`, src/server/navigation.ts) und
-  optional `symbol`. Die Zahl steht mit Klartext für Screenreader da: bei den Freigaben „offen", sonst „ungelesen".
+  optional `symbol`. Die Zahl steht mit Klartext für Screenreader da (`zahlWort`, gesetzt von `navigationFuerZugang`).
 */%>
-<a href="<%= it.eintrag.href %>" class="hauptnav-eintrag"<% if (it.eintrag.aktuell) { %> aria-current="page"<% } %>><% if (it.symbol) { %><%~ include('./symbol', { name: it.symbol }) %><% } %><span><%= it.eintrag.text %></span><% if (it.eintrag.zahl) { %><span class="hauptnav-zahl"><span aria-hidden="true"><%= it.eintrag.zahl > 99 ? '99+' : it.eintrag.zahl %></span><span class="sr-only">, <%= it.eintrag.zahl %> <%= it.eintrag.href === '/freigaben' ? 'offen' : 'ungelesen' %></span></span><% } %><% if (it.eintrag.punkt) { %><span class="nav-punkt"><span class="sr-only">, Update verfügbar</span></span><% } %></a>
+<a href="<%= it.eintrag.href %>" class="hauptnav-eintrag"<% if (it.eintrag.aktuell) { %> aria-current="page"<% } %>><% if (it.symbol) { %><%~ include('./symbol', { name: it.symbol }) %><% } %><span><%= it.eintrag.text %></span><% if (it.eintrag.zahl) { %><span class="hauptnav-zahl"><span aria-hidden="true"><%= it.eintrag.zahl > 99 ? '99+' : it.eintrag.zahl %></span><span class="sr-only">, <%= it.eintrag.zahl %> <%= it.eintrag.zahlWort %></span></span><% } %><% if (it.eintrag.punkt) { %><span class="nav-punkt"><span class="sr-only">, Update verfügbar</span></span><% } %></a>

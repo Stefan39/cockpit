@@ -1488,6 +1488,20 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       expect(html).toContain('<span class="hauptnav-zahl"><span aria-hidden="true">3</span><span class="sr-only">, 3 ungelesen</span></span>');
     });
 
+    it('nennt an „Freigaben" die Zahl der offenen Entwürfe „offen", wie es die Navigation vorgibt', async () => {
+      const nav = navigationFuerZugang('dashboard', {
+        angemeldet: true,
+        rolle: 'betreuer',
+        zweiterFaktorAktiv: true,
+        benutzerId: 'konto-1',
+        freigaben: { offen: 2 },
+        navigation: { gruppen: [{ kennung: 'betrieb', name: 'Betrieb', offen: true, eintraege: [{ schluessel: 'kern.freigaben', modul: 'kern', gruppe: { kennung: 'betrieb', name: 'Betrieb' }, text: 'Freigaben', pfad: '/freigaben', badge: false }] }] },
+      });
+      const html = await app.render('uebersicht.eta', { ...(DATEN['uebersicht.eta'] ?? {}), nav });
+
+      expect(html).toContain('<span class="hauptnav-zahl"><span aria-hidden="true">2</span><span class="sr-only">, 2 offen</span></span>');
+    });
+
     it('markiert auf einer Seite des Betriebs deren Eintrag', async () => {
       const html = await app.render('agenten.eta', DATEN['agenten.eta'] ?? {});
 

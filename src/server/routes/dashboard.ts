@@ -48,6 +48,7 @@ import {
 import { kernStandardDashboard } from '../../dashboard/kern-standard.js';
 import { sichtbareWidgets } from '../../dashboard/widgets.js';
 import { registryLesen, widgetKatalog, type WidgetEintrag, type WidgetGroesse } from '../../module/manifest/registry.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { WIDGET_GROESSEN } from '../../module/manifest/schema.js';
 import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -108,10 +109,12 @@ function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[])
 
 /**
  * Der Bereich eines Dashboards für die Seite: nur die Widgets, die der Zugang sehen darf (`sichtbareWidgets` über seinen
- * Katalog), dazu die Auswahl aller Dashboards, die er sieht. `aktuellerPfad` markiert den Eintrag der Auswahl.
+ * Katalog), dazu die Auswahl aller Dashboards, die er sieht. `aktuellerPfad` markiert den Eintrag der Auswahl. Die
+ * Registry liest die Anfrage nur einmal (`registryJeAnfrage`).
  */
-export async function dashboardBereich(pool: pg.Pool, zugang: Zugang, dashboard: Dashboard, aktuellerPfad: string): Promise<DashboardBereich> {
-  const [stand, sichtbar, start] = await Promise.all([registryLesen(pool), dashboardsFuerKonto(pool, zugang), startDashboardLesen(pool, zugang)]);
+export async function dashboardBereich(pool: pg.Pool, request: FastifyRequest, zugang: Zugang, dashboard: Dashboard, aktuellerPfad: string): Promise<DashboardBereich> {
+  const registry = () => registryJeAnfrage(request, pool);
+  const [stand, sichtbar, start] = await Promise.all([registry(), dashboardsFuerKonto(pool, zugang), startDashboardLesen(pool, zugang, registry)]);
   const katalog = widgetKatalog(stand, zugang);
   const auswahl = [{ titel: 'Start', href: '/' }, ...sichtbar.map((eintrag) => ({ titel: eintrag.titel, href: `/dashboard/${String(eintrag.id)}` }))];
   return {
@@ -163,12 +166,12 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
   }
 
   async function dashboardSeite(reply: FastifyReply, zugang: Zugang, dashboard: Dashboard, pfad: string, status = 200, meldung?: string): Promise<FastifyReply> {
-    const bereich = await dashboardBereich(pool, zugang, dashboard, pfad);
+    const bereich = await dashboardBereich(pool, reply.request, zugang, dashboard, pfad);
     return senden(reply, 'dashboard.eta', { titel: dashboard.titel, nav: navigationFuerZugang('dashboard', zugang, pfad), bereich, meldung }, status);
   }
 
   async function bearbeitenSeite(reply: FastifyReply, zugang: Zugang, dashboard: Dashboard, status = 200, meldung?: string): Promise<FastifyReply> {
-    const katalog = bearbeitenKatalog(await registryLesen(pool), zugang, dashboard);
+    const katalog = bearbeitenKatalog(await registryJeAnfrage(reply.request, pool), zugang, dashboard);
     return senden(
       reply,
       'dashboard-bearbeiten.eta',
@@ -231,7 +234,7 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     const titel = (textLesen(request.body, 'titel') ?? '').trim();
     if (titel === '' || titel.length > TITEL_HOECHSTENS) {
       const zugang = await zugangLesen(request);
-      return dashboardSeite(reply, zugang, await startDashboardLesen(pool, zugang), '/', 422, `Der Titel braucht 1 bis ${String(TITEL_HOECHSTENS)} Zeichen.`);
+      return dashboardSeite(reply, zugang, await startDashboardLesen(pool, zugang, () => registryJeAnfrage(request, pool)), '/', 422, `Der Titel braucht 1 bis ${String(TITEL_HOECHSTENS)} Zeichen.`);
     }
     const id = await dashboardAnlegen(pool, { titel, besitzerId: konto, von: konto });
     request.log.info({ dashboard: id }, 'Dashboard: angelegt');
@@ -261,7 +264,7 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     const { zugang, dashboard } = gefunden;
     const fehler: Seite = (antwort, status, meldung) => bearbeitenSeite(antwort, zugang, dashboard, status, meldung);
     const schluessel = textLesen(request.body, 'schluessel') ?? '';
-    const eintrag = bearbeitenKatalog(await registryLesen(pool), zugang, dashboard).find((kandidat) => kandidat.schluessel === schluessel);
+    const eintrag = bearbeitenKatalog(await registryJeAnfrage(request, pool), zugang, dashboard).find((kandidat) => kandidat.schluessel === schluessel);
     if (eintrag === undefined) {
       return fehler(reply, 422, 'Dieses Widget gibt es hier nicht.');
     }
@@ -287,7 +290,7 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     if (wid === undefined || widget === undefined) {
       return nichtGefunden(app, reply);
     }
-    const ergebnis = await widgetAendern(pool, { dashboard, index, widget, konto, katalog: bearbeitenKatalog(await registryLesen(pool), zugang, dashboard), formular: request.body });
+    const ergebnis = await widgetAendern(pool, { dashboard, index, widget, konto, katalog: bearbeitenKatalog(await registryJeAnfrage(request, pool), zugang, dashboard), formular: request.body });
     if (ergebnis !== undefined) {
       return bearbeitenSeite(reply, zugang, dashboard, 422, ergebnis);
     }

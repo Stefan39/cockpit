@@ -2,11 +2,11 @@
   Die Statuskarte der Übersicht (COPI-37): ein Satz und der Text der Kachel, die ihn ausgelöst hat.
   Angabe: `status` mit `farbe` (`rot`, `gelb`, `gruen`, `leer`), `satz` und `detail`. Alles wird escaped.
   Die Farbe steht nie allein: der Satz sagt, was los ist. Mit `aktion` (die Übersicht, COPI-43) bei Rot und Gelb der
-  Knopf „Jetzt ansehen" des Prototyps: er führt zu `ziel`, ohne Angabe zu den Meldungen.
-  Das Dashboard nutzt seit COPI-122 die Statuszeile (`partials/statuszeile`), nicht mehr diese Karte.
+  Knopf „Jetzt ansehen" des Prototyps: er führt zu `ziel`, ohne Angabe zu den Meldungen. Optional `idPraefix`: steht die
+  Karte mehrfach im Dokument (oben auf `/` und im Widget „Server-Zustand", COPI-259), bleibt jede `id` eindeutig.
 */%>
-<% const knopf = it.aktion && (it.status.farbe === 'rot' || it.status.farbe === 'gelb'); %>
-<section class="status status-<%= it.status.farbe %>" aria-labelledby="status-satz">
+<% const knopf = it.aktion && (it.status.farbe === 'rot' || it.status.farbe === 'gelb'); const satzId = `${it.idPraefix ?? ''}status-satz`; %>
+<section class="status status-<%= it.status.farbe %>" aria-labelledby="<%= satzId %>">
   <span class="status-symbol" aria-hidden="true">
     <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <% if (it.status.farbe === 'rot' || it.status.farbe === 'gelb') { %>
@@ -24,7 +24,7 @@
     </svg>
   </span>
   <div class="min-w-0">
-    <p id="status-satz" class="status-satz"><%= it.status.satz %></p>
+    <p id="<%= satzId %>" class="status-satz"><%= it.status.satz %></p>
     <p class="status-detail"><%= it.status.detail %></p>
     <% if (knopf) { %>
     <a href="<%= it.ziel ?? '/meldungen' %>" class="status-aktion status-aktion-<%= it.status.farbe %>">Jetzt ansehen</a>

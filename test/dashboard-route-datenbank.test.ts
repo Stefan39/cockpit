@@ -10,7 +10,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { buildApp } from '../src/server/app.js';
-import { betreuerZugriffeAbraeumen, DASHBOARD_TEST_VIEW, dashboardModulEinfuegen, dashboardsAbraeumen, FORMULAR_KOPF } from './hilfen.js';
+import { betreuerDarf, betreuerZugriffeAbraeumen, DASHBOARD_TEST_VIEW, dashboardModulEinfuegen, dashboardsAbraeumen, FORMULAR_KOPF } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const ICH = 'dashboard-route-ich';
@@ -99,16 +99,42 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
   });
 
   describe('GET / zeigt das Start-Dashboard', () => {
-    it('ohne Rollen-Dashboard den Kern-Standard der Rolle: je Widget ein Platzhalter, die Statuskarte oben', async () => {
+    it('ohne Rollen-Dashboard den Kern-Standard der Rolle: je Widget ein Platzhalter; die Statuskarte nur im Widget „Server-Zustand"', async () => {
       const antwort = await holen('/');
       expect(antwort.statusCode).toBe(200);
       expect(antwort.headers['cache-control']).toBe('no-store');
       expect(quellen(antwort.body)).toEqual(['/widget/kern.freigaben-offen', '/widget/kern.server-zustand', '/widget/kern.ki-verbrauch', '/widget/kern.agenten-status', '/widget/kern.meldungen-letzte']);
-      expect(antwort.body.indexOf('id="status-satz"')).toBeGreaterThan(0);
-      expect(antwort.body.indexOf('id="status-satz"')).toBeLessThan(antwort.body.indexOf('data-widget-src'));
+      expect(antwort.body).not.toContain('status-satz');
+      expect((await holen('/widget/kern.server-zustand')).body).toContain('id="widget-kern.server-zustand-status-satz"');
       expect(antwort.body).toContain('<script type="module" src="/dashboard.js"></script>');
       expect(antwort.body).toMatch(/<noscript><a href="\/widget\/kern\.meldungen-letzte">/);
       expect(antwort.body).toContain('class="widget widget-2x1"');
+    });
+
+    it('ohne „Server-Zustand" auf dem Dashboard steht die Statuskarte oben, einmal', async () => {
+      const rollenDashboard = await dashboardAnlegen({ rolle: 'betreuer', titel: 'Betreuung' });
+      await widgetAnlegen(rollenDashboard, 'kern.ki-verbrauch', 0);
+      const seite = (await holen('/')).body;
+      expect(seite.split('id="status-satz"').length - 1).toBe(1);
+      expect(seite.indexOf('id="status-satz"')).toBeLessThan(seite.indexOf('data-widget-src'));
+    });
+
+    it('für den Betreuer die Übersichten der Betriebsmodule, eine rote Zeile im Widget; ein Fachmodul erst mit Freigabe', async () => {
+      await dashboardModulEinfuegen(pool, 'dienste', 'betrieb', 'betreuer');
+      await dashboardModulEinfuegen(pool, 'lager', 'fach', 'betreuer');
+      await pool.query(`CREATE OR REPLACE VIEW cockpit.v_modul_dash_test AS
+        SELECT '1'::text AS id, 'Webserver'::text AS titel, 'rot'::text AS status, now() AS aktualisiert_am, 'Antwortet nicht'::text AS text`);
+      try {
+        expect(quellen((await holen('/')).body)).toContain('/widget/dienste.uebersicht');
+        expect(quellen((await holen('/')).body)).not.toContain('/widget/lager.uebersicht');
+        const widget = await holen('/widget/dienste.uebersicht');
+        expect(widget.statusCode).toBe(200);
+        expect(widget.body).toContain('Webserver');
+        expect(widget.body).toContain('pille pille-rot');
+        expect((await holen('/widget/lager.uebersicht')).statusCode).toBe(404);
+      } finally {
+        await pool.query(DASHBOARD_TEST_VIEW);
+      }
     });
 
     it('für den Mitarbeiter nur die Widgets seiner Rolle, mit den Übersichten seiner Module', async () => {
@@ -260,6 +286,28 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect(antwort.body).not.toContain('server-zustand');
       expect(antwort.body).not.toContain('Server-Zustand');
       expect((await holen(`/dashboard/${String(id)}/bearbeiten`)).statusCode).toBe(404);
+    });
+
+    it('ein mit dem Betreuer geteiltes Dashboard zeigt ihm ein Fachmodul-Widget ohne Freigabe nicht: Seite, Katalog und Route', async () => {
+      await dashboardModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin');
+      const id = await dashboardAnlegen({ besitzer: ANDERE, titel: 'Vom Kunden' });
+      const lager = await widgetAnlegen(id, 'lager.uebersicht', 0);
+      const agenten = await widgetAnlegen(id, 'kern.agenten-status', 1);
+      await teilen(id, 'betreuer');
+      const eigenes = await dashboardAnlegen({ besitzer: ICH, titel: 'Mein Blick' });
+
+      const seite = await holen(`/dashboard/${String(id)}`);
+      expect(seite.statusCode).toBe(200);
+      expect(quellen(seite.body)).toEqual([`/widget/kern.agenten-status?w=${String(agenten)}`]);
+      expect(seite.body).not.toContain('lager');
+      expect((await holen(`/dashboard/${String(eigenes)}/bearbeiten`)).body).not.toContain('value="lager.uebersicht"');
+      expect((await holen(`/widget/lager.uebersicht?w=${String(lager)}`)).statusCode).toBe(404);
+      expect((await holen('/widget/lager.uebersicht')).statusCode).toBe(404);
+
+      await betreuerDarf(pool, 'lager', 'lesen');
+      expect(quellen((await holen(`/dashboard/${String(id)}`)).body)).toContain(`/widget/lager.uebersicht?w=${String(lager)}`);
+      expect((await holen(`/dashboard/${String(eigenes)}/bearbeiten`)).body).toContain('value="lager.uebersicht"');
+      expect((await holen(`/widget/lager.uebersicht?w=${String(lager)}`)).statusCode).toBe(200);
     });
 
     it('ein Rollen-Dashboard bearbeiten ohne erscheinungsbild_aendern gibt die neutrale 404; ansehen darf die Rolle es', async () => {

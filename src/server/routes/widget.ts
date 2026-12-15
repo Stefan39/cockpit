@@ -16,8 +16,9 @@ import type pg from 'pg';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { dashboardsFuerKonto, type DashboardWidget } from '../../dashboard/dashboard-speicher.js';
 import { widgetDatenLesen, type WidgetDaten } from '../../dashboard/widgets.js';
-import { registryLesen, widgetKatalog, type WidgetEintrag } from '../../module/manifest/registry.js';
+import { widgetKatalog, type WidgetEintrag } from '../../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { nichtGefunden } from './neutral.js';
 
 export interface WidgetAbhaengigkeiten {
@@ -53,7 +54,7 @@ export function registriereWidgetRoute(app: FastifyInstance, abhaengigkeiten: Wi
     if (!angemeldetMitFaktor(zugang)) {
       return nichtGefunden(app, reply);
     }
-    const eintrag = widgetKatalog(await registryLesen(pool), zugang).find((kandidat) => kandidat.schluessel === request.params.schluessel);
+    const eintrag = widgetKatalog(await registryJeAnfrage(request, pool), zugang).find((kandidat) => kandidat.schluessel === request.params.schluessel);
     const widget = eintrag === undefined ? undefined : await widgetAusAnfrage(pool, zugang, eintrag, request.query.w);
     if (eintrag === undefined || widget === undefined) {
       return nichtGefunden(app, reply);

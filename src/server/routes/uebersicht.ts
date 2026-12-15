@@ -10,12 +10,13 @@ import { offeneFreigaben } from '../../pipeline/freigaben.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { startDashboardLesen } from '../../dashboard/dashboard-speicher.js';
-import { dashboardBereich } from './dashboard.js';
+import { dashboardBereich, type DashboardBereich } from './dashboard.js';
 import { sichtbarePostfaecher } from '../../posteingang/lesen.js';
 import { modulQuelle } from '../../posteingang/posteingang.js';
 import { offeneZeilenLesen, standSichern } from '../../posteingang/posteingang-speicher.js';
 import { ZU_TUN_HOECHSTENS, zuTunAnsicht, type ZuTunModul, type ZuTunSpalte } from '../../posteingang/zu-tun.js';
 import { navigationFuerZugang } from '../navigation.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 
 export interface UebersichtAbhaengigkeiten {
   /** Ohne Datenbank zeigt die Seite den Leerzustand (Tests und Entwicklung ohne Datenbank). */
@@ -32,7 +33,8 @@ export interface UebersichtAbhaengigkeiten {
  * Platzhaltern, die `assets/js/dashboard.js` einzeln füllt (`dashboardBereich` in `dashboard.ts`). Was früher sonst fest
  * auf dieser Seite stand — „Letzte Meldungen", die Bereiche und Kennzahlen-Karten der Module — sind jetzt Widgets
  * (`widgets.ts`) und kommen aus dem Dashboard. Die Kacheln der Wachen bleiben oben, weil die Kundensicht sonst kein Widget
- * für sie hat (`kern.server-zustand` verlangt `technik_sehen`); zeigt das Dashboard dieses Widget, entfallen sie oben.
+ * für sie hat (`kern.server-zustand` verlangt `technik_sehen`); zeigt das Dashboard dieses Widget, entfallen sie und die
+ * Statuskarte oben, ebenso die Spalte „PR-Freigaben", wenn es „Offene Freigaben" zeigt: nichts steht doppelt.
  *
  * **Zwei Sichten auf dieselben Daten.** Die Statuskarte rechnet für den Betreuer (Recht `rohbefunde_sehen`) über jede
  * Wache, für alle anderen nur über kundensichtbare Befunde; ebenso die Kacheln. Der Unterschied liegt schon in der Abfrage
@@ -45,8 +47,11 @@ export interface UebersichtAbhaengigkeiten {
  * Die Rolle kommt aus der Datenbank (`zugangLesen`), nicht aus der Sitzung: eine Herabstufung wirkt sofort.
  * Die Seite ist rollenabhängig und deshalb `no-store`. Ohne Datenbank zeigt sie den Leerzustand.
  */
-/** Die Reihe „Zu tun" (siehe Kopf); leer ohne Posteingang oder wenn das Lesen scheitert. */
-async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldung): Promise<ZuTunSpalte[]> {
+/**
+ * Die Reihe „Zu tun" (siehe Kopf); leer ohne Posteingang oder wenn das Lesen scheitert. `mitPipeline: false`, wenn das
+ * Dashboard die PR-Freigaben schon als Widget zeigt.
+ */
+async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldung, mitPipeline: boolean): Promise<ZuTunSpalte[]> {
   const benutzerId = zugang.benutzerId;
   if (zugang.posteingang === undefined || benutzerId === undefined) {
     return [];
@@ -68,7 +73,7 @@ async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldu
       module,
       nachrichten: hatRecht(zugang, 'chat_nutzen') || postfaecher.length > 0,
       freigaben: sichtbar.some((modul) => freigabeErlaubt(modul.block) || entscheidungAlsAufgabe(modul.block)),
-      pipelineFreigaben: hatRecht(zugang, 'technik_sehen') ? await offeneFreigaben(pool) : undefined,
+      pipelineFreigaben: mitPipeline && hatRecht(zugang, 'technik_sehen') ? await offeneFreigaben(pool) : undefined,
       jetzt,
     });
   } catch (fehler) {
@@ -77,8 +82,10 @@ async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldu
   }
 }
 
-/** Die Quelle des Widgets, das die Kacheln der Wachen schon zeigt (`kern.server-zustand`). */
-const SERVER_ZUSTAND_QUELLE = '/widget/kern.server-zustand';
+/** Ob das Dashboard das Kern-Widget `schluessel` trägt: dann steht sein Inhalt nicht noch einmal oben (eine `id` je Seite). */
+function imDashboard(bereich: DashboardBereich | undefined, schluessel: string): boolean {
+  return bereich?.widgets.some((widget) => widget.src.split('?')[0] === `/widget/${schluessel}`) === true;
+}
 
 export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: UebersichtAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt } = abhaengigkeiten;
@@ -89,15 +96,16 @@ export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: U
     // Die Statuskarte (COPI-37): dieselbe Trennung je Sicht wie bisher — die Kundensicht lädt keinen Rohbefund.
     const { status, kacheln } =
       sicht === 'betreuer' ? betreuerUebersicht(pool ? await betreuerWachenLesen(pool) : [], jetzt()) : kundenUebersicht(pool ? await kundenWachenLesen(pool) : [], jetzt());
-    const zuTun = pool && zugang ? await zuTunLesen(pool, zugang, jetzt(), request.log) : [];
-    const bereich = pool && angemeldetMitFaktor(zugang) ? await dashboardBereich(pool, zugang, await startDashboardLesen(pool, zugang), '/') : undefined;
-    // Zeigt das Dashboard die Wachen schon (Widget „Server-Zustand"), stehen sie nicht noch einmal oben.
-    const wachenImDashboard = bereich?.widgets.some((widget) => widget.src.startsWith(SERVER_ZUSTAND_QUELLE)) === true;
+    const bereich = pool && angemeldetMitFaktor(zugang) ? await dashboardBereich(pool, request, zugang, await startDashboardLesen(pool, zugang, () => registryJeAnfrage(request, pool)), '/') : undefined;
+    // Zeigt das Dashboard die Wachen schon (Widget „Server-Zustand" mit Statuskarte und Kacheln) oder die PR-Freigaben
+    // (Widget „Offene Freigaben"), stehen sie nicht noch einmal oben.
+    const wachenImDashboard = imDashboard(bereich, 'kern.server-zustand');
+    const zuTun = pool && zugang ? await zuTunLesen(pool, zugang, jetzt(), request.log, !imDashboard(bereich, 'kern.freigaben-offen')) : [];
 
     const html = await app.render('uebersicht.eta', {
       titel: 'Übersicht',
       sicht,
-      status,
+      status: wachenImDashboard ? undefined : status,
       kacheln: wachenImDashboard ? [] : kacheln,
       zuTun,
       bereich,

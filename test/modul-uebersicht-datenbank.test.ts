@@ -238,16 +238,22 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
       expect(html).not.toContain('wache-x');
     });
 
-    it('zeigt einem Mitarbeiter ohne Rolle im Modul den Abschnitt nicht — die Übersicht bleibt wie bisher', async () => {
+    it('zeigt einem Mitarbeiter ohne Rolle im Modul das Widget nicht: kein Platzhalter auf /, das Fragment gibt 404', async () => {
       await einspielen('dienste');
       await zeile('web', 'Webserver', 'rot');
 
-      const { html } = await seite('betrieb_mitarbeiter');
+      const start = await seite('betrieb_mitarbeiter');
+      const fragment = await seite('betrieb_mitarbeiter', WIDGET);
 
-      expect(html).not.toContain('Webserver');
-      expect(html).not.toContain('Dienste in Ordnung');
-      expect(html).not.toContain('class="statuszeile');
-      expect(html).toContain('class="status status-leer"');
+      expect(start.status).toBe(200);
+      expect(start.html).not.toContain(WIDGET);
+      expect(start.html).not.toContain('Kacheln dienste');
+      expect(start.html).toContain('class="status status-leer"');
+      expect(fragment.status).toBe(404);
+      expect(fragment.html).not.toContain('Webserver');
+      // Gegenprobe: der Betriebs-Admin hat die Rolle im Modul und bekommt beides.
+      expect((await seite('betriebs_admin')).html).toContain(`data-widget-src="${WIDGET}"`);
+      expect((await seite('betriebs_admin', WIDGET)).html).toContain('Webserver');
     });
 
     it('zeigt dem Betreuer die Karten, die Rohbefunde der Wachen im Widget „Server-Zustand"', async () => {
@@ -271,12 +277,13 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
       expect(html).toContain('&lt;a href=');
     });
 
-    it('bleibt ohne Modul mit uebersicht: genau wie bisher', async () => {
+    it('zeigt ohne Modul mit uebersicht kein Modul-Widget: kein Platzhalter auf /, das Fragment gibt 404', async () => {
       const { html } = await seite('betriebs_admin');
 
-      expect(html).not.toContain('class="statuszeile');
-      expect(html).not.toContain('Dienste in Ordnung');
+      expect(html).not.toMatch(/data-widget-src="\/widget\/[^"]*\.uebersicht"/);
+      expect(html).toContain('data-widget-src="/widget/kern.meldungen-letzte"');
       expect(html).toContain('Noch keine Meldungen');
+      expect((await seite('betriebs_admin', WIDGET)).status).toBe(404);
     });
 
     it('zeigt bei einer kaputten Verlaufs-View die Karten trotzdem, nur die Bänder bleiben neutral', async () => {

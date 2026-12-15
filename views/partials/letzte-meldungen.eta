@@ -1,12 +1,12 @@
 <%/*
   „Letzte Meldungen" der Übersicht (COPI-43), geteilt vom bisherigen Bild und vom Dashboard (COPI-81). Angaben:
   `meldungen` (aus `meldungenAnsicht`, höchstens drei), optional `leer` (Text, wenn es keine gibt — ohne ihn entfällt
-  der Abschnitt dann ganz, wie bisher).
+  der Abschnitt dann ganz, wie bisher), optional `idPraefix` für eine eindeutige `id` im Widget (COPI-259).
 */%>
-<% if (it.meldungen.length > 0 || it.leer) { %>
-<section class="grid content-start gap-2.5" aria-labelledby="letzte-meldungen">
+<% if (it.meldungen.length > 0 || it.leer) { const titelId = `${it.idPraefix ?? ''}letzte-meldungen`; %>
+<section class="grid content-start gap-2.5" aria-labelledby="<%= titelId %>">
   <div class="abschnitt-zeile">
-    <h2 id="letzte-meldungen">Letzte Meldungen</h2>
+    <h2 id="<%= titelId %>">Letzte Meldungen</h2>
     <a href="/meldungen" class="abschnitt-link">Alle<span class="lg:hidden"> ansehen</span></a>
   </div>
   <% if (it.meldungen.length === 0) { %>

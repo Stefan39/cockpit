@@ -11,12 +11,12 @@
  * neben den Antwortentwürfen (COPI-90): eine Aufgabe zählt, bis sie erledigt ist.
  *
  * **Eine Randnotiz, kein Grund zum Scheitern.** Scheitert eine Quelle, fehlt nur sie (Grund im Log); scheitert alles,
- * zeigt die Seite keinen Posteingang. Gelesen wird nur für angezeigte Seiten (`GET`, kein Ereignis-Strom): ein Formular
- * oder ein offener Strom braucht keinen.
+ * zeigt die Seite keinen Posteingang. Gelesen wird nur für angezeigte Seiten (`GET`, kein Ereignis-Strom, kein
+ * Widget-Fragment): ein Formular, ein offener Strom oder ein Fragment ohne Rahmen braucht keinen.
  */
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
+import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
 import { absenderText } from '../chat/ansicht.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
@@ -284,9 +284,9 @@ export async function mitFrischemPosteingang(pool: pg.Pool, zugang: Zugang, jetz
   return posteingang === undefined ? zugang : { ...zugang, posteingang };
 }
 
-/** Nur angezeigte Seiten lesen den Posteingang (siehe Kopf). */
+/** Nur angezeigte Seiten lesen den Posteingang (siehe Kopf): kein Ereignisstrom, kein Widget-Fragment (`ohneSeitenrahmen`). */
 export function seitenAnfrage(request: FastifyRequest): boolean {
-  return request.method === 'GET' && !ereignisstrom(request);
+  return request.method === 'GET' && !ohneSeitenrahmen(request);
 }
 
 /** Der SSE-Strom `…/ereignisse`: eine Dauerverbindung, die weder Posteingang noch Navigation braucht. */

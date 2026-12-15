@@ -2,4 +2,4 @@
   Kern-Widget „Letzte Meldungen" (COPI-259): derselbe Baustein wie auf der Übersicht, dieselbe Trennung je Sicht (der
   Rohbefund nur für den Betreuer). Angabe: `meldungen` (aus `meldungenAnsicht`).
 */%>
-<%~ include('./letzte-meldungen', { meldungen: it.meldungen, leer: 'Noch keine Meldungen.' }) %>
+<%~ include('./letzte-meldungen', { meldungen: it.meldungen, leer: 'Noch keine Meldungen.', idPraefix: it.idPraefix }) %>

@@ -4,8 +4,9 @@
  *
  * **Bestandsmodule erst beim Lesen.** Die Konstante hält nur die Kern-Widgets je Rolle. Die Übersichten der Bestandsmodule
  * (`<modul>.uebersicht`, 2x1) hängt `kernStandardDashboard` beim Lesen an — aus dem Widget-Katalog des Zugangs, also nur
- * die sichtbaren (`modulZugriffErlaubt`). So steht nie ein Modul in der Konstante, das es auf der Instanz nicht gibt, und
- * ein neu eingespieltes Bestandsmodul erscheint ohne Migration. Widgets aus Manifesten (`quelle: 'modul'`) nimmt der
+ * die sichtbaren (`modulZugriffErlaubt`), beim Betreuer nur die der Betriebsmodule (`MIT_BESTAND`). So steht nie ein
+ * Modul in der Konstante, das es auf der Instanz nicht gibt, und ein neu eingespieltes Bestandsmodul erscheint ohne
+ * Migration. Widgets aus Manifesten (`quelle: 'modul'`) nimmt der
  * Kern-Standard nie auf: die wählt ein Mensch.
  */
 import type { Rolle } from '../auth/berechtigung.js';
@@ -27,8 +28,16 @@ export const KERN_STANDARD_DASHBOARD: Readonly<Record<Rolle, readonly { schluess
   betrieb_mitarbeiter: [{ schluessel: 'kern.meldungen-letzte', groesse: '2x1' }],
 };
 
-/** Welche Rollen im Kern-Standard die Übersichten der sichtbaren Bestandsmodule bekommen (siehe Kopf). */
-const MIT_BESTAND: Readonly<Record<Rolle, boolean>> = { betreuer: false, betriebs_admin: true, betrieb_mitarbeiter: true };
+/**
+ * Welche Übersichten sichtbarer Bestandsmodule die Rolle im Kern-Standard bekommt (siehe Kopf): die Kundenrollen alle, der
+ * Betreuer nur die der Betriebsmodule — so sieht er eine Störung im Betrieb auf `/`, ohne dass Fachmodule (die er nur mit
+ * Freigabe sieht) seinen Standard füllen.
+ */
+const MIT_BESTAND: Readonly<Record<Rolle, (eintrag: WidgetEintrag) => boolean>> = {
+  betreuer: (eintrag) => eintrag.modulArt === 'betrieb',
+  betriebs_admin: () => true,
+  betrieb_mitarbeiter: () => true,
+};
 
 const BESTAND_GROESSE: WidgetGroesse = '2x1';
 
@@ -38,7 +47,10 @@ export const KERN_STANDARD_TITEL = 'Übersicht';
 /** Der Kern-Standard für `rolle`, mit den Bestandsübersichten aus `katalog` (dem Widget-Katalog des Zugangs). */
 export function kernStandardDashboard(rolle: Rolle | undefined, katalog: readonly WidgetEintrag[]): Dashboard {
   const kern = rolle === undefined ? [] : KERN_STANDARD_DASHBOARD[rolle];
-  const bestand = rolle !== undefined && MIT_BESTAND[rolle] ? katalog.filter((eintrag) => eintrag.quelle === 'bestand').map((eintrag) => ({ schluessel: eintrag.schluessel, groesse: BESTAND_GROESSE })) : [];
+  const bestand =
+    rolle === undefined
+      ? []
+      : katalog.filter((eintrag) => eintrag.quelle === 'bestand' && MIT_BESTAND[rolle](eintrag)).map((eintrag) => ({ schluessel: eintrag.schluessel, groesse: BESTAND_GROESSE }));
   const widgets = [...kern, ...bestand].map(
     (eintrag, position): DashboardWidget => ({ id: undefined, schluessel: eintrag.schluessel, position, groesse: eintrag.groesse, einstellungen: {} }),
   );

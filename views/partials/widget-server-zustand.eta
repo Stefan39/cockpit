@@ -1,8 +1,9 @@
 <%/*
   Kern-Widget „Server-Zustand" (COPI-259, nur mit `technik_sehen`): der Satz der Statuskarte und die Wachen mit
-  Rohbefund, wie „Alle Wachen" auf der Übersicht. Angabe: `uebersicht` (aus `betreuerUebersicht`).
+  Rohbefund, wie „Alle Wachen" auf der Übersicht. Trägt das Start-Dashboard dieses Widget, entfällt die Karte oben auf `/`;
+  deshalb hier mit „Jetzt ansehen". Angaben: `uebersicht` (aus `betreuerUebersicht`), `idPraefix` (vom Rahmen).
 */%>
-<%~ include('./status-karte', { status: it.uebersicht.status }) %>
+<%~ include('./status-karte', { status: it.uebersicht.status, aktion: true, idPraefix: it.idPraefix }) %>
 <% if (it.uebersicht.kacheln.length > 0) { %>
 <ul class="kacheln kacheln-betreuer">
   <% for (const kachel of it.uebersicht.kacheln) { %>

@@ -14,7 +14,7 @@
  */
 import { istRolle, type Rolle, type Zugang } from '../auth/berechtigung.js';
 import type { Abfrager } from '../auth/protokoll.js';
-import { registryLesen, widgetKatalog, type WidgetGroesse } from '../module/manifest/registry.js';
+import { registryLesen, widgetKatalog, type RegistryStand, type WidgetGroesse } from '../module/manifest/registry.js';
 import { WIDGET_GROESSEN } from '../module/manifest/schema.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { kernStandardDashboard } from './kern-standard.js';
@@ -140,8 +140,11 @@ async function startWahlLesen(db: Abfrager, benutzerId: string | undefined): Pro
   return zeile === undefined ? undefined : zeile.dashboard_id === null ? null : Number(zeile.dashboard_id);
 }
 
-/** Das Start-Dashboard: Wahl → Dashboard der Rolle → Kern-Standard (siehe Kopf). */
-export async function startDashboardLesen(db: Abfrager, zugang: Zugang): Promise<Dashboard> {
+/**
+ * Das Start-Dashboard: Wahl → Dashboard der Rolle → Kern-Standard (siehe Kopf). `registry` liest die Registry für den
+ * Kern-Standard; eine Route reicht die ihrer Anfrage (`registryJeAnfrage`), damit eine Seite sie nur einmal liest.
+ */
+export async function startDashboardLesen(db: Abfrager, zugang: Zugang, registry: () => Promise<RegistryStand> = () => registryLesen(db)): Promise<Dashboard> {
   const sichtbar = await dashboardsFuerKonto(db, zugang);
   const wahl = await startWahlLesen(db, zugang.benutzerId);
   const gewaehlt = typeof wahl === 'number' ? sichtbar.find((dashboard) => dashboard.id === wahl) : undefined;
@@ -150,7 +153,7 @@ export async function startDashboardLesen(db: Abfrager, zugang: Zugang): Promise
   if (gefunden !== undefined) {
     return gefunden;
   }
-  const katalog = angemeldetMitFaktor(zugang) ? widgetKatalog(await registryLesen(db), zugang) : [];
+  const katalog = angemeldetMitFaktor(zugang) ? widgetKatalog(await registry(), zugang) : [];
   return kernStandardDashboard(istRolle(zugang.rolle) ? zugang.rolle : undefined, katalog);
 }
 
