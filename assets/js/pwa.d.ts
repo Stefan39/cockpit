@@ -64,6 +64,7 @@ export interface SchubladeFenster {
 
 export interface SchubladeDokument {
   readonly defaultView?: SchubladeFenster | null;
+  readonly documentElement: { readonly classList: { add(klasse: string): void } };
   readonly body: { readonly classList: { add(klasse: string): void; remove(klasse: string): void } };
   querySelector(auswahl: string): SchubladeElement | null;
   querySelectorAll(auswahl: string): Iterable<SchubladeElement>;

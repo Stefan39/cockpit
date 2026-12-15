@@ -174,9 +174,11 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     let taste: ((ereignis: { key: string }) => void) | undefined;
     const abfragen: string[] = [];
     const ersetzt: string[] = [];
+    const wurzel = new Set<string>();
     const location = { hash: startHash, pathname: '/seite', search: '?a=1' };
     let breitHoerer: ((ereignis: { matches: boolean }) => void) | undefined;
     const dokument: SchubladeDokument = {
+      documentElement: { classList: { add: (k) => wurzel.add(k) } },
       defaultView: {
         location,
         history: {
@@ -202,7 +204,7 @@ describe('schubladeVerdrahten (COPI-259)', () => {
       },
     };
     schubladeVerdrahten(dokument);
-    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, ersetzt, location, taste: (key: string) => taste?.({ key }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
+    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, wurzel, ersetzt, location, taste: (key: string) => taste?.({ key }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
   }
 
   it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
@@ -244,6 +246,10 @@ describe('schubladeVerdrahten (COPI-259)', () => {
 
     lage.breit(true);
     expect(lage.protokoll).toEqual([]);
+  });
+
+  it('markiert <html> mit schublade-js, damit der :target-Rückfall nur ohne Skript gilt', () => {
+    expect(aufbau().wurzel.has('schublade-js')).toBe(true);
   });
 
   it('startet offen, wenn #schublade in der Adresse steht, und entfernt den Anker beim Schließen (Escape und Schließen-Knopf)', () => {

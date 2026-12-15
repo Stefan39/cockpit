@@ -423,6 +423,8 @@ export function schubladeVerdrahten(dokument) {
       }
     }
   };
+  // Ab hier steuert das Skript die Schublade; der `:target`-Rückfall in input.css gilt nur ohne diese Klasse.
+  dokument.documentElement.classList.add('schublade-js');
   // Steht `#schublade` schon in der Adresse (Link vor dem Laden des Skripts, Neuladen, Zurück), ist sie offen: den Zustand angleichen.
   if (dokument.defaultView?.location.hash === '#schublade') {
     setzen(true);
