@@ -8,6 +8,7 @@ import { Writable } from 'node:stream';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
+import { navGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { FORMULAR_KOPF, formular, navModulEinfuegen } from './hilfen.js';
@@ -137,15 +138,15 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
     expect(zuordnung.rows).toEqual([{ gruppe: 'werkstatt' }]);
   });
 
-  it('eine neue Gruppe steht am Ende, mit und ohne vorher gespeicherte Gruppen', async () => {
-    await post('modul', { modul: 'lager', gruppe: 'fachlich', neue_gruppe: 'zzz-erste' });
-    expect(reihenfolge((await seite()).body).at(-1)).toBe('zzz-erste');
+  it('eine neue Gruppe steht am Ende, auch wenn noch keine Gruppe gespeichert ist und ihr Name vorn sortiert', async () => {
+    await post('modul', { modul: 'lager', gruppe: 'fachlich', neue_gruppe: 'aaa-erste' });
+    expect(reihenfolge((await seite()).body).at(-1)).toBe('aaa-erste');
+  });
 
-    await post('gruppe', { kennung: 'betrieb', richtung: 'runter' });
+  it('eine neue Gruppe steht am Ende, auch wenn nur einige Gruppen gespeichert sind', async () => {
+    await navGruppeSetzen(pool, { kennung: 'betrieb', reihenfolge: 1, standardOffen: true, von: KONTO });
     await post('modul', { modul: 'buero', gruppe: 'fachlich', neue_gruppe: 'aaa-zweite' });
-    const gruppen = reihenfolge((await seite()).body);
-    expect(gruppen.at(-1)).toBe('aaa-zweite');
-    expect(gruppen.at(-2)).toBe('zzz-erste');
+    expect(reihenfolge((await seite()).body).at(-1)).toBe('aaa-zweite');
   });
 
   it('ein Modul in eine vorhandene Gruppe verschieben', async () => {
