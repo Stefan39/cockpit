@@ -1,9 +1,7 @@
 # Handbuch
 
-Der Einstieg in die Dokumentation des Cockpits, gegliedert nach Zielgruppen. Das Gerüst entsteht mit Cockpit 2.0
-(COPI-258); Kapitel ohne Inhalt tragen nur die Überschrift und „Folgt mit Cockpit 2.0". Bis dahin steht der gesamte
-bisherige Inhalt im [ausführlichen Handbuch](../handbuch.md) (Referenz zu Einrichtung, Konfiguration, jeder Seite und
-jedem Endpunkt).
+Der Einstieg in die Dokumentation des Cockpits, gegliedert nach Zielgruppen. Kapitel ohne Inhalt tragen nur die
+Überschrift und „Folgt mit Cockpit 2.0". Die Seite [`docs/handbuch.md`](../handbuch.md) verweist auf dieselben Kapitel.
 
 ## Für wen welcher Teil ist
 

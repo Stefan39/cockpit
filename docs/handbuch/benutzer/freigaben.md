@@ -1,0 +1,52 @@
+# Freigaben und Auswahl
+
+[Zurück zum Handbuch](../README.md)
+
+## Antwort freigeben (COPI-90)
+
+Module mit `eingriffe: [antwort_freigeben]` und `freigabe:` (`docs/modul-vertrag.md`) zeigen auf der Detailseite oben den
+**Antwortentwurf** des Agenten (jüngste Fassung aus der View). „Freigeben" führt ohne Skript auf eine Rückfrage
+(`?bestaetigen=freigabe`), „Ja, freigeben" speichert die Freigabe dieser Fassung mit SHA-256 ihres Texts
+(`cockpit.freigabe`, Migration 0038; Herkunft und signierte Bestätigung wie bei der Übernahme). Bis zum Versand lässt sie
+sich zurückziehen; danach zeigt die Karte den Nachweis. Ändert der Agent den Entwurf, verfällt die Freigabe. Der Agent
+fragt vor dem Senden `GET /intern/vorgaenge/freigabe` (Recht `vorgang_lesen`): nur die jüngste, ungesendete Fassung mit
+genau diesem Text, nie in einem übernommenen Vorgang. Offene Freigaben stehen als Aufgabe oben im Posteingang.
+
+## Demo-Modul Auswahl: Links, Statuswörter und Entscheiden (COPI-91)
+
+Das neutrale Demo-Modul „Auswahl" (`docs/demo/auswahl.cockpit.yaml`, Fachschema `auswahl`) zeigt Vorschläge eines
+Assistenten: ein Workflow meldet sie an einen Webhook, der in `auswahl.treffer` schreibt. Nur für den Betreuer. Dafür neu im Vertrag (`docs/modul-vertrag.md`):
+
+- **`format: link`** mit Pflicht-Liste `domains`: Die Detailseite verlinkt eine URL nur bei `https` und erlaubtem Host,
+  Text ist der Host, `noopener noreferrer`. Sonst bleibt sie Text. Die einzige Ausnahme von „nie verlinken".
+- **`statuswoerter`**: eigene Wörter je Statusfarbe („Offen" statt „Achtung").
+- **Spalte `marke`** (optional in der Modul-View): eine kurze Marke neben der Zeit in der Liste, etwa „Grenzfall".
+
+**Entscheiden** (`eingriffe: [entscheiden]`, Abschnitt `entscheidung:`): eine Karte oben auf der Detailseite mit
+Optionen je Stand (`wenn`), dem Entwurf des Agenten zum Kopieren und „Zurücknehmen". Gespeichert in
+`cockpit.entscheidung` (Migration 0045, nie löschen, Protokoll), abgefragt vom Agenten über
+`GET /intern/vorgaenge/entscheidungen` (Recht `vorgang_lesen`). In der Liste die Marke „Vorgemerkt · Name".
+
+Getestet in `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts` und `test/betreuer-zugriff-datenbank.test.ts`.
+
+## Anhänge (COPI-110)
+
+Module mit `anhaenge:` (`docs/modul-vertrag.md`, „Anhänge") zeigen auf der Detailseite unter dem Mailtext die **Anhänge**
+der Zeile. Das Cockpit stuft jeden nach Endung **und** ersten Bytes ein (`src/module/anhang-pruefung.ts`):
+
+| Klasse | Wann | Was geht |
+| --- | --- | --- |
+| normal | alles andere | Warnseite, eine Bestätigung, Download |
+| Warnung | Archive, Office mit Makros (auch das alte Format), HTML, SVG, **Widerspruch** zwischen Endung und Inhalt | Warnseite mit Pflicht-Haken, „Abbrechen" ist der primäre Knopf |
+| gesperrt | ausführbar nach Endung (`.exe`, `.js`, `.lnk`, …) oder Inhalt (MZ/PE, ELF, Mach-O) | nichts — nie auslieferbar, auch nicht per Formular |
+| liegt im Postfach | kein Inhalt im Cockpit (über 10 MB, oder nach der Frist entfernt, COPI-102) | nichts |
+
+Der Download geht nur über die Warnseite (`GET /module/:kennung/:id/anhang/:anhang`) und deren Formular (`POST` auf
+dieselbe Adresse): Herkunft, signierte Bestätigung (an Konto, Modul, Vorgang, Anhang und SHA-256 gebunden, 10 Minuten),
+die Zeile muss in der Modul-View stehen. Höchstens 10 MB, höchstens zwei Downloads gleichzeitig, 10 s Zeitgrenze. Die
+Antwort ist immer `attachment` (`application/octet-stream`, bereinigter Name nach RFC 5987, `nosniff`, `no-store`, CSP
+`sandbox; default-src 'none'`, `Cross-Origin-Resource-Policy: same-origin`). Jeder Download steht in
+`cockpit.anhang_download` (Migration 0044, unveränderlich) und im Protokoll (`anhang_heruntergeladen`).
+
+Getestet in `test/anhang-pruefung.test.ts` (Einstufung, Bereinigung, Header) und `test/modul-anhaenge-datenbank.test.ts`
+(Liste, Warnseiten, Download, jede Abweisung, Größe, Parallelität, Nachweis).

@@ -1,0 +1,138 @@
+# Anmelden
+
+[Zurück zum Handbuch](../README.md)
+
+## Anmeldung (Epic E2)
+
+Die Wurzelseite ist **nicht** öffentlich: ohne Sitzung führt jede geschützte
+Adresse mit `303` auf `/anmelden`. Ein zentrales Tor
+(`torEntscheidung` in `src/auth/zwei-faktor-tor.ts`) entscheidet das an genau
+einer Stelle und arbeitet *deny by default* — ohne Sitzung ist nur eine
+ausdrückliche Liste erreichbar: `/anmelden*`, `/erststart/<token>`,
+`/einladung/<token>`, `/zugang-wiederherstellen/<token>`, `/gesund`, `/abmelden`. Zwei Ausnahmen bekommen ohne
+Sitzung bewusst keine Umleitung, sondern dieselbe neutrale 404-Seite wie eine
+fehlende Route:
+
+- `/einladung` (das Formular) — Vertrag aus COPI-11: dieselbe Antwort für
+  „nicht angemeldet", „falsche Rolle" und „kein Token". Ebenso `/zugang-wiederherstellen`
+  ohne Token (COPI-28).
+- `/api/auth/*` (die rohen Better-Auth-Endpunkte) — in **jedem** Zustand, auch
+  mit Sitzung; siehe den folgenden Abschnitt.
+
+### Zweiter Faktor aktiv — eine Quelle
+
+Ob ein Konto einen aktiven zweiten Faktor hat, entscheidet **eine** Stelle: die
+Datenbank-Funktion `cockpit.zweiter_faktor_aktiv` (Migration `0011`). Tor,
+Rechteprüfung, Einrichtungsseite, Betreuerübergabe und der Trigger, der
+`aktiviert_am` setzt, fragen alle sie und nicht die Spalte `twoFactorEnabled`.
+
+Warum: Die Spalte setzt das Better-Auth-Plugin nur für TOTP. Ein Passkey (COPI-26)
+würde sie nicht setzen. Wer sie direkt liest, hielte ein Konto mit Passkey für
+ungeschützt, und der 72-h-Verfall (COPI-17) löschte es. Mit der einen Funktion hat COPI-26
+nur sie erweitert (`CREATE OR REPLACE`, Migration `0012`: TOTP **oder** ein Passkey), ohne
+eine der Stellen anzufassen: Ein Konto mit Passkey kommt durch das Tor, die
+Einrichtungsseite schickt es weiter, der Trigger setzt `aktiviert_am`.
+
+- Im Code liest **niemand** die Spalte; `test/zweiter-faktor.test.ts` prüft das per
+  Quelltext-Scan (Kommentare ausgenommen). Nur die Migrationen dürfen sie nennen.
+- Die Funktion bekommt die **Zeile** (`cockpit."user"`), nicht die Konto-ID: Der Trigger
+  prüft den neuen Zustand (`NEW`) einer noch nicht geschriebenen Zeile; eine Funktion, die
+  per ID nachschlägt, sähe dort noch den alten. Sie liefert immer wahr oder falsch, nie
+  NULL.
+- Der Wert kommt bei jeder Anfrage aus der Datenbank, nicht aus dem Sitzungsobjekt: eine
+  Änderung wirkt sofort, auch bei einer laufenden Sitzung.
+- **Kosten** (gemessen, Abfragen je Anfrage mit Sitzung, vorher → nachher): Seite hinter
+  dem Tor 2 → 3, Einladungsformular 8 → 9, Einrichtungsseite 4 → 6, ohne Sitzung 0 → 0. Es
+  sind Zugriffe über den Primärschlüssel. Das Einladungsformular prüft Tor, Haken und
+  Handler je für sich (bewusst unabhängig), Rolle und Faktor kommen dort in einer Abfrage.
+- Auch der **Anmeldeschritt** fragt sie (COPI-27): ob nach dem Passwort ein zweiter Schritt
+  folgt, entscheidet nicht mehr allein `twoFactorRedirect` des Plugins (das kennt nur TOTP),
+  sondern `zweiter_faktor_aktiv` (siehe „Anmeldung mit Passkey").
+
+### Passkey einrichten
+
+Die Einrichtungsseite `/zwei-faktor` bietet neben der Authenticator-App (TOTP) einen
+**Passkey** an: gleichwertig, empfohlen (ADR Abschnitt 7 Punkt 6). Ablauf:
+
+1. Das Passwort bestätigen. Ein kleines Skript holt die Optionen
+   (`POST /zwei-faktor/passkey/optionen`).
+2. Das Gerät verlangt PIN oder Biometrie und signiert die Challenge.
+3. `POST /zwei-faktor/passkey/pruefen` prüft die Antwort. Bei Erfolg entsteht der Passkey, das
+   Konto hat einen aktiven zweiten Faktor (`aktiviert_am` gesetzt, das Tor lässt es durch), und die
+   Seite zeigt **einmal** zehn Ersatzcodes an (`Cache-Control: no-store`). Im Protokoll steht
+   `zweiter_faktor_eingerichtet` mit `faktor: passkey`, ohne Adresse, Namen oder Kennung des Geräts.
+
+Was dabei gilt:
+
+- **Bibliothek:** `@simplewebauthn/server` direkt, nicht das Better-Auth-Plugin
+  `@better-auth/passkey`. Das Plugin zielt auf die Anmeldung *ohne* Passwort und öffnet rohe
+  Endpunkte; die Registrierung läuft stattdessen über eigene Routen im Prozess. Die Freigabeliste
+  unter `/api/auth` (COPI-20) bleibt unverändert.
+- **rpID und Herkunft** kommen ausschließlich aus der festen Basis-URL (ADR 13.3): die Domain ohne
+  Port, die Herkunft mit Port. **Ein Domainwechsel macht jeden Passkey ungültig** — er ist eine
+  Migration, keine Einstellung; die Konten müssen ihre Passkeys danach neu einrichten. Eine
+  Basis-URL mit IP-Adresse oder mit `http` außerhalb von `localhost` weist das Cockpit beim Start
+  ab (der Browser lehnte WebAuthn dort ohnehin ab). Ohne Basis-URL gibt es keine Passkey-Routen.
+- **`userVerification: required`**, Attestation `none`: der Passkey soll allein ein zweiter Faktor
+  sein. Ein Gerät, das keine Benutzerprüfung kann, nimmt TOTP.
+- **Challenge** in der Datenbank (`cockpit.passkey_vorgang`): eine je Konto, fünf Minuten gültig,
+  **einmal** — sie wird beim Prüfen verbraucht, auch bei einem Fehlschlag.
+- **Nur für Konten ohne aktiven zweiten Faktor.** Sonst genügten Sitzung und Passwort, um einen
+  fremden Passkey neben TOTP zu hängen. Mehrere Passkeys je Konto, Umbenennen und Entfernen
+  kommen mit einer Verwaltungsseite, die den vorhandenen Faktor verlangt; der letzte Faktor
+  bleibt dort nie entfernbar.
+- **Ersatzcodes** aus einer eigenen Tabelle (`cockpit.ersatzcode`, nur Argon2id-Hash, einmal
+  gültig): die Better-Auth-Codes gibt es nur bei aktivem TOTP (gemessen:
+  `TWO_FACTOR_NOT_ENABLED`). Sie einzulösen geschieht bei der Anmeldung (COPI-27); die Entsperrung bei Verlust aller
+  Faktoren ist COPI-28.
+- **Browser-Skript:** `assets/js/passkey.js`, vom Cockpit selbst unter
+  `/zwei-faktor/passkey/skript.js` ausgeliefert (hinter dem Tor, kein zusätzliches Paket; für die
+  Anmeldung dieselbe Datei unter `/anmelden/passkey/skript.js`). Ohne
+  JavaScript oder ohne WebAuthn bleibt das Passkey-Formular verborgen; TOTP funktioniert weiter.
+  Das Image bringt den Ordner `assets` mit, fehlt er, startet die Anwendung nicht.
+
+Von Hand ausprobieren, ohne Gerät: in Chrome die Entwicklerwerkzeuge öffnen, den Tab
+„WebAuthn" wählen, „Enable virtual authenticator environment" einschalten und einen
+Authenticator mit „Supports user verification" anlegen (Protokoll `ctap2`, Transport
+`internal`, „Supports resident keys" an).
+
+### Anmeldung mit Passkey
+
+Nach dem Passwort gibt es einen **Anmeldevorgang ohne Sitzung** (`cockpit.anmeldevorgang`), sobald
+das Konto **irgendeinen** aktiven zweiten Faktor hat. Auf der Codeseite `/anmelden/code` stehen
+dann Passkey (wenn das Konto einen hat), TOTP-Code und Ersatzcode zur Wahl. Eine Sitzung entsteht
+erst nach dem erfolgreichen zweiten Schritt; zwischen den Schritten gibt es nirgends eine.
+
+- **Der zweite Schritt hängt an `zweiter_faktor_aktiv`, nicht nur an `twoFactorRedirect`.** Ein
+  Konto nur mit Passkey bekommt von Better Auth nach dem Passwort trotzdem eine Sitzung angelegt;
+  die Anwendung beendet sie selbst, bevor der Browser sie sieht (`signOut`), und legt den
+  Anmeldevorgang an. Ein Konto mit TOTP behält den `two_factor`-Cookie von Better Auth.
+- **Ablauf des Passkeys:** `POST /anmelden/passkey/optionen` (die Challenge steht in der Zeile des
+  Vorgangs, Migration `0013`), das Gerät signiert, `POST /anmelden/passkey/pruefen` prüft. Die
+  Challenge ist **einmal** verbrauchbar (auch bei einem Fehlschlag), fünf Minuten gültig und an den
+  Vorgang gebunden. Der Passkey muss zum Konto des Vorgangs gehören; Herkunft, rpID und
+  Benutzerprüfung wie bei der Einrichtung.
+- **Signaturzähler:** Er muss steigen. Ein zurückgegangener oder gleicher Zähler wird abgelehnt und
+  als `anmeldung_fehlgeschlagen` mit `schritt: passkey_zaehler` protokolliert — möglicherweise ein
+  kopierter Passkey. Der Vergleich ist eine einzige Datenbankanweisung (atomar). Ein Gerät ohne
+  Zähler (synchronisierte Passkeys liefern immer 0) bleibt zulässig: 0 gespeichert, 0 geliefert.
+  Die Bibliothek vergleicht den Zähler nicht selbst, damit der Fall protokolliert werden kann.
+- **Ratenbegrenzung:** derselbe Zähler `code-konto` für Passkey, TOTP und Ersatzcode: fünf
+  Fehlversuche in 15 Minuten je Konto, dieselbe neutrale Meldung („Der Code stimmt nicht."), erst
+  reservieren, dann prüfen. Optionen zu holen zählt nicht, jeder Prüfversuch schon; eine Eingabe von
+  falscher Form (kein JSON, leer) verbraucht kein Budget.
+- **Ersatzcode:** für ein Konto mit Passkey aus `cockpit.ersatzcode`, jeder Code einmal, das
+  Verbrauchen eine einzige bedingte Anweisung. Die Better-Auth-Codes eines TOTP-Kontos gelten
+  unverändert.
+- **Protokoll:** Erfolg `anmeldung_erfolgreich` mit `schritt: code`, `faktor: passkey`; Fehlschlag
+  `anmeldung_fehlgeschlagen` mit `faktor: passkey`. Nie eine Kennung des Geräts.
+- **Die Sitzung nach dem Passkey** legt ein nur-serverseitiger Endpunkt an
+  (`src/auth/sitzung-anlegen.ts`, `createAuthEndpoint.serverOnly`, so definiert Better Auth auch
+  `generateTOTP`): Better Auths eigene Bausteine, derselbe Cookie und dieselben Attribute wie bei
+  jeder Sitzung. Er ist über HTTP nicht erreichbar (gemessen: 404, auch über Better Auths eigenen
+  Router), die Liste unter `/api/auth` bleibt unverändert. **Er legt für jedes Konto ohne weitere
+  Prüfung eine Sitzung an;** deshalb darf ihn nur `routes/anmelden.ts` aufrufen, nach einem
+  geprüften Nachweis (`test/sitzung-anlegen.test.ts` prüft das per Quelltext-Scan).
+- **Ohne JavaScript** bleibt das Passkey-Formular verborgen; TOTP und Ersatzcode funktionieren.
+  Nicht Teil: Anmeldung ohne Passwort, Conditional UI/Autofill. Die Verwaltung folgt im nächsten
+  Abschnitt.

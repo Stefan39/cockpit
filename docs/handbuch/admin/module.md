@@ -1,0 +1,145 @@
+# Module
+
+[Zurück zum Handbuch](../README.md)
+
+## Module (Epic E5, COPI-78)
+
+Drei Seiten, alle **nur lesend**, für die aktiven Module der Registry (`cockpit.modul`, COPI-77): **`GET /module`**
+zeigt die für die Rolle sichtbaren Module als Liste ihrer Menünamen; **`GET /module/:kennung`** die Zeilen der
+Modul-View (Pflichtspalten `titel` als Zeilentext, `status` als Punkt + Wort, `aktualisiert_am` formatiert); **`GET
+/module/:kennung/:id`** eine einzelne Zeile mit allen deklarierten Spalten und ihrem Label. Die vollständige
+Vertragsdoku des `cockpit:`-Blocks — Felder, Pflichtspalten, Regeln für die View, Einspielen und Rückweg — steht in
+[`docs/modul-vertrag.md`](../../modul-vertrag.md) (COPI-79); hier steht nur, was die drei Seiten selbst tun.
+
+### Demo-Modul „Eingang" (COPI-88)
+
+Das erste Fachmodul im Pilot, hier als neutrales Demo: die Nachrichten an einen Assistenten, je eingegangener Nachricht
+von einem Menschen eine Zeile mit der Triage des Assistenten. Dateien in `docs/demo/`:
+
+- `fach/eingang/0001_vorgang.sql` — die **Fachtabelle** `eingang.vorgang` im eigenen Schema (nicht `cockpit`), als
+  Fachmigration 0001 (COPI-107, siehe unten). Kein Text, nur Absender, Betreff, Eingang, Zuordnung, Zusammenfassung,
+  Vorschlag, Anhangnamen und der Stand (`neu` → `entwurf` → `freigegeben` → `gesendet` / `erledigt`). `DELETE` weist ein
+  eigener Trigger ab; dieselbe Message-ID kommt nur einmal an. Es schreibt der Workflow des Assistenten, nie das Cockpit.
+- `v_modul_eingang.sql` — `neu`/`entwurf` gelb, alles danach grün; die Anhang-View `v_modul_eingang_anhaenge.sql`.
+- `fach/eingang/0002_text.sql` bis `0005_frist.sql` — der **Nachrichtentext** (`text`, höchstens 10.000 Zeichen, und
+  `text_gekuerzt`, COPI-103), der Antwortentwurf, die Anhänge und die Aufbewahrungsfristen.
+- `eingang.cockpit.yaml` — Liste und Detail, Übernehmen und Antwort freigeben, nur Betreuer und Betriebs-Admin; der Text
+  als `format: langtext` (eigener Abschnitt „Nachricht“ nur auf der Detailseite, Vertrag: „Langtext“).
+
+`./dev demo` spielt die Fachmigrationen ein (`docs/demo/fach/<schema>/`, vor den Views) und vier Beispielnachrichten.
+Absender, Betreff und Triage sind Fremdtext bzw. KI-Text über Fremdtext: die Seiten maskieren sie und verlinken nichts
+(`test/freigabe-datenbank.test.ts`, `test/modul-anhaenge-datenbank.test.ts`).
+
+### Fachmigrationen (COPI-107)
+
+Fachtabellen ändert der Einrichter, nie das Cockpit und (vorerst) nie ein Agent (Empfehlung Alex zu COPI-106). Damit
+das nachvollziehbar bleibt: je Fachschema ein Ordner `fach/<schema>/` mit Dateien `NNNN_<beschreibung>.sql`. Jede ist
+eine Transaktion, bucht sich in `<schema>._migration` (Version, Herkunft aus `fach.herkunft`, Zeit, Rolle) und bricht ab,
+wenn sie schon gebucht ist. Eingespielt wird in Nummernfolge, Gebuchtes übersprungen: lokal von
+`scripts/dev/fach-migrationen.ts`, auf dem Server von `agent-blueprints/sql/fach-migrieren.sh`. Ein Block nennt mit
+`fach: { schema, mindestens }` die Version, die er braucht; `modul-einspielen` lehnt ihn sonst ab
+(`src/module/fach-migration.ts`). Die Regeln (nur hinzufügen, nie löschen) stehen im Vertrag,
+[`docs/modul-vertrag.md`](../../modul-vertrag.md#fachmigrationen-fach-optional-copi-107). Tests:
+`test/fach-migration-datenbank.test.ts`.
+
+### Kennzahlen statt Zeilen (COPI-98)
+
+Mit `ansicht: kennzahlen` zeigt `GET /module/:kennung` Summen über einen Zeitraum statt Zeilen mit Zustand —
+freigegebener Entwurf „Kennzahlen-Seite KI-Verbrauch": Zeitraum-Chips ohne Skript (`?zeitraum=heute|7|30|monat|vormonat`,
+ohne Angabe 30 Tage), die Kennzahlen mit Vergleich zum Zeitraum davor, ein Balkendiagramm des Hauptwerts je Tag
+(Inline-SVG mit Textalternative, ohne `style`), Aufteilungen mit Anteil (eine davon als Filter, `?filter=<wert>`),
+der Block „Wie belastbar sind die Zahlen?" und Warnzeilen aus einer Hinweis-View. Das Cockpit **rechnet** hier über
+der Fach-View (`sum`, `GROUP BY`, `src/module/kennzahlen-lesen.ts`), deshalb prüft die Katalogprüfung den Typ jeder
+deklarierten Spalte. Eine Detailseite und Eingriffe gibt es nicht (neutrale 404). Mit `uebersicht:` meldet das Modul
+eine Karte an: Hauptwert des laufenden Monats, Vormonat, die letzten 30 Tage; sie trägt keinen Zustand und zählt nicht
+in Zustandsband und Kennzahlen des Dashboards. Erstes Modul: „KI-Verbrauch" (`docs/beispiele/ki-verbrauch.cockpit.yaml`)
+über den Tageswerten `cockpit.verbrauch_tag`, Kosten in Euro. `./dev demo` spielt es mit 35 Tagen Beispielverbrauch ein.
+Preise mit Staffel nach Prompt-Länge (Haiku 5.5 über 100.000 Tokens, COPI-223) sind eigene Zeilen in `cockpit.preis` mit `prompt_ab`;
+es gilt die höchste passende Staffel.
+
+### Kacheln statt Liste (COPI-82)
+
+Mit `darstellung: kacheln` im Block (Standard `liste`, nur bei `ansicht: liste-detail`) zeigt `GET
+/module/:kennung` ein Kartenraster statt der Liste — freigegebener Entwurf „Module › Server & Dienste": Kopf mit
+Pfad („Module / <Menüname>") und „Stand: …", Filter-Chips ohne Skript (`?status=gruen|gelb|rot`, mit der Anzahl
+**aller** Zeilen je Zustand), je Kachel Kürzel/Titel/Status, die deklarierten Spalten außer `titel`/`status`/
+`aktualisiert_am`, ein 7-Tage-Band (28 Sechs-Stunden-Eimer) mit Verfügbarkeit — nur mit `uebersicht.verlauf`
+(COPI-81), sonst entfällt der Block ganz — und eine Fußzeile mit `aktualisiert_am`. Kartenrahmen (Hauch-Grund +
+Rand-Token bei Rot/Gelb), Kürzel und Band sind dieselben Bausteine wie das Dashboard der Übersicht
+(`src/module/zeitraster.ts`: die Eimer-Rechnung mit Eimergröße/-anzahl als Parameter, `partials/dienst-kuerzel`,
+`partials/band`), nur eine andere Kartenform, kein zweiter Code für dieselbe Rechnung. Die Detailseite bleibt
+unverändert. Vertragsdoku: `docs/modul-vertrag.md`, Abschnitt „Darstellung der Modulseite". Getestet in
+`test/modul-kacheln-rechnung.test.ts` (reine Funktionen) und `test/modul-kacheln-datenbank.test.ts` (die Seite
+gegen eine echte Datenbank).
+
+Mit Messwert (COPI-83) zeigt die Kachel den aktuellen Wert rechts im Kopf, über dem (dann schmaleren) 7-Tage-Band eine
+7-Tage-Kurve mit Tageskürzeln, „min. … · max. …" und — nur bei `wert_warnung` — einer gestrichelten Warnlinie.
+Derselbe Code wie die Dashboard-Karte (`src/module/messwert-kurve.ts`), nur Zeitfenster und Maße sind Parameter.
+Die optionalen Spalten prüft der Katalog genau (`wert text` wird abgelehnt, Fehlen ist erlaubt), vor jedem Lesen
+erneut. Getestet in `test/messwert-kurve.test.ts` und `test/modul-messwert-datenbank.test.ts`.
+
+- **Eine Regel für alles, was nicht verraten werden soll** (`src/module/sichtbarkeit.ts`, `modulZugriffErlaubt`):
+  Sitzung und zweiter Faktor wie bei jeder anderen Seite, dazu die Rolle des Kontos in `block.rollen`. Der Betreuer
+  sieht ein technisches Modul (`art: betrieb`) immer, ein Fachmodul nur mit dem Zugriff, den der Kunde freigibt
+  (COPI-134, siehe „Betreuer-Zugriff auf Fachmodule"). Eine unbekannte oder ungültige Kennung, ein inaktives Modul, eine Rolle ohne
+  Zugriff und eine unbekannte `id` enden alle in derselben neutralen **404**, nicht in vier verschiedenen
+  Antworten. Dieselbe Regel filtert auch die Liste unter `/module` und den Eintrag „Module" der Navigation.
+- **Vor jedem Lesen erneut geprüft** (`src/module/liste-detail.ts`): eine View kann sich nach dem Einspielen per
+  `CREATE OR REPLACE VIEW` verändert haben, ohne dass die Registry (die den Block speichert, nicht die View
+  selbst) etwas davon weiß. Scheitert die erneute Katalogprüfung oder das Lesen selbst, zeigt die Seite **keine
+  Daten**, sondern den neutralen Hinweis „Dieses Modul ist gerade nicht verfügbar." — mit `200`, wie jeder andere
+  Leerzustand im Cockpit (Agenten, Meldungen, Übersicht); der Grund landet nur im Log, nie auf der Seite.
+- **Bezeichner nur aus dem geprüften Block, immer über `escapeIdentifier`** (`pg`), Schema fest `cockpit`; Werte (die
+  gesuchte `id`) ausschließlich als Parameter. Jede Abfrage läuft in einer eigenen `BEGIN READ ONLY`-Transaktion mit
+  `SET LOCAL statement_timeout = '2s'` und `LIMIT 200` — eine langsame oder fehlerhafte Fach-View hält das Cockpit
+  nie länger als zwei Sekunden auf.
+- **Navigation ohne Cache:** der Eintrag „Module" wird zum Link, sobald für die Rolle mindestens ein aktives Modul
+  sichtbar ist, sonst bleibt er wie bisher ausgegraut (`folgt`) — die Tab-Leiste behält so immer ihre fünf Plätze.
+  Berechnet wird das bei **jeder** Anfrage neu (`zugangLesenMitModulen`, wie `chatUngelesen` bei COPI-53), nie
+  zwischengespeichert.
+- **Moduldaten werden nie automatisch verlinkt und immer escaped** (dieselbe Regel wie bei Gästeinhalten im Chat,
+  JAC-577): sie kommen aus einer Fach-View, nicht aus dem Cockpit selbst.
+- Ein durchgespieltes Beispiel (View, Block, Übereinstimmung mit `wachenZustand`) steht unter
+  `docs/beispiele/v_modul_server_zustand.sql` und `docs/beispiele/server-zustand.cockpit.yaml`; seit COPI-81 mit
+  `uebersicht:` und der Verlaufs-View `docs/beispiele/v_modul_server_zustand_verlauf.sql` (Karten auf der Übersicht,
+  siehe „Dashboard aus Modul-Karten").
+
+Getestet in `test/modul-sichtbarkeit.test.ts` und `test/modul-ansicht.test.ts` (die reinen Funktionen) sowie
+`test/modul-seiten-datenbank.test.ts` und `test/modul-server-zustand-datenbank.test.ts` (die Seiten gegen eine
+echte Datenbank: Rollen, Escaping, Injection, eine nachträglich veränderte View, die Sortierung, die
+Übereinstimmung mit `wachenZustand`).
+
+### Übernahme-Sperre (COPI-85)
+
+Ein Mensch übernimmt einen Vorgang, und die Agenten antworten dort nicht mehr, bis er ihn zurückgibt. **Ein Vorgang ist
+eine Zeile einer Modul-View** — (Modul-Kennung, `id`), kein eigenes Vorgangsmodell. Angeboten wird das nur in Modulen,
+deren Block `eingriffe: [uebernehmen]` trägt (`docs/modul-vertrag.md`, Abschnitt „Übernahme").
+
+- **Wirkt sofort,** nicht über `cockpit.eingriff` und die Freigabekette (Entscheidung Stefan): `POST
+  /module/:kennung/:id/uebernehmen` schreibt eine Zeile in `cockpit.vorgang_sperre` (Migration 0030) samt Protokoll
+  `vorgang_uebernommen` in einer Transaktion. **Die Agenten fragen ab** (`GET /intern/vorgaenge/sperre`, Recht
+  `vorgang_lesen`); das Cockpit schickt ihnen nichts. Kein automatischer Ablauf; der Gast merkt nichts.
+- **Wer:** übernehmen darf jede Rolle, die das Modul sieht (`modulZugriffErlaubt`). **Zurückgeben** (`POST
+  …/zurueckgeben`, Protokoll `vorgang_zurueckgegeben`, Ziel: wer übernommen hatte) darf, wer übernommen hat, dazu
+  Betriebs-Admin und Betreuer immer; ein anderer Mitarbeiter sieht das Band, aber keinen Knopf, und bekommt `403`.
+  Zurückgeben geht auch, wenn das Modul den Eingriff inzwischen nicht mehr anbietet.
+- **Genau einer gewinnt:** ein partieller Unique-Index hält höchstens eine aktive Sperre je Vorgang; `INSERT … ON
+  CONFLICT DO NOTHING` entscheidet gleichzeitige Übernahmen in der Datenbank. Wer verliert, sieht „Dieser Vorgang wurde
+  bereits von <Name> übernommen." Nach der Rückgabe ist eine neue Übernahme eine neue Zeile; eine Sperre ist nach der
+  Anlage bis auf die einmalige Rückgabe unveränderlich (Trigger) und wird nie gelöscht.
+- **Prüfungen vor jeder Änderung:** Sitzung und zweiter Faktor, Zugriff auf das Modul und die Rolle frisch aus der
+  Datenbank; **CSRF** zweifach (Herkunft Pflicht, dazu eine signierte Bestätigung je Konto, Modul, Vorgang und Aktion,
+  zehn Minuten — abgelaufen führt ohne Änderung zurück auf die Detailseite); die Zeile muss in der View existieren. Eine
+  unbekannte Kennung oder `id`, ein Modul ohne den Eingriff und eine Rolle ohne Zugriff enden in derselben neutralen 404.
+- **Oberfläche** (Entwurf „Übernahme"): auf der Detailseite der Knopf „Übernehmen" mit Hinweis bzw. das Band in der
+  Akzentfarbe (`role="status"`, Schloss, „Von <Name> übernommen seit <Zeit>", ggf. „Zurückgeben"); in Liste, Kacheln
+  und Dashboard-Karten die Marke „übernommen · <Vorname>". Der Name kommt aus dem Konto (gelöscht: „ehemaliges Konto"),
+  nie die E-Mail, immer escaped. Neues Farb-Token `accent-rand` (Light/Dark) für den Rand des Bands.
+- **Lokal ausprobieren:** `./dev demo` legt das Demo-Modul „Anfragen" (`demo-anfragen`) mit vier Gästeanfragen an —
+  Fachtabelle im Schema `demo`, nur lokal (`scripts/dev/demo-anfragen.ts`, nie im Image, nie in einer Migration).
+  `./dev vorschau` legt dazu ihr Vorschau-Konto an, damit „Übernehmen" dort geht.
+
+Getestet in `test/vorgang-sperre-datenbank.test.ts` (Tabelle und Speicher: Unique, Unveränderlichkeit, nie löschen,
+CHECK, zehn gleichzeitige Übernahmen → genau eine, Rückgaberechte, Protokoll), `test/vorgang-sperre-seiten-datenbank.test.ts`
+(Routen und Oberfläche: Tor, CSRF, Eingriff, Rolle, unbekannte `id`, Escaping), `test/intern-vorgaenge-datenbank.test.ts`
+(Agenten-API) und `test/layout.test.ts` (Band, Knopf und Marke ohne Inline-Stil).
