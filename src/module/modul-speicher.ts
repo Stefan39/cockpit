@@ -28,6 +28,7 @@ import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { BETREUER_ZUGRIFF_STANDARD, istBetreuerZugriff, JUENGSTER_ZUGRIFF, type BetreuerZugriff } from './betreuer-zugriff.js';
 import { kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
 import { fachVersionPruefen } from './fach-migration.js';
+import { manifestPruefen, type ModulManifest } from './manifest/schema.js';
 import { katalogPruefen } from './registry.js';
 
 export function pruefsummeBerechnen(rohtext: string): string {
@@ -170,6 +171,8 @@ export interface AktivesModul {
   readonly eingespieltAm: Date;
   /** Was der Kunde dem Betreuer an diesem Modul freigegeben hat (COPI-134); bei `art: betrieb` ohne Bedeutung. */
   readonly betreuerZugriff: BetreuerZugriff;
+  /** Das eingespielte Manifest (COPI-258); bei einer Bestandszeile vor 1.9.0 nicht gesetzt (siehe `manifest/registry.ts`). */
+  readonly manifest?: ModulManifest;
 }
 
 /**
@@ -178,8 +181,8 @@ export interface AktivesModul {
  * (ADR); ein Cache widerspräche genau dem.
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
-  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
-    `SELECT m.kennung, m.version::int AS version, m.block, m.eingespielt_am, z.stufe AS betreuer_zugriff
+  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
+    `SELECT m.kennung, m.version::int AS version, m.block, m.manifest, m.eingespielt_am, z.stufe AS betreuer_zugriff
        FROM cockpit.modul m
        LEFT JOIN (${JUENGSTER_ZUGRIFF}) z ON z.modul_kennung = m.kennung
       WHERE m.aktiv = true
@@ -192,12 +195,14 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
     if (!geprueft.ok) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${geprueft.grund}`);
     }
-    return {
-      kennung: zeile.kennung,
-      version: zeile.version,
-      block: geprueft.block,
-      eingespieltAm: zeile.eingespielt_am,
-      betreuerZugriff: istBetreuerZugriff(zeile.betreuer_zugriff) ? zeile.betreuer_zugriff : BETREUER_ZUGRIFF_STANDARD,
-    };
+    const betreuerZugriff = istBetreuerZugriff(zeile.betreuer_zugriff) ? zeile.betreuer_zugriff : BETREUER_ZUGRIFF_STANDARD;
+    if (zeile.manifest === null) {
+      return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
+    }
+    const manifest = manifestPruefen(zeile.manifest);
+    if (!manifest.ok) {
+      throw new Error(`Aktives Modul ${zeile.kennung} hat ein ungültiges Manifest: ${manifest.grund}`);
+    }
+    return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff, manifest: manifest.manifest };
   });
 }

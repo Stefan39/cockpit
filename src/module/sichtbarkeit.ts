@@ -30,9 +30,14 @@ interface Meldung {
   warn(objekt: { grund: string }, nachricht: string): void;
 }
 
+/** Sitzung und aktiver zweiter Faktor: die Grundbedingung für alles, was ein Zugang im Cockpit sieht. */
+export function angemeldetMitFaktor(zugang: Zugang | undefined): zugang is Zugang {
+  return zugang !== undefined && zugang.angemeldet === true && zugang.zweiterFaktorAktiv === true;
+}
+
 /** Darf dieser Zugang dieses Modul sehen? Ohne Sitzung oder ohne aktiven zweiten Faktor: nie. */
 export function modulZugriffErlaubt(zugang: Zugang | undefined, modul: SichtbaresModul): boolean {
-  if (zugang === undefined || zugang.angemeldet !== true || zugang.zweiterFaktorAktiv !== true) {
+  if (!angemeldetMitFaktor(zugang)) {
     return false;
   }
   if (zugang.rolle === ROLLE_BETREUER) {
