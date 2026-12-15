@@ -167,7 +167,11 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(badge(html)).toBe(0);
       expect(html).toContain('data-posteingang');
-      expect(html).toContain('Alles gelesen.');
+      // Ohne Ungelesenes zeigt die Glocke die letzten Einträge (COPI-259): hier die alte Mail, als gelesen.
+      expect(html).toContain('· alles gelesen');
+      expect(html).toContain('Alte Anfrage');
+      expect(html).toMatch(/posteingang-eintrag-gelesen[^]*?Alte Anfrage/);
+      expect(html).not.toContain('posteingang-punkt');
       const stand = await pool.query(`SELECT quelle FROM cockpit.posteingang_stand WHERE benutzer_id = $1 ORDER BY quelle`, [CARLA.id]);
       expect(stand.rows.map((zeile: { quelle: string }) => zeile.quelle)).toEqual(['meldungen', 'modul:postfach-test']);
     });
@@ -181,13 +185,15 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(badge(html)).toBe(1);
       expect(nachrichtenZahl(html)).toBe(1);
-      expect(html).toContain('Mails · 1');
+      expect(html).toContain('Nachrichten · 1');
       expect(html).toContain('href="/module/postfach-test/neu?von=nachrichten"');
       expect(html).toContain('&lt;b&gt;Angebot&lt;/b&gt; Relaunch');
       expect(html).toContain('Bitte &lt;script&gt;alert(1)&lt;/script&gt; um Rückruf');
       expect(html).not.toContain('<script>alert(1)</script>');
       expect(html).toContain('vor 12 Min.');
-      expect(html).not.toContain('Alte Anfrage');
+      // Das Gelesene steht unter dem Ungelesenen, ohne Punkt.
+      expect(html.indexOf('Angebot')).toBeLessThan(html.indexOf('Alte Anfrage'));
+      expect(html.match(/posteingang-punkt/g)).toHaveLength(1);
     });
 
     it('markiert eine Mail als gelesen, sobald ihre Detailseite offen war — schon in deren eigener Navigation', async () => {

@@ -119,6 +119,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /icons/:datei': 'immer',
   'GET /favicon.ico': 'immer',
   'GET /pwa.js': 'geschuetzt',
+  'GET /dashboard.js': 'geschuetzt',
   'POST /push/abo': 'geschuetzt',
   'POST /push/abmelden': 'geschuetzt',
   'POST /push/geraete/:id/entfernen': 'geschuetzt',
@@ -182,6 +183,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /darstellung': 'geschuetzt',
   'GET /mehr': 'geschuetzt',
   'GET /meldungen': 'geschuetzt',
+  'GET /benachrichtigungen': 'geschuetzt',
   'GET /chat': 'geschuetzt',
   'POST /chat': 'geschuetzt',
   'GET /chat/team': 'geschuetzt',
@@ -192,6 +194,19 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /chat/postfach/:kennung': 'geschuetzt',
   'GET /posteingang': 'geschuetzt',
   'POST /posteingang/gelesen': 'geschuetzt',
+  // Ein Widget der Dashboards als Fragment (COPI-259); Katalog und Dashboard prüft der Handler.
+  'GET /widget/:schluessel': 'geschuetzt',
+  // Die Dashboards (COPI-259): Sichtbarkeit und Recht am Dashboard prüft der Handler (neutrale 404).
+  'GET /dashboard/:id': 'geschuetzt',
+  'GET /dashboard/:id/bearbeiten': 'geschuetzt',
+  'POST /dashboard': 'geschuetzt',
+  'POST /dashboard/start': 'geschuetzt',
+  'POST /dashboard/:id/widget': 'geschuetzt',
+  'POST /dashboard/:id/widget/:wid': 'geschuetzt',
+  'POST /dashboard/:id/teilen': 'geschuetzt',
+  'POST /dashboard/:id/entfernen': 'geschuetzt',
+  'GET /verwaltung/system/dashboards': 'geschuetzt',
+  'POST /verwaltung/system/dashboards': 'geschuetzt',
   'GET /anmelden': 'oeffentlich',
   'POST /anmelden': 'oeffentlich',
   'GET /anmelden/code': 'oeffentlich',
@@ -303,6 +318,8 @@ export function beispielPfad(muster: string): string {
     .replace(':token', 'beispiel-token')
     .replace(':datei', 'beispiel.css')
     .replace(':kennung', 'beispiel-kennung')
+    .replace(':schluessel', 'kern.meldungen-letzte')
+    .replace(':wid', 'beispiel-wid')
     .replace(':id', 'beispiel-id')
     .replace('*', 'beispiel');
 }

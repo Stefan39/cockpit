@@ -1,0 +1,56 @@
+# Benachrichtigungen
+
+[Zurück zum Handbuch](../README.md)
+
+Die Glocke oben rechts zeigt, was neu ist: Chat-Nachrichten, Mails und andere Zeilen aus den Postfächern der Module und
+Meldungen aus dem Betrieb. Die Seite **Benachrichtigungen** (`/benachrichtigungen`) zeigt dasselbe vollständig und mit
+Filtern.
+
+## Die Glocke
+
+- **Die Zahl** an der Glocke zählt alles Ungelesene (über 99 steht „99+").
+- **Reiter:** „Alle", „Nachrichten" (Chat, Mails der Module, offene Freigaben) und „Meldungen". Die Zahl im Reiter ist das
+  Ungelesene dort. Die Reiter erscheinen, sobald die Seite geladen ist; mit den Pfeiltasten wechseln Sie zwischen ihnen.
+- **Reihenfolge:** Ungelesenes steht oben (mit Punkt, Titel fett), darunter die jüngsten schon gelesenen Einträge. Gibt es
+  nichts Ungelesenes, zeigt die Glocke die letzten Einträge.
+- **Alle als gelesen** setzt den Lesestand für Chat, Meldungen und alle Postfächer, die Sie sehen. Nur dieser Knopf und das
+  Öffnen der jeweiligen Seite markieren etwas als gelesen; die Seite Benachrichtigungen tut es nie.
+- **Alle Benachrichtigungen** unten in der Glocke führt zur Seite; daneben stehen die Wege zu Chat und Meldungen.
+
+## Die Seite Benachrichtigungen
+
+Eine Liste, neueste zuerst, höchstens 100 Einträge. Jede Zeile zeigt Titel, Art („Nachricht" oder „Meldung"), Herkunft und
+Zeit und führt aufs Ziel: Chat-Nachrichten in den Chat (so bleibt auch der Koordinator erreichbar), Meldungen auf die
+Seite Meldungen, Mails und andere Zeilen auf ihre Detailseite.
+
+Das Formular filtert, ohne dass Skript nötig ist (es sendet eine normale Anfrage, die Adresse lässt sich speichern):
+
+| Feld | Werte |
+| --- | --- |
+| Art | Nachrichten, Meldungen |
+| Quelle | Chat, Meldungen, Postfächer der Module |
+| Modul | ein Postfach, das Sie sehen dürfen |
+| Status | Gelesen, Ungelesen |
+| Von / Bis | Tage, einschließlich; ein Datum in der Zukunft gilt als heute, liegt „Von" nach „Bis", tauschen beide die Plätze |
+
+Unbekannte Werte in der Adresse werden ignoriert. „Ungelesen" heißt: neuer als Ihr Lesestand der jeweiligen Quelle (bei
+Postfächern zusätzlich: die Zeile war noch nicht geöffnet).
+
+## Was Sie sehen
+
+Dieselben Regeln wie auf den Seiten dahinter, keine zweiten:
+
+- **Chat** nur mit dem Recht zum Chatten; eigene Nachrichten fehlen.
+- **Meldungen:** der Betreuer sieht jeden Wechsel mit Rohbefund; alle anderen nur kundensichtbare im Klartext.
+- **Postfächer:** nur Module, die Sie öffnen dürfen. Ein Betreuer sieht ein Fachmodul erst, wenn der Betriebs-Admin es
+  freigegeben hat.
+
+Alles wird als Text angezeigt, nichts darin wird zum Link.
+
+## Grenzen
+
+Die Meldungen werden aus den jüngsten 200 Wechseln gefiltert, jedes Postfach aus seinen jüngsten 200 Zeilen. Wer weiter
+zurück sucht, findet es auf der Seite der Quelle. Die Tage von „Von" und „Bis" gelten in UTC.
+
+Getestet in `test/benachrichtigungen.test.ts` (Filter), `test/benachrichtigungen-datenbank.test.ts` (Liste, Filter,
+Lesestand, Sichten, Seite) und `test/posteingang.test.ts` (Glocke, Reiter).

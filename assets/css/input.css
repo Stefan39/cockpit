@@ -689,6 +689,75 @@
     @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[13px] font-normal text-ink no-underline hover:border-field-line;
   }
 
+  /*
+   * Die Dashboards aus Widgets (COPI-259, E2): ein Raster ohne Koordinaten, mobil eine Spalte, ab md zwei, ab xl drei;
+   * `grid-auto-flow: dense` füllt Lücken. Die Größe kommt als Klasse `widget-<b>x<h>` (kein `style=`, CSP). Breiten
+   * werden je Stufe auf die Spalten gekappt: ein 3er-Widget ist mobil 1, ab md 2 und erst ab xl 3 breit.
+   */
+  .dashboard-flaeche {
+    @apply grid min-w-0 content-start gap-4;
+  }
+
+  .dashboard-kopf {
+    @apply flex flex-wrap items-center justify-between gap-3;
+  }
+
+  .dashboard-auswahl {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .dashboard-reiter {
+    @apply rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-ink-2 no-underline hover:border-accent aria-[current=true]:border-accent aria-[current=true]:text-accent;
+  }
+
+  .dashboard-raster {
+    @apply grid min-w-0 grid-flow-row-dense auto-rows-[minmax(10rem,auto)] grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3;
+  }
+
+  .widget {
+    @apply min-w-0 rounded-[14px] border border-line bg-surface p-4;
+  }
+
+  .widget[data-widget-fehler] {
+    @apply border-warn;
+  }
+
+  .widget-platzhalter {
+    @apply grid content-start gap-2.5;
+  }
+
+  .widget-karte {
+    @apply grid content-start gap-3;
+  }
+
+  .widget-gezogen {
+    @apply opacity-50;
+  }
+
+  .widget-1x1 {
+    @apply col-span-1 row-span-1;
+  }
+
+  .widget-2x1 {
+    @apply col-span-1 row-span-1 md:col-span-2;
+  }
+
+  .widget-3x1 {
+    @apply col-span-1 row-span-1 md:col-span-2 xl:col-span-3;
+  }
+
+  .widget-1x2 {
+    @apply col-span-1 row-span-2;
+  }
+
+  .widget-2x2 {
+    @apply col-span-1 row-span-2 md:col-span-2;
+  }
+
+  .widget-3x2 {
+    @apply col-span-1 row-span-2 md:col-span-2 xl:col-span-3;
+  }
+
   /* Drei gleich breite Spalten ab lg: Kennzahlen-Karte, Woche, „Letzte Meldungen" (COPI-122). */
   .dashboard-reihe {
     @apply grid min-w-0 gap-6 lg:grid-cols-3 lg:items-stretch;
@@ -2524,7 +2593,7 @@
     @apply cursor-pointer rounded-full border border-line bg-surface px-[11px] py-[5px] text-xs font-semibold text-ink-2 hover:bg-page;
   }
 
-  .posteingang-chip[aria-pressed='true'] {
+  .posteingang-chip[aria-selected='true'] {
     @apply border-accent-soft bg-accent-soft text-accent;
   }
 
@@ -2536,11 +2605,17 @@
     @apply border-t border-line;
   }
 
-  .posteingang-liste[data-filter='chat'] li:not([data-quelle='chat']),
-  .posteingang-liste[data-filter='postfach'] li:not([data-quelle='postfach']),
-  .posteingang-liste[data-filter='meldung'] li:not([data-quelle='meldung']),
-  .posteingang-liste[data-filter='freigabe'] li:not([data-quelle='freigabe']) {
+  .posteingang-liste[data-reiter='nachrichten'] li:not([data-gruppe='nachrichten']),
+  .posteingang-liste[data-reiter='meldungen'] li:not([data-gruppe='meldungen']) {
     @apply hidden;
+  }
+
+  .posteingang-eintrag-gelesen {
+    @apply text-ink-2;
+  }
+
+  .posteingang-eintrag-gelesen .posteingang-titel {
+    @apply font-semibold;
   }
 
   .posteingang-eintrag {
@@ -2672,6 +2747,43 @@
 
   .chip[aria-current='true'] {
     @apply border-primary bg-primary text-on-primary hover:bg-primary;
+  }
+
+  /* Benachrichtigungen (COPI-259): Filter als Raster über der Liste der Meldungen; je Zeile ein Link aufs Ziel. */
+  .benachrichtigungen-seite {
+    @apply grid min-w-0 max-w-[760px] gap-4.5;
+  }
+
+  .benachrichtigungen-filter {
+    @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-3;
+  }
+
+  .benachrichtigungen-filter .knopf-reihe {
+    @apply sm:col-span-2 lg:col-span-3;
+  }
+
+  .benachrichtigungen-zeile {
+    @apply flex items-start gap-3 border-line py-3.5 text-ink no-underline hover:bg-page lg:px-4.5;
+  }
+
+  li + li > .benachrichtigungen-zeile {
+    @apply border-t;
+  }
+
+  .benachrichtigungen-punkt {
+    @apply mt-[7px] size-[7px] shrink-0 rounded-full;
+  }
+
+  .benachrichtigungen-punkt-neu {
+    @apply bg-accent;
+  }
+
+  .benachrichtigungen-titel {
+    @apply block text-[13px] text-ink [overflow-wrap:anywhere];
+  }
+
+  .benachrichtigungen-titel-neu {
+    @apply font-bold;
   }
 
   .meldungen-liste {

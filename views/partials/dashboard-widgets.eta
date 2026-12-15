@@ -1,0 +1,58 @@
+<%/*
+  Ein Dashboard als Raster (COPI-259, E1/E2): Kopf mit Titel, Auswahl der Dashboards, „Bearbeiten" (nur wer darf) und
+  „Als Start" (nur, wenn es nicht schon das Start-Dashboard ist), darunter je Widget ein Platzhalter. `dashboard.js` lädt
+  jeden Platzhalter einzeln (`data-widget-src`); ohne JavaScript führt ein Link zum Fragment. Die Größe kommt als Klasse
+  `widget-<b>x<h>` (kein `style=`). Angabe: `bereich` aus `dashboardBereich` (`titel`, `id`, `widgets` mit `src`, `titel`,
+  `groesse`, `auswahl`, `bearbeitenHref`, `istStart`). Unter dem Raster: ein eigenes Dashboard anlegen.
+*/%>
+<% const b = it.bereich; %>
+<section class="dashboard-flaeche" aria-labelledby="dashboard-titel">
+  <div class="dashboard-kopf">
+    <h2 id="dashboard-titel"><%= b.titel %></h2>
+    <div class="knopf-reihe">
+      <% if (b.bearbeitenHref) { %>
+      <a href="<%= b.bearbeitenHref %>" class="knopf knopf-sekundaer">Bearbeiten<span class="sr-only">: <%= b.titel %></span></a>
+      <% } %>
+      <% if (!b.istStart && b.id !== undefined) { %>
+      <form method="post" action="/dashboard/start">
+        <input type="hidden" name="dashboard" value="<%= b.id %>" />
+        <button type="submit" class="knopf knopf-sekundaer">Als Start-Dashboard<span class="sr-only">: <%= b.titel %></span></button>
+      </form>
+      <% } %>
+    </div>
+  </div>
+  <% if (b.auswahl.length > 1) { %>
+  <nav aria-label="Dashboards">
+    <ul class="dashboard-auswahl">
+      <% for (const eintrag of b.auswahl) { %>
+      <li><a href="<%= eintrag.href %>" class="dashboard-reiter"<% if (eintrag.aktuell) { %> aria-current="true"<% } %>><%= eintrag.titel %></a></li>
+      <% } %>
+    </ul>
+  </nav>
+  <% } %>
+  <% if (b.widgets.length === 0) { %>
+  <p class="hilfe">Auf diesem Dashboard ist kein Widget, das Sie sehen dürfen.</p>
+  <% } else { %>
+  <div class="dashboard-raster">
+    <% for (const widget of b.widgets) { %>
+    <div class="widget widget-<%= widget.groesse %>" data-widget-src="<%= widget.src %>" aria-busy="true">
+      <section class="widget-platzhalter" aria-label="<%= widget.titel %>">
+        <h2><%= widget.titel %></h2>
+        <p class="hilfe" data-widget-status>Wird geladen …</p>
+        <noscript><a href="<%= widget.src %>"><%= widget.titel %> öffnen</a></noscript>
+      </section>
+    </div>
+    <% } %>
+  </div>
+  <% } %>
+  <details class="klappbereich">
+    <summary class="klappbereich-kopf"><h2>Neues Dashboard</h2><span class="aufklapp-pfeil aufklapp-rechts" aria-hidden="true"></span></summary>
+    <div class="klappbereich-inhalt">
+      <form method="post" action="/dashboard" class="formular">
+        <%~ include('./feld', { id: 'dashboard-neu-titel', name: 'titel', label: 'Titel', maxlength: 60, hilfe: 'Ein eigenes Dashboard; teilen können Sie es danach mit Rollen.' }) %>
+        <div class="knopf-reihe"><%~ include('./knopf', { text: 'Anlegen' }) %></div>
+      </form>
+    </div>
+  </details>
+</section>
+<script type="module" src="/dashboard.js"></script>

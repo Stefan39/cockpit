@@ -30,6 +30,8 @@ export interface NavEintragAnsicht {
   readonly aktuell: boolean;
   /** Die Zahl am Eintrag; `undefined` bei null. */
   readonly zahl: number | undefined;
+  /** Was die Zahl zählt, als Klartext für Screenreader („offen" bei Freigaben, sonst „ungelesen"); nur mit `zahl`. */
+  readonly zahlWort?: 'offen' | 'ungelesen';
   /** Der Hinweispunkt „Update installierbar" (COPI-140); nur „Verwaltung" kann ihn tragen. */
   readonly punkt?: boolean;
 }
@@ -101,16 +103,20 @@ function pfadOhneAbfrage(pfad: string): string {
   return ende === -1 ? pfad : pfad.slice(0, ende);
 }
 
-function zahlAn(eintrag: MenueEintrag, zugang: Zugang): number | undefined {
-  const zahl = eintrag.modul === KERN_KENNUNG && eintrag.pfad === HREF_FREIGABEN ? zugang.freigaben?.offen : eintrag.badge ? zugang.posteingang?.postfaecher[eintrag.modul] : undefined;
-  return zahl !== undefined && zahl > 0 ? zahl : undefined;
+/** Die Zahl am Eintrag und was sie zählt: bei „Freigaben" die offenen Entwürfe, bei Modulen mit `badge` das Ungelesene. */
+function zahlAn(eintrag: MenueEintrag, zugang: Zugang): Pick<NavEintragAnsicht, 'zahl' | 'zahlWort'> {
+  const freigaben = eintrag.modul === KERN_KENNUNG && eintrag.pfad === HREF_FREIGABEN;
+  const zahl = freigaben ? zugang.freigaben?.offen : eintrag.badge ? zugang.posteingang?.postfaecher[eintrag.modul] : undefined;
+  return zahl !== undefined && zahl > 0 ? { zahl, zahlWort: freigaben ? 'offen' : 'ungelesen' } : { zahl: undefined };
 }
 
 type Roh = Omit<NavEintragAnsicht, 'aktuell'>;
 
 /** Die Einträge einer Gruppe samt Zahl, noch ohne Markierung. */
 function rohEintraege(zugang: Zugang | undefined): Roh[][] {
-  return (zugang?.navigation?.gruppen ?? []).map((gruppe) => gruppe.eintraege.map((eintrag) => ({ text: eintrag.text, href: eintrag.pfad, zahl: zugang ? zahlAn(eintrag, zugang) : undefined })));
+  return (zugang?.navigation?.gruppen ?? []).map((gruppe) =>
+    gruppe.eintraege.map((eintrag) => ({ text: eintrag.text, href: eintrag.pfad, ...(zugang ? zahlAn(eintrag, zugang) : { zahl: undefined }) })),
+  );
 }
 
 /**

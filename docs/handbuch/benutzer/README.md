@@ -15,9 +15,11 @@ Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Allt
 ## Dashboard
 
 - [Übersicht](dashboard.md)
+- [Dashboards anlegen, ordnen und teilen](dashboards.md)
 
 ## Glocke und Meldungen
 
+- [Benachrichtigungen](benachrichtigungen.md)
 - [Meldungen](meldungen.md)
 
 ## Ideen

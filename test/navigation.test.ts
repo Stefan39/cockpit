@@ -145,6 +145,13 @@ describe('Zahl am Eintrag', () => {
     expect(offen(0)).toEqual([undefined, undefined, undefined]);
     expect(offen(undefined)).toEqual([undefined, undefined, undefined]);
   });
+
+  it('nennt die Art der Zahl für Screenreader am Eintrag: „offen" bei Freigaben, sonst „ungelesen", ohne Zahl nichts', () => {
+    const nav = navigationFuerZugang('dashboard', zugang('betreuer', { freigaben: { offen: 4 }, posteingang: posteingang({ akquise: 3 }) }));
+
+    expect(nav.gruppen[0]?.eintraege.map((e) => e.zahlWort)).toEqual([undefined, undefined, 'offen']);
+    expect(nav.gruppen[1]?.eintraege.map((e) => e.zahlWort)).toEqual(['ungelesen', undefined]);
+  });
 });
 
 describe('Rest', () => {

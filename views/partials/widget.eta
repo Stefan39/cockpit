@@ -1,0 +1,22 @@
+<%/*
+  Der Rahmen eines Widgets (COPI-259), allein ausgeliefert von `GET /widget/:schluessel`: Kopf mit Titel und optionalem
+  Link („Alle"), darin die Vorlage des Widgets (`vorlage`, aus `widgets.ts`, nie aus der Anfrage) mit ihren `daten`.
+  Bringt eine Vorlage ihren eigenen Kopf mit (`daten.eigenerKopf`: „Letzte Meldungen", die Bereiche der Module), entfällt
+  der des Rahmens. Mit `fehler` der Fehlerzustand: `data-widget-fehler`, ein neutraler Hinweis, keine Daten und kein
+  Grund (der steht im Log). Angaben: `schluessel`, `titel`, `id` (die gespeicherte Widget-ID oder `undefined`),
+  `groesse`, `fehler`, `vorlage`, `daten`. Die Größenklassen des Rasters setzt das Dashboard. Jede Vorlage bekommt
+  `idPraefix` (`widget-<id oder Schlüssel>-`): ihre `id`s kollidieren nicht mit der Seite, die das Fragment einsetzt.
+*/%>
+<section class="grid content-start gap-2.5" aria-label="<%= it.titel %>" data-widget="<%= it.schluessel %>"<% if (it.id !== undefined) { %> data-widget-id="<%= it.id %>"<% } %> data-groesse="<%= it.groesse %>"<% if (it.fehler) { %> data-widget-fehler<% } %>>
+  <% if (it.fehler || !it.daten.eigenerKopf) { %>
+  <div class="abschnitt-zeile">
+    <h2><%= it.titel %></h2>
+    <% if (!it.fehler && it.daten.href) { %><a href="<%= it.daten.href %>" class="abschnitt-link">Alle<span class="sr-only">: <%= it.titel %></span></a><% } %>
+  </div>
+  <% } %>
+  <% if (it.fehler) { %>
+  <%~ include('./hinweis', { art: 'fehler', text: 'Dieses Widget lässt sich gerade nicht laden.' }) %>
+  <% } else { %>
+  <%~ include('./' + it.vorlage, { ...it.daten, idPraefix: `widget-${it.id ?? it.schluessel}-` }) %>
+  <% } %>
+</section>

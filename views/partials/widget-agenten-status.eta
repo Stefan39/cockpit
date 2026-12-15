@@ -1,0 +1,14 @@
+<%/*
+  Kern-Widget „Agenten-Status" (COPI-259): Stand des Inventars und je Agent die Karte der Seite Agenten, in der Sicht
+  des Zugangs (Kennung und Version nur mit `technik_sehen`). Angaben: `agenten` (aus `agentenAnsicht`), `sicht`.
+*/%>
+<% if (it.agenten.karten.length === 0) { %>
+<p class="letzte letzte-leer">Noch kein Inventar gemeldet.</p>
+<% } else { %>
+<p class="stand-inventar">Stand des Inventars: <%= it.agenten.stand %></p>
+<ul class="agenten">
+  <% for (const karte of it.agenten.karten) { %>
+  <%~ include('./agent-karte', { karte, sicht: it.sicht }) %>
+  <% } %>
+</ul>
+<% } %>

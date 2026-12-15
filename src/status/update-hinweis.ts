@@ -16,7 +16,7 @@
  */
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
+import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
 import { betreuerVersionenLesen } from './versionen-speicher.js';
 import { betreuerVersionen, VERSIONS_WACHE } from './versionen.js';
 
@@ -59,6 +59,10 @@ export async function updateInstallierbarLesen(pool: pg.Pool, zugang: Zugang, je
 export function zugangLesenMitUpdateHinweis(basis: ZugangLesen, pool: pg.Pool, jetzt: () => Date = () => new Date()): ZugangLesen {
   return async (request: FastifyRequest): Promise<Zugang> => {
     const zugang = await basis(request);
+    // Ein Fragment ohne Rahmen (Widget, Ereignisstrom) zeigt keine Navigation, also auch keinen Hinweis.
+    if (ohneSeitenrahmen(request)) {
+      return zugang;
+    }
     const [hinweis, installierbar] = await Promise.all([
       updateHinweisLesen(pool, zugang, request.log),
       updateInstallierbarLesen(pool, zugang, jetzt(), request.log),

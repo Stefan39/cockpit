@@ -43,6 +43,11 @@ interface VerlaufZeile {
   readonly wert?: string | null;
 }
 
+/** Ohne `nur` jedes Modul, sonst nur das genannte (das Widget eines Bestandsmoduls, COPI-259). */
+function gewuenscht(kennung: string, nur: string | undefined): boolean {
+  return nur === undefined || kennung === nur;
+}
+
 function istStatus(wert: string): wert is BefundStatus {
   return (BEFUND_STATUS as readonly string[]).includes(wert);
 }
@@ -92,7 +97,7 @@ export async function modulVerlaufLesen(
  * nicht parallel: das Dashboard soll den Pool nicht mit einer Anfrage leerziehen. Ist die Registry nicht lesbar,
  * gilt „kein Modul" — die Übersicht fällt dann auf ihr bisheriges Bild zurück, statt zu scheitern.
  */
-export async function dashboardModuleLesen(pool: pg.Pool, zugang: Zugang | undefined, jetzt: Date, log?: Meldung): Promise<ModulMitKarten[]> {
+export async function dashboardModuleLesen(pool: pg.Pool, zugang: Zugang | undefined, jetzt: Date, log?: Meldung, nur?: string): Promise<ModulMitKarten[]> {
   let module;
   try {
     module = await aktiveModule(pool);
@@ -103,7 +108,7 @@ export async function dashboardModuleLesen(pool: pg.Pool, zugang: Zugang | undef
   const ergebnis: ModulMitKarten[] = [];
   for (const modul of module) {
     // Kennzahlen-Module (COPI-98) haben keine Zeilen mit Zustand: ihre Karte liest `kennzahlenKartenLesen`.
-    if (modul.block.uebersicht === undefined || modul.block.ansicht !== ANSICHT_LISTE_DETAIL || !modulZugriffErlaubt(zugang, modul)) {
+    if (modul.block.uebersicht === undefined || modul.block.ansicht !== ANSICHT_LISTE_DETAIL || !modulZugriffErlaubt(zugang, modul) || !gewuenscht(modul.kennung, nur)) {
       continue;
     }
     const liste = await modulListeLesen(pool, modul.kennung, modul.block, log);
@@ -125,7 +130,7 @@ export async function dashboardModuleLesen(pool: pg.Pool, zugang: Zugang | undef
  * des laufenden Monats, der Vormonat, die letzten 30 Tage und die Hinweise. Nacheinander gelesen wie oben; ist die
  * Registry nicht lesbar, gibt es keine Karten. Sortiert nach `reihenfolge`, dann nach Titel.
  */
-export async function kennzahlenKartenLesen(pool: pg.Pool, zugang: Zugang | undefined, jetzt: Date, log?: Meldung): Promise<KennzahlenKarte[]> {
+export async function kennzahlenKartenLesen(pool: pg.Pool, zugang: Zugang | undefined, jetzt: Date, log?: Meldung, nur?: string): Promise<KennzahlenKarte[]> {
   let module;
   try {
     module = await aktiveModule(pool);
@@ -138,7 +143,7 @@ export async function kennzahlenKartenLesen(pool: pg.Pool, zugang: Zugang | unde
   const karten: KennzahlenKarte[] = [];
   for (const modul of module) {
     const { block, kennung } = modul;
-    if (block.uebersicht === undefined || block.ansicht !== ANSICHT_KENNZAHLEN || !modulZugriffErlaubt(zugang, modul)) {
+    if (block.uebersicht === undefined || block.ansicht !== ANSICHT_KENNZAHLEN || !modulZugriffErlaubt(zugang, modul) || !gewuenscht(kennung, nur)) {
       continue;
     }
     const daten = await kennzahlenKarteLesen(pool, kennung, block, spannen, log);

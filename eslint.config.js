@@ -43,6 +43,10 @@ export default tseslint.config(
         EventSource: 'readonly',
         Notification: 'readonly',
         FileReader: 'readonly',
+        // Dashboards (COPI-259): Zeitlimit je Widget.
+        AbortController: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
       },
     },
   },

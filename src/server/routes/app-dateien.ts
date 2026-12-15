@@ -9,6 +9,7 @@
  *     Ohne Hash (`/icons/icon-512.png`, wie es installierte Apps kennen) immer das aktuelle, `no-cache`.
  *   * `GET /favicon.ico` — das Favicon (PNG), für Browser, die ohne Verweis danach fragen.
  *   * `GET /pwa.js` — meldet den Service Worker an und zeigt den Stand der Benachrichtigungen (nur angemeldet).
+ *   * `GET /dashboard.js` — lädt die Widgets der Dashboards einzeln nach und verdrahtet das Ziehen (COPI-259, nur angemeldet).
  *
  * Manifest, Service Worker und Symbole stehen vor dem Tor (`APP_DATEIEN` in `zwei-faktor-tor.ts`): der Browser holt das
  * Manifest ohne Cookie. Sie enthalten nichts außer dem Namen der Instanz, den ohnehin jede Seite trägt.
@@ -54,6 +55,7 @@ export function registriereAppDateien(app: FastifyInstance, instanzName: string 
   // Der Service Worker: nie lange zwischengespeichert, sonst käme eine neue Fassung erst Tage später an.
   skriptAusliefern(app, '/sw.js', skriptLesen('sw.js'));
   skriptAusliefern(app, '/pwa.js', skriptLesen('pwa.js'));
+  skriptAusliefern(app, '/dashboard.js', skriptLesen('dashboard.js'));
 
   async function symbolSenden(reply: FastifyReply, datei: SymbolDatei, hash: string | undefined): Promise<FastifyReply> {
     const { satz } = await symbole.aktuell();

@@ -2,7 +2,9 @@
   Der Posteingang im Kopf jeder angemeldeten Seite (COPI-112, freigegebener Entwurf): rechts oben ein Knopf mit dem
   Posteingangs-Symbol und der Zahl alles Ungelesenen; er klappt die Liste der jüngsten Einträge auf (am Desktop als
   Panel unter dem Knopf, mobil als Blatt von unten). Ohne Skript ein `<details>`: Auf- und Zuklappen geht trotzdem, nur
-  die Filter (Alle, Chat, Mails, Meldungen) blendet erst `pwa.js` ein.
+  die Reiter (Alle, Nachrichten, Meldungen; COPI-259) blendet erst `pwa.js` ein. Die Liste zeigt das Ungelesene oben und
+  darunter die jüngsten gelesenen Einträge (`gelesene`); ohne Ungelesenes sind es die letzten Einträge. Chat, Mails und
+  Freigaben gehören zu „Nachrichten", Befunde zu „Meldungen".
 
   Offene Freigaben (COPI-90) stehen als Aufgabe oben, warm getönt und ohne Ungelesen-Punkt.
 
@@ -23,22 +25,23 @@
       <h2 id="posteingang-titel">Posteingang <span><%= p.gesamt > 0 ? `· ${p.gesamt} ungelesen` : '· alles gelesen' %></span></h2>
       <button type="button" class="posteingang-zu" aria-label="Schließen" data-posteingang-schliessen><%~ include('./symbol', { name: 'schliessen' }) %></button>
     </div>
-    <% if (p.gesamt > 0) { %>
-    <div class="posteingang-filter" role="group" aria-label="Filter" data-posteingang-filter hidden>
-      <button type="button" class="posteingang-chip" aria-pressed="true" data-filter="">Alle · <%= zahl(p.gesamt) %></button>
-      <% if (p.zahlen.freigabe > 0) { %><button type="button" class="posteingang-chip" aria-pressed="false" data-filter="freigabe">Freigaben · <%= zahl(p.zahlen.freigabe) %></button><% } %>
-      <% if (p.zahlen.chat > 0) { %><button type="button" class="posteingang-chip" aria-pressed="false" data-filter="chat">Chat · <%= zahl(p.zahlen.chat) %></button><% } %>
-      <% if (p.zahlen.postfach > 0) { %><button type="button" class="posteingang-chip" aria-pressed="false" data-filter="postfach">Mails · <%= zahl(p.zahlen.postfach) %></button><% } %>
-      <% if (p.zahlen.meldung > 0) { %><button type="button" class="posteingang-chip" aria-pressed="false" data-filter="meldung">Meldungen · <%= zahl(p.zahlen.meldung) %></button><% } %>
+    <% const gruppe = (quelle) => (quelle === 'meldung' ? 'meldungen' : 'nachrichten') %>
+    <% const reiter = [['alle', 'Alle', p.gesamt], ['nachrichten', 'Nachrichten', p.zahlen.freigabe + p.zahlen.chat + p.zahlen.postfach], ['meldungen', 'Meldungen', p.zahlen.meldung]] %>
+    <% const zeilen = [...p.eintraege.map((eintrag) => ({ eintrag, neu: true })), ...(p.gelesene ?? []).map((eintrag) => ({ eintrag, neu: false }))] %>
+    <% if (zeilen.length > 0) { %>
+    <div class="posteingang-filter" role="tablist" aria-label="Benachrichtigungen" data-posteingang-reiter hidden>
+      <% for (const [kennung, text, anzahl] of reiter) { %>
+      <button type="button" role="tab" class="posteingang-chip" aria-selected="<%= kennung === 'alle' %>" tabindex="<%= kennung === 'alle' ? 0 : -1 %>" data-reiter="<%= kennung %>"><%= text %><% if (anzahl > 0) { %> · <%= zahl(anzahl) %><% } %></button>
+      <% } %>
     </div>
     <ul class="posteingang-liste" data-posteingang-liste>
-      <% for (const eintrag of p.eintraege) { %>
-      <li data-quelle="<%= eintrag.quelle %>">
-        <a href="<%= eintrag.href %>" class="posteingang-eintrag<% if (eintrag.quelle === 'freigabe') { %> posteingang-eintrag-aufgabe<% } %>">
+      <% for (const { eintrag, neu } of zeilen) { %>
+      <li data-quelle="<%= eintrag.quelle %>" data-gruppe="<%= gruppe(eintrag.quelle) %>">
+        <a href="<%= eintrag.href %>" class="posteingang-eintrag<% if (eintrag.quelle === 'freigabe') { %> posteingang-eintrag-aufgabe<% } %><% if (!neu) { %> posteingang-eintrag-gelesen<% } %>">
           <span class="posteingang-art posteingang-art-<%= eintrag.quelle %><% if (eintrag.rot) { %> posteingang-art-rot<% } %>"><%~ include('./symbol', { name: { freigabe: 'senden', chat: 'chat', postfach: 'mail', meldung: 'glocke' }[eintrag.quelle] }) %></span>
           <span class="posteingang-text">
             <span class="posteingang-meta"><span><%= eintrag.herkunft %></span><span><%= eintrag.zeit %></span></span>
-            <span class="posteingang-titel"><% if (eintrag.quelle !== 'freigabe') { %><span class="posteingang-punkt" aria-hidden="true"></span><% } %><span><%= eintrag.titel %></span></span>
+            <span class="posteingang-titel"><% if (neu && eintrag.quelle !== 'freigabe') { %><span class="posteingang-punkt" aria-hidden="true"></span><% } %><span><%= eintrag.titel %></span></span>
             <% if (eintrag.anriss) { %><span class="posteingang-anriss"><%= eintrag.anriss %></span><% } %>
           </span>
         </a>
@@ -54,7 +57,7 @@
         <button type="submit" class="posteingang-alle"><%~ include('./symbol', { name: 'haken' }) %><span>Alle als gelesen</span></button>
       </form>
       <% } %>
-      <span class="posteingang-links"><% if (p.gesamt > p.eintraege.length) { %><%= p.eintraege.length %> von <%= p.gesamt %> · <% } %><a href="/chat">Nachrichten</a> · <a href="/meldungen">Meldungen</a></span>
+      <span class="posteingang-links"><% if (p.gesamt > p.eintraege.length) { %><%= p.eintraege.length %> von <%= p.gesamt %> · <% } %><a href="/benachrichtigungen">Alle Benachrichtigungen</a> · <a href="/chat">Chat</a> · <a href="/meldungen">Meldungen</a></span>
     </div>
   </section>
 </details>

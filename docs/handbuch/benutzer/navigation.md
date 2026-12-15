@@ -44,7 +44,7 @@ Danach steht der Fokus wieder auf dem Menüknopf, so lässt sich die Schublade a
 
 Rechts oben in der Kopfzeile steht die Glocke mit allem Ungelesenen: Nachrichten, Meldungen und offene Freigaben. Von dort aus
 erreichen Sie auch den Chat und die Meldungen; beide stehen nicht mehr in der Navigation. Mehr dazu unter
-[Meldungen](meldungen.md) und [Chat](chat.md).
+[Benachrichtigungen](benachrichtigungen.md), [Meldungen](meldungen.md) und [Chat](chat.md).
 
 ## Alte Adressen
 

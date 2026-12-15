@@ -198,6 +198,7 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     // Und die Einstellungen der Navigation (COPI-259).
     await client.query('DELETE FROM cockpit.nav_gruppe');
     await client.query('DELETE FROM cockpit.nav_modul_gruppe');
+    await dashboardsAbraeumen(client);
     await client.query('DELETE FROM cockpit."user"');
     await client.query('COMMIT');
   } catch (fehler) {
@@ -433,6 +434,54 @@ export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: str
      VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,
     [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text), aktiv],
   );
+}
+
+/** Die View der Dashboard-Tests (COPI-259): genug für Liste, Übersicht und Katalogprüfung. */
+export const DASHBOARD_TEST_VIEW = `CREATE OR REPLACE VIEW cockpit.v_modul_dash_test AS
+  SELECT '1'::text AS id, 'Kühlhaus'::text AS titel, 'gelb'::text AS status, now() AS aktualisiert_am, 'Temperatur steigt'::text AS text`;
+
+/**
+ * Ein Modul mit `uebersicht:` für die Dashboard-Tests (COPI-259), direkt in die Registry geschrieben. Ohne `manifestView`
+ * eine Bestandszeile (Widget `<kennung>.uebersicht`), mit ihr ein Manifest mit dem einen Widget `<kennung>.zahlen` über
+ * diese View. Die Views legt der Test an (`DASHBOARD_TEST_VIEW`).
+ */
+export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string): Promise<void> {
+  const text = [
+    `kennung: ${kennung}`,
+    `art: ${art}`,
+    `menuename: "Modul ${kennung}"`,
+    'ansicht: liste-detail',
+    'view: v_modul_dash_test',
+    'spalten:',
+    '  - { name: titel, label: "Titel" }',
+    '  - { name: text, label: "Text" }',
+    `rollen: [${rollen}]`,
+    'eingriffe: []',
+    'uebersicht:',
+    `  titel: "Übersicht ${kennung}"`,
+    '  kurztext: text',
+    '',
+  ].join('\n');
+  const geprueft = modulBlockAusText(text);
+  if (!geprueft.ok) {
+    throw new Error(geprueft.grund);
+  }
+  const manifest =
+    manifestView === undefined
+      ? null
+      : JSON.stringify({ ...manifestAusBlock(geprueft.block), version: '1.0.0', widgets: [{ kennung: 'zahlen', titel: `Zahlen ${kennung}`, groessen: { min: '1x1', standard: '1x1' }, quelle: { view: manifestView } }] });
+  await pool.query(
+    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+     VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', true, now())`,
+    [kennung, JSON.stringify(geprueft.block), manifest, text, pruefsummeBerechnen(text)],
+  );
+}
+
+/** Räumt die Dashboards ab (COPI-259, Migration 0063): Startwahlen, Widgets, Freigaben, dann die Dashboards selbst. */
+export async function dashboardsAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<void> {
+  for (const tabelle of ['start_dashboard', 'dashboard_widget', 'dashboard_teilen', 'dashboard']) {
+    await db.query(`DELETE FROM cockpit.${tabelle}`);
+  }
 }
 
 /** Räumt alle Betreuer-Zugriffe ab, auch die per Server-Kommando gesetzten (ohne `gesetzt_von`), die `kontenLoeschen` stehen lässt. */

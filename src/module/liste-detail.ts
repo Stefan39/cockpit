@@ -82,7 +82,7 @@ async function katalogAktuell(pruefen: () => Promise<KatalogErgebnis>, kennung: 
 export type LeseZeit = '2s' | '10s';
 
 /** Eine eigene, lesende Transaktion mit kurzem Timeout (siehe Kopf) — nie länger als `zeit` blockierend. */
-async function leseTransaktion<T>(pool: pg.Pool, arbeit: (client: pg.PoolClient) => Promise<T>, zeit: LeseZeit): Promise<T> {
+export async function leseTransaktion<T>(pool: pg.Pool, arbeit: (client: pg.PoolClient) => Promise<T>, zeit: LeseZeit): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN READ ONLY');

@@ -272,6 +272,16 @@ export async function zugangsZustandLesen(
 export type ZugangLesen = (request: FastifyRequest) => Promise<Zugang>;
 
 /**
+ * Anfragen ohne Seitenrahmen (COPI-259): der SSE-Strom `…/ereignisse` und die Widget-Fragmente `/widget/…`. Sie brauchen
+ * Rolle, zweiten Faktor und die Freigaben der Module (aus dem Basis-Zugangsleser), aber weder Glocke noch Navigation,
+ * Update-Hinweis oder Freigabe-Inbox: die lesen die Dekoratoren für sie nicht.
+ */
+export function ohneSeitenrahmen(request: FastifyRequest): boolean {
+  const pfad = request.url.split('?')[0] ?? '';
+  return pfad.endsWith('/ereignisse') || pfad.startsWith('/widget/');
+}
+
+/**
  * Ermittelt den Zugangszustand einer Anfrage: Sitzung über Better Auth,
  * Rolle und zweiter Faktor frisch aus der Datenbank.
  *

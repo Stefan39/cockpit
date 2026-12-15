@@ -1,0 +1,10 @@
+<%/* Ein Auswahlfeld mit Beschriftung. Pflicht: `id`, `name`, `label`, `werte` (je `{ wert, text }`), `aktuell`. Optional: `alle` (Text der leeren Wahl, Standard „Alle"). */%>
+<div class="feld">
+  <label for="<%= it.id %>"><%= it.label %></label>
+  <select id="<%= it.id %>" name="<%= it.name %>" class="eingabe">
+    <option value=""><%= it.alle ?? 'Alle' %></option>
+    <% for (const option of it.werte) { %>
+    <option value="<%= option.wert %>"<% if (option.wert === it.aktuell) { %> selected<% } %>><%= option.text %></option>
+    <% } %>
+  </select>
+</div>
