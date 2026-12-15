@@ -391,6 +391,17 @@ const ZEITPLAN = {
   },
 };
 
+/** Verwaltung → Navigation (COPI-259): zwei Gruppen mit je einem Modul, dazu ein Eingabefehler. */
+const VERWALTUNG_NAVIGATION = {
+  titel: 'Navigation',
+  nav: navBeispiel('verwaltung'),
+  meldung: 'Der Name darf höchstens 30 Zeichen haben.',
+  gruppen: [
+    { kennung: 'betrieb', name: 'Betrieb', offen: true, module: [{ kennung: 'kern', name: 'Kern' }] },
+    { kennung: 'fachlich', name: 'Fachmodule', offen: false, module: [{ kennung: 'lager', name: 'Lager' }] },
+  ],
+};
+
 /** Die Seite Benutzer (COPI-45): ein aktives eigenes Konto, eines mit offener Einrichtung, eine offene Einladung. */
 const BENUTZER = {
   titel: 'Benutzer',
@@ -646,6 +657,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'einladung-fehler.eta': { titel: 'Einrichtung fehlgeschlagen' },
   'einstellungen.eta': EINSTELLUNGEN_BETREUER,
+  'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
   'erststart.eta': {
     titel: 'Cockpit einrichten',
     fehler: 'Passwort zu kurz.',
@@ -1353,6 +1365,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'uebersicht.eta',
         'update-bestaetigen.eta',
         'update-hinweis.eta',
+        'verwaltung-navigation.eta',
         'zeitplan.eta',
       ]);
     });

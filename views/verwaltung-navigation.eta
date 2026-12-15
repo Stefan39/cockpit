@@ -1,0 +1,64 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → Navigation (COPI-259): die Gruppen der Seitennavigation. Angaben: `gruppen` (`kennung`, `name`, `offen`,
+  `module` mit `kennung`, `name`), `meldung` (ein Eingabefehler, wenn die Seite nach einem abgewiesenen Formular erneut
+  kommt). Zeigt alle Module, auch solche, die der Betreuer nicht sieht: nur Namen und Kennungen, keine Daten. Jede Gruppe ist
+  eine Karte mit der Kennung `gruppe-<kennung>`; die Formulare sind klassische POSTs (kein Skript nötig).
+*/%>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<% if (it.meldung) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.meldung }) %>
+<% } %>
+<p class="hilfe">Name, Reihenfolge und Standard (offen oder zu) der Gruppen, und in welcher Gruppe ein Modul steht. Der Standard gilt, bis jemand eine Gruppe im Browser selbst auf- oder zuklappt. Eine Gruppe ohne Modul erscheint nicht.</p>
+<ul class="konten">
+  <% for (const [index, gruppe] of it.gruppen.entries()) { %>
+  <li class="konto" id="gruppe-<%= gruppe.kennung %>">
+    <div class="konto-kopf">
+      <h2 class="agent-name"><%= gruppe.name %></h2>
+      <span class="marke"><%= gruppe.kennung %></span>
+    </div>
+    <form method="post" action="/verwaltung/system/navigation/gruppe" class="formular">
+      <input type="hidden" name="kennung" value="<%= gruppe.kennung %>" />
+      <%~ include('partials/feld', { id: 'name-' + gruppe.kennung, name: 'name', label: 'Name', wert: gruppe.name, maxlength: 30, pflicht: false, hilfe: 'Leer lassen: der Name aus dem Manifest gilt.' }) %>
+      <div class="feld">
+        <label for="offen-<%= gruppe.kennung %>">Standard</label>
+        <select id="offen-<%= gruppe.kennung %>" name="standard_offen" class="eingabe">
+          <option value="ja"<% if (gruppe.offen) { %> selected<% } %>>offen</option>
+          <option value="nein"<% if (!gruppe.offen) { %> selected<% } %>>zu</option>
+        </select>
+      </div>
+      <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Speichern', art: 'sekundaer' }) %></div>
+    </form>
+    <div class="knopf-reihe">
+      <% for (const [richtung, text, gesperrt] of [['hoch', 'Nach oben', index === 0], ['runter', 'Nach unten', index === it.gruppen.length - 1]]) { %>
+      <form method="post" action="/verwaltung/system/navigation/gruppe">
+        <input type="hidden" name="kennung" value="<%= gruppe.kennung %>" />
+        <input type="hidden" name="richtung" value="<%= richtung %>" />
+        <button type="submit" class="knopf knopf-sekundaer"<% if (gesperrt) { %> disabled<% } %> aria-label="<%= text %>: <%= gruppe.name %>"><%= text %></button>
+      </form>
+      <% } %>
+    </div>
+    <h3 class="agent-name">Module</h3>
+    <ul class="liste">
+      <% for (const modul of gruppe.module) { %>
+      <li>
+        <form method="post" action="/verwaltung/system/navigation/modul" class="formular">
+          <input type="hidden" name="modul" value="<%= modul.kennung %>" />
+          <p><strong><%= modul.name %></strong> <span class="marke"><%= modul.kennung %></span></p>
+          <div class="feld">
+            <label for="modul-gruppe-<%= modul.kennung %>">Gruppe</label>
+            <select id="modul-gruppe-<%= modul.kennung %>" name="gruppe" class="eingabe">
+              <% for (const ziel of it.gruppen) { %>
+              <option value="<%= ziel.kennung %>"<% if (ziel.kennung === gruppe.kennung) { %> selected<% } %>><%= ziel.name %></option>
+              <% } %>
+            </select>
+          </div>
+          <%~ include('partials/feld', { id: 'neu-' + modul.kennung, name: 'neue_gruppe', label: 'Oder neue Gruppe', pflicht: false, maxlength: 63, autocapitalize: 'none', spellcheck: 'false', hilfe: 'Kennung in Kleinbuchstaben, Ziffern und Bindestrichen, etwa „werkstatt“.' }) %>
+          <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Verschieben', art: 'sekundaer' }) %></div>
+        </form>
+      </li>
+      <% } %>
+    </ul>
+  </li>
+  <% } %>
+</ul>

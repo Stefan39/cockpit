@@ -6,21 +6,15 @@ import type { FastifyRequest } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
-import { modulBlockAusText } from '../src/module/block.js';
-import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
 import { pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { navEinstellungenLesen, navGruppeSetzen, navModulGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { navigationFuerZugang } from '../src/server/navigation.js';
 import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
-import { betreuerDarf, wieImBetrieb } from './hilfen.js';
+import { betreuerDarf, navModulEinfuegen, wieImBetrieb } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const KONTO = 'nav-test-konto';
-
-function blockText(kennung: string, art: string, rollen: string): string {
-  return ['kennung: ' + kennung, `art: ${art}`, `menuename: "${kennung}"`, 'ansicht: liste-detail', 'view: v_modul_nav_test', 'spalten:', '  - { name: titel, label: "Titel" }', `rollen: [${rollen}]`, 'eingriffe: []', ''].join('\n');
-}
 
 describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
   let pool: pg.Pool;
@@ -29,19 +23,7 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
   const anfrage = (methode = 'GET'): FastifyRequest => ({ method: methode, url: '/', log: { warn: () => undefined } }) as unknown as FastifyRequest;
   const lesen = (z: Zugang, methode = 'GET') => zugangLesenMitNavigation(() => Promise.resolve(z), pool)(anfrage(methode));
 
-  async function modulEinfuegen(kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true): Promise<void> {
-    const text = blockText(kennung, art, rollen);
-    const geprueft = modulBlockAusText(text);
-    if (!geprueft.ok) {
-      throw new Error(geprueft.grund);
-    }
-    const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe } };
-    await pool.query(
-      `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
-       VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,
-      [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text), aktiv],
-    );
-  }
+  const modulEinfuegen = (kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true) => navModulEinfuegen(pool, kennung, art, rollen, gruppe, aktiv);
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: testDatenbankUrl });

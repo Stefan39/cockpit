@@ -78,6 +78,9 @@ HEAD verhält sich wie GET.
 | `POST /einstellungen/app-symbol/zuruecksetzen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/betreuer-zugriff` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/freigabe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/navigation` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/navigation/gruppe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/navigation/modul` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /sicherheit` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /sicherheit/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /sicherheit/bestaetigen/code` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

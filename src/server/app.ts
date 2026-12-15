@@ -25,6 +25,7 @@ import { registrierePushRouten } from './routes/push.js';
 import { registriereBetreuerZugriffRoute } from './routes/betreuer-zugriff.js';
 import { registriereFreigabeModusRoute } from './routes/freigabe-modus.js';
 import { registriereErscheinungsbildRouten } from './routes/erscheinungsbild.js';
+import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navigation.js';
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
@@ -339,6 +340,8 @@ export function buildApp(
     registriereErscheinungsbildRouten(app, { pool, zugangLesen, symbole });
     // Der Betreuer-Zugriff auf Fachmodule (COPI-134): nur der Betriebs-Admin setzt ihn.
     registriereBetreuerZugriffRoute(app, { pool, zugangLesen });
+    // Die Gruppen der Seitennavigation (COPI-259): Verwaltung → Navigation.
+    registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });

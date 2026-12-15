@@ -12,6 +12,9 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mitBenutzerAnlage } from '../src/auth/benutzer-anlage.js';
 import type { CockpitAuth } from '../src/auth/konfiguration.js';
+import { modulBlockAusText } from '../src/module/block.js';
+import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
+import { pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { betreuerZugriffSetzen, type BetreuerZugriff } from '../src/module/betreuer-zugriff.js';
 import { geheimnisAusUri } from '../src/server/routes/zwei-faktor.js';
 import type { EingriffStatus } from '../src/status/eingriff.js';
@@ -411,4 +414,23 @@ export async function betreuerDarf(pool: pg.Pool, kennung: string, stufe: Betreu
   if (!ergebnis.ok) {
     throw new Error(`Betreuer-Zugriff für ${kennung} nicht gesetzt: ${ergebnis.grund}`);
   }
+}
+
+function navBlockText(kennung: string, art: string, rollen: string): string {
+  return ['kennung: ' + kennung, `art: ${art}`, `menuename: "${kennung}"`, 'ansicht: liste-detail', 'view: v_modul_nav_test', 'spalten:', '  - { name: titel, label: "Titel" }', `rollen: [${rollen}]`, 'eingriffe: []', ''].join('\n');
+}
+
+/** Ein Modul mit Manifest in einer Gruppe für die Navigationstests (die View `v_modul_nav_test` legt der Test an). */
+export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true): Promise<void> {
+  const text = navBlockText(kennung, art, rollen);
+  const geprueft = modulBlockAusText(text);
+  if (!geprueft.ok) {
+    throw new Error(geprueft.grund);
+  }
+  const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe } };
+  await pool.query(
+    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+     VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,
+    [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text), aktiv],
+  );
 }

@@ -19,7 +19,7 @@ Für den Betriebs-Admin einer Instanz.
 
 ## Navigation
 
-Folgt mit Cockpit 2.0.
+- [Navigation einrichten](navigation.md)
 
 ## Benachrichtigungskanäle
 
