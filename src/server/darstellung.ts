@@ -10,7 +10,7 @@
  *     (`color-scheme`, `light-dark()`, `assets/css/input.css`). Ohne Wahl folgt die Seite dem Gerät.
  *   * Welche Wahl gilt, entscheidet `darstellungWaehlen`: Konto, Instanz-Standard, Cookie, Gerät. Das Konto kennt der
  *     Zugangsleser (`zugangLesenMitDarstellung`): er liest die Wahl höchstens einmal je Anfrage und legt sie schwach an der
- *     Anfrage ab, ohne eigene Sitzungsabfrage. Anfragen ohne Seitenrahmen (Fragmente, Ereignisstrom) lesen sie nicht, sie
+ *     Anfrage ab, ohne eigene Sitzungsabfrage, bevor der Handler antwortet. Anfragen ohne Seitenrahmen (Fragmente, Ereignisstrom) lesen sie nicht, sie
  *     haben kein `<html>`. Die Anmeldeseite und alle Seiten ohne Zugangslesen nutzen das Cookie.
  *
  * Die Wahl ist kein Geheimnis und kein Recht. Das Cookie ist trotzdem host-only (`__Host-`), `HttpOnly` und `SameSite=Lax`. In
@@ -70,47 +70,54 @@ export function zurueckPfad(wert: unknown): string {
   return typeof wert === 'string' && EIGENE_SEITE.test(wert) ? wert : '/';
 }
 
-/** Je Anfrage die Wahl aus der Datenbank; der Speicher hängt schwach an der Anfrage und verschwindet mit ihr. */
-const gelesen = new WeakMap<FastifyRequest, Promise<DarstellungGelesen | undefined>>();
+/** Je Anfrage die laufende Abfrage (damit mehrere Aufrufe des Zugangslesers nur einmal lesen) und ihr Ergebnis. */
+const abfragen = new WeakMap<FastifyRequest, Promise<DarstellungGelesen | undefined>>();
+const gelesen = new WeakMap<FastifyRequest, DarstellungGelesen | undefined>();
 
 /**
  * Reichert einen `ZugangLesen` um die Wahl der Darstellung an: für jede Anfrage mit Seitenrahmen und angemeldetem Konto
- * liest er sie einmal (`darstellungLesen`) und merkt sie an der Anfrage. Der Zugang selbst bleibt unverändert. Scheitert das
- * Lesen, gilt das Cookie und die Seite lädt trotzdem.
+ * liest er sie einmal (`darstellungLesen`) und legt das Ergebnis an der Anfrage ab, **bevor** der Zugang zurückkehrt. Der
+ * `onSend`-Haken liest dann nur noch den abgelegten Wert und bleibt synchron: ein Handler, der `reply.send` ohne `return`
+ * aufruft, bekommt so keine zweite, leere Antwort. Der Zugang selbst bleibt unverändert. Scheitert das Lesen, gilt das Cookie
+ * und die Seite lädt trotzdem.
  */
 export function zugangLesenMitDarstellung(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
   return async (request): Promise<Zugang> => {
     const zugang = await basis(request);
-    if (ohneSeitenrahmen(request) || !angemeldetMitFaktor(zugang) || gelesen.has(request)) {
+    if (ohneSeitenrahmen(request) || !angemeldetMitFaktor(zugang)) {
       return zugang;
     }
-    gelesen.set(
-      request,
-      darstellungLesen(pool, zugang.benutzerId).catch((fehler: unknown): undefined => {
+    let abfrage = abfragen.get(request);
+    if (abfrage === undefined) {
+      abfrage = darstellungLesen(pool, zugang.benutzerId).catch((fehler: unknown): undefined => {
         request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Darstellung: Wahl konnte nicht gelesen werden');
         return undefined;
-      }),
-    );
+      });
+      abfragen.set(request, abfrage);
+    }
+    gelesen.set(request, await abfrage);
     return zugang;
   };
 }
 
 /**
  * Der Haken, der die Wahl in jede HTML-Seite schreibt. Er muss **vor** `@fastify/etag` hängen, damit das ETag die
- * Seite mit `data-theme` beschreibt — sonst bekäme ein Browser nach dem Umschalten ein 304 für die alte.
+ * Seite mit `data-theme` beschreibt — sonst bekäme ein Browser nach dem Umschalten ein 304 für die alte. Er ist
+ * synchron und liest nur, was `zugangLesenMitDarstellung` vor dem Handler abgelegt hat.
  */
 export function registriereDarstellungsHaken(app: FastifyInstance): void {
-  app.addHook('onSend', async (request, reply, payload) => {
+  app.addHook('onSend', (request, reply, payload, fertig) => {
     if (typeof payload !== 'string' || !String(reply.getHeader('content-type') ?? '').startsWith('text/html')) {
-      return payload;
+      fertig(null, payload);
+      return;
     }
     reply.header('vary', 'cookie');
-    const wahl = await gelesen.get(request);
+    const wahl = gelesen.get(request);
     if (wahl !== undefined && reply.getHeader('cache-control') === undefined) {
       reply.header('cache-control', 'private, no-cache');
     }
     const darstellung = darstellungWaehlen(wahl?.konto, wahl?.instanz, darstellungAusCookie(request.headers.cookie));
-    return darstellung === undefined ? payload : payload.replace('<html lang="de">', `<html lang="de" data-theme="${darstellung}">`);
+    fertig(null, darstellung === undefined ? payload : payload.replace('<html lang="de">', `<html lang="de" data-theme="${darstellung}">`));
   });
 }
 

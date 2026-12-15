@@ -113,6 +113,6 @@ export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: U
       stand: standText(jetzt()),
       nav: navigationFuerZugang('dashboard', zugang, request.url),
     });
-    reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });
 }

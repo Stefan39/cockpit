@@ -166,6 +166,21 @@ describe.skipIf(!testDatenbankUrl)('Darstellung je Instanz und Nutzer (echte Ket
     expect(darstellungLesen).not.toHaveBeenCalled();
   });
 
+  it.each(['/', '/meldungen'])('liefert %s ganz, auch wenn das Lesen der Wahl langsam ist (Handler ohne return)', async (url) => {
+    await waehlen(admin.cookie, { darstellung: 'dunkel', zurueck: '/' });
+    const echt = (await vi.importActual<typeof Speicher>('../src/server/darstellung-speicher.js')).darstellungLesen;
+    vi.mocked(darstellungLesen).mockImplementationOnce(async (db, id) => {
+      await new Promise((fertig) => setTimeout(fertig, 150));
+      return echt(db, id);
+    });
+
+    const seite = await holen(url, admin.cookie);
+
+    expect(seite.statusCode).toBe(200);
+    expect(seite.body).toContain('</html>');
+    expect(thema(seite.body)).toBe('dunkel');
+  });
+
   it('ohne Recht: neutrale 404, nichts gespeichert; ohne Herkunft 403; ein ungültiger Wert ändert nichts', async () => {
     expect((await standardSetzen(mitarbeiter.cookie, 'dunkel')).statusCode).toBe(404);
     expect((await standardSetzen(admin.cookie, 'dunkel', { host: 'localhost:3000', origin: 'https://fremd.example' })).statusCode).toBe(403);
