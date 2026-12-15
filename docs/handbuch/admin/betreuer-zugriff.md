@@ -1,0 +1,31 @@
+# Freigabe für die Betreuung
+
+[Zurück zum Handbuch](../README.md)
+
+## Betreuer-Zugriff auf Fachmodule (COPI-134)
+
+Module und agent-blueprints gelten für jede Kundeninstanz. Dort ist der Kunde **Betriebs-Admin** und Verantwortlicher
+für seine Daten, Stefan der **Betreuer**. Entscheidung Stefan, 09.10.2026: **Ob der Betreuer die Fachdaten eines
+Moduls sieht, legt der Betriebs-Admin fest** — je Modul, Standard „kein Zugriff", jede Änderung protokolliert.
+
+| Stufe | Der Betreuer … |
+| --- | --- |
+| `aus` (Standard) | sieht das Modul nirgends: Navigation, Liste, Detail, Übersicht, Posteingang, Anhänge — dieselbe neutrale 404 wie ohne Rolle |
+| `lesen` | sieht Inhalte, Sperren und Entscheidungen, aber ohne Aktionen; eine Aktion endet mit 403 und einem Hinweis; offene Freigaben erscheinen nicht als seine Aufgaben |
+| `entscheiden` | darf zusätzlich übernehmen, freigeben und entscheiden wie ein Betriebs-Admin |
+
+- **Technische Module** (`art: betrieb` im Block: Server-Zustand, KI-Verbrauch) sieht der Betreuer immer; ohne sie kann
+  er nicht betreuen. Für sie gibt es keine Stufe. Ein **Fachmodul** (Standard, `art: fach`) muss in `rollen` mindestens
+  eine Kundenrolle nennen, sonst lehnt das Einspielen es ab — `betreuer` in `rollen` gilt für Fachmodule nicht mehr.
+- **Wer setzt:** der Betriebs-Admin unter Einstellungen → „Betreuer-Zugriff" (`POST /einstellungen/betreuer-zugriff`,
+  Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer sieht dort nur den Stand: das Recht ist das
+  einzige, das er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`). Für eine Instanz
+  ohne Betriebs-Admin des Kunden (Stefans eigene) setzt das Server-Kommando `modul-freigabe` die Stufe; es steht als
+  `konsole` im Protokoll und ist für einen späteren Betriebs-Admin sichtbar.
+- **Nachweis:** `cockpit.modul_betreuer_zugriff` (Migration 0048), nur anhängen — die jüngste Zeile je Modul gilt —,
+  dazu der Protokolleintrag `betreuer_zugriff_geaendert` in derselben Transaktion. Beim Update auf diese Version bekommt
+  jedes schon aktive Modul einmal `entscheiden` (Weg `migration`): bis dahin sah der Betreuer alles, so bleibt Stefans
+  eigene Instanz unverändert. Eine neue Instanz startet ohne Zeilen, also mit `aus`.
+
+Getestet in `test/modul-sichtbarkeit.test.ts` (alle Rollen und Stufen), `test/betreuer-zugriff-datenbank.test.ts`
+(Speicher, Seiten, Aktionen, Einstellungen), `test/cli-modul-datenbank.test.ts` und `test/berechtigung.test.ts`.

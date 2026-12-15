@@ -1,6 +1,6 @@
 /**
- * Liest den Posteingang eines Kontos (COPI-112) und reichert den Zugangsleser damit an — wie `moduleSichtbar`
- * (COPI-78) und `updateVerfuegbar` (COPI-84): jede Seite bekommt Badge und Zahl in der Navigation, ohne dass ihre Route
+ * Liest den Posteingang eines Kontos (COPI-112) und reichert den Zugangsleser damit an:
+ * jede Seite bekommt Badge und Zahl in der Navigation, ohne dass ihre Route
  * davon weiß.
  *
  * **Dieselben Regeln wie die Seiten, keine zweiten.** Chat nur mit dem Recht `chat_nutzen` (wie `/chat`), ein Postfach
@@ -250,8 +250,13 @@ export async function mitFrischemPosteingang(pool: pg.Pool, zugang: Zugang, jetz
 }
 
 /** Nur angezeigte Seiten lesen den Posteingang (siehe Kopf). */
-function seitenAnfrage(request: FastifyRequest): boolean {
-  return request.method === 'GET' && !request.url.split('?')[0]?.endsWith('/ereignisse');
+export function seitenAnfrage(request: FastifyRequest): boolean {
+  return request.method === 'GET' && !ereignisstrom(request);
+}
+
+/** Der SSE-Strom `…/ereignisse`: eine Dauerverbindung, die weder Posteingang noch Navigation braucht. */
+export function ereignisstrom(request: FastifyRequest): boolean {
+  return request.url.split('?')[0]?.endsWith('/ereignisse') === true;
 }
 
 /** Wie `zugangLesen`, aber mit `posteingang` ergänzt (siehe Kopf). */

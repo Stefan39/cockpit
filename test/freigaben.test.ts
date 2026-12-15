@@ -15,9 +15,18 @@ const JETZT = new Date('2026-10-29T12:00:00Z');
 
 const sitzungLesen: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
 
+/** Der Menüeintrag, den die Registry einem Konto mit Recht `technik_sehen` und konfigurierter Repo-Wache liefert (`navigation-speicher-datenbank.test.ts`). */
+const FREIGABEN_GRUPPE = {
+  kennung: 'betrieb',
+  name: 'Betrieb',
+  offen: true,
+  eintraege: [{ schluessel: 'kern.freigaben', modul: 'kern', gruppe: { kennung: 'betrieb', name: 'Betrieb' }, text: 'Freigaben', pfad: '/freigaben', badge: false }],
+};
+
 const zugangLesen: ZugangLesen = (request) => {
   const rolle = (request.headers['x-rolle'] ?? ROLLE_BETREUER) as Rolle;
-  return Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1' } satisfies Zugang);
+  const navigation = rolle === ROLLE_BETREUER ? { gruppen: [FREIGABEN_GRUPPE] } : undefined;
+  return Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1', ...(navigation ? { navigation } : {}) } satisfies Zugang);
 };
 
 const EINTRAEGE = [
@@ -96,18 +105,10 @@ describe('Freigabe-Inbox (COPI-139)', () => {
     expect((await lesen(instanz, '/freigaben')).body).toContain('beispiel/anderes#3');
   });
 
-  it('zeigt den Zähler „offen" in der Navigation: nur Einträge mit Status offen', async () => {
+  it('zeigt den Zähler „offen" an „Freigaben" in der Navigation: nur Einträge mit Status offen', async () => {
     const instanz = await starten(antwortMit({ eintraege: EINTRAEGE }));
-    const antwort = await lesen(instanz, '/mehr');
-    expect(antwort.body).toContain('Freigaben');
-    expect(antwort.body).toMatch(/hauptnav-zahl[^>]*><span aria-hidden="true">2<\/span><span class="sr-only">, 2 offen</);
-  });
-
-  it('zeigt den Zähler „offen" auch auf der mobilen Seite „Mehr"', async () => {
-    const instanz = await starten(antwortMit({ eintraege: EINTRAEGE }));
-    const body = (await lesen(instanz, '/mehr')).body;
-    const liste = body.slice(body.indexOf('<ul class="liste">'));
-    expect(liste).toMatch(/liste-text">Freigaben<\/span>\s*<span class="hauptnav-zahl"><span aria-hidden="true">2<\/span><span class="sr-only">, 2 offen</);
+    const body = (await lesen(instanz, '/')).body;
+    expect(body).toMatch(/<a href="\/freigaben" class="hauptnav-eintrag"><span>Freigaben<\/span><span class="hauptnav-zahl"><span aria-hidden="true">2<\/span><span class="sr-only">, 2 offen</);
   });
 
   it('zeigt in der Detailansicht Deutsch zuerst und das Original darunter, daneben den Entwurf', async () => {
@@ -139,7 +140,7 @@ describe('Freigabe-Inbox (COPI-139)', () => {
 
   it('gibt den Token in keiner Antwort an den Browser preis', async () => {
     const instanz = await starten(antwortMit({ eintraege: EINTRAEGE }));
-    for (const url of ['/freigaben', '/freigaben/e1', '/mehr']) {
+    for (const url of ['/freigaben', '/freigaben/e1', '/']) {
       const antwort = await lesen(instanz, url);
       expect(antwort.body).not.toContain(TOKEN);
       expect(JSON.stringify(antwort.headers)).not.toContain(TOKEN);
@@ -158,7 +159,7 @@ describe('Freigabe-Inbox (COPI-139)', () => {
       expect(antwort.statusCode).toBe(200);
       expect(antwort.body).toContain(text);
     }
-    expect((await lesen(instanz, '/mehr')).statusCode).toBe(200);
+    expect((await lesen(instanz, '/')).statusCode).toBe(200);
   });
 
   it('antwortet auf eine unbekannte Nummer mit der neutralen 404', async () => {
@@ -171,14 +172,13 @@ describe('Freigabe-Inbox (COPI-139)', () => {
     const kopf = { 'x-rolle': 'betriebs_admin' };
     expect((await lesen(instanz, '/freigaben', kopf)).statusCode).toBe(404);
     expect((await lesen(instanz, '/freigaben/e1', kopf)).statusCode).toBe(404);
-    expect((await lesen(instanz, '/mehr', kopf)).body).not.toContain('Freigaben');
+    expect((await lesen(instanz, '/', kopf)).body).not.toContain('/freigaben');
     expect(aufrufe).toHaveLength(0);
   });
 
-  it('blendet das Modul ohne Konfiguration aus: keine Route, kein Eintrag', async () => {
+  it('blendet das Modul ohne Konfiguration aus: keine Route', async () => {
     const instanz = await starten(antwortMit({ eintraege: EINTRAEGE }), null);
     expect((await lesen(instanz, '/freigaben')).statusCode).toBe(404);
-    expect((await lesen(instanz, '/mehr')).body).not.toContain('Freigaben');
     expect(aufrufe).toHaveLength(0);
   });
 

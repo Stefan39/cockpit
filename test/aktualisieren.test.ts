@@ -38,7 +38,7 @@ describe('Selbst aktualisierende Seiten', () => {
     expect(seite).toMatch(/Stand: heute, \d{2}:\d{2}/);
   });
 
-  it.each(['/mehr', '/agenten', '/zeitplan', '/einstellungen'])('%s lädt sich nicht selbst neu', async (url) => {
+  it.each(['/agenten', '/zeitplan', '/einstellungen'])('%s lädt sich nicht selbst neu', async (url) => {
     expect(aktualisierenAus(await html(url))).toEqual([]);
   });
 });

@@ -1,21 +1,24 @@
 # Handbuch für Benutzer
 
-Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Alltag. Die Kapitel entstehen mit Cockpit 2.0; wo es schon Inhalt gibt, verweisen sie auf das bisherige Handbuch.
+Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Alltag.
 
 [Zurück zum Handbuch](../README.md)
 
 ## Anmelden
 
-- [Anmeldung (Passkey, zweiter Faktor)](../../handbuch.md#anmeldung-epic-e2)
-- [Passkey einrichten](../../handbuch.md#passkey-einrichten)
+- [Anmeldung, zweiter Faktor, Passkey](anmelden.md)
+
+## Navigation
+
+- [Seitenleiste, Gruppen, Schublade am Telefon](navigation.md)
 
 ## Dashboard
 
-- [Übersicht](../../handbuch.md#übersicht-epic-e3-copi-37)
+- [Übersicht](dashboard.md)
 
 ## Glocke und Meldungen
 
-- [Meldungen](../../handbuch.md#meldungen-epic-e3-copi-43)
+- [Meldungen](meldungen.md)
 
 ## Ideen
 
@@ -23,8 +26,17 @@ Folgt mit Cockpit 2.0.
 
 ## Freigaben
 
-- [Antwort freigeben](../../handbuch.md#antwort-freigeben-copi-90)
+- [Antwort freigeben, Auswahl treffen, Anhänge](freigaben.md)
+
+## Agenten
+
+- [Agenten-Detailseite](agenten-detail.md)
+
+## Chat und App
+
+- [Chat](chat.md)
+- [Installierbare App](app.md)
 
 ## Mein Konto
 
-- [Zweite Faktoren verwalten](../../handbuch.md#zweite-faktoren-verwalten-sicherheit)
+- [Zweite Faktoren verwalten](mein-konto.md)

@@ -1,0 +1,38 @@
+# Voraussetzungen und Umgebungsvariablen
+
+[Zurück zum Handbuch](../README.md)
+
+## Voraussetzungen
+
+- Node.js 24 (siehe `engines` in `package.json`)
+- PostgreSQL erreichbar über `DATABASE_URL` (für Migrationen/lokalen Start)
+
+### Umgebungsvariablen
+
+| Variable | Pflicht | Bedeutung |
+| --- | --- | --- |
+| `DATABASE_URL` | ja | Vorhandene PostgreSQL, eigenes Schema `cockpit` |
+| `TEST_DATABASE_URL` | nur für Tests | Datenbank der Datenbank-Tests; der Name muss auf `_test` enden (siehe „Quality Gates"). Die Anwendung liest sie nicht, die Tests lesen dafür **nie** `DATABASE_URL`. |
+| `BETTER_AUTH_SECRET` | in Produktion | Geheimnis, mit dem Better Auth Sitzungen signiert und TOTP-Schlüssel verschlüsselt, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert startet das Cockpit in Produktion nicht; in der Entwicklung liegt ein Zufallsgeheimnis in `.cockpit-dev-secret` und bleibt über Neustarts gleich (siehe „Auth-Geheimnis"). |
+| `COCKPIT_DOMAIN` | nein | Öffentliche Domain; bestimmt die Basis-URL (`https://…`) |
+| `PORT`, `HOST` | nein | Default `3000` / `0.0.0.0` |
+| `SMTP_HOST` | für Einladungen | Vorhandener mailcow-SMTP |
+| `SMTP_PORT` | nein | Default `587` (STARTTLS erzwungen); `465` spricht TLS von Anfang an |
+| `SMTP_USER`, `SMTP_PASS` | nein | Nur gesetzt, wenn der Server Authentifizierung verlangt |
+| `SMTP_FROM` | für Einladungen | Absenderadresse. Ein Anzeigename wird verworfen — Mails gehen ohne ihn raus (Architektur-Vorschlag Abschnitt 7) |
+| `COCKPIT_IMAGE_DIGEST` | in Produktion | Digest des laufenden Images (`sha256:…`), derselbe Wert wie in der `image:`-Zeile. Das Cockpit meldet ihn beim Start nach `cockpit.instanz` (COPI-39); ohne ihn lässt sich ein Update nicht bestätigen. Fehlt er oder ist er kaputt, bleibt er leer, mit Hinweis im Log |
+| `COCKPIT_KOORDINATOR_URL`, `COCKPIT_KOORDINATOR_SECRET` | für den Assistenten | Webhook des Koordinator-Agenten in n8n und das gemeinsame Geheimnis der Signatur (mind. 32 Zeichen), beide oder keins (COPI-54). Ohne beide sagt der Chat, dass kein Assistent angebunden ist |
+| `COCKPIT_PIPELINE_SECRET` | für die Entwicklungspipeline | Gemeinsames Geheimnis mit dem Runner (mind. 32 Zeichen), HMAC über den Rumpf (COPI-145, [`docs/pipeline-api.md`](../../pipeline-api.md)). Ohne Wert nimmt `/pipeline` nichts an |
+| `COCKPIT_PIPELINE_PAUSCHALE_FREIGABE_MIN`, `COCKPIT_PIPELINE_PAUSCHALE_ESKALATION_MIN` | nein | Minuten, die die Kalkulation je Freigabe (Standard 5) und je Eskalation (Standard 15) zum erfassten Aufwand rechnet (COPI-254, [`docs/pipeline-api.md`](../../pipeline-api.md)). Nur ganze Zahlen von 0 bis 240, alles andere ergibt den Standard |
+| `COCKPIT_KOORDINATOR_FRIST` | nein | Sekunden, bis eine ausbleibende Antwort im Verlauf steht (Standard 120) |
+| `COCKPIT_CHAT_TAGESLIMIT` | nein | Nachrichten an den Assistenten je Konto und Tag (Standard 50, COPI-57) |
+| `COCKPIT_CHAT_MAIL_NACH_MINUTEN` | nein | Nach wie vielen Minuten eine dringende, ungelesene Nachricht per E-Mail gemeldet wird (Standard 15, COPI-60) |
+| `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | für Push | Das Paar aus `vapid-erzeugen` (COPI-59), beide oder keins. Ohne sie gibt es keinen Push, dringende Nachrichten kommen per E-Mail |
+| `COCKPIT_VAPID_KONTAKT` | nein | `mailto:` oder `https:` für die Push-Dienste; ohne Angabe die Adresse des Cockpits |
+| `COCKPIT_INSTANZ_NAME` | nein | Name der Instanz, etwa der des Betriebs (COPI-43). Steht wie im Prototyp unter der Wortmarke und mobil über dem Seitentitel; höchstens 40 Zeichen, ohne Angabe keiner |
+| `COCKPIT_WARTUNGSFENSTER` | nein | Wann das Cockpit im Modus `automatisch` ein Image-Update beantragt (COPI-235): `di 07-09` (Standard, auch ohne Angabe oder leer) oder `jederzeit` (ohne Fenster, ohne Tagesgrenze; der Schutz je Ziel bleibt). Jeder andere Wert verhindert den Start. Module sind davon unberührt |
+| `COCKPIT_VERSION`, `COCKPIT_COMMIT` | nein | Werden **beim Bauen** gesetzt (Build-Argumente), nicht in der Instanz. Ohne sie meldet sich das Cockpit mit der Version aus `package.json` und „lokal" |
+
+Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit, verschickt aber keine
+Mail und registriert die Einladungsroute gar nicht erst; beim Start steht ein
+entsprechender Hinweis im Log.

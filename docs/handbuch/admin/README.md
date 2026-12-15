@@ -1,25 +1,25 @@
 # Handbuch für Administratoren
 
-Für den Betriebs-Admin einer Instanz. Die Kapitel entstehen mit Cockpit 2.0; wo es schon Inhalt gibt, verweisen sie auf das bisherige Handbuch.
+Für den Betriebs-Admin einer Instanz.
 
 [Zurück zum Handbuch](../README.md)
 
 ## Benutzer
 
-- [Benutzer](../../handbuch.md#benutzer-epic-e2-copi-45)
-- [Einladungen](../../handbuch.md#einladungen-epic-e2)
+- [Benutzer](benutzer.md)
+- [Einladungen](einladungen.md)
 
 ## Rollen
 
-- [Rollen](../../handbuch.md#rollen-epic-e2)
+- [Rollen](rollen.md)
 
 ## Freigabe für die Betreuung
 
-- [Betreuer-Zugriff auf Fachmodule](../../handbuch.md#betreuer-zugriff-auf-fachmodule-copi-134)
+- [Betreuer-Zugriff auf Fachmodule](betreuer-zugriff.md)
 
 ## Navigation
 
-Folgt mit Cockpit 2.0.
+- [Navigation einrichten](navigation.md)
 
 ## Benachrichtigungskanäle
 
@@ -27,9 +27,14 @@ Folgt mit Cockpit 2.0.
 
 ## Module installieren
 
-- [Module (bisher: Einspielen per Server-Kommando)](../../handbuch.md#module-epic-e5-copi-78)
+- [Module](module.md)
 - [Das Modul-Manifest](../../modul-manifest.md)
 
 ## Updates
 
-- [Einstellungen und Versionen](../../handbuch.md#einstellungen-und-versionen-epic-e3-copi-39)
+- [Einstellungen und Versionen](updates.md)
+
+## Protokoll und Datenhaltung
+
+- [Protokoll](protokoll.md)
+- [Nie löschen, nur markieren](nie-loeschen.md)

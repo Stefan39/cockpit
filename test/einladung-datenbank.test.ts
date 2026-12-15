@@ -184,10 +184,10 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       expect(antwort.body).toContain('Nutzer einladen');
     });
 
-    it('zeigt das Formular im App-Rahmen: „Mehr" ist markiert, die Übersicht ein Weg zurück, Abmelden da (COPI-38, COPI-43)', async () => {
+    it('zeigt das Formular im App-Rahmen: „Verwaltung" ist markiert, das Dashboard ein Weg zurück, Abmelden da (COPI-38, COPI-43)', async () => {
       const antwort = await app.inject({ method: 'GET', url: '/einladung', headers: { cookie: admin.cookie } });
 
-      expect(antwort.body).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+      expect(antwort.body).toContain('<a href="/verwaltung" class="hauptnav-eintrag" aria-current="page">');
       expect(antwort.body).toContain('<a href="/" class="hauptnav-eintrag">');
       expect(antwort.body).toContain('<form method="post" action="/abmelden"');
     });
@@ -333,6 +333,21 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
 
       expect(antwort.statusCode).toBe(400);
       expect(await offeneEinladungen()).toBe(0);
+    });
+
+    it('zeigt die Navigationsgruppen auch auf der Seite, die ein Formularfehler rendert', async () => {
+      const gruppen = (html: string) => html.match(/<details class="navgruppe"/g)?.length ?? 0;
+      const anzeigen = await app.inject({ method: 'GET', url: '/einladung', headers: { cookie: admin.cookie } });
+      const fehler = await app.inject({
+        method: 'POST',
+        url: '/einladung',
+        headers: { ...FORMULAR_KOPF, cookie: admin.cookie },
+        payload: formular({ email: 'keine-adresse' }),
+      });
+
+      expect(fehler.statusCode).toBe(400);
+      expect(gruppen(anzeigen.body)).toBeGreaterThan(0);
+      expect(gruppen(fehler.body)).toBe(gruppen(anzeigen.body));
     });
 
     it('lädt niemanden ein, für den es bereits einen Zugang gibt', async () => {

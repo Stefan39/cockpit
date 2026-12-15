@@ -26,8 +26,11 @@ const WIE_SYSTEM = 'auto';
 
 const EIN_JAHR_SEKUNDEN = 365 * 86_400;
 
-/** Eine eigene Seite: `/` oder `/<kleinbuchstaben-und-bindestriche>`, ohne Anfrage und ohne Pfadtricks. */
-const EIGENE_SEITE = /^\/(?:[a-z-]+)?$/;
+/**
+ * Eine eigene Seite: `/` oder `/<kleinbuchstaben-und-bindestriche>`, darunter weitere Stufen aus Kleinbuchstaben, Ziffern und
+ * Bindestrichen (`/module/akquise`, COPI-259) — ohne Anfrage und ohne Pfadtricks.
+ */
+const EIGENE_SEITE = /^\/(?:[a-z-]+(?:\/[a-z0-9-]+)*)?$/;
 
 function istDarstellung(wert: unknown): wert is Darstellung {
   return typeof wert === 'string' && (DARSTELLUNGEN as readonly string[]).includes(wert);

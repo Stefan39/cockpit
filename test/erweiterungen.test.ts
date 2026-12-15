@@ -1,14 +1,15 @@
 /**
- * Der neutrale Erweiterungspunkt des Kerns (COPI-193): Navigation (Position 2 am Desktop, mobil unter „Mehr", Tab-Leiste
- * unverändert), Recht und neutrale 404, Tor (Umleitung), nur GET/HEAD, gesperrte Pfade. Läuft ohne Datenbank.
+ * Der neutrale Erweiterungspunkt des Kerns (COPI-193): Navigation (Gruppe „Erweiterungen", COPI-259), Recht und neutrale 404,
+ * Tor (Umleitung), nur GET/HEAD, gesperrte Pfade. Läuft ohne Datenbank.
  */
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OHNE_ZUGANG, ROLLE_BETREUER, type Rolle, type Zugang, type ZugangLesen } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { buildApp } from '../src/server/app.js';
-import { type Erweiterung } from '../src/server/erweiterungen.js';
-import { navigation, navigationFuerZugang } from '../src/server/navigation.js';
+import { type Erweiterung, zugangLesenMitErweiterungen } from '../src/server/erweiterungen.js';
+import { NAV_EINSTELLUNGEN_LEER, navGruppenBilden } from '../src/module/manifest/navigation-gruppen.js';
+import { navigationFuerZugang, type Navigation } from '../src/server/navigation.js';
 
 /** Der Test steuert Sitzung und Rolle über Kopfzeilen: `x-zustand` (anonym | ohneFaktor | mitFaktor), `x-rolle`. */
 const sitzungLesen: SitzungLesen = (request) => {
@@ -31,8 +32,10 @@ const zugangLesen: ZugangLesen = (request) => {
 
 const SEITE: Erweiterung['plugin'] = async (kapsel, kontext) => {
   kapsel.get('/ansicht', async (request, reply) => {
-    const nav = navigationFuerZugang('erweiterung', await kontext.zugangLesen(request), 'test');
-    const html = await kapsel.render('mehr.eta', { titel: 'Ansicht', nav });
+    const zugang = await kontext.zugangLesen(request);
+    const mitGruppen: Zugang = { ...zugang, navigation: { gruppen: navGruppenBilden([], zugang.erweiterungen ?? [], NAV_EINSTELLUNGEN_LEER) } };
+    const nav = navigationFuerZugang('modul', mitGruppen, request.url);
+    const html = await kapsel.render('zeitplan.eta', { titel: 'Ansicht', nav, zeitplan: { stand: undefined, gruppen: [] } });
     return reply.type('text/html; charset=utf-8').send(html);
   });
 };
@@ -72,68 +75,40 @@ describe('Erweiterungen', () => {
   const holen = (instanz: FastifyInstance, url: string, kopf: Record<string, string> = {}) => instanz.inject({ method: 'GET', url, headers: kopf });
 
   describe('Navigation', () => {
-    it('setzt den Eintrag am Desktop an Position 2, direkt hinter „Übersicht" und vor den angehefteten Modulen', () => {
-      const nav = navigation('uebersicht', {
-        angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0,
-        angeheftet: [{ kennung: 'kommunikation', menuename: 'Kommunikation' }],
-        erweiterungen: [{ kennung: 'test', text: 'Testansicht', href: '/ansicht' }],
-      });
+    /** Der Zugang, wie ihn der Kern für eine Seite liest: mit den Einträgen der Erweiterungen und den daraus gebildeten Gruppen. */
+    async function zugangMit(erweiterungen: readonly Erweiterung[], rolle: Rolle): Promise<Zugang> {
+      const anfrage = { headers: { 'x-rolle': rolle } } as unknown as Parameters<ZugangLesen>[0];
+      const zugang = await zugangLesenMitErweiterungen(zugangLesen, erweiterungen)(anfrage);
+      return { ...zugang, navigation: { gruppen: navGruppenBilden([], zugang.erweiterungen ?? [], NAV_EINSTELLUNGEN_LEER) } };
+    }
+    const eintraege = (nav: Navigation) => nav.gruppen.flatMap((gruppe) => gruppe.eintraege.map((eintrag) => ({ gruppe: gruppe.name, text: eintrag.text, href: eintrag.href, aktuell: eintrag.aktuell })));
 
-      expect(nav.eintraege.map((eintrag) => eintrag.text)).toEqual(['Übersicht', 'Testansicht', 'Nachrichten', 'Kommunikation', 'Module', 'Meldungen', 'Mehr']);
-      expect(nav.eintraege[1]).toEqual({ text: 'Testansicht', symbol: 'agenten', href: '/ansicht', aktuell: false, folgt: false, ungelesen: undefined, nurMobil: false, nurDesktop: true, punkt: false });
+    it('legt den Eintrag in die Gruppe „Erweiterungen" und markiert ihn auf der Seite der Erweiterung', async () => {
+      const zugang = await zugangMit([TEST_ERWEITERUNG], ROLLE_BETREUER);
+
+      expect(eintraege(navigationFuerZugang('dashboard', zugang))).toEqual([{ gruppe: 'Erweiterungen', text: 'Testansicht', href: '/ansicht', aktuell: false }]);
+      expect(eintraege(navigationFuerZugang('modul', zugang, '/ansicht'))).toEqual([{ gruppe: 'Erweiterungen', text: 'Testansicht', href: '/ansicht', aktuell: true }]);
     });
 
-    it('zeigt ihn mobil unter „Mehr" und lässt die Tab-Leiste bei ihren fünf Plätzen', () => {
-      const rechte = { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 } as const;
-      const ohne = navigation('uebersicht', rechte);
-      const mit = navigation('uebersicht', { ...rechte, erweiterungen: [{ kennung: 'test', text: 'Testansicht', href: '/ansicht' }] });
-      const mobil = (nav: typeof ohne) => nav.eintraege.filter((eintrag) => !eintrag.nurDesktop).map((eintrag) => eintrag.text);
-
-      expect(mobil(mit)).toEqual(mobil(ohne));
-      expect(mobil(mit)).toHaveLength(5);
-      expect(mit.mehr[0]).toEqual({ text: 'Testansicht', symbol: 'agenten', href: '/ansicht', aktuell: false, punkt: false, nurMobil: true });
-      expect(mit.mehr.slice(1)).toEqual(ohne.mehr);
+    it('zeigt ihn nur dem, der das Recht hat', async () => {
+      expect(eintraege(navigationFuerZugang('dashboard', await zugangMit([TEST_ERWEITERUNG], 'betriebs_admin')))).toEqual([]);
     });
 
-    it('markiert den Eintrag auf der Seite der Erweiterung und lässt den Dark-Mode-Schalter dorthin zurückkehren', () => {
-      const nav = navigation('erweiterung', { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0, erweiterungen: [{ kennung: 'test', text: 'Testansicht', href: '/ansicht' }] }, 'test');
+    it('liefert ohne Erweiterung und mit leerer Liste dieselbe Navigation', async () => {
+      const ohne = navigationFuerZugang('dashboard', await zugangMit([], ROLLE_BETREUER));
 
-      expect(nav.eintraege.filter((eintrag) => eintrag.aktuell && eintrag.text === 'Testansicht')).toHaveLength(1);
-      expect(nav.pfad).toBe('/ansicht');
-    });
-
-    it.each([
-      [ROLLE_BETREUER, ['Übersicht', 'Nachrichten', 'Module', 'Meldungen', 'Mehr'], ['Benutzer', 'Agenten', 'Zeitplan', 'Einstellungen', 'Einladen']],
-      ['betriebs_admin', ['Übersicht', 'Nachrichten', 'Module', 'Meldungen', 'Mehr'], ['Benutzer', 'Agenten', 'Zeitplan', 'Einstellungen', 'Einladen']],
-      ['betrieb_mitarbeiter', ['Übersicht', 'Nachrichten', 'Module', 'Meldungen', 'Mehr'], ['Agenten', 'Zeitplan', 'Einstellungen']],
-    ] as const)('liefert ohne Erweiterung für %s genau die Einträge von heute', (rolle, haupt, mehr) => {
-      const zugang: Zugang = { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1' };
-      const nav = navigationFuerZugang('uebersicht', zugang);
-
-      expect(nav.eintraege.map((eintrag) => eintrag.text)).toEqual(haupt);
-      expect(nav.mehr.map((eintrag) => eintrag.text)).toEqual(mehr);
-      expect(navigationFuerZugang('uebersicht', { ...zugang, erweiterungen: [] })).toEqual(nav);
-      expect(nav.eintraege.filter((eintrag) => eintrag.nurDesktop || eintrag.nurMobil).map((eintrag) => eintrag.text)).toEqual(['Mehr']);
+      expect(ohne.gruppen).toEqual([]);
+      expect(navigationFuerZugang('dashboard', await zugangMit([], ROLLE_BETREUER))).toEqual(ohne);
     });
 
     it('rendert ohne Erweiterung und mit leerer Liste dieselbe Seite', async () => {
       const ohne = await starten();
-      const seiteOhne = (await holen(ohne, '/mehr')).body;
+      const seiteOhne = (await holen(ohne, '/')).body;
       await app?.close();
       const leer = await starten([]);
 
-      expect((await holen(leer, '/mehr')).body).toBe(seiteOhne);
+      expect((await holen(leer, '/')).body).toBe(seiteOhne);
       expect(seiteOhne).not.toContain('Testansicht');
-    });
-
-    it('zeigt den Eintrag in der gerenderten Seite nur dem, der das Recht hat', async () => {
-      const instanz = await starten([TEST_ERWEITERUNG]);
-
-      const betreuer = (await holen(instanz, '/mehr', { 'x-rolle': ROLLE_BETREUER })).body;
-      expect(betreuer).toMatch(/<li class="hauptnav-nur-desktop">\s*<a href="\/ansicht" class="hauptnav-eintrag">/);
-      expect(betreuer).toContain('<a href="/ansicht" class="liste-zeile">');
-      const admin = (await holen(instanz, '/mehr', { 'x-rolle': 'betriebs_admin' })).body;
-      expect(admin).not.toContain('/ansicht');
     });
   });
 
@@ -254,7 +229,7 @@ describe('Erweiterungen', () => {
       const instanz = await starten([TEST_ERWEITERUNG]);
 
       expect((await holen(instanz, '/gesund')).statusCode).toBe(200);
-      expect((await holen(instanz, '/mehr', { 'x-rolle': 'betrieb_mitarbeiter' })).statusCode).toBe(200);
+      expect((await holen(instanz, '/', { 'x-rolle': 'betrieb_mitarbeiter' })).statusCode).toBe(200);
     });
   });
 });

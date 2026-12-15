@@ -1,16 +1,20 @@
 # Handbuch für Betreuer
 
-Für die Person, die eine Instanz im Auftrag des Kunden aufsetzt und betreut. Die Kapitel entstehen mit Cockpit 2.0; wo es schon Inhalt gibt, verweisen sie auf das bisherige Handbuch.
+Für die Person, die eine Instanz im Auftrag des Kunden aufsetzt und betreut.
 
 [Zurück zum Handbuch](../README.md)
 
 ## Installation
 
 - [Installation](../../installation.md)
+- [Voraussetzungen und Umgebungsvariablen](konfiguration.md)
+- [Schema und Migrationen (auch: Rückwärts)](schema-migrationen.md)
 
 ## Ersteinrichtung
 
-- [Erststart](../../handbuch.md#erststart-epic-e2)
+- [Erststart](erststart.md)
+- [Geheimnisse](geheimnisse.md)
+- [Sicherheit der Anmeldung](sicherheit.md)
 
 ## KI-System anbinden
 
@@ -19,7 +23,14 @@ Folgt mit Cockpit 2.0.
 ## Agenten anbinden
 
 - [Agenten-API](../../agenten-api.md)
-- [Agenten und Zeitplan](../../handbuch.md#agenten-und-zeitplan-epic-e3-copi-38)
+- [Agenten und Zeitplan](agenten.md)
+- [Entwicklungspipeline](pipeline.md)
+
+## Betrieb
+
+- [Server-Kommando](befehle.md)
+- [Routen: was erreichbar ist](routen.md)
+- [Release](release.md)
 
 ## Installer
 
@@ -27,5 +38,5 @@ Folgt mit Cockpit 2.0.
 
 ## Wiederherstellung
 
-- [Rückwärts: wann, von wem, womit](../../handbuch.md#rückwärts-wann-von-wem-womit)
+- [Rückwärts: wann, von wem, womit](schema-migrationen.md#rückwärts-wann-von-wem-womit)
 - [Update zurückrollen](../../installation.md)

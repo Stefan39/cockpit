@@ -155,6 +155,10 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /einstellungen/app-symbol/zuruecksetzen': 'geschuetzt',
   'POST /einstellungen/betreuer-zugriff': 'geschuetzt',
   'POST /einstellungen/freigabe': 'geschuetzt',
+  // Verwaltung → Navigation (COPI-259).
+  'GET /verwaltung/system/navigation': 'geschuetzt',
+  'POST /verwaltung/system/navigation/gruppe': 'geschuetzt',
+  'POST /verwaltung/system/navigation/modul': 'geschuetzt',
   // Anmeldung & Sicherheit (COPI-94): hinter dem Tor wie alle Seiten; jede Änderung verlangt zusätzlich die frische
   // Bestätigung durch einen vorhandenen Faktor (das prüft die Route, nicht das Tor).
   'GET /sicherheit': 'geschuetzt',

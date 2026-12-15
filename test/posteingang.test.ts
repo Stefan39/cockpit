@@ -15,7 +15,6 @@ import {
   type PosteingangAnsicht,
   type PosteingangEintrag,
 } from '../src/posteingang/posteingang.js';
-import { navigation } from '../src/server/navigation.js';
 import { buildApp } from '../src/server/app.js';
 import { zurueckZu } from '../src/server/routes/posteingang.js';
 
@@ -134,23 +133,6 @@ describe('postfachAnsicht', () => {
     expect(zeile).toMatchObject({ href: '/module/kommunikation/a%2Fb?von=nachrichten', titel: '—', zeit: '—', ungelesen: true });
     expect(zeile?.status.farbe).toBe('gelb');
     expect(postfachDetailPfad('kommunikation', 'x')).toBe('/module/kommunikation/x?von=nachrichten');
-  });
-});
-
-describe('navigation — „Nachrichten" und Posteingang (COPI-112)', () => {
-  const rechte = { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 7 };
-  const posteingang: PosteingangAnsicht = { gesamt: 6, zahlen: { freigabe: 0, chat: 2, postfach: 3, meldung: 1 }, eintraege: [], postfaecher: {} };
-
-  it('zählt an „Nachrichten" Chats und Postfächer aus dem Posteingang, nicht die Meldungen', () => {
-    const nav = navigation('uebersicht', { ...rechte, posteingang });
-    expect(nav.eintraege[1]).toMatchObject({ text: 'Nachrichten', href: '/chat', ungelesen: 5 });
-    expect(nav.posteingang).toBe(posteingang);
-  });
-
-  it('nimmt ohne Posteingang die Zahl des Chats, und ohne Recht gibt es keine', () => {
-    expect(navigation('uebersicht', rechte).eintraege[1]?.ungelesen).toBe(7);
-    expect(navigation('uebersicht', rechte).posteingang).toBeUndefined();
-    expect(navigation('uebersicht', { ...rechte, chat: false, posteingang }).eintraege[1]?.ungelesen).toBeUndefined();
   });
 });
 

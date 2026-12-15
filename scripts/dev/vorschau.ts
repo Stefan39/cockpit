@@ -20,7 +20,6 @@
 import pg from 'pg';
 import { ALLE_ROLLEN, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
-import { zugangLesenMitModulen } from '../../src/module/sichtbarkeit.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
 import { buildApp } from '../../src/server/app.js';
 import { paketVersionLesen } from '../../src/status/instanz.js';
@@ -112,10 +111,10 @@ async function main(): Promise<void> {
     {
       pool,
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
-      // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `moduleSichtbar` kommt aus der
-      // echten Modul-Registry, `updateVerfuegbar` (COPI-84) aus dem echten Befund der Versions-Wache.
+      // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `updateVerfuegbar` (COPI-84) kommt aus dem
+      // echten Befund der Versions-Wache.
       // Ebenso der Posteingang im Kopf (COPI-112).
-      zugangLesen: zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitModulen(basisZugangLesen, pool), pool), pool, () => new Date()),
+      zugangLesen: zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(basisZugangLesen, pool), pool, () => new Date()),
       instanzName: `Vorschau (${rolle})`,
     },
   );

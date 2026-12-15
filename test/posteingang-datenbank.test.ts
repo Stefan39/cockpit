@@ -18,6 +18,7 @@ import { nachrichtAnlegen, teamKanal } from '../src/chat/nachricht-speicher.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
+import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { chatLeeren, kontenLoeschen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -63,9 +64,9 @@ function badge(html: string): number {
   return treffer ? Number(treffer[1]) : 0;
 }
 
-/** Die Zahl an „Nachrichten" in der Navigation; 0 ohne. */
+/** Die Zahl am Eintrag „Kommunikation" (das Modul mit dem Postfach) in der Navigation; 0 ohne. */
 function nachrichtenZahl(html: string): number {
-  const treffer = /<span>Nachrichten<\/span><span class="hauptnav-zahl"><span aria-hidden="true">(\d+)<\/span>/.exec(html);
+  const treffer = /<span>Kommunikation<\/span><span class="hauptnav-zahl"><span aria-hidden="true">(\d+)<\/span>/.exec(html);
   return treffer ? Number(treffer[1]) : 0;
 }
 
@@ -93,7 +94,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
     const basis = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle: wer.rolle, zweiterFaktorAktiv: true, benutzerId: wer.id });
     app = buildApp(
       { nodeEnv: 'test' },
-      { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitPosteingang(basis, pool, () => jetzt) },
+      { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(basis, pool, () => jetzt), pool) },
     );
     await app.ready();
   });
@@ -198,9 +199,9 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(detail.status).toBe(200);
       expect(badge(detail.html)).toBe(0);
-      // Zurück ins Postfach, und markiert ist „Nachrichten".
+      // Zurück ins Postfach, und markiert ist das Modul in der Navigation.
       expect(detail.html).toContain('href="/chat/postfach/postfach-test"');
-      expect(detail.html).toMatch(/href="\/chat" class="hauptnav-eintrag" aria-current="page"/);
+      expect(detail.html).toMatch(/href="\/module\/postfach-test" class="hauptnav-eintrag" aria-current="page"/);
       expect(badge((await holen('/module')).html)).toBe(0);
     });
 
@@ -252,7 +253,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
   });
 
   describe('Chat und Meldungen', () => {
-    it('zeigt eine neue Nachricht im Team-Kanal und zählt sie an „Nachrichten" mit der Mail zusammen', async () => {
+    it('zeigt eine neue Nachricht im Team-Kanal und zählt sie im Badge mit der Mail zusammen', async () => {
       await holen('/module');
       const kanal = await teamKanal(pool);
       await nachrichtAnlegen(pool, { kanalId: kanal.id, absenderArt: 'mensch', absenderId: STEFAN.id, inhalt: 'Zwei neue Treffer aus dem Radar' });
@@ -261,7 +262,8 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       const { html } = await holen('/module');
       expect(badge(html)).toBe(2);
-      expect(nachrichtenZahl(html)).toBe(2);
+      // Der Chat zählt nur im Badge; am Eintrag des Moduls steht die Mail.
+      expect(nachrichtenZahl(html)).toBe(1);
       expect(html).toContain('Chat · Team');
       expect(html).toContain('Zwei neue Treffer aus dem Radar');
 
@@ -280,7 +282,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
       expect(badge(vorher.html)).toBe(1);
       expect(vorher.html).toContain('Meldung · Rot');
       expect(vorher.html).toContain('Das Zertifikat läuft in 6 Tagen ab.');
-      // Meldungen zählen nur im Badge, nicht an „Nachrichten".
+      // Meldungen zählen nur im Badge, nicht am Modul.
       expect(nachrichtenZahl(vorher.html)).toBe(0);
 
       expect(badge((await holen('/meldungen')).html)).toBe(0);

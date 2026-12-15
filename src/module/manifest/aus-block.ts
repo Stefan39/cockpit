@@ -4,7 +4,7 @@
  * Form, die er auswertet (Menü, Widgets, Ereignisse), egal ob ein Modul als Block oder als Manifest kam.
  *
  * Reine Funktion ohne Datenbank: Was der Block nicht kennt (Lizenz, Herausgeber, Rechte, Einstellungen), ist leer
- * oder „unbekannt".
+ * oder „unbekannt“.
  */
 import type { ModulBlock } from '../block.js';
 import type { ModulManifest } from './schema.js';

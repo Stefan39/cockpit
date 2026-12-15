@@ -126,7 +126,7 @@ export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: U
       kennzahlenStand: standText(jetzt()),
       // Sichtbarer Stand der Seite, die sich selbst neu lädt (COPI-105).
       stand: standText(jetzt()),
-      nav: navigationFuerZugang('uebersicht', zugang),
+      nav: navigationFuerZugang('dashboard', zugang, request.url),
       letzteMeldungen: meldungenAnsicht(meldungen, jetzt()),
     });
     reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);

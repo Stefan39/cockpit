@@ -1,5 +1,5 @@
 <% layout('layout', { nav: it.nav }) %>
-<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/mehr', ziel: 'Mehr' } }) %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
 <div class="formular-karte">
 <p>
   Der eingeladene Zugang richtet Passwort und zweiten Faktor selbst ein.

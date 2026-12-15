@@ -134,21 +134,21 @@ describe.skipIf(!datenbankUrl)('Seite Benutzer mit echten Sitzungen je Rolle (ec
       expect(antwort.body).toContain('<a href="/einladung" class="knopf knopf-akzent">Jemanden einladen</a>');
     });
 
-    it('verlinkt die Seite unter „Mehr"', async () => {
-      const antwort = await seite(name, '/mehr');
+    it('führt in der Navigation zur Verwaltung', async () => {
+      const antwort = await seite(name, '/');
 
-      expect(antwort.body).toContain('href="/benutzer"');
+      expect(antwort.body).toContain('href="/verwaltung"');
     });
   });
 
-  it('gibt dem Mitarbeiter die neutrale 404 und keinen Eintrag unter „Mehr"', async () => {
+  it('gibt dem Mitarbeiter die neutrale 404 und keinen Eintrag „Verwaltung"', async () => {
     const antwort = await seite('mitarbeiter');
-    const mehr = await seite('mitarbeiter', '/mehr');
+    const start = await seite('mitarbeiter', '/');
 
     expect(antwort.statusCode).toBe(404);
     expect(antwort.body).not.toContain('example.org');
-    expect(mehr.statusCode).toBe(200);
-    expect(mehr.body).not.toContain('href="/benutzer"');
+    expect(start.statusCode).toBe(200);
+    expect(start.body).not.toContain('href="/verwaltung"');
   });
 
   it('nimmt einem herabgestuften Admin die Seite sofort: die Rolle kommt aus der Datenbank, nicht aus der Sitzung', async () => {

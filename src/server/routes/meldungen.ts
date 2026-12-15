@@ -52,7 +52,7 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
 
     const html = await app.render('meldungen.eta', {
       titel: 'Meldungen',
-      nav: navigationFuerZugang('meldungen', navZugang),
+      nav: navigationFuerZugang('meldungen', navZugang, request.url),
       filter,
       chips: filterChips(filter),
       gefiltert: filter.art !== undefined || filter.suche !== undefined,

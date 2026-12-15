@@ -3,16 +3,17 @@
  * in einer Form, egal ob ein Modul als `cockpit:`-Block (Bestand vor 1.9.0) oder mit Manifest eingespielt wurde.
  *
  * `registryLesen` liest bei jedem Aufruf frisch (nie zwischengespeichert, wie `aktiveModule`) und prüft jede Zeile für
- * sich: eine Zeile mit kaputtem Block oder Manifest landet in `fehlerhafte`, die übrigen Module bleiben. Es wirft nie
- * wegen einer einzelnen Zeile — anders als `aktiveModule`, das für die Bestandsaufrufer weiter wirft.
+ * sich: eine Zeile mit kaputtem Block oder Manifest oder mit der Kennung des Kerns landet in `fehlerhafte`, die übrigen
+ * Module bleiben. Es wirft nie wegen einer einzelnen Zeile — anders als `aktiveModule`, das bei einem kaputten Block für
+ * die Bestandsaufrufer weiter wirft und die Zeile `kern` auslässt. Beide lesen mit derselben Abfrage
+ * (`AKTIVE_MODULE_MIT_ZUGRIFF_SQL`).
  *
  * Die Lesefunktionen sind rein. **Sichtbarkeit** gilt nach der bestehenden Regel `modulZugriffErlaubt`
  * (`../sichtbarkeit.ts`), keiner zweiten: ein Modul, das der Zugang nicht sehen darf, steuert nichts bei. Ein Eintrag mit
- * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt in Etappe 1 mit dem
- * sichtbaren Modul (Rollen kommen in Etappe 2).
+ * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt mit dem sichtbaren Modul.
  *
  * Der Kern steuert Widgets (`kern.<kennung>`) für jeden Zugang mit Sitzung und zweitem Faktor und seine Ereignisse
- * bei; Menüeinträge hat er in Etappe 1 keine.
+ * bei; sein Menü (Betrieb: Agenten, Zeitplan, Freigaben, E9) steht vor dem der Module.
  */
 import { hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
@@ -113,8 +114,25 @@ export interface MenueEintrag {
   readonly badge: boolean;
 }
 
+/** Das Menü des Kerns (E9): nur mit Sitzung und zweitem Faktor, Freigaben nur mit konfigurierter Repo-Wache. */
+function kernMenue(zugang: Zugang): MenueEintrag[] {
+  if (!angemeldetMitFaktor(zugang)) {
+    return [];
+  }
+  return KERN_MANIFEST.menue
+    .filter((eintrag) => (eintrag.recht === undefined || hatRecht(zugang, eintrag.recht)) && (eintrag.nurMitRepoWache !== true || zugang.freigaben !== undefined))
+    .map((eintrag) => ({
+      schluessel: schluessel(KERN_KENNUNG, eintrag.kennung),
+      modul: KERN_KENNUNG,
+      gruppe: { kennung: KERN_MANIFEST.gruppe.kennung, name: KERN_MANIFEST.gruppe.name },
+      text: eintrag.text,
+      pfad: eintrag.pfad,
+      badge: false,
+    }));
+}
+
 export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintrag[] {
-  return sichtbareModule(stand, zugang).flatMap((modul) =>
+  const module = sichtbareModule(stand, zugang).flatMap((modul) =>
     modul.manifest.menue
       .filter((eintrag) => rechtErfuellt(zugang, eintrag.recht))
       .map((eintrag) => ({
@@ -126,6 +144,7 @@ export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintr
         badge: eintrag.badge ?? false,
       })),
   );
+  return [...kernMenue(zugang), ...module];
 }
 
 export interface WidgetEintrag {

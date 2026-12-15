@@ -1,0 +1,77 @@
+# Rollen
+
+[Zurück zum Handbuch](../README.md)
+
+## Rollen (Epic E2)
+
+Jedes Konto hat genau **eine** Rolle:
+
+| Rolle | Wer | Rechte | Wie sie entsteht |
+| --- | --- | --- | --- |
+| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | vollständig, für das gesamte System; als einziger `rohbefunde_sehen` (Rohbefunde auf der Übersicht), `technik_sehen` (Kennung und Version der Agenten, Digests und Versionen des Cockpits) und `update_beantragen` (Update des Cockpits beantragen und zurückziehen, COPI-40) | nur durch den Erststart und die Übergabe |
+| `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter einladen; `benutzer_sehen` (Seite Benutzer, COPI-45); `benutzer_bearbeiten` an Mitarbeitern (COPI-46); `erscheinungsbild_aendern` (App-Symbol, COPI-101); als einziger `betreuer_zugriff_freigeben` (COPI-134) | Einladung durch den Betreuer oder Rollenwechsel durch ihn |
+| `betrieb_mitarbeiter` | alle weiteren Zugänge | keine besonderen | Einladung durch Betreuer oder Betriebs-Admin |
+
+Jedes Recht setzt **Sitzung und aktiven zweiten Faktor** voraus, auch beim
+Betreuer: „vollständige Rechte" heißt nicht „ohne Tor". Die Regeln stehen an
+einer Stelle, in reinen Funktionen (`hatRecht`, `einladbareRollen`,
+`darfEinladen` in `src/auth/berechtigung.ts`). Der Betreuer besteht jede
+Rechtsprüfung, auch jede künftige, per Konstruktion — dort gibt es keinen Eintrag
+je Recht, den man vergessen könnte. Einzige Ausnahme: `betreuer_zugriff_freigeben`
+(COPI-134) — ob der Betreuer Fachdaten sieht, entscheidet der Kunde. Die Rolle wird bei jeder Anfrage frisch aus
+der Datenbank gelesen, eine Änderung wirkt also sofort, auch für laufende
+Sitzungen.
+
+**Wer wen einladen darf:**
+
+| Einladender | darf einladen |
+| --- | --- |
+| `betreuer` | `betriebs_admin`, `betrieb_mitarbeiter` |
+| `betriebs_admin` | `betrieb_mitarbeiter` (kleinstes Recht; die ADR schweigt dazu) |
+| `betrieb_mitarbeiter` | niemanden |
+
+Die Rolle `betreuer` ist **nie einladbar** und in der Oberfläche nicht vergebbar
+(Architektur-Vorschlag 13.1) — sonst könnte sich der Betriebs-Admin selbst
+befördern. Das Einladungsformular bietet nur an, was der Einladende vergeben
+darf; ein anderer Wert, auch ein von Hand manipulierter, wird wie fehlende
+Berechtigung mit der neutralen 404 beantwortet.
+
+### Höchstens ein Betreuer, und er bleibt bestehen
+
+Diese Regeln stehen in der Datenbank (Migration `0008_betreuer`), nicht nur im
+Anwendungscode:
+
+- **Nie zwei Betreuer.** Ein partieller Unique-Index (`user_hoechstens_ein_betreuer`)
+  lässt keine zweite Zeile mit der Rolle zu, weder bei `INSERT` noch bei `UPDATE`.
+- **Ein aktivierter Betreuer** (`aktiviert_am` gesetzt, also mit eingerichtetem
+  zweitem Faktor) lässt sich weder löschen noch herabstufen noch „deaktivieren"
+  (Trigger `user_betreuer_bleibt_bestehen`), außer in der Übergabe. Ein Erststart-Konto, das nie
+  aktiviert wurde, ist nicht geschützt: der 72-h-Verfall entfernt es weiter, sonst könnte ein
+  abgebrochener Erststart die Instanz dauerhaft blockieren.
+- **Ein Wechsel ist die Ausnahme und geschieht bewusst.** `betreuerUebergeben`
+  (`src/auth/betreuer.ts`) läuft in **einer Transaktion**: der bisherige Betreuer wird
+  `betrieb_mitarbeiter` (auf Wunsch `betriebs_admin`), das Zielkonto wird Betreuer. Das
+  Zielkonto muss existieren, aktiviert sein und einen aktiven zweiten Faktor haben.
+  Gleichzeitige Übergaben laufen nacheinander, und zu keinem Zeitpunkt sind zwei Betreuer
+  sichtbar. Ausgelöst wird sie nicht in der Oberfläche, sondern per Server-Kommando
+  (`betreuer-uebergeben`, folgt mit COPI-24).
+
+Die Sperre ist ein Schutz gegen Versehen, keine Zugriffskontrolle: sie erkennt eine
+Änderung, die ausdrücklich als Übergabe gekennzeichnet ist, an der transaktionslokalen
+Einstellung `cockpit.betreuer_aenderung`. Wer SQL auf dieser Datenbank ausführen kann,
+kann sie setzen; das ist gewollt, denn sie ist der eine, bewusste Handgriff für Wartung und
+Wiederherstellung:
+
+```sql
+BEGIN;
+SELECT set_config('cockpit.betreuer_aenderung', 'ja', true);
+-- Änderung am Betreuer-Konto; danach muss genau ein Betreuer existieren
+COMMIT;
+```
+
+Die Testaufräumung nutzt denselben Griff (`kontenLoeschen` in `test/hilfen.ts`); ein
+einfaches `DELETE FROM cockpit."user"` scheitert bei einem aktivierten Betreuer mit Absicht.
+
+Beim Einspielen der Migration auf eine Instanz **mit genau einem Konto und ohne
+Betreuer** wird dieses Konto zum Betreuer. Bei mehreren Konten rät die Migration nichts
+zusammen, die Rolle wird von Hand vergeben.

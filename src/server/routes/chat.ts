@@ -66,7 +66,6 @@ import {
   nachrichtenSeit,
   SEITE_HOECHSTENS,
   teamKanal,
-  ungeleseneGesamt,
   verlaufLesen,
   type Kanal,
   type Nachricht,
@@ -186,12 +185,11 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
       await lesestandSetzen(pool, benutzerId, aktuell.kanal.id, juengste.id);
     }
     // Erst nach dem Lesestand: sonst zählte die Navigation, was gerade gelesen wurde.
-    const [staende, ungelesen, module] = await Promise.all([
+    const [staende, module] = await Promise.all([
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
-      ungeleseneGesamt(pool, benutzerId),
       aktiveModule(pool),
     ]);
-    const frisch = await mitFrischemPosteingang(pool, { ...zugang, chatUngelesen: ungelesen }, zeitpunkt, app.log);
+    const frisch = await mitFrischemPosteingang(pool, zugang, zeitpunkt, app.log);
     // Häkchen und Trenner gibt es nur im Assistenten-Kanal (COPI-69).
     const haken = assistent
       ? eigeneStaende(verlauf, benutzerId, juengste !== undefined && angaben.vor !== undefined && (await agentAntwortNach(pool, aktuell.kanal.id, juengste.id)))

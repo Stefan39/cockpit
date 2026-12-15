@@ -1,6 +1,6 @@
 # Handbuch für Entwickler
 
-Für alle, die Module bauen oder den Kern erweitern. Die Kapitel entstehen mit Cockpit 2.0; wo es schon Inhalt gibt, verweisen sie auf die Verträge.
+Für alle, die Module bauen oder den Kern erweitern.
 
 [Zurück zum Handbuch](../README.md)
 
@@ -19,8 +19,16 @@ Folgt mit Cockpit 2.0.
 
 ## Agenten-API
 
-- [Agenten-API](../../agenten-api.md)
+- [Agenten-API (Vertrag)](../../agenten-api.md)
+- [Agenten-API (Umsetzung)](agenten-api.md)
 
 ## Erweiterungen
 
 - [Erweiterungen im Cockpit-Kern](../../erweiterungen.md)
+
+## Den Kern entwickeln
+
+- [Lokal entwickeln, testen, Quality Gates](entwicklung.md)
+- [Oberfläche und Stylesheet](oberflaeche.md)
+- [Struktur des Repos](struktur.md)
+- [Status](status.md)

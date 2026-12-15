@@ -46,3 +46,30 @@ export function formularBeschaeftigt(dokument: FormularDokument): boolean;
 export function symbolZahl(wert: unknown): number | undefined;
 /** Ob ein aufklappbarer Bereich offen ist (COPI-122): `auf`/`zu` aus dem Speicher, sonst der Stand des Servers. */
 export function bereichOffen(gemerkt: string | null, standard: boolean): boolean;
+
+/** Das Stück Dokument, das `schubladeVerdrahten` braucht (COPI-259). */
+export interface SchubladeElement {
+  setAttribute(name: string, wert: string): void;
+  removeAttribute(name: string): void;
+  addEventListener(art: 'click', hoerer: (ereignis: { preventDefault(): void }) => void): void;
+  focus(): void;
+}
+
+/** Der Fenster-Teil, der die `lg`-Grenze meldet (`matchMedia`). */
+export interface SchubladeFenster {
+  readonly location: { readonly hash: string; readonly pathname: string; readonly search: string };
+  readonly history: { replaceState(zustand: null, titel: string, adresse: string): void };
+  matchMedia(abfrage: string): { addEventListener(art: 'change', hoerer: (ereignis: { readonly matches: boolean }) => void): void };
+}
+
+export interface SchubladeDokument {
+  readonly defaultView?: SchubladeFenster | null;
+  readonly documentElement: { readonly classList: { add(klasse: string): void } };
+  readonly body: { readonly classList: { add(klasse: string): void; remove(klasse: string): void } };
+  querySelector(auswahl: string): SchubladeElement | null;
+  querySelectorAll(auswahl: string): Iterable<SchubladeElement>;
+  addEventListener(art: 'keydown', hoerer: (ereignis: { readonly key: string }) => void): void;
+}
+
+/** Die Schublade der Seitennavigation: Knopf, Hintergrund, Escape, Fokus zurück an den Menüknopf. */
+export function schubladeVerdrahten(dokument: SchubladeDokument): void;

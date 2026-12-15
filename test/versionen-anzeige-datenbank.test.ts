@@ -1,6 +1,6 @@
 /**
  * Versionen sichtbar (COPI-84) mit echten Sitzungen je Rolle gegen die echte Datenbank: die Cockpit-Version in Sidebar
- * und auf „Mehr" (alle Rollen), der Hinweis „Update verfügbar" (nur Betreuer, nur bei gelbem Befund der Versions-Wache)
+ * und auf jeder angemeldeten Seite (alle Rollen), der Hinweis „Update verfügbar" (nur Betreuer, nur bei gelbem Befund der Versions-Wache)
  * und die Modul-Version auf `/module` und im Kopf der Modulseite.
  *
  * Läuft nur mit `TEST_DATABASE_URL`, legt eine eigene Test-Tabelle und -View an (Präfix `v_modul_test_…`), räumt
@@ -14,7 +14,6 @@ import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
-import { instanzMelden } from '../src/status/instanz-speicher.js';
 import { updateHinweisLesen, updateInstallierbarLesen } from '../src/status/update-hinweis.js';
 import { kontenLoeschen, kontoEinrichten, betreuerDarf } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -112,21 +111,16 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
   }
 
   describe('Cockpit-Version', () => {
-    it.each<Name>(['betreuer', 'admin', 'mitarbeiter'])('steht für %s in der Sidebar und auf „Mehr", ohne den Commit', async (name) => {
-      for (const url of ['/', '/mehr']) {
+    it.each<Name>(['betreuer', 'admin', 'mitarbeiter'])('steht für %s in der Seitenleiste und auf einer zweiten Seite, ohne den Commit', async (name) => {
+      for (const url of ['/', '/einstellungen']) {
         const { body } = await holen(app, url, name);
         expect(body, `${name} ${url}`).toContain('Cockpit v0.6.0');
         expect(body, `${name} ${url}`).not.toContain('0620cc9');
       }
     });
 
-    it('steht auf „Mehr" in einer Zeile, die am Desktop ausgeblendet ist', async () => {
-      const { body } = await holen(app, '/mehr', 'admin');
-      expect(body).toContain('versionszeile versionszeile-mobil');
-    });
-
     it('entfällt ohne gesetzte Version', async () => {
-      for (const url of ['/', '/mehr']) {
+      for (const url of ['/', '/einstellungen']) {
         const { body } = await holen(ohneVersion, url, 'betreuer');
         expect(body, url).not.toContain('versionszeile');
       }
@@ -137,7 +131,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
     it('erscheint für den Betreuer bei gelbem Befund, als Link zu den Einstellungen mit Text und Tooltip (escaped)', async () => {
       await wacheMelden('gelb');
 
-      for (const url of ['/', '/mehr']) {
+      for (const url of ['/', '/einstellungen']) {
         const { body } = await holen(app, url, 'betreuer');
         expect(body, url).toContain('<a href="/einstellungen" class="update-hinweis"');
         expect(body, url).toContain('<span class="sr-only">Update verfügbar</span>');
@@ -148,18 +142,18 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
 
     it.each<'gruen' | 'rot'>(['gruen', 'rot'])('erscheint für den Betreuer nicht bei %s', async (status) => {
       await wacheMelden(status);
-      const { body } = await holen(app, '/mehr', 'betreuer');
+      const { body } = await holen(app, '/', 'betreuer');
       expect(body).not.toContain('update-hinweis');
     });
 
     it('erscheint für den Betreuer nicht ohne Befund', async () => {
-      const { body } = await holen(app, '/mehr', 'betreuer');
+      const { body } = await holen(app, '/', 'betreuer');
       expect(body).not.toContain('update-hinweis');
     });
 
     it.each<Name>(['admin', 'mitarbeiter'])('erscheint für %s auch bei gelbem Befund nicht, die Version aber schon', async (name) => {
       await wacheMelden('gelb');
-      for (const url of ['/', '/mehr']) {
+      for (const url of ['/', '/einstellungen']) {
         const { body } = await holen(app, url, name);
         expect(body, url).not.toContain('update-hinweis');
         expect(body, url).not.toContain('0.7.0');
@@ -180,50 +174,8 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
     });
   });
 
-  describe('Hinweispunkt an „Einstellungen" (COPI-140)', () => {
-    const LAUFEND = `sha256:${'9f'.repeat(32)}`;
-    const ZIEL = { art: 'cockpit', ziel: `sha256:${'ab'.repeat(32)}`, version: '0.7.0', seit: '2026-09-28T10:00:00+02:00' };
-
-    async function zielMelden(ziel: Readonly<Record<string, string>>): Promise<void> {
-      await instanzMelden(pool, { version: '0.6.0', digest: LAUFEND }, JETZT);
-      await befundMelden(pool, {
-        wache: 'version-cockpit',
-        status: 'gelb',
-        textIntern: WACHEN_TEXT,
-        kundensichtbar: false,
-        taktSekunden: 7 * 86_400,
-        updateZiel: ziel,
-        quelle: 'admin-agent',
-        jetzt: JETZT,
-      });
-    }
-
-    it('steht für den Betreuer, solange eine Karte „Update installieren" anbietet', async () => {
-      await zielMelden(ZIEL);
-
-      for (const url of ['/', '/mehr', '/einstellungen']) {
-        const { body } = await holen(app, url, 'betreuer');
-        expect(body, url).toContain('class="nav-punkt"');
-      }
-    });
-
-    it('fehlt, wenn das gemeldete Ziel schon läuft', async () => {
-      await zielMelden({ ...ZIEL, ziel: LAUFEND });
-
-      const { body } = await holen(app, '/mehr', 'betreuer');
-      expect(body).not.toContain('nav-punkt');
-    });
-
-    it.each<Name>(['admin', 'mitarbeiter'])('fehlt für %s', async (name) => {
-      await zielMelden(ZIEL);
-
-      for (const url of ['/', '/mehr']) {
-        const { body } = await holen(app, url, name);
-        expect(body, url).not.toContain('nav-punkt');
-      }
-    });
-
-    it('liefert bei einer gescheiterten Abfrage keinen Punkt, nur eine Warnung im Log', async () => {
+  describe('Hinweis „Update installierbar" (COPI-140)', () => {
+    it('liefert bei einer gescheiterten Abfrage keinen Hinweis, nur eine Warnung im Log', async () => {
       const zugang = { angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: 'x' } as const;
       const warnungen: string[] = [];
       const kaputt = { query: () => Promise.reject(new Error('Verbindung weg')) } as unknown as pg.Pool;

@@ -355,7 +355,7 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     expect(seite.body).toContain('9 von 10 übrig');
     expect(seite.body).toContain('Ersatzcode verwendet');
     expect(seite.body).toContain('Zweiter Faktor eingerichtet (Passkey)');
-    expect(seite.body).toContain('<a href="/einstellungen" class="hauptnav-eintrag" aria-current="page">');
+    expect(seite.body).toContain('<a href="/konto" class="hauptnav-eintrag" aria-current="page">');
 
     const einstellungen = await holen(konto.cookie, '/einstellungen');
     expect(einstellungen.body).toContain('href="/sicherheit"');

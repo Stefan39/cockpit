@@ -237,12 +237,12 @@ describe.skipIf(!datenbankUrl)('Meldungen mit echten Sitzungen je Rolle (echte D
     await pool.end();
   });
 
-  it('gibt dem Mitarbeiter die Kundensicht und markiert „Meldungen" in der Navigation', async () => {
+  it('gibt dem Mitarbeiter die Kundensicht; „Meldungen" ist kein Eintrag der Navigation mehr', async () => {
     const antwort = await app.inject({ method: 'GET', url: '/meldungen', headers: { cookie: cookies.mitarbeiter } });
 
     expect(antwort.statusCode).toBe(200);
     expect(antwort.body).not.toContain(GEHEIM);
-    expect(antwort.body).toContain('<a href="/meldungen" class="hauptnav-eintrag" aria-current="page">');
+    expect(antwort.body).not.toContain('<a href="/meldungen" class="hauptnav-eintrag"');
   });
 
   it('gibt dem Betreuer die internen Wechsel', async () => {

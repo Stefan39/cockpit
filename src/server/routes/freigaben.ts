@@ -117,7 +117,7 @@ export function registriereFreigabenRouten(app: FastifyInstance, abhaengigkeiten
     const ergebnis = await abruf();
     const html = await app.render('freigaben.eta', {
       titel: 'Freigaben',
-      nav: navigationFuerZugang('freigaben', zugang),
+      nav: navigationFuerZugang('betrieb', zugang, '/freigaben'),
       stand: standText(jetzt()),
       hinweis: ergebnis.ok ? undefined : hinweisText(ergebnis.grund),
       zeilen: ergebnis.ok ? ergebnis.eintraege.map((eintrag) => zeileBauen(eintrag, jetzt())) : [],
@@ -141,7 +141,7 @@ export function registriereFreigabenRouten(app: FastifyInstance, abhaengigkeiten
     const istUnklar = unklar.has(id);
     return app.render('freigabe-detail.eta', {
       titel: 'Freigabe',
-      nav: navigationFuerZugang('freigaben', zugang),
+      nav: navigationFuerZugang('betrieb', zugang, '/freigaben'),
       zurueck: { href: '/freigaben', ziel: 'Freigaben' },
       hinweis: ergebnis.ok ? undefined : hinweisText(ergebnis.grund),
       detail: eintrag === undefined ? undefined : detailBauen(eintrag, jetzt()),

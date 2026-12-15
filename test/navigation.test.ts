@@ -1,266 +1,174 @@
 /**
- * Die Navigation der angemeldeten Seiten (COPI-38, neu gefasst mit COPI-43 nach dem Prototyp): fünf Einträge in
- * Sidebar (Desktop) und Tab-Leiste (mobil) — Übersicht, Chat, Module, Meldungen, Mehr. Module gibt es noch nicht (E5):
- * der Eintrag steht da, ist aber ausgegraut und kein Link — wie der Chat ohne Recht `chat_nutzen` (COPI-53). „Mehr" sammelt Agenten, Zeitplan,
- * Einstellungen und Einladen; auf diesen Seiten ist „Mehr" markiert, wie im Prototyp bei den Einstellungen.
+ * Die Seitennavigation (COPI-259): „Dashboard", die Gruppen aus der Registry, unten „Verwaltung" und „Mein Konto".
+ * Keine Einträge „Nachrichten", „Meldungen", „Mehr", „Einladen" mehr. Das Markup prüfen `layout.test.ts` und
+ * `verwaltungsnav.test.ts`, die Gruppen selbst `navigation-gruppen.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 import { OHNE_ZUGANG, type Rolle, type Zugang } from '../src/auth/berechtigung.js';
-import { navigation, navigationFuerZugang, type NavSeite } from '../src/server/navigation.js';
+import type { NavGruppe } from '../src/module/manifest/navigation-gruppen.js';
+import { navigationFuerZugang, type Navigation, type NavSeite } from '../src/server/navigation.js';
 
-function zugang(rolle: Rolle | undefined, zweiterFaktorAktiv = true): Zugang {
-  return { angemeldet: true, rolle, zweiterFaktorAktiv, benutzerId: 'konto-1' };
+const eintrag = (modul: string, text: string, pfad: string, badge = false) => ({
+  schluessel: `${modul}.${text}`,
+  modul,
+  gruppe: { kennung: 'x', name: 'X' },
+  text,
+  pfad,
+  badge,
+});
+
+const BETRIEB: NavGruppe = {
+  kennung: 'betrieb',
+  name: 'Betrieb',
+  offen: true,
+  eintraege: [eintrag('kern', 'Agenten', '/agenten'), eintrag('kern', 'Zeitplan', '/zeitplan'), eintrag('kern', 'Freigaben', '/freigaben')],
+};
+const AKQUISE: NavGruppe = {
+  kennung: 'akquise',
+  name: 'Akquise',
+  offen: false,
+  eintraege: [eintrag('akquise', 'Anfragen', '/module/akquise', true), eintrag('akquise', 'Berichte', '/module/akquise/berichte')],
+};
+
+function zugang(rolle: Rolle | undefined, zusatz: Partial<Zugang> = {}): Zugang {
+  return { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1', navigation: { gruppen: [BETRIEB, AKQUISE] }, ...zusatz };
 }
 
-const texte = (eintraege: readonly { text: string }[]): string[] => eintraege.map((eintrag) => eintrag.text);
+const alleEintraege = (nav: Navigation) => [nav.dashboard, ...nav.gruppen.flatMap((gruppe) => gruppe.eintraege), ...(nav.verwaltung ? [nav.verwaltung] : []), nav.konto];
 
-describe('navigation — Haupteinträge', () => {
-  it('führt die fünf Einträge des Prototyps in dieser Reihenfolge, mit Symbol', () => {
-    const { eintraege } = navigation('uebersicht', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 });
+describe('Aufbau', () => {
+  it('führt Dashboard, die Gruppen in der Reihenfolge des Zugangs, dann Verwaltung und Mein Konto', () => {
+    const nav = navigationFuerZugang('dashboard', zugang('betreuer'));
 
-    expect(eintraege).toEqual([
-      { text: 'Übersicht', symbol: 'haus', href: '/', aktuell: true, folgt: false, ungelesen: undefined, nurMobil: false, nurDesktop: false, punkt: false },
-      { text: 'Nachrichten', symbol: 'chat', href: '/chat', aktuell: false, folgt: false, ungelesen: undefined, nurMobil: false, nurDesktop: false, punkt: false },
-      { text: 'Module', symbol: 'module', href: undefined, aktuell: false, folgt: true, ungelesen: undefined, nurMobil: false, nurDesktop: false, punkt: false },
-      { text: 'Meldungen', symbol: 'glocke', href: '/meldungen', aktuell: false, folgt: false, ungelesen: undefined, nurMobil: false, nurDesktop: false, punkt: false },
-      { text: 'Mehr', symbol: 'mehr', href: '/mehr', aktuell: false, folgt: false, ungelesen: undefined, nurMobil: true, nurDesktop: false, punkt: false },
-    ]);
+    expect(nav.dashboard).toEqual({ text: 'Dashboard', href: '/', aktuell: true, zahl: undefined });
+    expect(nav.gruppen.map((gruppe) => gruppe.kennung)).toEqual(['betrieb', 'akquise']);
+    expect(nav.gruppen[0]?.eintraege.map((e) => e.text)).toEqual(['Agenten', 'Zeitplan', 'Freigaben']);
+    expect(nav.gruppen[1]).toMatchObject({ name: 'Akquise', offen: false });
+    expect(nav.verwaltung).toMatchObject({ text: 'Verwaltung', href: '/verwaltung' });
+    expect(nav.konto).toMatchObject({ text: 'Mein Konto', href: '/konto' });
   });
 
-  it('führt „Mehr" nur mobil: am Desktop stehen seine Einträge als Gruppe „Verwaltung" in der Sidebar (COPI-108)', () => {
-    const { eintraege } = navigation('agenten', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 });
-
-    expect(eintraege.filter((eintrag) => eintrag.nurMobil).map((eintrag) => eintrag.text)).toEqual(['Mehr']);
+  it.each(['Nachrichten', 'Meldungen', 'Mehr', 'Einladen', 'Module', 'Einstellungen'])('kennt keinen Eintrag „%s"', (text) => {
+    expect(alleEintraege(navigationFuerZugang('dashboard', zugang('betreuer'))).map((e) => e.text)).not.toContain(text);
   });
 
-  it('gibt Einträgen, die es noch nicht gibt, keinen Link: ausgegraut, nie eine 404', () => {
-    const { eintraege } = navigation('uebersicht', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 });
+  it('behält ohne Gruppen Dashboard und Mein Konto', () => {
+    const nav = navigationFuerZugang('dashboard', zugang('betreuer', { navigation: { gruppen: [] } }));
 
-    for (const eintrag of eintraege.filter((kandidat) => kandidat.folgt)) {
-      expect(eintrag.href, eintrag.text).toBeUndefined();
-      expect(eintrag.aktuell, eintrag.text).toBe(false);
-    }
-  });
-
-  it('führt den Chat nur mit dem Recht als Link, und mit der Zahl ungelesener Nachrichten (COPI-53)', () => {
-    const chat = (rechte: { chat: boolean; chatUngelesen: number }) =>
-      navigation('uebersicht', { angemeldet: true, einladen: false, benutzerSehen: false, ...rechte }).eintraege[1];
-
-    expect(chat({ chat: true, chatUngelesen: 3 })).toMatchObject({ href: '/chat', folgt: false, ungelesen: 3 });
-    expect(chat({ chat: true, chatUngelesen: 0 })).toMatchObject({ href: '/chat', ungelesen: undefined });
-    expect(chat({ chat: false, chatUngelesen: 3 })).toMatchObject({ href: undefined, folgt: true, ungelesen: undefined });
-  });
-
-  it('übernimmt Recht und Zahl aus dem Zugang; ohne Zugang kein Chat-Link', () => {
-    expect(navigationFuerZugang('chat', { ...zugang('betrieb_mitarbeiter'), chatUngelesen: 2 }).eintraege[1]).toMatchObject({
-      href: '/chat',
-      aktuell: true,
-      ungelesen: 2,
-    });
-    expect(navigationFuerZugang('chat', zugang(undefined)).eintraege[1]).toMatchObject({ href: undefined, folgt: true });
-    expect(navigationFuerZugang('chat', undefined).eintraege[1]).toMatchObject({ href: undefined, folgt: true });
-  });
-
-  it.each<[NavSeite, string]>([
-    ['uebersicht', 'Übersicht'],
-    ['chat', 'Nachrichten'],
-    ['meldungen', 'Meldungen'],
-    ['mehr', 'Mehr'],
-    ['agenten', 'Mehr'],
-    ['zeitplan', 'Mehr'],
-    ['einstellungen', 'Mehr'],
-    ['einladung', 'Mehr'],
-  ])('markiert auf der Seite %s genau den Eintrag „%s"', (seite, text) => {
-    const { eintraege } = navigation(seite, { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 });
-
-    expect(eintraege.filter((eintrag) => eintrag.aktuell).map((eintrag) => eintrag.text)).toEqual([text]);
+    expect(nav.gruppen).toEqual([]);
+    expect(alleEintraege(nav).map((e) => e.text)).toEqual(['Dashboard', 'Verwaltung', 'Mein Konto']);
   });
 });
 
-describe('navigation — Mehr', () => {
-  it('sammelt — mit den Rechten — Benutzer, dann Agenten, Zeitplan, Einstellungen und Einladen (Reihenfolge der ADR)', () => {
-    expect(navigation('mehr', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 }).mehr).toEqual([
-      { text: 'Benutzer', symbol: 'personen', href: '/benutzer', aktuell: false, nurMobil: false, punkt: false },
-      { text: 'Agenten', symbol: 'agenten', href: '/agenten', aktuell: false, nurMobil: false, punkt: false },
-      { text: 'Zeitplan', symbol: 'uhr', href: '/zeitplan', aktuell: false, nurMobil: false, punkt: false },
-      { text: 'Einstellungen', symbol: 'zahnrad', href: '/einstellungen', aktuell: false, nurMobil: false, punkt: false },
-      { text: 'Einladen', symbol: 'person', href: '/einladung', aktuell: false, nurMobil: false, punkt: false },
-    ]);
-  });
-
-  it('bietet „Einladen" nur mit dem Recht dazu an: kein Link, der auf eine 404 führt', () => {
-    expect(texte(navigation('mehr', { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0 }).mehr)).toEqual(['Agenten', 'Zeitplan', 'Einstellungen']);
-  });
-
-  it('bietet „Benutzer" nur mit dem Recht dazu an (COPI-45)', () => {
-    expect(texte(navigation('mehr', { angemeldet: true, einladen: false, benutzerSehen: true, chat: true, chatUngelesen: 0 }).mehr)).toEqual([
-      'Benutzer',
-      'Agenten',
-      'Zeitplan',
-      'Einstellungen',
-    ]);
-    expect(texte(navigation('mehr', { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0 }).mehr)).not.toContain('Benutzer');
-  });
-
-  it('markiert die Unterseite, auf der man ist', () => {
-    const { mehr } = navigation('zeitplan', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 });
-
-    expect(mehr.filter((eintrag) => eintrag.aktuell).map((eintrag) => eintrag.text)).toEqual(['Zeitplan']);
-  });
-});
-
-describe('navigation — Pfad und Abmelden', () => {
-  it.each<[NavSeite, string]>([
-    ['uebersicht', '/'],
-    ['meldungen', '/meldungen'],
-    ['mehr', '/mehr'],
-    ['benutzer', '/benutzer'],
-    ['agenten', '/agenten'],
-    ['zeitplan', '/zeitplan'],
-    ['einstellungen', '/einstellungen'],
-    ['einladung', '/einladung'],
-  ])('kennt für %s den eigenen Pfad %s (Rücksprung des Dark-Mode-Schalters)', (seite, pfad) => {
-    expect(navigation(seite, { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0 }).pfad).toBe(pfad);
-  });
-
-  it('bietet das Abmelden nur mit einer Sitzung an', () => {
-    expect(navigation('uebersicht', { angemeldet: false, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0 }).abmelden).toBe(false);
-    expect(navigation('uebersicht', { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0 }).abmelden).toBe(true);
-  });
-});
-
-describe('navigationFuerZugang', () => {
+describe('Verwaltung', () => {
   it.each([
     ['betreuer', true],
     ['betriebs_admin', true],
     ['betrieb_mitarbeiter', false],
-  ] as const)('gibt der Rolle %s „Einladen": %s', (rolle, einladen) => {
-    const nav = navigationFuerZugang('mehr', zugang(rolle));
-
-    expect(texte(nav.mehr).includes('Einladen')).toBe(einladen);
-    expect(nav.abmelden).toBe(true);
-  });
-
-  it.each([
-    ['betreuer', true],
-    ['betriebs_admin', true],
-    ['betrieb_mitarbeiter', false],
-  ] as const)('gibt der Rolle %s „Benutzer": %s (COPI-45)', (rolle, sichtbar) => {
-    expect(texte(navigationFuerZugang('mehr', zugang(rolle)).mehr).includes('Benutzer')).toBe(sichtbar);
-  });
-
-  it('zeigt einem Konto ohne aktiven zweiten Faktor kein „Einladen": dieselbe Regel wie die Route', () => {
-    expect(texte(navigationFuerZugang('mehr', zugang('betreuer', false)).mehr)).not.toContain('Einladen');
-  });
-
-  it('zeigt einer unbekannten Rolle alles ohne Recht, mit Abmelden', () => {
-    const nav = navigationFuerZugang('mehr', zugang(undefined));
-
-    expect(texte(nav.mehr)).toEqual(['Agenten', 'Zeitplan', 'Einstellungen']);
-    expect(nav.abmelden).toBe(true);
+  ] as const)('ist für die Rolle %s sichtbar: %s', (rolle, sichtbar) => {
+    expect(navigationFuerZugang('dashboard', zugang(rolle)).verwaltung !== undefined).toBe(sichtbar);
   });
 
   it.each([
     ['ohne Zugangsleser (keine Anmeldung eingerichtet)', undefined],
     ['ohne Sitzung', OHNE_ZUGANG],
-  ] as const)('bietet %s kein Abmelden an', (_name, ohne) => {
-    const nav = navigationFuerZugang('uebersicht', ohne);
+  ] as const)('fehlt %s, Mein Konto und Dashboard bleiben', (_name, ohne) => {
+    const nav = navigationFuerZugang('dashboard', ohne);
 
+    expect(nav.verwaltung).toBeUndefined();
+    expect(nav.gruppen).toEqual([]);
+    expect(nav.konto.href).toBe('/konto');
     expect(nav.abmelden).toBe(false);
-    expect(texte(nav.mehr)).toEqual(['Agenten', 'Zeitplan', 'Einstellungen']);
+    expect(nav.glocke).toBeUndefined();
+  });
+
+  it('fehlt einem Konto ohne aktiven zweiten Faktor', () => {
+    expect(navigationFuerZugang('dashboard', zugang('betreuer', { zweiterFaktorAktiv: false })).verwaltung).toBeUndefined();
   });
 });
 
-describe('navigation — Hinweis „Update verfügbar" (COPI-84)', () => {
-  const rechte = { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 };
+describe('aktuell', () => {
+  const markiert = (nav: Navigation): string[] => alleEintraege(nav).flatMap((e) => (e.aktuell ? [e.text] : []));
 
-  it('reicht den Hinweis mit dem Text der Wache durch', () => {
-    expect(navigation('mehr', { ...rechte, updateVerfuegbar: { text: 'verfügbar: 0.7.0' } }).updateHinweis).toEqual({ text: 'verfügbar: 0.7.0' });
+  it.each<[NavSeite, string, string[]]>([
+    ['dashboard', '/', ['Dashboard']],
+    ['betrieb', '/agenten', ['Agenten']],
+    ['betrieb', '/agenten/0123?bereich=mails', ['Agenten']],
+    ['betrieb', '/freigaben', ['Freigaben']],
+    ['modul', '/module/akquise', ['Anfragen']],
+    ['modul', '/module/akquise/zeile-7', ['Anfragen']],
+    ['modul', '/module/akquise/berichte', ['Berichte']],
+    ['modul', '/module/akquise/berichte/q3', ['Berichte']],
+    ['verwaltung', '/verwaltung', ['Verwaltung']],
+    ['verwaltung', '/benutzer/konto-7', ['Verwaltung']],
+    ['konto', '/konto', ['Mein Konto']],
+    ['konto', '/sicherheit/passkey', ['Mein Konto']],
+    ['chat', '/chat/team', []],
+    ['meldungen', '/meldungen', []],
+    ['modul', '/module/akquisexyz', []],
+  ])('markiert für %s auf %s: %j', (seite, pfad, erwartet) => {
+    expect(markiert(navigationFuerZugang(seite, zugang('betreuer'), pfad))).toEqual(erwartet);
   });
 
-  it('hat ohne Angabe keinen Hinweis', () => {
-    expect(navigation('mehr', rechte).updateHinweis).toBeUndefined();
+  it('markiert nie zwei Einträge, auch wenn dieselbe Adresse in zwei Gruppen steht', () => {
+    const doppelt: NavGruppe = { kennung: 'zwei', name: 'Zwei', offen: true, eintraege: [eintrag('kern', 'Agenten (Kopie)', '/agenten')] };
+    const nav = navigationFuerZugang('betrieb', zugang('betreuer', { navigation: { gruppen: [BETRIEB, doppelt] } }), '/agenten');
+
+    expect(markiert(nav)).toEqual(['Agenten']);
   });
 
-  it('zeigt den Hinweis dem Betreuer, aber nie einer Kundenrolle — auch nicht, wenn der Zugang ihn trägt', () => {
-    const mitHinweis = (rolle: Rolle) => navigationFuerZugang('mehr', { ...zugang(rolle), updateVerfuegbar: { text: 'x' } }).updateHinweis;
+  it('nimmt ohne Pfad den üblichen Pfad der Seite; der Pfad der Seite behält die Abfrage nicht', () => {
+    expect(navigationFuerZugang('konto', zugang('betreuer')).pfad).toBe('/konto');
+    expect(navigationFuerZugang('betrieb', zugang('betreuer'), '/agenten/x?bereich=mails').pfad).toBe('/agenten/x');
+  });
+});
 
-    expect(mitHinweis('betreuer')).toEqual({ text: 'x' });
+describe('Zahl am Eintrag', () => {
+  const posteingang = (postfaecher: Record<string, number>) => ({ gesamt: 0, zahlen: { freigabe: 0, chat: 0, postfach: 0, meldung: 0 }, eintraege: [], postfaecher });
+
+  it('zeigt bei einem Modul mit Badge die Zeilen seines Postfachs, bei einem ohne Badge nichts', () => {
+    const nav = navigationFuerZugang('dashboard', zugang('betreuer', { posteingang: posteingang({ akquise: 3 }) }));
+
+    expect(nav.gruppen[1]?.eintraege.map((e) => e.zahl)).toEqual([3, undefined]);
+  });
+
+  it.each([[0], [undefined]])('zeigt bei %s Zeilen keine Zahl', (zeilen) => {
+    const nav = navigationFuerZugang('dashboard', zugang('betreuer', { posteingang: posteingang(zeilen === undefined ? {} : { akquise: zeilen }) }));
+
+    expect(nav.gruppen[1]?.eintraege[0]?.zahl).toBeUndefined();
+  });
+
+  it('zeigt bei „Freigaben" die offenen Entwürfe, nicht bei Störung oder null', () => {
+    const offen = (zahl: number | undefined) => navigationFuerZugang('dashboard', zugang('betreuer', { freigaben: { offen: zahl } })).gruppen[0]?.eintraege.map((e) => e.zahl);
+
+    expect(offen(4)).toEqual([undefined, undefined, 4]);
+    expect(offen(0)).toEqual([undefined, undefined, undefined]);
+    expect(offen(undefined)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe('Rest', () => {
+  it('bietet mit Sitzung ein Abmelden an und reicht die Glocke durch', () => {
+    const glocke = { gesamt: 2, zahlen: { freigabe: 0, chat: 2, postfach: 0, meldung: 0 }, eintraege: [], postfaecher: {} };
+    const nav = navigationFuerZugang('dashboard', zugang('betreuer', { posteingang: glocke }));
+
+    expect(nav.abmelden).toBe(true);
+    expect(nav.glocke).toBe(glocke);
+  });
+
+  it('zeigt den Update-Hinweis nur mit dem Recht „technik_sehen"', () => {
+    const mitHinweis = (rolle: Rolle) => navigationFuerZugang('dashboard', zugang(rolle, { updateVerfuegbar: { text: 'verfügbar: 0.7.0' } })).updateHinweis;
+
+    expect(mitHinweis('betreuer')).toEqual({ text: 'verfügbar: 0.7.0' });
     expect(mitHinweis('betriebs_admin')).toBeUndefined();
-    expect(mitHinweis('betrieb_mitarbeiter')).toBeUndefined();
-    expect(navigationFuerZugang('mehr', undefined).updateHinweis).toBeUndefined();
-  });
-});
-
-describe('navigation — angeheftete Module (COPI-121)', () => {
-  const rechte = { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0, module: true };
-  const akquise = { kennung: 'akquise', menuename: 'Akquise' };
-  const posteingang = (postfaecher: Record<string, number>, chat = 0) => ({
-    gesamt: 0,
-    zahlen: { freigabe: 0, chat, postfach: Object.values(postfaecher).reduce((a, b) => a + b, 0), meldung: 0 },
-    eintraege: [],
-    postfaecher,
+    expect(navigationFuerZugang('dashboard', undefined).updateHinweis).toBeUndefined();
   });
 
-  it('setzt ein angeheftetes Modul direkt unter „Nachrichten", mit Link auf die Modulseite', () => {
-    const { eintraege } = navigation('uebersicht', { ...rechte, angeheftet: [akquise] });
+  it('zeigt an „Verwaltung" einen Punkt, wenn ein Update installierbar ist (COPI-140)', () => {
+    const verwaltung = (rolle: Rolle, zusatz: Partial<Zugang>) => navigationFuerZugang('dashboard', zugang(rolle, zusatz)).verwaltung;
 
-    expect(texte(eintraege)).toEqual(['Übersicht', 'Nachrichten', 'Akquise', 'Module', 'Meldungen', 'Mehr']);
-    expect(eintraege[2]).toEqual({ text: 'Akquise', symbol: 'koffer', href: '/module/akquise', aktuell: false, folgt: false, ungelesen: undefined, nurMobil: false, nurDesktop: false, punkt: false });
-  });
-
-  it('trägt die ungelesenen Zeilen seines Postfachs — und „Nachrichten" zählt sie nicht mehr mit', () => {
-    const { eintraege } = navigation('uebersicht', { ...rechte, angeheftet: [akquise], posteingang: posteingang({ akquise: 3, kommunikation: 2 }, 1) });
-
-    expect(eintraege[1]).toMatchObject({ text: 'Nachrichten', ungelesen: 3 });
-    expect(eintraege[2]).toMatchObject({ text: 'Akquise', ungelesen: 3 });
-  });
-
-  it('zeigt ohne Ungelesenes keine Zahl; „Nachrichten" ohne übrige Zeilen ebenfalls keine', () => {
-    const { eintraege } = navigation('uebersicht', { ...rechte, angeheftet: [akquise], posteingang: posteingang({ akquise: 0 }) });
-
-    expect(eintraege[1]?.ungelesen).toBeUndefined();
-    expect(eintraege[2]?.ungelesen).toBeUndefined();
-  });
-
-  it('nimmt mobil den Platz von „Meldungen" ein: Meldungen nur am Desktop, dafür unter „Mehr" (nur mobil)', () => {
-    const nav = navigation('uebersicht', { ...rechte, angeheftet: [akquise] });
-
-    expect(nav.eintraege.find((eintrag) => eintrag.text === 'Meldungen')).toMatchObject({ nurDesktop: true, nurMobil: false, punkt: false });
-    expect(nav.mehr[0]).toEqual({ text: 'Meldungen', symbol: 'glocke', href: '/meldungen', aktuell: false, nurMobil: true, punkt: false });
-  });
-
-  it('lässt ohne angeheftetes Modul alles wie bisher: Meldungen in der Tab-Leiste, nicht unter „Mehr"', () => {
-    const nav = navigation('uebersicht', rechte);
-
-    expect(nav.eintraege.every((eintrag) => !eintrag.nurDesktop)).toBe(true);
-    expect(texte(nav.mehr)).not.toContain('Meldungen');
-  });
-
-  it('führt mobil höchstens ein angeheftetes Modul: weitere stehen nur in der Sidebar', () => {
-    const { eintraege } = navigation('uebersicht', { ...rechte, angeheftet: [akquise, { kennung: 'social', menuename: 'Social' }] });
-
-    expect(eintraege.filter((eintrag) => !eintrag.nurDesktop).map((eintrag) => eintrag.text)).toEqual(['Übersicht', 'Nachrichten', 'Akquise', 'Module', 'Mehr']);
-  });
-
-  it('markiert auf der Modulseite das angeheftete Modul statt „Module"', () => {
-    const { eintraege } = navigation('module', { ...rechte, angeheftet: [akquise] }, 'akquise');
-
-    expect(eintraege.filter((eintrag) => eintrag.aktuell).map((eintrag) => eintrag.text)).toEqual(['Akquise']);
-    expect(navigation('module', { ...rechte, angeheftet: [akquise] }, 'kommunikation').eintraege.filter((eintrag) => eintrag.aktuell).map((eintrag) => eintrag.text)).toEqual(['Module']);
-  });
-
-  it('markiert auf „Meldungen" mobil „Mehr" mit, weil Meldungen dort liegt', () => {
-    const { eintraege, mehr } = navigation('meldungen', { ...rechte, angeheftet: [akquise] });
-
-    expect(eintraege.filter((eintrag) => eintrag.aktuell).map((eintrag) => eintrag.text)).toEqual(['Meldungen', 'Mehr']);
-    expect(mehr.filter((eintrag) => eintrag.aktuell).map((eintrag) => eintrag.text)).toEqual(['Meldungen']);
-  });
-
-  it('übernimmt die angehefteten Module aus dem Zugang', () => {
-    const nav = navigationFuerZugang('module', { ...zugang('betreuer'), moduleSichtbar: true, moduleAngeheftet: [akquise] }, 'akquise');
-
-    expect(nav.eintraege[2]).toMatchObject({ text: 'Akquise', aktuell: true });
-    expect(texte(navigationFuerZugang('uebersicht', zugang('betreuer')).eintraege)).not.toContain('Akquise');
+    expect(verwaltung('betreuer', { updateInstallierbar: true })?.punkt).toBe(true);
+    expect(verwaltung('betreuer', {})?.punkt).toBe(false);
+    expect(verwaltung('betriebs_admin', { updateInstallierbar: true })?.punkt).toBe(false);
   });
 });

@@ -133,7 +133,7 @@ describe('manifestPruefen', () => {
 
   it('lehnt doppelte Widget-Kennungen ab', () => {
     const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_w' } };
-    expect(grundVon({ ...MINIMAL, widgets: [widget, widget] })).toContain('Kennung „w"');
+    expect(grundVon({ ...MINIMAL, widgets: [widget, widget] })).toContain('Kennung „w“');
   });
 
   it('lehnt ein Widget ab, dessen Standardgröße kleiner ist als das Minimum', () => {
@@ -168,8 +168,8 @@ describe('manifestPruefen', () => {
   it('lehnt abweichende Arten von Manifest und ansicht ab, in beiden Richtungen', () => {
     const betriebGegenFach = grundVon({ ...MINIMAL, art: 'betrieb', ansicht: BLOCK });
     expect(betriebGegenFach).toContain('ansicht.art');
-    expect(betriebGegenFach).toContain('„fach"');
-    expect(betriebGegenFach).toContain('„betrieb"');
+    expect(betriebGegenFach).toContain('„fach“');
+    expect(betriebGegenFach).toContain('„betrieb“');
     const fachGegenBetrieb = grundVon({ ...MINIMAL, ansicht: { ...BLOCK, art: 'betrieb' } });
     expect(fachGegenBetrieb).toContain('ansicht.art');
     expect(manifestPruefen({ ...MINIMAL, art: 'fach', ansicht: { ...BLOCK, art: 'fach' } }).ok).toBe(true);
@@ -205,6 +205,21 @@ describe('manifestPruefen', () => {
     expect(grundVon({ ...MINIMAL, version: '1.0' })).toContain('version');
     expect(grundVon({ ...MINIMAL, kern: 'neuer' })).toContain('kern');
     expect(grundVon({ ...MINIMAL, quelle: 'http://example.org' })).toContain('quelle');
+  });
+
+  it('meldet manifest als Text „1“ als Format statt als Typfehler', () => {
+    const grund = grundVon({ ...MINIMAL, manifest: '1' });
+    expect(grund).toContain('Manifest-Format');
+    expect(grund).not.toContain('falscher Typ');
+  });
+
+  it('lehnt doppelte Kennungen bei einstellungen, rechte und ereignisse ab', () => {
+    const einstellung = { kennung: 'basis', label: 'Basis', typ: 'text' };
+    const recht = { kennung: 'eigen', name: 'Eigen', beschreibung: 'Darf eigen.' };
+    const ereignis = { kennung: 'ausfall', name: 'Ausfall', schwere: 'stoerung' };
+    expect(grundVon({ ...MINIMAL, einstellungen: [einstellung, einstellung] })).toContain('Kennung „basis“');
+    expect(grundVon({ ...MINIMAL, rechte: [recht, recht] })).toContain('Kennung „eigen“');
+    expect(grundVon({ ...MINIMAL, ereignisse: [ereignis, ereignis] })).toContain('Kennung „ausfall“');
   });
 
   it('lehnt ein Dokument ohne manifest: 1 ab', () => {

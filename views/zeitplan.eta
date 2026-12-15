@@ -1,5 +1,5 @@
 <% layout('layout', { nav: it.nav }) %>
-<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/mehr', ziel: 'Mehr' } }) %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/', ziel: 'Dashboard' } }) %>
 <% if (it.zeitplan.stand) { %>
 <p class="stand-inventar">Stand des Inventars: <%= it.zeitplan.stand %></p>
 <% } %>

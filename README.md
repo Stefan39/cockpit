@@ -51,7 +51,6 @@ without a deliberate decision are in [`docs/architektur-leitplanken.md`](docs/ar
 | --- | --- |
 | [`docs/handbuch/README.md`](docs/handbuch/README.md) | Entry point of the manual (German), organised by audience |
 | [`docs/modul-manifest.md`](docs/modul-manifest.md) | Module manifest: fields, rules, mapping of existing blocks |
-| [`docs/handbuch.md`](docs/handbuch.md) | The manual (German): setup, configuration, every page and endpoint |
 | [`docs/installation.md`](docs/installation.md) | Install an instance, update, roll back |
 | [`docs/modul-vertrag.md`](docs/modul-vertrag.md) | Module contract: the `cockpit:` block and the SQL view |
 | [`docs/agenten-api.md`](docs/agenten-api.md) | The API agents use to report findings, drafts and usage |

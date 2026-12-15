@@ -30,11 +30,16 @@
  *    Zwischenablage, werden sie sichtbar und legen den Text des Elements mit dieser `id` hinein. Ohne Skript bleibt der
  *    Text markierbar.
  *
- * 8. Aufklappbare Bereiche der Übersicht (COPI-122): `<details data-merken="<schluessel>">` merkt sich auf/zu in diesem
- *    Browser (`localStorage`, `cockpit-bereich:<schluessel>`). Ein Bereich mit offenen Punkten trägt das Attribut nicht
- *    und bleibt immer offen. Ohne Speicher (privates Fenster, gesperrt) bleibt es beim Stand des Servers.
+ * 8. Aufklappbare Bereiche der Übersicht (COPI-122) und Gruppen der Navigation (COPI-259): `<details data-merken="<schluessel>">`
+ *    merkt sich auf/zu in diesem Browser (`localStorage`, `cockpit-bereich:<schluessel>`). Ein Bereich mit offenen Punkten
+ *    trägt das Attribut nicht und bleibt immer offen; eine Gruppe mit der aktuellen Seite (`aria-current`) ebenso. Ohne Speicher (privates Fenster, gesperrt) bleibt es beim Stand des Servers.
  *
- * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl` und `bereichOffen` stehen einzeln bereit, damit
+ * 9. Die Schublade der Seitennavigation (COPI-259): unter `lg` liegt die Navigation links neben der Seite und ist zu. Der
+ *    Menüknopf (`data-schublade-oeffnen`) öffnet sie (`aria-expanded`, Klasse `schublade-offen` am `body`); Esc, ein Klick
+ *    auf den Hintergrund oder den Schließen-Knopf (`data-schublade-schliessen`) schließen sie, und der Fokus kehrt zum
+ *    Menüknopf zurück; ohne Skript öffnet der Link `#schublade` sie per CSS `:target`, ein Wechsel über `lg` schließt sie. Steht `#schublade` beim Laden in der Adresse, startet sie offen; jedes Schließen entfernt den Anker. Am Desktop ist die Navigation immer da, der Knopf ausgeblendet.
+ *
+ * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl`, `bereichOffen` und `schubladeVerdrahten` stehen einzeln bereit, damit
  * `test/pwa-skript.test.ts` sie ohne Browser prüfen kann.
  */
 
@@ -358,7 +363,8 @@ function bereicheEinrichten() {
   for (const bereich of document.querySelectorAll('details[data-merken]')) {
     const schluessel = `cockpit-bereich:${bereich.dataset.merken ?? ''}`;
     try {
-      bereich.open = bereichOffen(window.localStorage.getItem(schluessel), bereich.open);
+      // Die Gruppe mit der Seite, auf der man ist, bleibt offen, auch wenn sie zuletzt zugeklappt wurde.
+      bereich.open = bereich.querySelector('[aria-current="page"]') !== null || bereichOffen(window.localStorage.getItem(schluessel), bereich.open);
     } catch {
       // Ohne Speicher bleibt der Stand des Servers.
     }
@@ -372,7 +378,83 @@ function bereicheEinrichten() {
   }
 }
 
+/** Die Schublade der Seitennavigation (9.): Knopf, Hintergrund, Escape und Fokus. */
+export function schubladeVerdrahten(dokument) {
+  const knopf = dokument.querySelector('[data-schublade-oeffnen]');
+  if (!knopf) {
+    return;
+  }
+  let offen = false;
+  const schublade = dokument.querySelector('#schublade');
+  // Offen ist die Schublade ein modaler Dialog: Seite und Sprunglink sind `inert`, der Fokus bleibt in ihr.
+  const hinterGrund = ['.app-spalte', 'a.ueberspringen'].map((auswahl) => dokument.querySelector(auswahl));
+  const modalSetzen = (neu) => {
+    for (const element of hinterGrund) {
+      if (neu) {
+        element?.setAttribute('inert', '');
+      } else {
+        element?.removeAttribute('inert');
+      }
+    }
+    if (neu) {
+      schublade?.setAttribute('role', 'dialog');
+      schublade?.setAttribute('aria-modal', 'true');
+    } else {
+      schublade?.removeAttribute('role');
+      schublade?.removeAttribute('aria-modal');
+    }
+  };
+  const setzen = (neu, mitFokus = true) => {
+    offen = neu;
+    knopf.setAttribute('aria-expanded', String(neu));
+    modalSetzen(neu);
+    if (neu) {
+      dokument.body.classList.add('schublade-offen');
+      dokument.querySelector('#schublade a[href]')?.focus();
+    } else {
+      dokument.body.classList.remove('schublade-offen');
+      // Steht `#schublade` in der Adresse, hielte `:target` sie offen: den Anker entfernen, ohne neuen Verlaufseintrag.
+      const fenster = dokument.defaultView;
+      if (fenster?.location.hash === '#schublade') {
+        fenster.history.replaceState(null, '', fenster.location.pathname + fenster.location.search);
+      }
+      if (mitFokus) {
+        knopf.focus();
+      }
+    }
+  };
+  // Ab hier steuert das Skript die Schublade; der `:target`-Rückfall in input.css gilt nur ohne diese Klasse.
+  dokument.documentElement.classList.add('schublade-js');
+  // Steht `#schublade` schon in der Adresse (Link vor dem Laden des Skripts, Neuladen, Zurück), ist sie offen: den Zustand angleichen.
+  if (dokument.defaultView?.location.hash === '#schublade') {
+    setzen(true);
+  }
+  // Die Elemente sind ohne Skript Links auf `#schublade` bzw. `#` (CSS `:target`); mit Skript ersetzt `setzen` den Sprung.
+  knopf.addEventListener('click', (ereignis) => {
+    ereignis.preventDefault();
+    setzen(true);
+  });
+  for (const zu of dokument.querySelectorAll('[data-schublade-schliessen]')) {
+    zu.addEventListener('click', (ereignis) => {
+      ereignis.preventDefault();
+      setzen(false);
+    });
+  }
+  // Ab `lg` (wie in input.css) ist die Schublade die feste Seitenleiste: ein offener Zustand würde die Seite dahinter sperren.
+  dokument.defaultView?.matchMedia('(min-width: 1024px)').addEventListener('change', (ereignis) => {
+    if (ereignis.matches && offen) {
+      setzen(false, false);
+    }
+  });
+  dokument.addEventListener('keydown', (ereignis) => {
+    if (ereignis.key === 'Escape' && offen) {
+      setzen(false);
+    }
+  });
+}
+
 if (typeof document !== 'undefined') {
+  schubladeVerdrahten(document);
   bereicheEinrichten();
   posteingangEinrichten();
   kopierenEinrichten();

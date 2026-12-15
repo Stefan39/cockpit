@@ -231,18 +231,17 @@ describe.skipIf(!datenbankUrl)('Chat-Seite (echte Datenbank)', () => {
   });
 
   describe('Lesestand und Verlauf', () => {
-    it('zählt Ungelesenes in Navigation und Verlauf, bis der Kanal angesehen ist', async () => {
+    it('zählt Ungelesenes im Verlauf, bis der Kanal angesehen ist', async () => {
       const team = await teamKanal(pool);
       await nachrichtAnlegen(pool, { kanalId: team.id, absenderArt: 'mensch', absenderId: 'bert', inhalt: 'eins' });
       await nachrichtAnlegen(pool, { kanalId: team.id, absenderArt: 'mensch', absenderId: 'bert', inhalt: 'zwei' });
 
       const vorher = (await seite('/chat')).body;
-      expect(vorher).toContain('<span class="hauptnav-zahl"><span aria-hidden="true">2</span><span class="sr-only">, 2 ungelesen</span></span>');
       expect(vorher).toMatch(/Team <span class="chat-zahl">/);
       expect(await ungeleseneGesamt(pool, 'anna')).toBe(2);
 
       const danach = (await seite('/chat/team')).body;
-      expect(danach).not.toContain('hauptnav-zahl');
+      expect(danach).not.toMatch(/Team <span class="chat-zahl">/);
       expect(await ungeleseneGesamt(pool, 'anna')).toBe(0);
       // Für Bert war nichts ungelesen: es sind seine eigenen.
       expect(await ungeleseneGesamt(pool, 'bert')).toBe(0);

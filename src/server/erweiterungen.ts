@@ -131,8 +131,7 @@ export function registriereErweiterungen(
 }
 
 /**
- * Reichert einen `ZugangLesen` um die Einträge der Erweiterungen an, die dieser Zugang sehen darf — wie
- * `zugangLesenMitModulen` für die Module: jede Seite bekommt die richtige Navigation, ohne dass ihre Route davon weiß.
+ * Reichert einen `ZugangLesen` um die Einträge der Erweiterungen an, die dieser Zugang sehen darf: jede Seite bekommt die richtige Navigation, ohne dass ihre Route davon weiß.
  */
 export function zugangLesenMitErweiterungen(lesen: ZugangLesen, erweiterungen: readonly Erweiterung[]): ZugangLesen {
   return async (request) => {

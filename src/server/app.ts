@@ -25,6 +25,7 @@ import { registrierePushRouten } from './routes/push.js';
 import { registriereBetreuerZugriffRoute } from './routes/betreuer-zugriff.js';
 import { registriereFreigabeModusRoute } from './routes/freigabe-modus.js';
 import { registriereErscheinungsbildRouten } from './routes/erscheinungsbild.js';
+import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navigation.js';
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
@@ -48,6 +49,7 @@ import { registriereWiederherstellungRoute } from './routes/wiederherstellung.js
 import { registrierePasskeyRoutes } from './routes/passkey.js';
 import { registriereAnmeldenRouten } from './routes/anmelden.js';
 import { registriereSicherheitRouten } from './routes/sicherheit.js';
+import { zugangLesenMitNavigation } from './navigation-lesen.js';
 import { registriereErweiterungen, zugangLesenMitErweiterungen, type Erweiterung } from './erweiterungen.js';
 import { registriereClientIp } from '../auth/client-ip.js';
 import { registriereInternApi, type InterneRoutenErgaenzer } from '../intern/zugang.js';
@@ -57,7 +59,6 @@ import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
 import { zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
-import { zugangLesenMitModulen } from '../module/sichtbarkeit.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
 import type { Mailversand } from '../mail/versand.js';
@@ -288,13 +289,12 @@ export function buildApp(
       app.log.error({ grund: grund instanceof Error ? grund.message : 'unbekannt' }, 'Chat: Abonnent gescheitert');
     });
   // Wer die Seite ansieht, bestimmt die Sicht der Übersicht (Rohbefunde nur für den Betreuer, COPI-37).
-  // Nur der selbst gebaute Zugangsleser bekommt `moduleSichtbar` ergänzt (COPI-78): ein von außen gereichter
-  // (die meisten Tests) bleibt unverändert, damit er nicht ungefragt eine zusätzliche Abfrage der Modul-
-  // Registry auslöst. Ebenso `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und der Posteingang (COPI-112).
+  // Nur der selbst gebaute Zugangsleser bekommt `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und den Posteingang
+  // (COPI-112) ergänzt: ein von außen gereichter (die meisten Tests) bleibt unverändert.
   const zugangLesenKern =
     abhaengigkeiten.zugangLesen ??
     (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitModulen(zugangLeserBauen(auth, pool), pool), pool, jetzt), pool, jetzt)
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLeserBauen(auth, pool), pool, jetzt), pool, jetzt)
       : undefined);
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
@@ -304,8 +304,11 @@ export function buildApp(
   const repowacheAbruf = abhaengigkeiten.repowache
     ? abrufMitZwischenspeicher(abhaengigkeiten.repowache, jetzt, abhaengigkeiten.holen ? { holen: abhaengigkeiten.holen } : {})
     : undefined;
-  const zugangLesen =
+  const zugangLesenFreigaben =
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
+  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`. Nur der selbst gebaute Zugangsleser
+  // bekommt sie; ein von außen gereichter (die meisten Tests) bleibt unverändert.
+  const zugangLesen = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
 
   // Was die angemeldeten Seiten brauchen: Uhr, Datenbank und Zugang, soweit vorhanden.
   const seiten = {
@@ -337,6 +340,8 @@ export function buildApp(
     registriereErscheinungsbildRouten(app, { pool, zugangLesen, symbole });
     // Der Betreuer-Zugriff auf Fachmodule (COPI-134): nur der Betriebs-Admin setzt ihn.
     registriereBetreuerZugriffRoute(app, { pool, zugangLesen });
+    // Die Gruppen der Seitennavigation (COPI-259): Verwaltung → Navigation.
+    registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
@@ -381,7 +386,7 @@ export function buildApp(
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
   }
-  registerMehrRoute(app, zugangLesen ? { zugangLesen } : {});
+  registerMehrRoute(app);
   // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
   registriereErweiterungen(app, erweiterungen, zugangLesen);
   registerMeldungenRoute(app, seiten);

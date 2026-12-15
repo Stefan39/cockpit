@@ -1,0 +1,124 @@
+# Server-Kommando
+
+[Zurück zum Handbuch](../README.md)
+
+## Server-Kommando (Epic E2)
+
+Für alles, was nicht über die Oberfläche gehen darf, gibt es ein Kommando auf dem
+Server. Die Vertrauensgrenze ist der **Serverzugang**: wer `docker compose exec`
+ausführen kann, darf es, es gibt keine eigene Anmeldung — und das öffentlich
+erreichbare Cockpit kennt diese Befehle nicht (Architektur-Vorschlag 13.2).
+
+```bash
+docker compose exec cockpit node dist/cli/index.js <befehl> [optionen]
+npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
+```
+
+| Befehl | Zweck |
+| --- | --- |
+| `erststart` | neues Erststart-Token (entwertet offene), **nur solange noch kein Benutzer existiert** |
+| `einladung --email <adresse> --rolle <betriebs_admin\|betrieb_mitarbeiter>` | Einladung **ohne Mail**, für Kunden ohne Mail oder mit heikler Adresse; der Link kommt auf stdout |
+| `betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin\|betrieb_mitarbeiter>]` | Betreuer-Rolle an ein anderes Konto übergeben (siehe „Rollen") |
+| `migrieren [--status \| --zurueck --bestaetigt]` | Schema anlegen und nachziehen (siehe „Schema und Migrationen"); **mit `docker compose run --rm`**, nicht `exec`, weil das Cockpit ohne Schema nicht startet |
+| `entsperren --konto <adresse>` | Zugang bei **verlorenem zweitem Faktor** wiederherstellen (siehe „Zweiter Faktor verloren"); der Link kommt auf stdout |
+| `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe „Agenten-API"); das Token kommt einmalig auf stdout |
+| `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand — nie ein Token |
+| `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
+| `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
+| `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
+| `modul-freigabe --modul <kennung> --stufe <aus\|lesen\|entscheiden>` | Betreuer-Zugriff auf ein Fachmodul setzen, für Instanzen ohne Betriebs-Admin (COPI-134) |
+| `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis, COPI-97). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
+
+`--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen
+`DATABASE_URL`; die Adresse in den Links kommt aus `COCKPIT_DOMAIN` (ohne sie
+`http://localhost:PORT`), beides sind im Container schon die Werte der Anwendung.
+
+**Ausgabe und Exit-Codes.** Ergebnis und Token stehen **nur auf stdout**, Fehler
+und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
+`docker compose exec` landet nicht in `docker logs`. Der Link mit dem Token steht
+genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur der
+Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
+Bedienung (auch ein fehlendes `DATABASE_URL`).
+
+**Manifest einspielen.** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
+Schlüssel `manifest: 1`, mit `ansicht`); Einzelheiten und Fehlermeldungen in `docs/modul-vertrag.md`. `module-auflisten`
+zeigt dazu die Spalte „Format".
+
+**Modul-Einspielen (Epic E5, COPI-77).** `modul-einspielen` liest einen `cockpit:`-Block (YAML) von der
+Standardeingabe — direkt oder unter dem Schlüssel `cockpit:`, wie er in einer Agent-Blueprint-YAML steht
+(sodass sich der Abschnitt direkt aus so einer Datei herauspipen lässt). Geprüft wird streng, bevor sich
+etwas ändert: erst das Schema (Kennung, Ansichtstyp — von den fünf der ADR sind `liste-detail` und `kennzahlen`
+umgesetzt, jeder andere scheitert mit einer eigenen Meldung —, View-Name, Spalten, Rollen), dann der
+Katalog (die genannte View muss im Schema `cockpit` existieren, die Pflichtspalten `id`/`titel`/`status`/
+`aktualisiert_am` im richtigen Typ tragen und jede deklarierte Spalte besitzen; ist eine andere Rolle als
+`betreuer` freigegeben, darf die View nirgends die Spalte `text_intern` verwenden). Eine erfolgreiche
+Prüfung legt eine neue, sofort aktive Version in `cockpit.modul` an — Versionen zählen je Kennung ab 1,
+und die bisher aktive Version wird in derselben Transaktion deaktiviert. Ein unveränderter Block (gleiche
+Prüfsumme wie die aktive Version) meldet „unverändert" und legt nichts an. Scheitert irgendein Schritt,
+bleibt die bisher aktive Version aktiv (Rollback). Die Registry lebt in der Datenbank, nicht im Image
+(„Modulseiten sind deklariert, nicht programmiert") — ein Modul-Update kommt ohne Image-Wechsel und ohne
+Neustart aus. `module-auflisten` zeigt, was gerade aktiv ist.
+
+**Token verloren?**
+
+- Erststart-Token: `erststart`. Ohne Kommando bleibt nur ein Neustart der
+  Anwendung, der bei jedem Start ohne Benutzer ein neues Token ausgibt (lokal: den
+  Dev-Server neu starten). Mit einem vorhandenen Benutzer lehnt `erststart` ab und
+  erzeugt nichts: das Token wäre wertlos.
+- Einladung ohne Mail: `einladung`, der Link gilt 3 Stunden und ist einmal
+  einlösbar; eine frühere offene Einladung an dieselbe Adresse wird entwertet. Die
+  Rolle `betreuer` ist nie einladbar.
+
+**Betreuer wechseln.** Die neue Person braucht zuerst ein eigenes, aktiviertes Konto:
+
+1. `einladung --email <adresse> --rolle betriebs_admin` (oder `betrieb_mitarbeiter`),
+   die Person löst den Link ein und richtet ihren zweiten Faktor ein.
+2. `betreuer-uebergeben --an <adresse>`. Der bisherige Betreuer wird Mitarbeiter,
+   mit `--bisheriger-wird betriebs_admin` Betriebs-Admin. Danach gibt es genau
+   einen Betreuer; lehnt das Kommando ab (Konto unbekannt, nicht aktiviert, schon
+   Betreuer), bleibt alles unverändert.
+
+**Zweiter Faktor verloren (Runbook).** Wer sein Gerät verliert und keine Ersatzcodes mehr hat,
+kommt nicht mehr an. Es gibt bewusst **keinen E-Mail-Reset** (ADR Abschnitt 7): das Ende der
+Kette ist der Betreuer am Server.
+
+1. **Erst die Person prüfen**, nicht das Konto: Rückruf über einen bekannten Weg (Telefon,
+   persönlich), nie über die Adresse des Kontos. Wer den Link bekommt, kann das Konto übernehmen.
+2. `docker compose exec cockpit node dist/cli/index.js entsperren --konto <adresse>`
+3. Das Kommando entfernt in **einer** Transaktion alle Faktoren (TOTP, Passkeys, Ersatzcodes,
+   offene Anmeldungen), beendet alle Sitzungen, **entwertet das Passwort** und gibt einen Link aus:
+   3 Stunden gültig, einmal einlösbar, in der Datenbank nur als Hash. Scheitert etwas, bleibt das
+   Konto unverändert.
+4. Den Link **persönlich übergeben**, nicht per Mail oder Chat: er steht nirgends sonst.
+5. Die Person öffnet `/zugang-wiederherstellen/<token>`, setzt ein neues Passwort und richtet
+   **sofort** einen neuen zweiten Faktor ein (Passkey oder TOTP). Die Einrichtung ist nicht
+   optional: bis dahin hat das Konto keinen Faktor.
+6. Wird der Link nicht innerhalb der 3 Stunden eingelöst, bleibt das Konto gesperrt (das alte
+   Passwort ist ungültig). Dann noch einmal `entsperren`: der alte Link wird entwertet.
+
+Warum das Passwort mit entwertet wird: Würde das Kommando nur den Faktor entfernen, könnte danach
+**jeder, der das Passwort kennt,** ein eigenes Gerät binden (der Angriff aus COPI-17). Bei einem
+neuen Konto begrenzt ihn der 72-h-Verfall; bei einem aktivierten Konto (`aktiviert_am` gesetzt,
+bleibt beim Entsperren erhalten, das Konto verfällt also nicht) greift der Verfall bewusst nicht.
+Das Passwort ist deshalb ein **gültiger Argon2id-Hash eines verworfenen Zufallswerts**, kein
+Marker: ein Marker ließe die Anmeldung messbar schneller scheitern und verriete „dieses Konto ist
+in Wiederherstellung".
+
+- **Der Betreuer ist entsperrbar** (sonst sperrt ein verlorener Faktor die Instanz aus). Das Kommando
+  warnt auf stderr, bricht nicht ab; sein Zugang ist bis zum Einlösen gesperrt.
+- **Eine unbekannte Adresse** endet mit Exit-Code 1 und einer klaren Meldung: wer das Kommando
+  ausführt, hat Serverzugang, eine Auskunft ist hier richtig.
+- **Bekanntes Restrisiko:** Nach dem Einlösen hat das Konto bis zur Einrichtung des neuen Faktors
+  keinen zweiten Faktor, und `aktiviert_am` verhindert den 72-h-Verfall. Bricht die Person die
+  Einrichtung ab, gilt wieder „wer das neue Passwort kennt, kann ein Gerät binden". Dann erneut
+  entsperren.
+- **Nicht Teil:** Selbstbedienungs-Reset per E-Mail (bewusst nicht), Entsperren durch den
+  Betriebs-Admin in der Oberfläche.
+- Die Route `/zugang-wiederherstellen/<token>` liegt in der Anonym-Allowlist des Tors, nicht unter
+  `/api/auth`; ohne Token, mit unbekanntem, abgelaufenem oder verbrauchtem Token antwortet sie mit
+  derselben neutralen 404 wie die Einladung. Den Faktor-Zustand liest niemand aus der Spalte des
+  Plugins: `cockpit.zweite_faktoren_entfernen` (Migration `0014`) ist die Gegenstelle zu
+  `zweiter_faktor_aktiv` und die einzige Stelle, die weiß, was ein Faktor ist. Kommt ein weiterer Faktor
+  hinzu, gehört er in beide.
+
+Jeder Aufruf steht im Protokoll (Akteur `konsole`), nie mit Token oder Adresse.
