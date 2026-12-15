@@ -51,11 +51,17 @@ export function bereichOffen(gemerkt: string | null, standard: boolean): boolean
 export interface SchubladeElement {
   setAttribute(name: string, wert: string): void;
   removeAttribute(name: string): void;
-  addEventListener(art: 'click', hoerer: () => void): void;
+  addEventListener(art: 'click', hoerer: (ereignis: { preventDefault(): void }) => void): void;
   focus(): void;
 }
 
+/** Der Fenster-Teil, der die `lg`-Grenze meldet (`matchMedia`). */
+export interface SchubladeFenster {
+  matchMedia(abfrage: string): { addEventListener(art: 'change', hoerer: (ereignis: { readonly matches: boolean }) => void): void };
+}
+
 export interface SchubladeDokument {
+  readonly defaultView?: SchubladeFenster | null;
   readonly body: { readonly classList: { add(klasse: string): void; remove(klasse: string): void } };
   querySelector(auswahl: string): SchubladeElement | null;
   querySelectorAll(auswahl: string): Iterable<SchubladeElement>;

@@ -175,3 +175,5 @@ HEAD verhält sich wie GET.
 | jeder Pfad, den es nicht gibt, unter `/intern` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | jeder Pfad, den es nicht gibt, unter `/pipeline` | 401 (Signatur nötig) | 401 (Signatur nötig) | 401 (Signatur nötig) |
 <!-- e2-routen:ende -->
+
+Hinweis zur Zeile `GET /mehr`: Die Tabelle wird erzeugt und zeichengenau geprüft, kennt also keine Anmerkungen. `/mehr` ist seit COPI-259 nur noch eine Weiterleitung (`303`) auf `/verwaltung`; die Rechte prüft erst diese Seite.

@@ -1,10 +1,10 @@
 <%/*
-  Die Kopfzeile der angemeldeten Seiten (COPI-259): mobil der Menüknopf (öffnet die Schublade, `pwa.js`), der Titel und
+  Die Kopfzeile der angemeldeten Seiten (COPI-259): mobil der Menüknopf (ein Link auf `#schublade`: ohne Skript öffnet ihn `:target`, mit Skript `pwa.js`), der Titel und
   rechts die Glocke; ab `lg` nur die Glocke, rechts über dem Inhalt. Die Glocke (`posteingang.eta`) behält ihr Verhalten.
   Angaben: `nav` (aus `navigationFuerZugang`) und `instanz` (Titel statt „Cockpit", wenn eingestellt).
 */%>
 <header class="kopfzeile">
-  <button type="button" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade" aria-expanded="false"><%~ include('./symbol', { name: 'menue' }) %><span class="sr-only">Navigation öffnen</span></button>
+  <a href="#schublade" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade" aria-expanded="false"><%~ include('./symbol', { name: 'menue' }) %><span class="sr-only">Navigation öffnen</span></a>
   <span class="kopfzeile-titel"><%= it.instanz || 'Cockpit' %></span>
   <% if (it.nav.glocke) { %>
   <%~ include('./posteingang', { posteingang: it.nav.glocke }) %>

@@ -1065,7 +1065,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       const angemeldet = 'nav' in (DATEN[datei] ?? {});
 
       expect(html, datei).toContain(`<main id="inhalt" class="${angemeldet ? 'app-inhalt' : 'karte'}">`);
-      expect(html.includes('<aside id="schublade" class="schublade">'), datei).toBe(angemeldet);
+      expect(html.includes('<aside id="schublade" class="schublade" aria-label="Navigation">'), datei).toBe(angemeldet);
+      expect(/<a href="#schublade" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade"/.test(html), `${datei}: Menüknopf`).toBe(angemeldet);
+      expect(html.includes('<details class="posteingang" data-posteingang>'), `${datei}: Glocke`).toBe(angemeldet);
     }
   });
 
@@ -1396,8 +1398,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     it('hat in der Kopfzeile den Menü-Knopf der Schublade, die Glocke und die Schublade selbst', async () => {
       const html = await uebersicht();
 
-      expect(html).toMatch(/<button type="button" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade" aria-expanded="false">/);
-      expect(html).toContain('<aside id="schublade" class="schublade">');
+      expect(html).toMatch(/<a href="#schublade" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade" aria-expanded="false">/);
+      expect(html).toContain('<aside id="schublade" class="schublade" aria-label="Navigation">');
+      expect(html).toMatch(/<a href="#" class="schublade-zu" data-schublade-schliessen>/);
       expect(html).toContain('data-schublade-schliessen');
       const kopf = html.slice(html.indexOf('<header class="kopfzeile">'), html.indexOf('</header>'));
       expect(kopf).toContain('<details class="posteingang" data-posteingang>');

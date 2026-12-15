@@ -11,7 +11,7 @@ import { navEinstellungenLesen, navGruppeSetzen, navModulGruppeSetzen } from '..
 import { buildApp } from '../src/server/app.js';
 import { navigationFuerZugang } from '../src/server/navigation.js';
 import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
-import { betreuerDarf, navModulEinfuegen, wieImBetrieb } from './hilfen.js';
+import { betreuerZugriffeAbraeumen, betreuerDarf, navModulEinfuegen, wieImBetrieb } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const KONTO = 'nav-test-konto';
@@ -38,6 +38,7 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
   afterAll(async () => {
     await pool.query('DELETE FROM cockpit.nav_gruppe');
     await pool.query('DELETE FROM cockpit.nav_modul_gruppe');
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DROP VIEW IF EXISTS cockpit.v_modul_nav_test');
     await pool.query('DELETE FROM cockpit."user" WHERE id = $1', [KONTO]);
@@ -46,6 +47,7 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
   beforeEach(async () => {
     await pool.query('DELETE FROM cockpit.nav_gruppe');
     await pool.query('DELETE FROM cockpit.nav_modul_gruppe');
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
   });
 

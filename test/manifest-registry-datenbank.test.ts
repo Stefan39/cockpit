@@ -12,6 +12,7 @@ import { betreuerZugriffSetzen } from '../src/module/betreuer-zugriff.js';
 import type { ModulManifest } from '../src/module/manifest/schema.js';
 import { aktiveModule, modulEinspielen, pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import type { Zugang } from '../src/auth/berechtigung.js';
+import { betreuerZugriffeAbraeumen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -55,11 +56,13 @@ describe.skipIf(!datenbankUrl)('Registry liest Manifeste (echte Datenbank)', () 
     );
   });
   afterAll(async () => {
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DROP VIEW IF EXISTS cockpit.v_modul_registry_test');
     await pool.end();
   });
   beforeEach(async () => {
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
   });
 

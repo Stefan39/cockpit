@@ -11,7 +11,7 @@ import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { navGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
-import { FORMULAR_KOPF, formular, navModulEinfuegen } from './hilfen.js';
+import { betreuerZugriffeAbraeumen, FORMULAR_KOPF, formular, navModulEinfuegen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const KONTO = 'nav-verwaltung-konto';
@@ -42,6 +42,7 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
   afterAll(async () => {
     await pool.query('DELETE FROM cockpit.nav_gruppe');
     await pool.query('DELETE FROM cockpit.nav_modul_gruppe');
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DROP VIEW IF EXISTS cockpit.v_modul_nav_test');
     await pool.query('DELETE FROM cockpit."user" WHERE id = $1', [KONTO]);
@@ -51,6 +52,7 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
   beforeEach(async () => {
     await pool.query('DELETE FROM cockpit.nav_gruppe');
     await pool.query('DELETE FROM cockpit.nav_modul_gruppe');
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     rolle = 'betriebs_admin';
     const angemeldet = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO });

@@ -434,3 +434,8 @@ export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: str
     [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text), aktiv],
   );
 }
+
+/** Räumt alle Betreuer-Zugriffe ab, auch die per Server-Kommando gesetzten (ohne `gesetzt_von`), die `kontenLoeschen` stehen lässt. */
+export async function betreuerZugriffeAbraeumen(pool: pg.Pool): Promise<void> {
+  await pool.query('DELETE FROM cockpit.modul_betreuer_zugriff');
+}

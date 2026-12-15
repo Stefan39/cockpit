@@ -1,12 +1,11 @@
 <%/*
   Die Seitenleiste der angemeldeten Seiten (COPI-43, neu mit COPI-259): ab `lg` fest am linken Rand, darunter eine
   Schublade von links (`#schublade`), die der Menüknopf der Kopfzeile öffnet (`assets/js/pwa.js`, `schubladeVerdrahten`).
-  Ohne Skript bleibt sie zu; die Seiten sind dann über die Adressen erreichbar. Der Hintergrund und der Schließen-Knopf
-  schließen sie. Inhalt: Wortmarke mit Instanzname, die Navigation (`navigation.eta`), unten Version, Dark Mode und
+  Ohne Skript öffnet der Link `#schublade` sie über `:target`; Hintergrund und Schließen-Link (`href="#"`) schließen sie. Inhalt: Wortmarke mit Instanzname, die Navigation (`navigation.eta`), unten Version, Dark Mode und
   Abmelden. Angaben: `nav` (aus `navigationFuerZugang`), `instanz` und `cockpitVersion` (COPI-84, global aus `app.render`).
 */%>
-<div class="schublade-hintergrund" aria-hidden="true" data-schublade-schliessen></div>
-<aside id="schublade" class="schublade">
+<a href="#" class="schublade-hintergrund" aria-hidden="true" tabindex="-1" data-schublade-schliessen></a>
+<aside id="schublade" class="schublade" aria-label="Navigation">
   <div class="rahmen-marke">
     <div class="rahmen-marke-text">
       <span class="rahmen-name">Cockpit</span>
@@ -14,7 +13,7 @@
       <span class="rahmen-instanz"><%= it.instanz %></span>
       <% } %>
     </div>
-    <button type="button" class="schublade-zu" data-schublade-schliessen><%~ include('./symbol', { name: 'schliessen' }) %><span class="sr-only">Navigation schließen</span></button>
+    <a href="#" class="schublade-zu" data-schublade-schliessen><%~ include('./symbol', { name: 'schliessen' }) %><span class="sr-only">Navigation schließen</span></a>
   </div>
   <%~ include('./navigation', { nav: it.nav }) %>
   <div class="rahmen-fuss">

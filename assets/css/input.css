@@ -2246,7 +2246,9 @@
     @apply lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:w-[226px] lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:transition-none;
   }
 
-  .schublade-offen .schublade {
+  /* `:target` ist der Weg ohne Skript: der Menülink zeigt auf `#schublade`. */
+  .schublade-offen .schublade,
+  .schublade:target {
     @apply visible translate-x-0;
   }
 
@@ -2255,7 +2257,8 @@
     @apply invisible fixed inset-0 z-40 bg-black/40 opacity-0 transition-[opacity,visibility] duration-200 motion-reduce:transition-none lg:hidden;
   }
 
-  .schublade-offen .schublade-hintergrund {
+  .schublade-offen .schublade-hintergrund,
+  body:has(.schublade:target) .schublade-hintergrund {
     @apply visible opacity-100;
   }
 

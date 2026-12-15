@@ -124,13 +124,21 @@ describe('bereichOffen (COPI-122)', () => {
 });
 
 describe('schubladeVerdrahten (COPI-259)', () => {
-  type Hoerer = () => void;
+  type Hoerer = (ereignis: { preventDefault(): void }) => void;
   function element(name: string, protokoll: string[]) {
     const hoerer: Hoerer[] = [];
     const attribute = new Map<string, string>();
     return {
       attribute,
-      klick: () => hoerer.forEach((h) => h()),
+      verhindert: 0,
+      klick() {
+        const ereignis = {
+          preventDefault: () => {
+            this.verhindert += 1;
+          },
+        };
+        hoerer.forEach((h) => h(ereignis));
+      },
       setAttribute: (schluessel: string, wert: string) => {
         attribute.set(schluessel, wert);
       },
@@ -164,7 +172,19 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     ]);
     const klassen = new Set<string>();
     let taste: ((ereignis: { key: string }) => void) | undefined;
+    const abfragen: string[] = [];
+    let breitHoerer: ((ereignis: { matches: boolean }) => void) | undefined;
     const dokument: SchubladeDokument = {
+      defaultView: {
+        matchMedia: (abfrage) => {
+          abfragen.push(abfrage);
+          return {
+            addEventListener: (_art, h) => {
+              breitHoerer = h;
+            },
+          };
+        },
+      },
       body: { classList: { add: (k) => klassen.add(k), remove: (k) => klassen.delete(k) } },
       querySelector: (auswahl) => elemente.get(auswahl) ?? null,
       querySelectorAll: () => [hintergrund, zu],
@@ -173,7 +193,7 @@ describe('schubladeVerdrahten (COPI-259)', () => {
       },
     };
     schubladeVerdrahten(dokument);
-    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, taste: (key: string) => taste?.({ key }) };
+    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, taste: (key: string) => taste?.({ key }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
   }
 
   it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
@@ -184,6 +204,37 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     expect(knopf.attribute.get('aria-expanded')).toBe('true');
     expect(klassen.has('schublade-offen')).toBe(true);
     expect(protokoll).toEqual(['fokus:link']);
+  });
+
+  it('verhindert den Sprung zu #schublade, den der Link ohne Skript auslöst, beim Öffnen und Schließen', () => {
+    const { knopf, zu, hintergrund } = aufbau();
+
+    knopf.klick();
+    expect(knopf.verhindert).toBe(1);
+    zu.klick();
+    expect(zu.verhindert).toBe(1);
+    hintergrund.klick();
+    expect(hintergrund.verhindert).toBe(1);
+  });
+
+  it('schließt beim Wechsel über die lg-Grenze, ohne den Fokus zu bewegen, und hebt inert auf', () => {
+    const lage = aufbau();
+    expect(lage.abfragen).toEqual(['(min-width: 1024px)']);
+    lage.knopf.klick();
+    lage.protokoll.length = 0;
+
+    lage.breit(false);
+    expect(lage.klassen.has('schublade-offen')).toBe(true);
+
+    lage.breit(true);
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+    expect(lage.knopf.attribute.get('aria-expanded')).toBe('false');
+    expect(lage.spalte.attribute.has('inert')).toBe(false);
+    expect(lage.sprunglink.attribute.has('inert')).toBe(false);
+    expect(lage.protokoll).toEqual([]);
+
+    lage.breit(true);
+    expect(lage.protokoll).toEqual([]);
   });
 
   it('hält den Fokus in der offenen Schublade: Seite und Sprunglink inert, Schublade ein modaler Dialog', () => {
