@@ -1,0 +1,406 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Stefan39/cockpit/schema/cockpit-modul.schema.json",
+  "title": "Cockpit-Modul-Manifest",
+  "description": "Weitere Regeln prüft der Kern beim Einspielen, JSON-Schema kann sie nicht ausdrücken: Kennungen je Liste eindeutig, Rechte müssen existieren, Menüpfade unter /module/<kennung>, Standardgröße nicht kleiner als das Minimum, Einstellungen vom Typ „auswahl\" brauchen optionen, Secrets haben keinen Standardwert, die Schwere „sicherheit\" ist dem Kern vorbehalten, das Feld code wird in Cockpit 1.x abgelehnt.",
+  "type": "object",
+  "properties": {
+    "manifest": {
+      "type": "number",
+      "const": 1
+    },
+    "kennung": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "version": {
+      "type": "string"
+    },
+    "lizenz": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "herausgeber": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "quelle": {
+      "type": "string"
+    },
+    "kern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "art": {
+      "default": "fach",
+      "type": "string",
+      "enum": [
+        "fach",
+        "betrieb"
+      ]
+    },
+    "gruppe": {
+      "type": "object",
+      "properties": {
+        "kennung": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        }
+      },
+      "required": [
+        "kennung",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "menue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "pfad": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "recht": {
+            "type": "string"
+          },
+          "badge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kennung",
+          "text",
+          "pfad"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "widgets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "titel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "groessen": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "string",
+                "enum": [
+                  "1x1",
+                  "2x1",
+                  "3x1",
+                  "1x2",
+                  "2x2",
+                  "3x2"
+                ]
+              },
+              "standard": {
+                "type": "string",
+                "enum": [
+                  "1x1",
+                  "2x1",
+                  "3x1",
+                  "1x2",
+                  "2x2",
+                  "3x2"
+                ]
+              }
+            },
+            "required": [
+              "min",
+              "standard"
+            ],
+            "additionalProperties": false
+          },
+          "recht": {
+            "type": "string"
+          },
+          "quelle": {
+            "type": "object",
+            "properties": {
+              "view": {
+                "type": "string",
+                "pattern": "^v_modul_[a-z0-9_]{1,55}$"
+              }
+            },
+            "required": [
+              "view"
+            ],
+            "additionalProperties": false
+          },
+          "einstellungen": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kennung": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "typ": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "url",
+                    "zahl",
+                    "auswahl",
+                    "schalter",
+                    "secret"
+                  ]
+                },
+                "pflicht": {
+                  "type": "boolean"
+                },
+                "standard": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "optionen": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              },
+              "required": [
+                "kennung",
+                "label",
+                "typ"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "kennung",
+          "titel",
+          "groessen",
+          "quelle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "einstellungen": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "typ": {
+            "type": "string",
+            "enum": [
+              "text",
+              "url",
+              "zahl",
+              "auswahl",
+              "schalter",
+              "secret"
+            ]
+          },
+          "pflicht": {
+            "type": "boolean"
+          },
+          "standard": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "optionen": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          }
+        },
+        "required": [
+          "kennung",
+          "label",
+          "typ"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rechte": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "beschreibung": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "kennung",
+          "name",
+          "beschreibung"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "agenten": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,62}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "zweck": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "vorlagen": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        "required": [
+          "kennung",
+          "name",
+          "zweck"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "ereignisse": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "schwere": {
+            "type": "string",
+            "enum": [
+              "info",
+              "achtung",
+              "stoerung",
+              "sicherheit"
+            ]
+          },
+          "recht": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "name",
+          "schwere"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "migrationen": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "ansicht": {},
+    "code": {}
+  },
+  "required": [
+    "manifest",
+    "kennung",
+    "name",
+    "version",
+    "lizenz",
+    "herausgeber",
+    "kern",
+    "gruppe",
+    "menue",
+    "widgets",
+    "einstellungen",
+    "rechte",
+    "agenten",
+    "ereignisse"
+  ],
+  "additionalProperties": false
+}

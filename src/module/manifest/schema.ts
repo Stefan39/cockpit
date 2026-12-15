@@ -1,0 +1,341 @@
+/**
+ * Das Modul-Manifest (COPI-258, Cockpit 2.0, Etappe 1): die Selbstbeschreibung eines Moduls in einer Datei
+ * `cockpit-modul.yaml`. Es bündelt, was ein Modul dem Cockpit gibt — Gruppe und Menüeinträge, Widgets für die Übersicht,
+ * Einstellungen, eigene Rechte, Agenten-Vorlagen, Ereignisse, Fachmigrationen und optional den bisherigen
+ * `cockpit:`-Block als `ansicht` (`block.ts`).
+ *
+ * Reine Funktionen ohne Datenbank und ohne Dateisystem: ein Objekt (oder YAML-Text) hinein, ein geprüftes
+ * `ModulManifest` oder ein deutscher Grund heraus. Wie beim Block gilt `strict`: ein unbekanntes Feld ist ein Fehler,
+ * kein stilles Ignorieren.
+ *
+ * **Keine Secrets im Manifest.** Eine Einstellung vom Typ `secret` hat nie einen `standard`; der Wert kommt zur
+ * Laufzeit vom Betreiber, nie aus dem Paket.
+ *
+ * **Kein Code in Etappe 1.** Das Feld `code` ist reserviert und wird immer abgelehnt: ausführbare Module brauchen den
+ * Installer (ab Cockpit 2.x). Deklarative Module (Ansichten über SQL-Views) gehen ohne.
+ *
+ * **Manifest oder Block.** `istManifestDokument` unterscheidet beide am obersten Schlüssel `manifest: 1`; ein Block
+ * trägt ihn nie (`block.ts` kennt das Feld nicht, ein Block mit `manifest` wäre dort ein unbekanntes Feld).
+ */
+import * as z from 'zod';
+import { parse as yamlParsen } from 'yaml';
+import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
+import { RECHTE } from '../../auth/berechtigung.js';
+import { MODUL_ARTEN, modulBlockPruefen } from '../block.js';
+
+/** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
+export const MANIFEST_FORMAT = 1;
+
+/** Die Typen einer Einstellung; `secret` hat nie einen Standardwert. */
+export const EINSTELLUNG_TYPEN = ['text', 'url', 'zahl', 'auswahl', 'schalter', 'secret'] as const;
+
+/** Die Schweren eines Ereignisses; `sicherheit` ist dem Kern vorbehalten, ein Modul darf sie nicht melden. */
+export const EREIGNIS_SCHWEREN = ['info', 'achtung', 'stoerung', 'sicherheit'] as const;
+
+/** Die Rasterfelder (Breite x Höhe) eines Widgets auf der Übersicht. */
+export const WIDGET_GROESSEN = ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'] as const;
+
+/** Kennung wie `modul_kennung_form` (Migration 0028) und `block.ts`. */
+const KENNUNG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const AGENT_KENNUNG = /^[a-z0-9][a-z0-9_.-]{0,62}$/;
+const RECHT_KENNUNG = /^[a-z][a-z0-9_]{0,40}$/;
+const VIEW_NAME = /^v_modul_[a-z0-9_]{1,55}$/;
+
+/** Die Kennung, die dem Kern gehört (Menü, Rechte und Routen des Kerns). */
+const KERN_KENNUNG = 'kern';
+
+/** Die Meldung, wenn ein Modul die Kennung des Kerns trägt (Manifest und Block). */
+export const KERN_KENNUNG_MELDUNG = `Die Kennung „${KERN_KENNUNG}" gehört dem Kern, ein Modul darf sie nicht tragen.`;
+
+const KENNUNG_TEXT = 'erwartet: Kleinbuchstaben, Ziffern und „-", beginnt mit Buchstabe oder Ziffer, höchstens 63 Zeichen.';
+
+function text(min: number, max: number): z.ZodString {
+  return z.string().trim().min(min).max(max);
+}
+
+/** Ein relativer Pfad im Paket: nicht absolut, ohne `\`, ohne Segment `..`. */
+const RELATIVER_PFAD = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine((pfad) => !pfad.startsWith('/') && !pfad.includes('\\') && !pfad.split('/').includes('..'), {
+    message: 'erwartet: ein relativer Pfad im Paket, ohne „..", ohne führenden „/".',
+  });
+
+/** Die Quelle des Moduls: eine https- oder git+https-Adresse. */
+const QUELLE = z.string().refine(
+  (wert) => {
+    try {
+      return ['https:', 'git+https:'].includes(new URL(wert).protocol);
+    } catch {
+      return false;
+    }
+  },
+  { message: 'erwartet: eine Adresse mit https: oder git+https:.' },
+);
+
+const GRUPPE_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  name: text(1, 30),
+});
+
+export type ManifestGruppe = z.infer<typeof GRUPPE_SCHEMA>;
+
+const MENUE_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  text: text(1, 40),
+  // Ob der Pfad zum Modul gehört, prüft das Manifest (die Modulkennung steht erst dort).
+  pfad: z.string().max(200),
+  recht: z.string().optional(),
+  badge: z.boolean().optional(),
+});
+
+export type ManifestMenueEintrag = z.infer<typeof MENUE_SCHEMA>;
+
+const EINSTELLUNG_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  label: text(1, 80),
+  typ: z.enum(EINSTELLUNG_TYPEN),
+  pflicht: z.boolean().optional(),
+  standard: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  optionen: z.array(text(1, 80)).min(1).max(50).optional(),
+});
+
+export type ManifestEinstellung = z.infer<typeof EINSTELLUNG_SCHEMA>;
+
+const WIDGET_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  titel: text(1, 60),
+  groessen: z.strictObject({ min: z.enum(WIDGET_GROESSEN), standard: z.enum(WIDGET_GROESSEN) }),
+  recht: z.string().optional(),
+  quelle: z.strictObject({ view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_".') }),
+  einstellungen: z.array(EINSTELLUNG_SCHEMA).optional(),
+});
+
+export type ManifestWidget = z.infer<typeof WIDGET_SCHEMA>;
+
+const RECHT_SCHEMA = z.strictObject({
+  kennung: z.string().regex(RECHT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern und „_", beginnt mit einem Buchstaben, höchstens 41 Zeichen.'),
+  name: text(1, 60),
+  beschreibung: text(1, 200),
+});
+
+export type ManifestRecht = z.infer<typeof RECHT_SCHEMA>;
+
+const AGENT_SCHEMA = z.strictObject({
+  kennung: z.string().regex(AGENT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern, „_", „." und „-", höchstens 63 Zeichen.'),
+  name: text(1, 40),
+  zweck: text(1, 200),
+  vorlagen: z.array(RELATIVER_PFAD).max(20).optional(),
+});
+
+export type ManifestAgent = z.infer<typeof AGENT_SCHEMA>;
+
+const EREIGNIS_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  name: text(1, 60),
+  schwere: z.enum(EREIGNIS_SCHWEREN),
+  recht: z.string().optional(),
+});
+
+export type ManifestEreignis = z.infer<typeof EREIGNIS_SCHEMA>;
+
+/** Der optionale `cockpit:`-Block als `ansicht`: geprüft von `modulBlockPruefen`, mit dessen Grund bei Fehlern. */
+const ANSICHT_SCHEMA = z.unknown().transform((daten, ctx) => {
+  const ergebnis = modulBlockPruefen(daten);
+  if (!ergebnis.ok) {
+    ctx.addIssue({ code: 'custom', message: ergebnis.grund });
+    return z.NEVER;
+  }
+  return ergebnis.block;
+});
+
+export const MANIFEST_SCHEMA = z
+  .strictObject({
+    manifest: z.literal(MANIFEST_FORMAT),
+    kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+    name: text(1, 40),
+    version: z.string().refine((wert) => semverGueltig(wert) === wert, { message: 'erwartet: eine SemVer-Version wie „1.0.0".' }),
+    lizenz: text(1, 60),
+    herausgeber: text(1, 80),
+    quelle: QUELLE.optional(),
+    kern: z.string().min(1).refine((wert) => semverBereichGueltig(wert) !== null, { message: 'erwartet: ein SemVer-Bereich wie „>=1.9.0".' }),
+    art: z.enum(MODUL_ARTEN).default('fach'),
+    gruppe: GRUPPE_SCHEMA,
+    menue: z.array(MENUE_SCHEMA),
+    widgets: z.array(WIDGET_SCHEMA),
+    einstellungen: z.array(EINSTELLUNG_SCHEMA),
+    rechte: z.array(RECHT_SCHEMA),
+    agenten: z.array(AGENT_SCHEMA),
+    ereignisse: z.array(EREIGNIS_SCHEMA),
+    migrationen: RELATIVER_PFAD.optional(),
+    ansicht: ANSICHT_SCHEMA.optional(),
+    code: z.unknown().optional(),
+  })
+  .superRefine((manifest, ctx) => {
+    const melden = (pfad: (string | number)[], message: string): void => {
+      ctx.addIssue({ code: 'custom', path: pfad, message });
+    };
+    if (manifest.kennung === KERN_KENNUNG) {
+      melden(['kennung'], KERN_KENNUNG_MELDUNG);
+    }
+    if (manifest.code !== undefined) {
+      melden(['code'], 'Code-Module brauchen den Installer (ab Cockpit 2.x).');
+    }
+    if (manifest.ansicht !== undefined && manifest.ansicht.kennung !== manifest.kennung) {
+      melden(['ansicht', 'kennung'], `Die Kennung des Blocks („${manifest.ansicht.kennung}") muss der des Manifests („${manifest.kennung}") gleichen.`);
+    }
+    const ansichtArt = manifest.ansicht?.art ?? 'fach';
+    if (manifest.ansicht !== undefined && ansichtArt !== manifest.art) {
+      melden(['ansicht', 'art'], `Die Art der ansicht („${ansichtArt}") muss der des Manifests („${manifest.art}") gleichen.`);
+    }
+    manifest.rechte.forEach((recht, stelle) => {
+      if ((RECHTE as readonly string[]).includes(recht.kennung)) {
+        melden(['rechte', stelle, 'kennung'], `Die Kennung „${recht.kennung}" ist ein Kernrecht und kann nicht neu deklariert werden.`);
+      }
+    });
+    const bekannteRechte = new Set<string>([...RECHTE, ...manifest.rechte.map((recht) => recht.kennung)]);
+    const rechtPruefen = (liste: string, stelle: number, recht: string | undefined): void => {
+      if (recht !== undefined && !bekannteRechte.has(recht)) {
+        melden([liste, stelle, 'recht'], `Das Recht „${recht}" ist weder ein Kernrecht noch in rechte deklariert.`);
+      }
+    };
+    const kennungGueltig = KENNUNG.test(manifest.kennung);
+    manifest.menue.forEach((eintrag, stelle) => {
+      if (kennungGueltig && !menuePfadGueltig(eintrag.pfad, manifest.kennung)) {
+        melden(['menue', stelle, 'pfad'], `erwartet: /module/${manifest.kennung}, gefolgt von Segmenten aus Kleinbuchstaben, Ziffern und „-".`);
+      }
+      rechtPruefen('menue', stelle, eintrag.recht);
+    });
+    manifest.widgets.forEach((widget, stelle) => {
+      rechtPruefen('widgets', stelle, widget.recht);
+      groessePruefen(widget, stelle, melden);
+      einstellungenPruefen(widget.einstellungen ?? [], ['widgets', stelle, 'einstellungen'], melden);
+    });
+    manifest.ereignisse.forEach((ereignis, stelle) => {
+      rechtPruefen('ereignisse', stelle, ereignis.recht);
+      if (ereignis.schwere === 'sicherheit') {
+        melden(['ereignisse', stelle, 'schwere'], 'Die Schwere „sicherheit" ist dem Kern vorbehalten.');
+      }
+    });
+    einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
+    for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse'] as const) {
+      eindeutigPruefen(manifest[liste], [liste], melden);
+    }
+  });
+
+/** Der Pfad ist `/module/<kennung>` oder darunter, jedes weitere Segment aus Kleinbuchstaben, Ziffern und „-". */
+function menuePfadGueltig(pfad: string, kennung: string): boolean {
+  const basis = `/module/${kennung}`;
+  if (pfad === basis) {
+    return true;
+  }
+  return pfad.startsWith(`${basis}/`) && pfad.slice(basis.length + 1).split('/').every((segment) => /^[a-z0-9-]+$/.test(segment));
+}
+
+type Melden = (pfad: (string | number)[], message: string) => void;
+
+/** Jede Kennung einer Liste nur einmal. */
+function eindeutigPruefen(eintraege: readonly { readonly kennung: string }[], pfad: (string | number)[], melden: Melden): void {
+  const gesehen = new Set<string>();
+  eintraege.forEach((eintrag, stelle) => {
+    if (gesehen.has(eintrag.kennung)) {
+      melden([...pfad, stelle, 'kennung'], `Die Kennung „${eintrag.kennung}" kommt mehrfach vor.`);
+    }
+    gesehen.add(eintrag.kennung);
+  });
+}
+
+/** Die Breite und die Höhe der Standardgröße dürfen nicht unter dem Minimum liegen. */
+function groessePruefen(widget: ManifestWidget, stelle: number, melden: Melden): void {
+  const [minBreite, minHoehe] = widget.groessen.min.split('x').map(Number);
+  const [breite, hoehe] = widget.groessen.standard.split('x').map(Number);
+  if ((breite ?? 0) < (minBreite ?? 0) || (hoehe ?? 0) < (minHoehe ?? 0)) {
+    melden(['widgets', stelle, 'groessen', 'standard'], `Die Standardgröße „${widget.groessen.standard}" darf nicht kleiner sein als das Minimum „${widget.groessen.min}".`);
+  }
+}
+
+/** Regeln je Einstellung: `optionen` nur und Pflicht bei `auswahl`, `standard` nie bei `secret`, Kennungen eindeutig. */
+function einstellungenPruefen(einstellungen: readonly ManifestEinstellung[], pfad: (string | number)[], melden: Melden): void {
+  eindeutigPruefen(einstellungen, pfad, melden);
+  einstellungen.forEach((einstellung, stelle) => {
+    const hier = [...pfad, stelle];
+    if (einstellung.typ === 'auswahl' && einstellung.optionen === undefined) {
+      melden([...hier, 'optionen'], `fehlt: die Einstellung „${einstellung.kennung}" ist eine Auswahl und braucht optionen.`);
+    }
+    if (einstellung.typ !== 'auswahl' && einstellung.optionen !== undefined) {
+      melden([...hier, 'optionen'], `nur beim Typ „auswahl" möglich (Einstellung „${einstellung.kennung}").`);
+    }
+    if (einstellung.typ === 'secret' && einstellung.standard !== undefined) {
+      melden([...hier, 'standard'], `Die Einstellung „${einstellung.kennung}" ist ein Secret und darf keinen Standardwert tragen.`);
+    }
+    if (einstellung.typ === 'auswahl' && einstellung.optionen !== undefined && einstellung.standard !== undefined && !einstellung.optionen.includes(String(einstellung.standard))) {
+      melden([...hier, 'standard'], `Der Standardwert der Einstellung „${einstellung.kennung}" muss eine der optionen sein.`);
+    }
+  });
+}
+
+export type ModulManifest = z.infer<typeof MANIFEST_SCHEMA>;
+
+export type ManifestErgebnis = { readonly ok: true; readonly manifest: ModulManifest } | { readonly ok: false; readonly grund: string };
+
+/** Die Beschreibung einer Regel, die keine eigene Meldung trägt: aus dem Code des Issues, auf Deutsch. */
+function standardMeldung(issue: z.core.$ZodIssue): string {
+  switch (issue.code) {
+    case 'invalid_type':
+      return `falscher Typ, erwartet: ${issue.expected}.`;
+    case 'invalid_value':
+      return `erwartet: ${issue.values.map(String).join(', ')}.`;
+    case 'too_small':
+    case 'too_big':
+      return 'Länge oder Wert außerhalb der erlaubten Grenzen.';
+    case 'invalid_format':
+      return 'Format ungültig.';
+    default:
+      return 'ungültig.';
+  }
+}
+
+/** Ein Fehlertext aus einem `ZodError` im Stil von `block.ts`: `<pfad>: <meldung>`, sortiert und ohne Dopplungen. */
+function fehlerBeschreiben(fehler: z.ZodError): string {
+  const teile = new Set<string>();
+  for (const issue of fehler.issues) {
+    const pfad = issue.path.join('.');
+    if (issue.code === 'unrecognized_keys') {
+      for (const name of issue.keys) {
+        teile.add(pfad === '' ? `unbekanntes Feld „${name}"` : `${pfad}.${name}: unbekanntes Feld`);
+      }
+      continue;
+    }
+    // Eigene Meldungen (`custom`, `refine`, eigener Text an `regex`) stehen im Wortlaut; die englischen Standardtexte von zod nie.
+    const eigen = issue.code === 'custom' || (issue.code === 'invalid_format' && issue.message !== undefined && /[„“]|erwartet/.test(issue.message));
+    const meldung = eigen ? issue.message : standardMeldung(issue);
+    teile.add(pfad === '' ? meldung : `${pfad}: ${meldung}`);
+  }
+  return [...teile].sort().join('; ');
+}
+
+/** Prüft ein geparstes Dokument gegen das Manifest-Schema; reine Objektprüfung (für die Schema-Tests). */
+export function manifestPruefen(daten: unknown): ManifestErgebnis {
+  const geparst = MANIFEST_SCHEMA.safeParse(daten);
+  if (!geparst.success) {
+    return { ok: false, grund: `Modul-Manifest ungültig: ${fehlerBeschreiben(geparst.error)}` };
+  }
+  return { ok: true, manifest: geparst.data };
+}
+
+/** Wie `manifestPruefen`, aber ab rohem YAML-Text. */
+export function manifestAusText(text: string): ManifestErgebnis {
+  let daten: unknown;
+  try {
+    daten = yamlParsen(text);
+  } catch (fehler) {
+    return { ok: false, grund: `Kein gültiges YAML: ${fehler instanceof Error ? fehler.message : 'unbekannt'}` };
+  }
+  return manifestPruefen(daten);
+}
+
+/** true, wenn das oberste Objekt `manifest: 1` trägt – unterscheidet Manifest von Block. */
+export function istManifestDokument(daten: unknown): boolean {
+  return daten !== null && typeof daten === 'object' && !Array.isArray(daten) && (daten as Record<string, unknown>).manifest === MANIFEST_FORMAT;
+}

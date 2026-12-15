@@ -38,6 +38,6 @@ Danach <http://127.0.0.1:3100> öffnen. Den ganzen lokalen Stack mit Mail-Fänge
 
 ## Weiterlesen
 
-[`docs/handbuch.md`](docs/handbuch.md) (Handbuch) · [`docs/installation.md`](docs/installation.md) ·
+[`docs/handbuch/README.md`](docs/handbuch/README.md) (Handbuch, nach Zielgruppen) · [`docs/handbuch.md`](docs/handbuch.md) (Referenz) · [`docs/modul-manifest.md`](docs/modul-manifest.md) · [`docs/installation.md`](docs/installation.md) ·
 [`docs/modul-vertrag.md`](docs/modul-vertrag.md) · [`docs/agenten-api.md`](docs/agenten-api.md) ·
 [`docs/erweiterungen.md`](docs/erweiterungen.md) · [`docs/architektur-leitplanken.md`](docs/architektur-leitplanken.md)

@@ -109,3 +109,11 @@ export function paketVersionLesen(): string {
   }
   return paket.version;
 }
+
+/**
+ * Die Version dieses Kerns, mit derselben Rangfolge wie beim Melden (`instanzAngaben`): eine gültige SemVer-Version
+ * aus `COCKPIT_VERSION` (ohne Build-Metadaten), sonst `package.json`. Grundlage der Kern-Prüfung von Modul-Manifesten.
+ */
+export function kernVersion(umgebung: string | undefined = process.env.COCKPIT_VERSION): string {
+  return anzeigeVersion(umgebung) ?? paketVersionLesen();
+}

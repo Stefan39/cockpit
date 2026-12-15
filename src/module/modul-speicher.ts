@@ -25,10 +25,14 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
-import { BETREUER_ZUGRIFF_STANDARD, istBetreuerZugriff, JUENGSTER_ZUGRIFF, type BetreuerZugriff } from './betreuer-zugriff.js';
+import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
 import { kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
 import { fachVersionPruefen } from './fach-migration.js';
+import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
+import { KERN_KENNUNG } from './manifest/kern.js';
 import { katalogPruefen } from './registry.js';
+
+export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
 
 export function pruefsummeBerechnen(rohtext: string): string {
   return createHash('sha256').update(rohtext, 'utf8').digest('hex');
@@ -39,6 +43,11 @@ export interface ModulEinspielenEingabe {
   readonly rohtext: string;
   readonly herkunft?: string | undefined;
   readonly akteur: string;
+  /**
+   * Ein geprüftes Manifest (COPI-258): dann ist `rohtext` das ganze Manifest-Dokument (Prüfsumme und `block_roh`),
+   * und der Block der Registry ist `manifest.ansicht`.
+   */
+  readonly manifest?: ModulManifest | undefined;
 }
 
 export type ModulEinspielenErgebnis =
@@ -58,11 +67,30 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
   if (rohtext === '') {
     return { ok: false, grund: 'Der Modul-Block ist leer.' };
   }
-  const geparst = modulBlockAusText(rohtext);
-  if (!geparst.ok) {
-    return { ok: false, grund: geparst.grund };
+  let block: ModulBlock;
+  let manifest: ModulManifest | undefined;
+  if (eingabe.manifest !== undefined) {
+    // Die Invariante „nur geprüfte Manifeste in der Registry" gilt für jeden Aufrufer, nicht nur für das Server-Kommando.
+    const geprueft = manifestPruefen(eingabe.manifest);
+    if (!geprueft.ok) {
+      return { ok: false, grund: geprueft.grund };
+    }
+    manifest = geprueft.manifest;
   }
-  const block = geparst.block;
+  if (manifest === undefined) {
+    const geparst = modulBlockAusText(rohtext);
+    if (!geparst.ok) {
+      return { ok: false, grund: geparst.grund };
+    }
+    block = geparst.block;
+  } else if (manifest.ansicht === undefined) {
+    return { ok: false, grund: MANIFEST_OHNE_ANSICHT };
+  } else {
+    block = manifest.ansicht;
+  }
+  if (block.kennung === KERN_KENNUNG) {
+    return { ok: false, grund: KERN_KENNUNG_MELDUNG };
+  }
   const ohneKunde = kundenrolleFehlt(block);
   if (ohneKunde !== undefined) {
     return { ok: false, grund: ohneKunde };
@@ -113,10 +141,10 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
     const version = naechsteVersion.rows[0]?.naechste ?? 1;
 
     const eingefuegt = await client.query<{ id: number }>(
-      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von)
-       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)
+      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, manifest)
+       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb)
        RETURNING id::int AS id`,
-      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur],
+      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur, manifest === undefined ? null : JSON.stringify(manifest)],
     );
     const id = eingefuegt.rows[0]?.id;
     if (id === undefined) {
@@ -170,6 +198,8 @@ export interface AktivesModul {
   readonly eingespieltAm: Date;
   /** Was der Kunde dem Betreuer an diesem Modul freigegeben hat (COPI-134); bei `art: betrieb` ohne Bedeutung. */
   readonly betreuerZugriff: BetreuerZugriff;
+  /** Das eingespielte Manifest (COPI-258); bei einer Bestandszeile vor 1.9.0 nicht gesetzt (siehe `manifest/registry.ts`). */
+  readonly manifest?: ModulManifest;
 }
 
 /**
@@ -178,12 +208,8 @@ export interface AktivesModul {
  * (ADR); ein Cache widerspräche genau dem.
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
-  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
-    `SELECT m.kennung, m.version::int AS version, m.block, m.eingespielt_am, z.stufe AS betreuer_zugriff
-       FROM cockpit.modul m
-       LEFT JOIN (${JUENGSTER_ZUGRIFF}) z ON z.modul_kennung = m.kennung
-      WHERE m.aktiv = true
-      ORDER BY m.kennung`,
+  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
+    AKTIVE_MODULE_MIT_ZUGRIFF_SQL,
   );
   return ergebnis.rows.map((zeile) => {
     // Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die
@@ -192,12 +218,15 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
     if (!geprueft.ok) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${geprueft.grund}`);
     }
-    return {
-      kennung: zeile.kennung,
-      version: zeile.version,
-      block: geprueft.block,
-      eingespieltAm: zeile.eingespielt_am,
-      betreuerZugriff: istBetreuerZugriff(zeile.betreuer_zugriff) ? zeile.betreuer_zugriff : BETREUER_ZUGRIFF_STANDARD,
-    };
+    const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
+    if (zeile.manifest === null) {
+      return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
+    }
+    const manifest = manifestPruefen(zeile.manifest);
+    if (!manifest.ok) {
+      // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
+      return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
+    }
+    return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff, manifest: manifest.manifest };
   });
 }

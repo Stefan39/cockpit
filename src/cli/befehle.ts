@@ -30,6 +30,8 @@
  */
 import { parseArgs } from 'node:util';
 import type pg from 'pg';
+import { satisfies as semverErfuellt } from 'semver';
+import { parse as yamlParsen } from 'yaml';
 import { benutzerIdZuEmail } from '../auth/anmeldevorgang.js';
 import {
   istVergebbareRolle,
@@ -58,7 +60,9 @@ import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../inter
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
 import { BETREUER_ZUGRIFF_TEXT, betreuerZugriffSetzen, istBetreuerZugriff, type BetreuerZugriff } from '../module/betreuer-zugriff.js';
 import { istBetriebsmodul, istModulKennung } from '../module/block.js';
-import { aktiveModule, modulEinspielen } from '../module/modul-speicher.js';
+import { manifestPruefen, istManifestDokument, type ModulManifest } from '../module/manifest/schema.js';
+import { aktiveModule, MANIFEST_OHNE_ANSICHT, modulEinspielen } from '../module/modul-speicher.js';
+import { kernVersion } from '../status/instanz.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
 import { anbieterLesen, anbieterSetzen, istAnbieter, type SetzbarerZustand } from '../pipeline/anbieter.js';
 import type { Anbieter } from '../pipeline/queue.js';
@@ -118,10 +122,13 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       --herkunft sagt, woher der Block stammt; in der Form agent-blueprints@<commit>:<pfad> lässt
       sich das Modul in den Einstellungen per Antrag aktualisieren, und ein laufender Modul-Antrag
       auf diesen Commit ist damit erledigt.
+      Statt eines Blocks darf die Eingabe ein Modul-Manifest sein (oberster Schlüssel manifest: 1,
+      mit einer ansicht): es wird geprüft, gegen die Version dieses Cockpits (kern) gehalten und
+      mitsamt seiner ansicht gespeichert.
 
   module-auflisten
-      Zeigt die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und dem Zugriff des
-      Betreuers (technisches Modul: immer).
+      Zeigt die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens, dem Zugriff des
+      Betreuers (technisches Modul: immer) und dem Format (Block oder Manifest mit Version).
 
   modul-freigabe --modul <kennung> --stufe <aus|lesen|entscheiden>
       Setzt, ob der Betreuer die Inhalte eines Fachmoduls sieht: aus (Standard), lesen oder lesen
@@ -685,11 +692,56 @@ function vapidErzeugenAusfuehren(umgebung: CliUmgebung): number {
   return EXIT_ERLEDIGT;
 }
 
+/** Der Wert eines obersten Schlüssels `manifest`, der nicht `1` ist; ein Block trägt den Schlüssel nie. */
+function fremdesManifestFormat(daten: unknown): string | undefined {
+  if (daten === null || typeof daten !== 'object' || Array.isArray(daten) || !('manifest' in daten)) {
+    return undefined;
+  }
+  const wert = (daten as Record<string, unknown>).manifest;
+  return typeof wert === 'string' ? wert : JSON.stringify(wert);
+}
+
+/**
+ * Ein Manifest (COPI-258) erkennt das Kommando am obersten Schlüssel `manifest: 1`; alles andere ist ein Block wie
+ * zuvor. Liefert das geprüfte Manifest oder den Grund der Ablehnung; `undefined` heißt: kein Manifest.
+ */
+function manifestPruefenFuerEinspielen(rohtext: string): { readonly manifest: ModulManifest } | { readonly grund: string } | undefined {
+  let daten: unknown;
+  try {
+    daten = yamlParsen(rohtext);
+  } catch {
+    return undefined; // Der Blockpfad meldet das ungültige YAML wie bisher.
+  }
+  if (!istManifestDokument(daten)) {
+    const format = fremdesManifestFormat(daten);
+    return format === undefined ? undefined : { grund: `Manifest-Format ${format} kennt dieser Kern nicht.` };
+  }
+  const geprueft = manifestPruefen(daten);
+  if (!geprueft.ok) {
+    return { grund: geprueft.grund };
+  }
+  const manifest = geprueft.manifest;
+  const kern = kernVersion();
+  if (!semverErfuellt(kern, manifest.kern, { includePrerelease: true })) {
+    return { grund: `Das Modul ${manifest.kennung} braucht Cockpit ${manifest.kern}, installiert ist ${kern}.` };
+  }
+  if (manifest.ansicht === undefined) {
+    return { grund: MANIFEST_OHNE_ANSICHT };
+  }
+  return { manifest };
+}
+
 async function modulEinspielenAusfuehren(umgebung: CliUmgebung, herkunft: string | undefined): Promise<number> {
   const rohtext = await (umgebung.eingabeLesen?.() ?? Promise.resolve(''));
+  const manifest = manifestPruefenFuerEinspielen(rohtext);
+  if (manifest !== undefined && 'grund' in manifest) {
+    umgebung.fehlerausgabe(manifest.grund);
+    return EXIT_ABGELEHNT;
+  }
   const ergebnis = await modulEinspielen(umgebung.pool, {
     rohtext,
     akteur: 'konsole',
+    ...(manifest === undefined ? {} : { manifest: manifest.manifest }),
     ...(herkunft === undefined ? {} : { herkunft }),
   });
   if (!ergebnis.ok) {
@@ -709,7 +761,7 @@ async function moduleAuflistenAusfuehren(umgebung: CliUmgebung): Promise<number>
   for (const modul of module) {
     const zugriff = istBetriebsmodul(modul.block) ? 'immer (technisch)' : modul.betreuerZugriff;
     umgebung.ausgabe(
-      `${modul.kennung.padEnd(24)} Version ${String(modul.version).padStart(3)}  eingespielt ${modul.eingespieltAm.toISOString()}  Betreuer: ${zugriff}`,
+      `${modul.kennung.padEnd(24)} Version ${String(modul.version).padStart(3)}  eingespielt ${modul.eingespieltAm.toISOString()}  Betreuer: ${zugriff}  Format: ${modul.manifest === undefined ? 'Block' : `Manifest ${modul.manifest.version}`}`,
     );
   }
   return EXIT_ERLEDIGT;

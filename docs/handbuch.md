@@ -1,5 +1,7 @@
 # cockpit
 
+> **Neuer Einstieg:** Das Handbuch ist ab Cockpit 2.0 nach Zielgruppen gegliedert; der Einstieg ist [`docs/handbuch/README.md`](handbuch/README.md). Dieses Dokument bleibt vorerst die vollständige Referenz.
+
 Betriebs-Cockpit der KI-Automatisierungs-Box — läuft als vierter Dienst neben `n8n`/PostgreSQL/Caddy in jeder Kundeninstanz. Node.js/TypeScript, Fastify, serverseitig gerendert. Details und Architekturgrenzen: [`docs/architektur-leitplanken.md`](architektur-leitplanken.md).
 
 ## So sieht es aus
@@ -2026,6 +2028,10 @@ und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
 genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur der
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
 Bedienung (auch ein fehlendes `DATABASE_URL`).
+
+**Manifest einspielen (COPI-258).** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
+Schlüssel `manifest: 1`, mit `ansicht`); Einzelheiten und Fehlermeldungen in `docs/modul-vertrag.md`. `module-auflisten`
+zeigt dazu die Spalte „Format".
 
 **Modul-Einspielen (Epic E5, COPI-77).** `modul-einspielen` liest einen `cockpit:`-Block (YAML) von der
 Standardeingabe — direkt oder unter dem Schlüssel `cockpit:`, wie er in einer Agent-Blueprint-YAML steht
