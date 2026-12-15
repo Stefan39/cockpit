@@ -1,6 +1,7 @@
 <%/*
   Erscheinungsbild (COPI-101, nur mit Recht `erscheinungsbild_aendern`), Abschnitt von Verwaltung → System → Erscheinungsbild:
-  `erscheinungsbild` mit `hash` (des aktuellen Satzes), `eigenes` (`seit`, `von`, nur bei einem eigenen Symbol) und `hinweis`.
+  `erscheinungsbild` mit `hash` (des aktuellen Satzes), `eigenes` (`seit`, `von`, nur bei einem eigenen Symbol), `standard`
+  (Hell/Dunkel der Instanz, COPI-259: `hell`, `dunkel` oder `system`; fehlt ohne Datenbank) und `hinweis`.
   Auswahl, Vorschau und Speichern macht das Skript (`/einstellungen/app-symbol/skript.js`); ohne Skript bleiben Ansicht und
   „Zurücksetzen".
 */%>
@@ -75,4 +76,25 @@
   </div>
   <script type="module" src="/einstellungen/app-symbol/skript.js"></script>
 </section>
+<% if (eb.standard) { %>
+<section class="einstellungen-abschnitt" aria-labelledby="darstellung-standard-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="darstellung-standard-titel">Hell und Dunkel</h2>
+  </div>
+  <div class="bereich">
+    <p class="bereich-satz">Der Standard gilt für alle, die in „Mein Konto“ nichts anderes gewählt haben. „System“ folgt dem Gerät.</p>
+    <form method="post" action="/verwaltung/system/erscheinungsbild/darstellung">
+      <fieldset class="symbol-rand">
+        <legend>Standard der Instanz</legend>
+        <% for (const [wert, text] of [['system', 'System – folgt dem Gerät'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]) { %>
+        <label for="darstellung-standard-<%= wert %>"><input id="darstellung-standard-<%= wert %>" type="radio" name="modus" value="<%= wert %>"<%~ eb.standard === wert ? ' checked' : '' %> /> <%= text %></label>
+        <% } %>
+      </fieldset>
+      <div class="knopf-reihe">
+        <button type="submit" class="knopf knopf-primaer">Standard speichern</button>
+      </div>
+    </form>
+  </div>
+</section>
+<% } %>
 <% } %>

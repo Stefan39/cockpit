@@ -161,6 +161,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
   'GET /verwaltung': 'geschuetzt',
   'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',
+  'POST /verwaltung/system/erscheinungsbild/darstellung': 'geschuetzt',
   'GET /verwaltung/system/updates': 'geschuetzt',
   'GET /verwaltung/betrieb/betreuung': 'geschuetzt',
   // Verwaltung → Navigation (COPI-259).

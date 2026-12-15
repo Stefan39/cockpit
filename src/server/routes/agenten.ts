@@ -68,7 +68,7 @@ export function registerAgentenRoutes(app: FastifyInstance, abhaengigkeiten: Age
         nav: navigationFuerZugang(seite.nav, zugang, request.url),
         ...seite.daten(zeilen, sicht, jetzt()),
       });
-      reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
     });
   }
 }

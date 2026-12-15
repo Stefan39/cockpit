@@ -1,19 +1,31 @@
 /**
- * Der Schalter „Dark Mode" (COPI-43, Prototyp) — ohne Skript, damit eine strenge Content-Security-Policy möglich
- * bleibt.
+ * Der Schalter „Dark Mode" (COPI-43) und die Wahl je Instanz und Nutzer (COPI-259) — ohne Skript, damit eine strenge
+ * Content-Security-Policy möglich bleibt.
  *
- *   * `POST /darstellung` (ein Formular mit `darstellung` = `hell` | `dunkel` und `zurueck`) merkt sich die Wahl ein
- *     Jahr lang in einem Cookie und kehrt zur Seite zurück. `darstellung` = `auto` („Wie System", COPI-117) vergisst
- *     die Wahl wieder (das Cookie läuft sofort ab): ohne diesen Weg wäre die Seite nach einem Klick ein Jahr fest.
+ *   * `POST /darstellung` (ein Formular mit `darstellung` = `hell` | `dunkel` | `auto` und `zurueck`) merkt sich die Wahl ein
+ *     Jahr lang in einem Cookie und kehrt zur Seite zurück. `auto` („Wie System", COPI-117) vergisst das Cookie wieder.
+ *     Mit Anmeldung schreibt es zusätzlich die Wahl des Kontos (`konto_darstellung`, `auto` als `system`): sie gilt auf
+ *     jedem Gerät und schlägt den Standard der Instanz. Dazu muss die Anfrage aus dem Cockpit kommen (`herkunftBelegt`).
  *   * Ein `onSend`-Haken setzt die Wahl als `data-theme` auf `<html>` jeder HTML-Seite; die Farben wählt dann das CSS
  *     (`color-scheme`, `light-dark()`, `assets/css/input.css`). Ohne Wahl folgt die Seite dem Gerät.
+ *   * Welche Wahl gilt, entscheidet `darstellungWaehlen`: Konto, Instanz-Standard, Cookie, Gerät. Das Konto kennt der
+ *     Zugangsleser (`zugangLesenMitDarstellung`): er liest die Wahl höchstens einmal je Anfrage und legt sie schwach an der
+ *     Anfrage ab, ohne eigene Sitzungsabfrage. Anfragen ohne Seitenrahmen (Fragmente, Ereignisstrom) lesen sie nicht, sie
+ *     haben kein `<html>`. Die Anmeldeseite und alle Seiten ohne Zugangslesen nutzen das Cookie.
  *
- * Die Wahl hängt am Browser, nicht am Konto — sie ist kein Geheimnis und kein Recht. Das Cookie ist trotzdem
- * host-only (`__Host-`), `HttpOnly` (kein Skript liest es) und `SameSite=Lax`. In die Seite kommt nie der rohe Wert,
- * nur einer der beiden bekannten. Das Rücksprungziel hat eine feste Form (eine eigene Seite ohne Anfrage), sonst geht
- * es zur Übersicht: das Formular kann nirgendwohin weiterleiten.
+ * Die Wahl ist kein Geheimnis und kein Recht. Das Cookie ist trotzdem host-only (`__Host-`), `HttpOnly` und `SameSite=Lax`. In
+ * die Seite kommt nie der rohe Wert, nur einer der beiden bekannten. Das Rücksprungziel hat eine feste Form (eine eigene
+ * Seite ohne Anfrage), sonst geht es zur Übersicht: das Formular kann nirgendwohin weiterleiten.
+ *
+ * Seiten, deren Farbe vom Konto abhängt, bekommen `cache-control: private, no-cache` (außer die Route setzt selbst einen
+ * Wert): ein gemeinsamer Zwischenspeicher gibt die Seite eines Nutzers nie an einen anderen.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
+import { herkunftBelegt } from '../auth/herkunft.js';
+import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
+import { darstellungLesen, darstellungWaehlen, kontoDarstellungSetzen, type DarstellungGelesen } from './darstellung-speicher.js';
 
 export const DARSTELLUNG_COOKIE = '__Host-darstellung';
 
@@ -29,6 +41,11 @@ const EIN_JAHR_SEKUNDEN = 365 * 86_400;
 /**
  * Eine eigene Seite: `/` oder `/<kleinbuchstaben-und-bindestriche>`, darunter weitere Stufen aus Kleinbuchstaben, Ziffern und
  * Bindestrichen (`/module/akquise`, COPI-259) — ohne Anfrage und ohne Pfadtricks.
+ *
+ * `_` und `.` fehlen mit Absicht: Modul-Kennungen (`KENNUNG`) und jedes Segment eines Menüpfads (`menuePfadGueltig`) im
+ * Manifest-Schema sind `[a-z0-9-]`, und der Agent-Schlüssel in `/agenten/<schluessel>` ist ein Hash. Nur die Kennung eines
+ * Agenten (`AGENT_KENNUNG`) darf `_` und `.` enthalten; sie steht nie in einer Adresse. Weiter zu öffnen hieße, `..`-Pfade
+ * und Dateiendungen zuzulassen, ohne dass eine echte Seite sie braucht.
  */
 const EIGENE_SEITE = /^\/(?:[a-z-]+(?:\/[a-z0-9-]+)*)?$/;
 
@@ -53,19 +70,47 @@ export function zurueckPfad(wert: unknown): string {
   return typeof wert === 'string' && EIGENE_SEITE.test(wert) ? wert : '/';
 }
 
+/** Je Anfrage die Wahl aus der Datenbank; der Speicher hängt schwach an der Anfrage und verschwindet mit ihr. */
+const gelesen = new WeakMap<FastifyRequest, Promise<DarstellungGelesen | undefined>>();
+
+/**
+ * Reichert einen `ZugangLesen` um die Wahl der Darstellung an: für jede Anfrage mit Seitenrahmen und angemeldetem Konto
+ * liest er sie einmal (`darstellungLesen`) und merkt sie an der Anfrage. Der Zugang selbst bleibt unverändert. Scheitert das
+ * Lesen, gilt das Cookie und die Seite lädt trotzdem.
+ */
+export function zugangLesenMitDarstellung(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
+  return async (request): Promise<Zugang> => {
+    const zugang = await basis(request);
+    if (ohneSeitenrahmen(request) || !angemeldetMitFaktor(zugang) || gelesen.has(request)) {
+      return zugang;
+    }
+    gelesen.set(
+      request,
+      darstellungLesen(pool, zugang.benutzerId).catch((fehler: unknown): undefined => {
+        request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Darstellung: Wahl konnte nicht gelesen werden');
+        return undefined;
+      }),
+    );
+    return zugang;
+  };
+}
+
 /**
  * Der Haken, der die Wahl in jede HTML-Seite schreibt. Er muss **vor** `@fastify/etag` hängen, damit das ETag die
  * Seite mit `data-theme` beschreibt — sonst bekäme ein Browser nach dem Umschalten ein 304 für die alte.
  */
 export function registriereDarstellungsHaken(app: FastifyInstance): void {
-  app.addHook('onSend', (request, reply, payload, fertig) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     if (typeof payload !== 'string' || !String(reply.getHeader('content-type') ?? '').startsWith('text/html')) {
-      fertig(null, payload);
-      return;
+      return payload;
     }
     reply.header('vary', 'cookie');
-    const darstellung = darstellungAusCookie(request.headers.cookie);
-    fertig(null, darstellung === undefined ? payload : payload.replace('<html lang="de">', `<html lang="de" data-theme="${darstellung}">`));
+    const wahl = await gelesen.get(request);
+    if (wahl !== undefined && reply.getHeader('cache-control') === undefined) {
+      reply.header('cache-control', 'private, no-cache');
+    }
+    const darstellung = darstellungWaehlen(wahl?.konto, wahl?.instanz, darstellungAusCookie(request.headers.cookie));
+    return darstellung === undefined ? payload : payload.replace('<html lang="de">', `<html lang="de" data-theme="${darstellung}">`);
   });
 }
 
@@ -78,9 +123,26 @@ function darstellungsCookie(wert: string, maxAlter: number): string {
   return `${DARSTELLUNG_COOKIE}=${wert}; Max-Age=${String(maxAlter)}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export function registriereDarstellungsRoute(app: FastifyInstance): void {
+export interface DarstellungsRouteAbhaengigkeiten {
+  readonly pool?: pg.Pool;
+  readonly zugangLesen?: ZugangLesen;
+}
+
+export function registriereDarstellungsRoute(app: FastifyInstance, abhaengigkeiten: DarstellungsRouteAbhaengigkeiten = {}): void {
+  const { pool, zugangLesen } = abhaengigkeiten;
+
   app.post<{ Body: SchalterFormular | undefined }>('/darstellung', async (request, reply) => {
     const darstellung = request.body?.darstellung;
+    const modus = darstellung === WIE_SYSTEM ? 'system' : istDarstellung(darstellung) ? darstellung : undefined;
+    const zugang = pool !== undefined && zugangLesen !== undefined && modus !== undefined ? await zugangLesen(request) : undefined;
+    if (modus !== undefined && pool !== undefined && angemeldetMitFaktor(zugang) && zugang.benutzerId !== undefined) {
+      const { origin, referer, host } = request.headers;
+      if (!herkunftBelegt(origin, referer, host)) {
+        request.log.warn('Darstellung: Anfrage abgewiesen (Herkunft)');
+        return reply.code(403).header('cache-control', 'no-store').send({ fehler: 'herkunft' });
+      }
+      await kontoDarstellungSetzen(pool, zugang.benutzerId, modus);
+    }
     if (istDarstellung(darstellung)) {
       reply.header('set-cookie', darstellungsCookie(darstellung, EIN_JAHR_SEKUNDEN));
     } else if (darstellung === WIE_SYSTEM) {

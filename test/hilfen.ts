@@ -198,6 +198,8 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     // Und die Einstellungen der Navigation (COPI-259).
     await client.query('DELETE FROM cockpit.nav_gruppe');
     await client.query('DELETE FROM cockpit.nav_modul_gruppe');
+    await client.query('DELETE FROM cockpit.konto_darstellung');
+    await client.query('DELETE FROM cockpit.darstellung_standard');
     await dashboardsAbraeumen(client);
     await client.query('DELETE FROM cockpit."user"');
     await client.query('COMMIT');

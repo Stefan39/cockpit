@@ -30,6 +30,8 @@ Wer weder das eine noch das andere Recht hat (der Mitarbeiter), sieht den Eintra
 
 Hier laden Sie ein eigenes Logo als App-Symbol hoch oder setzen auf den Standard zurück (siehe [Installierbare App](../benutzer/app.md)). Nach dem Speichern oder Zurücksetzen kehren Sie auf diese Seite zurück.
 
+Darunter steht **Hell und Dunkel** (COPI-259): der Standard der Instanz, „System“ (folgt dem Gerät), „Hell“ oder „Dunkel“. Er gilt für alle, die in [Mein Konto](../benutzer/mein-konto.md) keine eigene Wahl getroffen haben; eine eigene Wahl, auch „Wie System“, geht vor. Jede Änderung wird als neue Zeile mit Ihrem Namen angehängt, die jüngste gilt. Die Anmeldeseite hat kein Konto und folgt weiter dem Gerät bzw. dem Cookie des Browsers.
+
 ## Was sich gegenüber den Einstellungen geändert hat
 
 Die Rechte sind wie vorher, mit einer Ausnahme (Versionen, siehe erster Punkt); die Orte sind neu:

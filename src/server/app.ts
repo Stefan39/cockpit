@@ -6,7 +6,7 @@ import fastifyFormbody from '@fastify/formbody';
 import { Eta } from 'eta';
 import type pg from 'pg';
 import { registerHealthRoute } from './routes/health.js';
-import { registriereDarstellungsHaken, registriereDarstellungsRoute } from './darstellung.js';
+import { registriereDarstellungsHaken, registriereDarstellungsRoute, zugangLesenMitDarstellung } from './darstellung.js';
 import { registriereSicherheitsHaken } from './sicherheit.js';
 import { registriereAssetsRoute } from './routes/assets.js';
 import { registerUebersichtRoute } from './routes/uebersicht.js';
@@ -312,7 +312,9 @@ export function buildApp(
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
   // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`. Nur der selbst gebaute Zugangsleser
   // bekommt sie; ein von außen gereichter (die meisten Tests) bleibt unverändert.
-  const zugangLesen = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  const zugangLesenNavigation = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
+  const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
 
   // Was die angemeldeten Seiten brauchen: Uhr, Datenbank und Zugang, soweit vorhanden.
   const seiten = {
@@ -325,7 +327,7 @@ export function buildApp(
   };
 
   registerHealthRoute(app);
-  registriereDarstellungsRoute(app);
+  registriereDarstellungsRoute(app, { ...(pool ? { pool } : {}), ...(zugangLesen ? { zugangLesen } : {}) });
   registriereAssetsRoute(app, assets);
   registriereAppDateien(app, abhaengigkeiten.instanzName, symbole);
   registerUebersichtRoute(app, seiten);

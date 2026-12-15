@@ -10,6 +10,10 @@
  *   * `POST /einstellungen/app-symbol/zuruecksetzen` — Formular, auch ohne Skript: zurück auf das Standard-Symbol,
  *     dann zu Verwaltung → Erscheinungsbild (`303`).
  *
+ *   * `POST /verwaltung/system/erscheinungsbild/darstellung` — Formular mit `modus` (`hell` | `dunkel` | `system`, COPI-259):
+ *     der Standard der Instanz für Nutzer ohne eigene Wahl; ungültig: `400`, sonst `303` zurück zur Seite. Angehängt, nie
+ *     überschrieben (`darstellung_standard`).
+ *
  * **Wer:** Recht `erscheinungsbild_aendern` (Betreuer, Betriebs-Admin); sonst die neutrale 404. **CSRF:** Herkunft
  * Pflicht (`herkunftBelegt`); das Hochladen nimmt dazu nur `application/json` an — das schickt kein fremdes Formular.
  */
@@ -17,6 +21,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import * as z from 'zod';
 import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
+import { instanzDarstellungSetzen, istModus } from '../darstellung-speicher.js';
 import { PngFehler } from '../../pwa/png.js';
 import { symbolSpeichern, symbolZuruecksetzen, type SymbolQuelle } from '../../pwa/symbol-speicher.js';
 import { eigenerSymbolSatz } from '../../pwa/symbol.js';
@@ -92,5 +97,18 @@ export function registriereErscheinungsbildRouten(app: FastifyInstance, abhaengi
     await symbolZuruecksetzen(pool, konto);
     symbole.vergessen();
     return reply.code(303).header('location', `${ERSCHEINUNGSBILD_PFAD}?symbol=zurueckgesetzt`).header('cache-control', 'no-store').send();
+  });
+
+  app.post<{ Body: { modus?: unknown } | undefined }>(`${ERSCHEINUNGSBILD_PFAD}/darstellung`, async (request, reply) => {
+    const konto = await pruefen(request, reply);
+    if (konto === undefined) {
+      return reply;
+    }
+    const modus = request.body?.modus;
+    if (!istModus(modus)) {
+      return reply.code(400).header('cache-control', 'no-store').send({ fehler: 'ungueltige_anfrage' });
+    }
+    await instanzDarstellungSetzen(pool, modus, konto);
+    return reply.code(303).header('location', `${ERSCHEINUNGSBILD_PFAD}?symbol=darstellung`).header('cache-control', 'no-store').send();
   });
 }

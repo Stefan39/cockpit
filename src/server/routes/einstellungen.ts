@@ -16,6 +16,7 @@ import { istModulKennung } from '../../module/block.js';
 import type { CockpitAuth } from '../../auth/konfiguration.js';
 import { faktorenLesen } from '../../auth/faktoren.js';
 import { navigationFuerZugang } from '../navigation.js';
+import { darstellungLesen } from '../darstellung-speicher.js';
 
 /** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
@@ -112,16 +113,19 @@ async function pushAbschnitt(
  */
 async function erscheinungsbildAbschnitt(
   zugang: Zugang | undefined,
-  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'symbole' | 'jetzt'>,
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'symbole' | 'jetzt'>,
   hinweis: string | undefined,
 ) {
-  const { symbole, jetzt } = abhaengigkeiten;
+  const { pool, symbole, jetzt } = abhaengigkeiten;
   if (symbole === undefined || zugang === undefined || !hatRecht(zugang, 'erscheinungsbild_aendern')) {
     return undefined;
   }
   const { satz, eigenes } = await symbole.aktuell();
+  // Ohne Datenbank gibt es keinen Standard zu ändern: dann zeigt die Seite nur das Symbol.
+  const standard = pool === undefined ? undefined : ((await darstellungLesen(pool, undefined)).instanz ?? 'system');
   return {
     hash: satz.hash,
+    standard,
     eigenes: eigenes === undefined ? undefined : { seit: zeitText(eigenes.seit, jetzt()), von: eigenes.von },
     hinweis,
   };
@@ -217,6 +221,7 @@ async function freigabeAbschnitt(
 const SYMBOL_HINWEISE: Readonly<Record<string, string>> = {
   gespeichert: 'Das neue Symbol ist gespeichert.',
   zurueckgesetzt: 'Das Standard-Symbol gilt wieder.',
+  darstellung: 'Der Standard für Hell und Dunkel ist gespeichert.',
 };
 
 /** Die Rückmeldungen, die nach einem Antrag in der Adresse stehen dürfen: nur feste Texte, nie ein Wert aus ihr. */
@@ -294,7 +299,7 @@ export async function erscheinungsbildSenden(
   app: FastifyInstance,
   reply: FastifyReply,
   zugang: Zugang | undefined,
-  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'symbole' | 'jetzt'>,
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'symbole' | 'jetzt'>,
   hinweis: string | undefined,
 ): Promise<boolean> {
   const erscheinungsbild = await erscheinungsbildAbschnitt(zugang, abhaengigkeiten, hinweis);
