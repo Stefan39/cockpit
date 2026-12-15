@@ -147,7 +147,7 @@ const ANSICHT_SCHEMA = z.unknown().transform((daten, ctx) => {
   return ergebnis.block;
 });
 
-const MANIFEST_SCHEMA = z
+export const MANIFEST_SCHEMA = z
   .strictObject({
     manifest: z.literal(MANIFEST_FORMAT),
     kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
