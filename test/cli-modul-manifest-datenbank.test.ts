@@ -7,6 +7,8 @@
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cliAusfuehren } from '../src/cli/befehle.js';
+import type { ModulManifest } from '../src/module/manifest/schema.js';
+import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const ANSICHT = [
@@ -150,6 +152,30 @@ describe.skipIf(!testDatenbankUrl)('Server-Kommando: Manifeste (echte Datenbank)
 
     expect(lauf.code).toBe(1);
     expect(lauf.stderr).toContain('Installer');
+    expect(await zeilen()).toEqual([]);
+  });
+
+  it('meldet ein unbekanntes Manifest-Format statt Blockfehlern', async () => {
+    const lauf = await laufen(['modul-einspielen'], manifestBauen().replace('manifest: 1', 'manifest: 2'));
+
+    expect(lauf.code).toBe(1);
+    expect(lauf.stderr).toBe('Manifest-Format 2 kennt dieser Kern nicht.');
+    expect(await zeilen()).toEqual([]);
+  });
+
+  it('lehnt einen Block mit der Kennung kern ab, ohne zu schreiben', async () => {
+    const lauf = await laufen(['modul-einspielen'], BLOCK.replace('block-modul', 'kern'));
+
+    expect(lauf.code).toBe(1);
+    expect(lauf.stderr).toContain('gehört dem Kern');
+    expect(await zeilen()).toEqual([]);
+  });
+
+  it('modulEinspielen prüft ein übergebenes Manifest erneut', async () => {
+    const ergebnis = await modulEinspielen(pool, { rohtext: 'manifest: 1', akteur: 'test', manifest: { manifest: 1, kennung: 'manifest-modul' } as unknown as ModulManifest });
+
+    expect(ergebnis.ok).toBe(false);
+    expect(!ergebnis.ok && ergebnis.grund).toContain('Modul-Manifest ungültig');
     expect(await zeilen()).toEqual([]);
   });
 

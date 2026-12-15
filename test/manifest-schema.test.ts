@@ -60,7 +60,7 @@ const VOLL = {
   agenten: [{ kennung: 'beispiel-agent', name: 'Beispiel-Agent', zweck: 'Prüft das Beispiel.', vorlagen: ['agenten/beispiel.yaml'] }],
   ereignisse: [{ kennung: 'ausfall', name: 'Ausfall', schwere: 'stoerung', recht: 'eigenes_recht' }],
   migrationen: 'db/migrationen',
-  ansicht: BLOCK,
+  ansicht: { ...BLOCK, art: 'betrieb' },
 };
 
 function grundVon(daten: unknown): string {
@@ -163,6 +163,32 @@ describe('manifestPruefen', () => {
 
   it('lehnt einen ungültigen Block in ansicht mit dem Grund des Blocks ab', () => {
     expect(grundVon({ ...MINIMAL, ansicht: { ...BLOCK, view: 'falsch' } })).toContain('view');
+  });
+
+  it('lehnt abweichende Arten von Manifest und ansicht ab, in beiden Richtungen', () => {
+    const betriebGegenFach = grundVon({ ...MINIMAL, art: 'betrieb', ansicht: BLOCK });
+    expect(betriebGegenFach).toContain('ansicht.art');
+    expect(betriebGegenFach).toContain('„fach"');
+    expect(betriebGegenFach).toContain('„betrieb"');
+    const fachGegenBetrieb = grundVon({ ...MINIMAL, ansicht: { ...BLOCK, art: 'betrieb' } });
+    expect(fachGegenBetrieb).toContain('ansicht.art');
+    expect(manifestPruefen({ ...MINIMAL, art: 'fach', ansicht: { ...BLOCK, art: 'fach' } }).ok).toBe(true);
+  });
+
+  it('lehnt eine Einstellung mit dem unbekannten Feld wert ab, auch bei secret', () => {
+    const daten = { ...MINIMAL, einstellungen: [{ kennung: 'token', label: 'Token', typ: 'secret', wert: 'geheim' }] };
+    expect(grundVon(daten)).toContain('einstellungen.0.wert');
+  });
+
+  it('lehnt doppelte Agenten-Kennungen ab', () => {
+    const agent = { kennung: 'a', name: 'A', zweck: 'Z' };
+    expect(grundVon({ ...MINIMAL, agenten: [agent, agent] })).toContain('agenten.1.kennung');
+  });
+
+  it('lehnt ein Modulrecht mit dem Namen eines Kernrechts ab', () => {
+    const grund = grundVon({ ...MINIMAL, rechte: [{ kennung: 'technik_sehen', name: 'T', beschreibung: 'T' }] });
+    expect(grund).toContain('rechte.0.kennung');
+    expect(grund).toContain('Kernrecht');
   });
 
   it('lehnt vorlagen mit .. ab', () => {

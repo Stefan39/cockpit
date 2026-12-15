@@ -1,5 +1,5 @@
 -- Cockpit 2.0, Etappe 1 (COPI-258): das Modul-Manifest in der Registry. Ein Modul beschreibt sich künftig in einer
--- `manifest.yaml` (Gruppe, Menü, Widgets, Rechte, Ereignisse, optional der bisherige `cockpit:`-Block als `ansicht`);
+-- `cockpit-modul.yaml` (Gruppe, Menü, Widgets, Rechte, Ereignisse, optional der bisherige `cockpit:`-Block als `ansicht`);
 -- das geprüfte Manifest steht als jsonb in der Zeile, neben dem Block.
 --
 -- Die Spalte ist nullbar: Bestandszeilen (eingespielt vor 1.9.0) tragen kein Manifest, die Registry leitet es

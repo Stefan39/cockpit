@@ -43,7 +43,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `agenten` | ja | Liste, siehe unten | Agenten, die das Modul braucht |
 | `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
 | `migrationen` | nein | relativer Pfad im Paket, ohne `..`, ohne führenden `/` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
-| `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` muss der des Manifests gleichen |
+| `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
 | `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
 
 ### `gruppe`
@@ -91,7 +91,7 @@ Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie 
 
 | Feld | Pflicht | Regel | Bedeutung |
 | --- | --- | --- | --- |
-| `kennung` | ja | `^[a-z][a-z0-9_]{0,40}$`, je Liste eindeutig | Kennung des Rechts |
+| `kennung` | ja | `^[a-z][a-z0-9_]{0,40}$`, je Liste eindeutig, kein Kernrecht (z. B. `technik_sehen`) | Kennung des Rechts |
 | `name` | ja | 1 bis 60 Zeichen | Anzeigename |
 | `beschreibung` | ja | 1 bis 200 Zeichen | Was das Recht erlaubt |
 
@@ -102,7 +102,7 @@ oder hier deklariert werden.
 
 | Feld | Pflicht | Regel | Bedeutung |
 | --- | --- | --- | --- |
-| `kennung` | ja | `^[a-z0-9][a-z0-9_.-]{0,62}$` | Kennung des Agenten |
+| `kennung` | ja | `^[a-z0-9][a-z0-9_.-]{0,62}$`, je Liste eindeutig | Kennung des Agenten |
 | `name` | ja | 1 bis 40 Zeichen | Anzeigename |
 | `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
 | `vorlagen` | nein | bis zu 20 relative Pfade im Paket, ohne `..` | Vorlagedateien, z. B. n8n-JSON |
@@ -124,8 +124,17 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | Art | Kennungen |
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
-| Widgets | `freigaben-offen`, `meldungen-letzte`, `ki-verbrauch`, `agenten-status`, `server-zustand` |
 | Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung` (alle `sicherheit`); `update-verfuegbar` (`info`); `freigabe-offen` (`achtung`) |
+
+Widgets des Kerns (Schlüssel `kern.<kennung>`); ein Widget mit Recht erscheint nur Zugängen, die es halten:
+
+| Widget | Recht |
+| --- | --- |
+| `freigaben-offen` | `technik_sehen` |
+| `meldungen-letzte` | keines |
+| `ki-verbrauch` | `technik_sehen` |
+| `agenten-status` | keines |
+| `server-zustand` | `technik_sehen` |
 
 ## Bestandsblöcke
 
@@ -154,7 +163,8 @@ Kein Bestandsmodul muss deshalb umgestellt werden.
 ## Einspielen
 
 `modul-einspielen` liest von der Standardeingabe und erkennt ein Manifest am obersten Schlüssel `manifest: 1`; ohne ihn
-gilt die Eingabe wie bisher als Block. Beim Manifest prüft der Befehl das Schema und hält `kern` gegen die Version des
+gilt die Eingabe wie bisher als Block; trägt sie einen obersten Schlüssel `manifest` mit einem anderen Wert als `1`,
+lautet die Meldung „Manifest-Format <wert> kennt dieser Kern nicht.“ Beim Manifest prüft der Befehl das Schema und hält `kern` gegen die Version des
 laufenden Cockpits (`COCKPIT_VERSION`, sonst `package.json`); passt sie nicht, lautet die Meldung „Das Modul <kennung>
 braucht Cockpit <bereich>, installiert ist <version>." Der Block unter `ansicht` wird wie ein einzeln eingespielter Block
 gespeichert und geprüft, das geprüfte Manifest steht zusätzlich in `cockpit.modul.manifest`. `module-auflisten` zeigt je

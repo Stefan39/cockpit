@@ -62,6 +62,7 @@ ereignisse:
 migrationen: db/migrationen
 ansicht:
   kennung: beispiel
+  art: betrieb
   menuename: Beispiel
   ansicht: liste-detail
   view: v_modul_beispiel

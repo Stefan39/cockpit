@@ -1,6 +1,6 @@
 /**
  * Das Modul-Manifest (COPI-258, Cockpit 2.0, Etappe 1): die Selbstbeschreibung eines Moduls in einer Datei
- * `manifest.yaml`. Es bündelt, was ein Modul dem Cockpit gibt — Gruppe und Menüeinträge, Widgets für die Übersicht,
+ * `cockpit-modul.yaml`. Es bündelt, was ein Modul dem Cockpit gibt — Gruppe und Menüeinträge, Widgets für die Übersicht,
  * Einstellungen, eigene Rechte, Agenten-Vorlagen, Ereignisse, Fachmigrationen und optional den bisherigen
  * `cockpit:`-Block als `ansicht` (`block.ts`).
  *
@@ -43,6 +43,9 @@ const VIEW_NAME = /^v_modul_[a-z0-9_]{1,55}$/;
 
 /** Die Kennung, die dem Kern gehört (Menü, Rechte und Routen des Kerns). */
 const KERN_KENNUNG = 'kern';
+
+/** Die Meldung, wenn ein Modul die Kennung des Kerns trägt (Manifest und Block). */
+export const KERN_KENNUNG_MELDUNG = `Die Kennung „${KERN_KENNUNG}" gehört dem Kern, ein Modul darf sie nicht tragen.`;
 
 const KENNUNG_TEXT = 'erwartet: Kleinbuchstaben, Ziffern und „-", beginnt mit Buchstabe oder Ziffer, höchstens 63 Zeichen.';
 
@@ -174,7 +177,7 @@ export const MANIFEST_SCHEMA = z
       ctx.addIssue({ code: 'custom', path: pfad, message });
     };
     if (manifest.kennung === KERN_KENNUNG) {
-      melden(['kennung'], `Die Kennung „${KERN_KENNUNG}" gehört dem Kern, ein Modul darf sie nicht tragen.`);
+      melden(['kennung'], KERN_KENNUNG_MELDUNG);
     }
     if (manifest.code !== undefined) {
       melden(['code'], 'Code-Module brauchen den Installer (ab Cockpit 2.x).');
@@ -182,6 +185,15 @@ export const MANIFEST_SCHEMA = z
     if (manifest.ansicht !== undefined && manifest.ansicht.kennung !== manifest.kennung) {
       melden(['ansicht', 'kennung'], `Die Kennung des Blocks („${manifest.ansicht.kennung}") muss der des Manifests („${manifest.kennung}") gleichen.`);
     }
+    const ansichtArt = manifest.ansicht?.art ?? 'fach';
+    if (manifest.ansicht !== undefined && ansichtArt !== manifest.art) {
+      melden(['ansicht', 'art'], `Die Art der ansicht („${ansichtArt}") muss der des Manifests („${manifest.art}") gleichen.`);
+    }
+    manifest.rechte.forEach((recht, stelle) => {
+      if ((RECHTE as readonly string[]).includes(recht.kennung)) {
+        melden(['rechte', stelle, 'kennung'], `Die Kennung „${recht.kennung}" ist ein Kernrecht und kann nicht neu deklariert werden.`);
+      }
+    });
     const bekannteRechte = new Set<string>([...RECHTE, ...manifest.rechte.map((recht) => recht.kennung)]);
     const rechtPruefen = (liste: string, stelle: number, recht: string | undefined): void => {
       if (recht !== undefined && !bekannteRechte.has(recht)) {
@@ -207,7 +219,7 @@ export const MANIFEST_SCHEMA = z
       }
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
-    for (const liste of ['menue', 'widgets', 'rechte', 'ereignisse'] as const) {
+    for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse'] as const) {
       eindeutigPruefen(manifest[liste], [liste], melden);
     }
   });

@@ -27,11 +27,11 @@ export interface KernManifest {
 export const KERN_MANIFEST: KernManifest = {
   gruppe: { kennung: 'betrieb', name: 'Betrieb' },
   widgets: [
-    { kennung: 'freigaben-offen', titel: 'Offene Freigaben', groessen: { min: '1x1', standard: '1x1' } },
+    { kennung: 'freigaben-offen', titel: 'Offene Freigaben', groessen: { min: '1x1', standard: '1x1' }, recht: 'technik_sehen' },
     { kennung: 'meldungen-letzte', titel: 'Letzte Meldungen', groessen: { min: '1x1', standard: '2x1' } },
-    { kennung: 'ki-verbrauch', titel: 'KI-Verbrauch', groessen: { min: '1x1', standard: '1x1' } },
+    { kennung: 'ki-verbrauch', titel: 'KI-Verbrauch', groessen: { min: '1x1', standard: '1x1' }, recht: 'technik_sehen' },
     { kennung: 'agenten-status', titel: 'Agenten-Status', groessen: { min: '1x1', standard: '1x1' } },
-    { kennung: 'server-zustand', titel: 'Server-Zustand', groessen: { min: '1x1', standard: '1x1' } },
+    { kennung: 'server-zustand', titel: 'Server-Zustand', groessen: { min: '1x1', standard: '1x1' }, recht: 'technik_sehen' },
   ],
   ereignisse: [
     { kennung: 'anmeldung-neu', name: 'Neue Anmeldung', schwere: 'sicherheit' },

@@ -1,5 +1,5 @@
 /**
- * Das Manifest-Schema als JSON-Schema (COPI-258): für Editoren (Vorschläge und Prüfung in `manifest.yaml`) und
+ * Das Manifest-Schema als JSON-Schema (COPI-258): für Editoren (Vorschläge und Prüfung in `cockpit-modul.yaml`) und
  * für Modul-Autoren außerhalb von TypeScript. Quelle ist immer das zod-Schema in `schema.ts`; die eingecheckte Datei
  * `schema/cockpit-modul.schema.json` entsteht mit `npm run manifest-schema`, ein Test hält beide gleich.
  *

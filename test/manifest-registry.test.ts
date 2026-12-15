@@ -72,7 +72,7 @@ describe('Registry-Lesefunktionen', () => {
   });
 
   it('Kern-Widgets tragen kern.', () => {
-    const schluessel = widgetKatalog(STAND, zugang('betriebs_admin')).map((w) => w.schluessel);
+    const schluessel = widgetKatalog(STAND, zugang('betreuer')).map((w) => w.schluessel);
     expect(schluessel).toContain('kern.freigaben-offen');
     expect(schluessel).toContain('kern.server-zustand');
   });
@@ -111,6 +111,27 @@ describe('Registry-Lesefunktionen', () => {
     const betreuer = zugang('betreuer');
     expect(menueEintraege(STAND, betreuer).map((e) => e.modul)).toContain('technik');
     expect(menueEintraege(STAND, betreuer).map((e) => e.modul)).not.toContain('alpha');
+  });
+
+  it('Betreuer mit Freigabe lesen: gleichnamige Einträge zweier Module bleiben getrennt', () => {
+    const stand: RegistryStand = { module: [{ ...modul('alpha', 'betriebs_admin'), betreuerZugriff: 'lesen' }, modul('technik', 'betreuer', 'betrieb')], fehlerhafte: [] };
+    const betreuer = zugang('betreuer');
+    const menue = menueEintraege(stand, betreuer).map((e) => e.schluessel);
+    expect(menue).toEqual(expect.arrayContaining(['alpha.start', 'technik.start']));
+    const widgets = widgetKatalog(stand, betreuer).map((w) => w.schluessel);
+    expect(widgets).toEqual(expect.arrayContaining(['alpha.offen', 'technik.offen']));
+    expect(new Set(menue).size).toBe(menue.length);
+    expect(new Set(widgets).size).toBe(widgets.length);
+  });
+
+  it('Kern-Widgets mit technik_sehen fehlen dem Mitarbeiter, der Betreuer sieht sie', () => {
+    const technik = ['kern.ki-verbrauch', 'kern.server-zustand', 'kern.freigaben-offen'];
+    const mitarbeiter = widgetKatalog(STAND, zugang('betrieb_mitarbeiter')).map((w) => w.schluessel);
+    for (const schluessel of technik) {
+      expect(mitarbeiter).not.toContain(schluessel);
+    }
+    expect(mitarbeiter).toEqual(expect.arrayContaining(['kern.agenten-status', 'kern.meldungen-letzte']));
+    expect(widgetKatalog(STAND, zugang('betreuer')).map((w) => w.schluessel)).toEqual(expect.arrayContaining(technik));
   });
 
   it('Menüeintrag trägt Gruppe, Text, Pfad und Badge', () => {

@@ -692,6 +692,15 @@ function vapidErzeugenAusfuehren(umgebung: CliUmgebung): number {
   return EXIT_ERLEDIGT;
 }
 
+/** Der Wert eines obersten Schlüssels `manifest`, der nicht `1` ist; ein Block trägt den Schlüssel nie. */
+function fremdesManifestFormat(daten: unknown): string | undefined {
+  if (daten === null || typeof daten !== 'object' || Array.isArray(daten) || !('manifest' in daten)) {
+    return undefined;
+  }
+  const wert = (daten as Record<string, unknown>).manifest;
+  return typeof wert === 'string' ? wert : JSON.stringify(wert);
+}
+
 /**
  * Ein Manifest (COPI-258) erkennt das Kommando am obersten Schlüssel `manifest: 1`; alles andere ist ein Block wie
  * zuvor. Liefert das geprüfte Manifest oder den Grund der Ablehnung; `undefined` heißt: kein Manifest.
@@ -704,7 +713,8 @@ function manifestPruefenFuerEinspielen(rohtext: string): { readonly manifest: Mo
     return undefined; // Der Blockpfad meldet das ungültige YAML wie bisher.
   }
   if (!istManifestDokument(daten)) {
-    return undefined;
+    const format = fremdesManifestFormat(daten);
+    return format === undefined ? undefined : { grund: `Manifest-Format ${format} kennt dieser Kern nicht.` };
   }
   const geprueft = manifestPruefen(daten);
   if (!geprueft.ok) {

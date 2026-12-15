@@ -40,6 +40,18 @@ export const JUENGSTER_ZUGRIFF = `
     FROM cockpit.modul_betreuer_zugriff
    ORDER BY modul_kennung, id DESC`;
 
+/** Die aktiven Module mit dem jüngsten Betreuer-Zugriff (`betreuer_zugriff`), nach Kennung: eine Quelle für `aktiveModule` und die Registry. */
+export const AKTIVE_MODULE_MIT_ZUGRIFF_SQL = `SELECT m.kennung, m.version::int AS version, m.block, m.manifest, m.eingespielt_am, z.stufe AS betreuer_zugriff
+       FROM cockpit.modul m
+       LEFT JOIN (${JUENGSTER_ZUGRIFF}) z ON z.modul_kennung = m.kennung
+      WHERE m.aktiv = true
+      ORDER BY m.kennung`;
+
+/** Der gespeicherte Wert als Stufe; fehlt er oder ist er unbekannt, gilt der Standard `aus`. */
+export function betreuerZugriffOderStandard(wert: unknown): BetreuerZugriff {
+  return istBetreuerZugriff(wert) ? wert : BETREUER_ZUGRIFF_STANDARD;
+}
+
 /** Wer zuletzt gesetzt hat: für die Einstellungen. */
 export interface BetreuerZugriffStand {
   readonly stufe: BetreuerZugriff;

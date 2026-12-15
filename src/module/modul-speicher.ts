@@ -25,10 +25,11 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
-import { BETREUER_ZUGRIFF_STANDARD, istBetreuerZugriff, JUENGSTER_ZUGRIFF, type BetreuerZugriff } from './betreuer-zugriff.js';
+import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
 import { kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
 import { fachVersionPruefen } from './fach-migration.js';
-import { manifestPruefen, type ModulManifest } from './manifest/schema.js';
+import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
+import { KERN_KENNUNG } from './manifest/kern.js';
 import { katalogPruefen } from './registry.js';
 
 export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
@@ -67,16 +68,28 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
     return { ok: false, grund: 'Der Modul-Block ist leer.' };
   }
   let block: ModulBlock;
-  if (eingabe.manifest === undefined) {
+  let manifest: ModulManifest | undefined;
+  if (eingabe.manifest !== undefined) {
+    // Die Invariante „nur geprüfte Manifeste in der Registry" gilt für jeden Aufrufer, nicht nur für das Server-Kommando.
+    const geprueft = manifestPruefen(eingabe.manifest);
+    if (!geprueft.ok) {
+      return { ok: false, grund: geprueft.grund };
+    }
+    manifest = geprueft.manifest;
+  }
+  if (manifest === undefined) {
     const geparst = modulBlockAusText(rohtext);
     if (!geparst.ok) {
       return { ok: false, grund: geparst.grund };
     }
     block = geparst.block;
-  } else if (eingabe.manifest.ansicht === undefined) {
+  } else if (manifest.ansicht === undefined) {
     return { ok: false, grund: MANIFEST_OHNE_ANSICHT };
   } else {
-    block = eingabe.manifest.ansicht;
+    block = manifest.ansicht;
+  }
+  if (block.kennung === KERN_KENNUNG) {
+    return { ok: false, grund: KERN_KENNUNG_MELDUNG };
   }
   const ohneKunde = kundenrolleFehlt(block);
   if (ohneKunde !== undefined) {
@@ -131,7 +144,7 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
       `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, manifest)
        VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb)
        RETURNING id::int AS id`,
-      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur, eingabe.manifest === undefined ? null : JSON.stringify(eingabe.manifest)],
+      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur, manifest === undefined ? null : JSON.stringify(manifest)],
     );
     const id = eingefuegt.rows[0]?.id;
     if (id === undefined) {
@@ -196,11 +209,7 @@ export interface AktivesModul {
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
   const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
-    `SELECT m.kennung, m.version::int AS version, m.block, m.manifest, m.eingespielt_am, z.stufe AS betreuer_zugriff
-       FROM cockpit.modul m
-       LEFT JOIN (${JUENGSTER_ZUGRIFF}) z ON z.modul_kennung = m.kennung
-      WHERE m.aktiv = true
-      ORDER BY m.kennung`,
+    AKTIVE_MODULE_MIT_ZUGRIFF_SQL,
   );
   return ergebnis.rows.map((zeile) => {
     // Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die
@@ -209,13 +218,14 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
     if (!geprueft.ok) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${geprueft.grund}`);
     }
-    const betreuerZugriff = istBetreuerZugriff(zeile.betreuer_zugriff) ? zeile.betreuer_zugriff : BETREUER_ZUGRIFF_STANDARD;
+    const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
     if (zeile.manifest === null) {
       return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
     }
     const manifest = manifestPruefen(zeile.manifest);
     if (!manifest.ok) {
-      throw new Error(`Aktives Modul ${zeile.kennung} hat ein ungültiges Manifest: ${manifest.grund}`);
+      // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
+      return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
     }
     return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff, manifest: manifest.manifest };
   });

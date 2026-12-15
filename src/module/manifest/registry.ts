@@ -16,12 +16,12 @@
  */
 import { hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
-import { BETREUER_ZUGRIFF_STANDARD, istBetreuerZugriff, JUENGSTER_ZUGRIFF, type BetreuerZugriff } from '../betreuer-zugriff.js';
+import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from '../betreuer-zugriff.js';
 import { modulBlockPruefen, type ModulBlock } from '../block.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
-import { manifestPruefen, type ModulManifest } from './schema.js';
+import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './schema.js';
 
 export interface RegistriertesModul {
   readonly kennung: string;
@@ -50,11 +50,14 @@ interface Zeile {
 type ZeileErgebnis = { readonly ok: true; readonly modul: RegistriertesModul } | { readonly ok: false; readonly grund: string };
 
 function zeileLesen(zeile: Zeile): ZeileErgebnis {
+  if (zeile.kennung === KERN_KENNUNG) {
+    return { ok: false, grund: KERN_KENNUNG_MELDUNG };
+  }
   const block = modulBlockPruefen(zeile.block);
   if (!block.ok) {
     return { ok: false, grund: block.grund };
   }
-  const betreuerZugriff = istBetreuerZugriff(zeile.betreuer_zugriff) ? zeile.betreuer_zugriff : BETREUER_ZUGRIFF_STANDARD;
+  const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
   const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff };
   if (zeile.manifest === null) {
     return { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } };
@@ -71,13 +74,7 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
 
 /** Alle aktiven Module nach Kennung, je Zeile geprüft; kaputte Zeilen in `fehlerhafte`. Pro Anfrage frisch gelesen. */
 export async function registryLesen(db: Abfrager): Promise<RegistryStand> {
-  const ergebnis = await db.query<Zeile>(
-    `SELECT m.kennung, m.version::int AS version, m.block, m.manifest, z.stufe AS betreuer_zugriff
-       FROM cockpit.modul m
-       LEFT JOIN (${JUENGSTER_ZUGRIFF}) z ON z.modul_kennung = m.kennung
-      WHERE m.aktiv = true
-      ORDER BY m.kennung`,
-  );
+  const ergebnis = await db.query<Zeile>(AKTIVE_MODULE_MIT_ZUGRIFF_SQL);
   const module: RegistriertesModul[] = [];
   const fehlerhafte: { kennung: string; grund: string }[] = [];
   for (const zeile of ergebnis.rows) {

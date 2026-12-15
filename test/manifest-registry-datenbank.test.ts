@@ -89,6 +89,21 @@ describe.skipIf(!datenbankUrl)('Registry liest Manifeste (echte Datenbank)', () 
     await expect(aktiveModule(pool)).rejects.toThrow();
   });
 
+  it('eine Zeile mit der Kennung kern landet in fehlerhafte', async () => {
+    await einfuegen('kern', blockObjekt('kern'), null);
+    const stand = await registryLesen(pool);
+    expect(stand.module).toEqual([]);
+    expect(stand.fehlerhafte).toEqual([{ kennung: 'kern', grund: expect.stringContaining('gehört dem Kern') }]);
+  });
+
+  it('aktiveModule liefert ein Modul mit ungültigem Manifest ohne manifest, statt zu werfen', async () => {
+    await einfuegen('defekt', blockObjekt('defekt'), { manifest: 1, kennung: 'defekt', unbekannt: true });
+    const module = await aktiveModule(pool);
+    expect(module.map((m) => m.kennung)).toEqual(['defekt']);
+    expect(module[0]?.manifest).toBeUndefined();
+    expect(module[0]?.block.kennung).toBe('defekt');
+  });
+
   it('manifest einer eingespielten Zeile ist unveränderlich', async () => {
     await einfuegen('fest', blockObjekt('fest'), null);
     await expect(pool.query(`UPDATE cockpit.modul SET manifest = '{}'::jsonb WHERE kennung = 'fest'`)).rejects.toThrow(/modul_unveraenderlich/);
