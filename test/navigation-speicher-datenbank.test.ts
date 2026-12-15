@@ -31,7 +31,7 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
       `CREATE OR REPLACE VIEW cockpit.v_modul_nav_test AS SELECT '1'::text AS id, 'T'::text AS titel, 'offen'::text AS status, now() AS aktualisiert_am`,
     );
     await pool.query(
-      `INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Nav Test', $2, true, 'betreuer') ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Nav Test', $2, true, 'betriebs_admin') ON CONFLICT (id) DO NOTHING`,
       [KONTO, `${KONTO}@example.org`],
     );
   });
