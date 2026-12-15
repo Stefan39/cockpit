@@ -1,0 +1,47 @@
+<%/*
+  Betreuer-Zugriff (COPI-134, Betriebs-Admin ändert, Betreuer sieht nur), Abschnitt von Verwaltung → Betrieb und Daten →
+  Betreuung: `betreuerZugriff` mit `aendern`, `hinweis`, `stufen` und `module` (je Fachmodul `kennung`, `name`, `stufe`, `text`,
+  `herkunft`). Technische Module fehlen hier.
+*/%>
+<% if (it.betreuerZugriff) { %>
+<% const bz = it.betreuerZugriff %>
+<section class="einstellungen-abschnitt" aria-labelledby="betreuer-zugriff-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="betreuer-zugriff-titel">Betreuer-Zugriff</h2>
+  </div>
+  <% if (bz.hinweis) { %>
+  <%~ include('../hinweis', { art: bz.hinweis.art, text: bz.hinweis.text }) %>
+  <% } %>
+  <p class="bereich-satz"><%= bz.aendern
+    ? 'Hier legen Sie fest, ob Ihr Betreuer die Inhalte eines Moduls sehen darf. Ohne Freigabe sieht er es nicht; technische Module wie Server-Zustand und KI-Verbrauch sieht er immer, damit er den Betrieb sichern kann.'
+    : 'Ob du die Inhalte eines Moduls siehst, legt der Betriebs-Admin fest. Technische Module siehst du immer.' %></p>
+  <% if (bz.module.length === 0) { %>
+  <p class="bereich-satz">Es ist noch kein Fachmodul eingespielt.</p>
+  <% } %>
+  <% for (const modul of bz.module) { %>
+  <div class="bereich">
+    <div class="bereich-kopf">
+      <h3 class="bereich-name"><%= modul.name %></h3>
+      <span class="plakette <%= modul.stufe === 'aus' ? 'plakette-info' : modul.stufe === 'lesen' ? 'plakette-gelb' : 'plakette-gruen' %>"><%= modul.text %></span>
+    </div>
+    <% if (modul.herkunft) { %>
+    <p class="bereich-satz">Zuletzt geändert <%= modul.herkunft %>.</p>
+    <% } %>
+    <% if (bz.aendern) { %>
+    <form method="post" action="/einstellungen/betreuer-zugriff" class="formular">
+      <input type="hidden" name="kennung" value="<%= modul.kennung %>" />
+      <div class="feld">
+        <label for="zugriff-<%= modul.kennung %>">Zugriff des Betreuers</label>
+        <select id="zugriff-<%= modul.kennung %>" name="stufe" class="eingabe">
+          <% for (const stufe of bz.stufen) { %>
+          <option value="<%= stufe.wert %>"<% if (stufe.wert === modul.stufe) { %> selected<% } %>><%= stufe.text %></option>
+          <% } %>
+        </select>
+      </div>
+      <div><%~ include('../knopf', { text: 'Speichern', art: 'sekundaer' }) %></div>
+    </form>
+    <% } %>
+  </div>
+  <% } %>
+</section>
+<% } %>

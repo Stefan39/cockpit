@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { buildApp } from '../src/server/app.js';
 import { DARSTELLUNG_COOKIE, darstellungAusCookie, zurueckPfad } from '../src/server/darstellung.js';
+import { darstellungWaehlen, type Modus } from '../src/server/darstellung-speicher.js';
 
 const MIT_FAKTOR: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
 
@@ -33,6 +34,21 @@ describe('darstellungAusCookie', () => {
   });
 });
 
+describe('darstellungWaehlen', () => {
+  it.each<[string, Modus | undefined, Modus | undefined, 'hell' | 'dunkel' | undefined, 'hell' | 'dunkel' | undefined]>([
+    ['Konto vor Instanz und Cookie', 'hell', 'dunkel', 'dunkel', 'hell'],
+    ['Konto dunkel vor Instanz hell', 'dunkel', 'hell', undefined, 'dunkel'],
+    ['Konto „system" schlägt die Instanz dunkel', 'system', 'dunkel', 'dunkel', undefined],
+    ['Konto „system" schlägt das Cookie', 'system', undefined, 'hell', undefined],
+    ['ohne Konto gilt die Instanz vor dem Cookie', undefined, 'dunkel', 'hell', 'dunkel'],
+    ['Instanz „system" folgt dem Gerät und schlägt das Cookie', undefined, 'system', 'dunkel', undefined],
+    ['ohne Konto und Instanz gilt das Cookie', undefined, undefined, 'dunkel', 'dunkel'],
+    ['ohne alles folgt die Seite dem Gerät', undefined, undefined, undefined, undefined],
+  ])('%s', (_name, konto, instanz, cookie, erwartet) => {
+    expect(darstellungWaehlen(konto, instanz, cookie)).toBe(erwartet);
+  });
+});
+
 describe('zurueckPfad', () => {
   it.each(['/', '/meldungen', '/mehr', '/agenten', '/einstellungen', '/module/akquise', '/agenten/0123abcd'])('lässt die eigene Seite %s zu', (pfad) => {
     expect(zurueckPfad(pfad)).toBe(pfad);
@@ -49,6 +65,7 @@ describe('zurueckPfad', () => {
     '/module//boese.example',
     '/module/',
     '/module/a.b',
+    '/module/a_b',
     '',
     undefined,
     ['/'],
@@ -109,7 +126,7 @@ describe('Schalter und Auslieferung', () => {
   });
 
   it('setzt die Wahl als data-theme auf <html>, auf jeder HTML-Seite', async () => {
-    for (const url of ['/', '/agenten', '/einstellungen']) {
+    for (const url of ['/', '/agenten', '/konto']) {
       const mit = await app.inject({ method: 'GET', url, headers: { cookie: `${DARSTELLUNG_COOKIE}=dunkel` } });
       const ohne = await app.inject({ method: 'GET', url });
 

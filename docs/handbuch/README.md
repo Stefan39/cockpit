@@ -21,3 +21,15 @@ Der Einstieg in die Dokumentation des Cockpits, gegliedert nach Zielgruppen. Kap
 - [Architektur-Leitplanken](../architektur-leitplanken.md) und [ADRs](../adr/README.md)
 
 Bilder für das Handbuch liegen in [`bilder/`](bilder/).
+
+## Bilder erneuern
+
+Die Bilder entstehen aus der Demo-Instanz, nicht von Hand: Auf ihnen stehen nur Demodaten (Kennungen mit `demo-`, Adressen unter `.invalid`), keine echten Namen und keine Kundendaten. Die Aufnahmen und ihre Dateinamen (`<bereich>-<seite>-<zustand>.png`) stehen in `AUFNAHMEN` in `scripts/handbuch-bilder.ts`.
+
+1. Eine lokale Datenbank bereitstellen und `DATABASE_URL` darauf setzen (Host `localhost`; das Werkzeug bricht bei allem anderen und unter `CI` ab). Nie die Testdatenbank (`_test`) und nie eine Instanz mit echten Daten nehmen.
+2. Die Demodaten einspielen: `./dev demo` (oder `npx tsx scripts/dev/demo-daten.ts`). Das räumt vorher nur die eigenen Demodaten ab.
+3. Einmalig Playwright mit einem Chromium versorgen: `npx playwright install chromium`. Ist schon eine Chromium-Headless-Shell in `~/Library/Caches/ms-playwright` installiert, nimmt das Skript sie, auch wenn ihre Revision nicht zur Playwright-Version passt.
+4. `npm run handbuch-bilder`. Das Skript startet je Rolle eine Vorschau (`scripts/dev/vorschau.ts`, Ports ab 3100), nimmt alle Bilder auf (Desktop 1440 × 900, mobil 390 × 844) und beendet die Vorschauen wieder. Die Darstellung der Vorschau-Konten setzt es danach auf „Wie System“ zurück.
+5. Die Bilder ansehen (Schublade offen, Glocke offen, Konto dunkel) und mit den geänderten Handbuchseiten committen. Eine neue Aufnahme braucht einen Eintrag in `AUFNAHMEN` und einen Link in der passenden Seite.
+
+Die Bilder sind auf die Fenstergröße zugeschnitten und bleiben meist unter 200 KB. Ein Lauf gehört nie in die CI und nicht in `npm test`.

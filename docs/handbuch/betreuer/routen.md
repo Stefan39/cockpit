@@ -69,6 +69,7 @@ HEAD verhält sich wie GET.
 | `POST /module/:kennung/:id/entscheiden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/entscheidung-zuruecknehmen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /einstellungen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /konto` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/update` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/update/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/update/zurueckziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -79,6 +80,11 @@ HEAD verhält sich wie GET.
 | `POST /einstellungen/app-symbol/zuruecksetzen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/betreuer-zugriff` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/freigabe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/erscheinungsbild` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/erscheinungsbild/darstellung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/updates` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/betrieb/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/navigation` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/gruppe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/modul` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -189,7 +195,7 @@ HEAD verhält sich wie GET.
 | jeder Pfad, den es nicht gibt, unter `/pipeline` | 401 (Signatur nötig) | 401 (Signatur nötig) | 401 (Signatur nötig) |
 <!-- e2-routen:ende -->
 
-Hinweis zur Zeile `GET /mehr`: Die Tabelle wird erzeugt und zeichengenau geprüft, kennt also keine Anmerkungen. `/mehr` ist seit COPI-259 nur noch eine Weiterleitung (`303`) auf `/verwaltung`; die Rechte prüft erst diese Seite.
+Hinweis zu den Zeilen `GET /mehr` und `GET /einstellungen`: Die Tabelle wird erzeugt und zeichengenau geprüft, kennt also keine Anmerkungen. `/mehr` ist seit COPI-259 nur noch eine Weiterleitung (`303`) auf `/verwaltung`, für ein Konto ohne Verwaltungsrecht auf `/`; `/einstellungen` leitet auf `/konto`. Die Rechte der Seiten `/verwaltung…` prüft jeweils der Handler (neutrale 404), die POST-Pfade unter `/einstellungen/…` bleiben.
 
 Hinweis zur Zeile `GET /widget/:schluessel` (COPI-259): Das Tor lässt nur mit zweitem Faktor durch, die Rechte prüft
 der Handler. Der Schlüssel (`<modul>.<kennung>`, etwa `kern.meldungen-letzte`) muss im Widget-Katalog des Kontos stehen:

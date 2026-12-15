@@ -1,0 +1,249 @@
+/**
+ * `npm run handbuch-bilder` (COPI-259): nimmt die Bilder des Handbuchs (`docs/handbuch/bilder/*.png`) gegen die
+ * Demo-Instanz auf. Voraussetzung sind die Demodaten (`./dev demo`) in einer lokalen Datenbank (`DATABASE_URL`).
+ *
+ * Je Rolle startet das Skript `scripts/dev/vorschau.ts` als Kindprozess (Port `3100 + Index`), wartet auf `/gesund`,
+ * nimmt die Aufnahmen mit Playwright (Chromium, headless) auf und beendet die Kindprozesse wieder. Es läuft nur lokal:
+ * `lokal-schutz` verlangt eine lokale Datenbank, und unter `CI` bricht es ab. Es gehört nicht in `npm test`.
+ *
+ * Auf den Bildern steht nur, was die Demodaten enthalten (Präfix `demo-`, Adressen unter `.invalid`).
+ */
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import pg from 'pg';
+import type { Browser, BrowserContext, Page } from 'playwright';
+import type { Rolle } from '../src/auth/berechtigung.js';
+import { direktStarten } from './dev/direkt-starten.js';
+import { sicherstellenLokaleDatenbankUrl } from './dev/lokal-schutz.js';
+
+export const GERAETE = {
+  desktop: { width: 1440, height: 900 },
+  mobil: { width: 390, height: 844 },
+} as const;
+
+export interface Aufnahme {
+  readonly rolle: Rolle;
+  /** Eine Route aus `ROUTEN`; `:id` löst das Skript über `dashboardTitel` auf. */
+  readonly pfad: string;
+  /** `<bereich>-<seite>-<zustand>.png` */
+  readonly datei: string;
+  readonly geraet: 'desktop' | 'mobil';
+  readonly vorher?: 'schublade-offen' | 'glocke-offen' | 'dashboard' | 'dunkel';
+  /** Der Titel des Demo-Dashboards, dessen ID für `:id` im Pfad eingesetzt wird. */
+  readonly dashboardTitel?: string;
+}
+
+const START = '/';
+const ADMIN_DASHBOARD = 'Betrieb im Blick';
+const GETEILT_DASHBOARD = 'Gemeinsame Übersicht';
+
+const STARTSEITEN: readonly { readonly rolle: Rolle; readonly name: string }[] = [
+  { rolle: 'betreuer', name: 'betreuer' },
+  { rolle: 'betriebs_admin', name: 'admin' },
+  { rolle: 'betrieb_mitarbeiter', name: 'mitarbeiter' },
+];
+
+export const AUFNAHMEN: readonly Aufnahme[] = [
+  ...STARTSEITEN.flatMap(({ rolle, name }) => [
+    { rolle, pfad: START, datei: `dashboard-${name}-desktop.png`, geraet: 'desktop', vorher: 'dashboard' } as const,
+    { rolle, pfad: START, datei: `dashboard-${name}-mobil.png`, geraet: 'mobil', vorher: 'dashboard' } as const,
+  ]),
+  { rolle: 'betriebs_admin', pfad: START, datei: 'navigation-schublade-offen.png', geraet: 'mobil', vorher: 'schublade-offen' },
+  { rolle: 'betriebs_admin', pfad: START, datei: 'navigation-seitenleiste-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: START, datei: 'navigation-glocke-offen.png', geraet: 'desktop', vorher: 'glocke-offen' },
+  { rolle: 'betriebs_admin', pfad: '/benachrichtigungen', datei: 'benachrichtigungen-uebersicht-desktop.png', geraet: 'desktop' },
+  { rolle: 'betrieb_mitarbeiter', pfad: '/dashboard/:id', datei: 'dashboard-geteilt-desktop.png', geraet: 'desktop', dashboardTitel: GETEILT_DASHBOARD },
+  { rolle: 'betriebs_admin', pfad: '/dashboard/:id/bearbeiten', datei: 'dashboard-bearbeiten-desktop.png', geraet: 'desktop', dashboardTitel: ADMIN_DASHBOARD },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/dashboards', datei: 'verwaltung-dashboards-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung', datei: 'verwaltung-start-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/navigation', datei: 'verwaltung-navigation-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel' },
+];
+
+const DATEINAME = /^[a-z]+-[a-z0-9-]+-[a-z0-9-]+\.png$/;
+
+export function dateinameGueltig(datei: string): boolean {
+  return DATEINAME.test(datei);
+}
+
+const ERSTER_PORT = 3100;
+const BILDER_ORDNER = path.resolve('docs/handbuch/bilder');
+const START_TIMEOUT_MS = 120_000;
+
+interface Vorschau {
+  readonly rolle: Rolle;
+  readonly basis: string;
+  readonly prozess: ChildProcess;
+}
+
+async function aufGesundWarten(basis: string, prozess: ChildProcess): Promise<void> {
+  const ende = Date.now() + START_TIMEOUT_MS;
+  while (Date.now() < ende) {
+    if (prozess.exitCode !== null) {
+      throw new Error(`Die Vorschau für ${basis} ist beendet (Exit ${String(prozess.exitCode)}).`);
+    }
+    try {
+      if ((await fetch(`${basis}/gesund`)).ok) {
+        return;
+      }
+    } catch {
+      // noch nicht erreichbar
+    }
+    await new Promise((fertig) => setTimeout(fertig, 500));
+  }
+  throw new Error(`Die Vorschau für ${basis} wurde nicht rechtzeitig bereit.`);
+}
+
+/** Nacheinander, nicht parallel: jede Vorschau baut beim Start die Assets in dasselbe Verzeichnis. */
+async function vorschauenStarten(rollen: readonly Rolle[], gestartet: Vorschau[]): Promise<void> {
+  for (const [index, rolle] of rollen.entries()) {
+    const port = ERSTER_PORT + index;
+    const prozess = spawn('npx', ['tsx', 'scripts/dev/vorschau.ts', '--rolle', rolle, '--port', String(port)], { stdio: 'ignore', env: process.env });
+    const vorschau: Vorschau = { rolle, basis: `http://127.0.0.1:${String(port)}`, prozess };
+    gestartet.push(vorschau);
+    await aufGesundWarten(vorschau.basis, prozess);
+  }
+}
+
+function vorschauenBeenden(gestartet: readonly Vorschau[]): void {
+  for (const { prozess } of gestartet) {
+    prozess.kill('SIGTERM');
+  }
+}
+
+/** Findet eine schon installierte Chromium-Headless-Shell (Fallback, wenn die Revision zur Playwright-Version fehlt). */
+function installierteHeadlessShell(): string | undefined {
+  const wurzel = process.env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(homedir(), 'Library/Caches/ms-playwright');
+  if (!existsSync(wurzel)) {
+    return undefined;
+  }
+  const ordner = readdirSync(wurzel).filter((name) => name.startsWith('chromium_headless_shell-')).sort().reverse();
+  for (const name of ordner) {
+    const kandidaten = readdirSync(path.join(wurzel, name)).filter((eintrag) => eintrag.startsWith('chrome-headless-shell-'));
+    for (const kandidat of kandidaten) {
+      const datei = path.join(wurzel, name, kandidat, 'chrome-headless-shell');
+      if (existsSync(datei)) {
+        return datei;
+      }
+    }
+  }
+  return undefined;
+}
+
+async function browserStarten(): Promise<Browser> {
+  const { chromium } = await import('playwright');
+  try {
+    return await chromium.launch({ args: ['--lang=de-DE'] });
+  } catch (fehler) {
+    const pfad = installierteHeadlessShell();
+    if (pfad === undefined) {
+      throw fehler;
+    }
+    return chromium.launch({ executablePath: pfad, args: ['--lang=de-DE'] });
+  }
+}
+
+async function dashboardIdLesen(pool: pg.Pool, titel: string): Promise<string> {
+  const ergebnis = await pool.query<{ id: string }>('SELECT id FROM cockpit.dashboard WHERE titel = $1 AND geloescht_am IS NULL ORDER BY id DESC LIMIT 1', [titel]);
+  const id = ergebnis.rows[0]?.id;
+  if (id === undefined) {
+    throw new Error(`Kein Demo-Dashboard „${titel}“ gefunden — zuerst „./dev demo“ ausführen.`);
+  }
+  return id;
+}
+
+async function darstellungSetzen(kontext: BrowserContext, basis: string, modus: 'hell' | 'dunkel' | 'auto'): Promise<void> {
+  const antwort = await kontext.request.post(`${basis}/darstellung`, { form: { darstellung: modus, zurueck: '/konto' }, headers: { origin: basis }, maxRedirects: 0 });
+  if (antwort.status() >= 400) {
+    throw new Error(`Die Darstellung „${modus}“ ließ sich nicht setzen (HTTP ${String(antwort.status())}).`);
+  }
+}
+
+async function vorherAusfuehren(seite: Page, vorher: Aufnahme['vorher']): Promise<void> {
+  if (vorher === 'schublade-offen') {
+    await seite.locator('[data-schublade-oeffnen]').click();
+    await seite.locator('#schublade').waitFor({ state: 'visible' });
+  } else if (vorher === 'dashboard') {
+    // Das Raster steht unter der Übersicht: bis knapp über den Kopf des Dashboards blättern.
+    await seite.evaluate('document.querySelector(".dashboard-kopf").scrollIntoView(); window.scrollBy(0, -16);');
+  } else if (vorher === 'glocke-offen') {
+    await seite.locator('summary.posteingang-knopf').click();
+    await seite.locator('.posteingang-panel').waitFor({ state: 'visible' });
+  }
+  await seite.waitForTimeout(600);
+}
+
+async function seiteLaden(seite: Page, adresse: string): Promise<void> {
+  const antwort = await seite.goto(adresse, { waitUntil: 'networkidle' });
+  if (antwort === null || !antwort.ok()) {
+    throw new Error(`${adresse} antwortet mit HTTP ${String(antwort?.status())}.`);
+  }
+  await seite.waitForTimeout(400);
+}
+
+async function aufnehmen(browser: Browser, vorschau: Vorschau, aufnahme: Aufnahme, pfad: string): Promise<void> {
+  const groesse = GERAETE[aufnahme.geraet];
+  const kontext = await browser.newContext({
+    viewport: groesse,
+    deviceScaleFactor: aufnahme.geraet === 'mobil' ? 2 : 1,
+    isMobile: aufnahme.geraet === 'mobil',
+    hasTouch: aufnahme.geraet === 'mobil',
+    locale: 'de-DE',
+    timezoneId: 'Europe/Berlin',
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+  });
+  try {
+    await darstellungSetzen(kontext, vorschau.basis, aufnahme.vorher === 'dunkel' ? 'dunkel' : 'hell');
+    const seite = await kontext.newPage();
+    await seiteLaden(seite, `${vorschau.basis}${pfad}`);
+    await vorherAusfuehren(seite, aufnahme.vorher);
+    await seite.screenshot({ path: path.join(BILDER_ORDNER, aufnahme.datei), animations: 'disabled' });
+  } finally {
+    await kontext.close();
+  }
+}
+
+async function main(): Promise<void> {
+  if (process.env.CI !== undefined && process.env.CI !== '') {
+    throw new Error('handbuch-bilder läuft nur lokal, nie in der CI.');
+  }
+  const databaseUrl = sicherstellenLokaleDatenbankUrl({ nodeEnv: process.env.NODE_ENV, databaseUrl: process.env.DATABASE_URL });
+  mkdirSync(BILDER_ORDNER, { recursive: true });
+  const rollen = [...new Set(AUFNAHMEN.map((aufnahme) => aufnahme.rolle))];
+  const gestartet: Vorschau[] = [];
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  let browser: Browser | undefined;
+  const beenden = (): void => vorschauenBeenden(gestartet);
+  process.once('SIGINT', beenden);
+  process.once('SIGTERM', beenden);
+  try {
+    await vorschauenStarten(rollen, gestartet);
+    browser = await browserStarten();
+    for (const aufnahme of AUFNAHMEN) {
+      const vorschau = gestartet.find((eintrag) => eintrag.rolle === aufnahme.rolle);
+      if (vorschau === undefined) {
+        throw new Error(`Keine Vorschau für ${aufnahme.rolle}.`);
+      }
+      const pfad = aufnahme.dashboardTitel === undefined ? aufnahme.pfad : aufnahme.pfad.replace(':id', await dashboardIdLesen(pool, aufnahme.dashboardTitel));
+      await aufnehmen(browser, vorschau, aufnahme, pfad);
+      // eslint-disable-next-line no-console
+      console.log(`${aufnahme.datei} (${aufnahme.rolle}, ${aufnahme.geraet}) aufgenommen.`);
+    }
+    // Die Konten der Vorschau behalten keine feste Darstellung zurück.
+    const aufraeumen = await browser.newContext();
+    for (const vorschau of gestartet) {
+      await darstellungSetzen(aufraeumen, vorschau.basis, 'auto');
+    }
+    await aufraeumen.close();
+  } finally {
+    await browser?.close();
+    beenden();
+    await pool.end();
+  }
+}
+
+direktStarten(import.meta.url, main);

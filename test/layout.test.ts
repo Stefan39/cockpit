@@ -456,10 +456,10 @@ const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), ze
 /** Kein Inventar gemeldet. */
 const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: undefined, gruppen: [] } };
 
-/** Einstellungen (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
-const EINSTELLUNGEN_BETREUER = {
-  titel: 'Einstellungen',
-  nav: navBeispiel('konto'),
+/** Verwaltung → Updates (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
+const UPDATES_BETREUER = {
+  titel: 'Updates',
+  nav: navBeispiel('verwaltung'),
   ansicht: 'Betreuer',
   versionen: {
     sicht: 'betreuer',
@@ -537,24 +537,71 @@ const EINSTELLUNGEN_BETREUER = {
       { bereich: 'module', name: 'Module', modus: 'rueckfrage', text: 'Rückfrage in Slack', herkunft: undefined },
     ],
   },
-  // Web Push eingerichtet, ein Gerät (COPI-59).
+};
+
+/** Verwaltung → Updates, Kundensicht: ein Satz je Bereich. */
+const UPDATES_KUNDE = {
+  titel: 'Updates',
+  nav: navBeispiel('verwaltung'),
+  ansicht: 'Betriebs-Admin',
+  versionen: { sicht: 'kunde', bereiche: [{ name: 'Cockpit', satz: 'Aktuell.' }] },
+  antrag: { moeglich: false },
+};
+
+/** Mein Konto: Push eingerichtet mit einem Gerät (COPI-59) und die Zusammenfassung der zweiten Faktoren (COPI-94). */
+const KONTO = {
+  titel: 'Mein Konto',
+  nav: navBeispiel('konto'),
+  ansicht: 'Betreuer',
   push: {
     eingerichtet: true,
     oeffentlich: 'B'.repeat(87),
     geraete: [{ id: 3, name: 'Chrome, Edge oder Android', seit: '10:15', erreicht: 'noch nie erreicht' }],
     hinweis: undefined,
   },
+  sicherheit: { plakette: '2 Passkeys', passkeys: 'iPhone, Mac', totp: 'eingerichtet', ersatzcodes: 8 },
 };
 
-/** Einstellungen, Kundensicht: ein Satz je Bereich. */
-const EINSTELLUNGEN_KUNDE = {
-  titel: 'Einstellungen',
-  nav: navBeispiel('konto'),
+/** Mein Konto ohne VAPID-Paar (COPI-59) und ohne Anmeldung (keine Zusammenfassung). */
+const KONTO_OHNE_PUSH = { titel: 'Mein Konto', nav: navBeispiel('konto'), push: { eingerichtet: false, oeffentlich: undefined, geraete: [], hinweis: undefined } };
+
+/** Verwaltung → Erscheinungsbild (COPI-101) mit einem eigenen Symbol. */
+const ERSCHEINUNGSBILD = {
+  titel: 'Erscheinungsbild',
+  nav: navBeispiel('verwaltung'),
+  ansicht: 'Betreuer',
+  erscheinungsbild: { hash: 'abcdef123456', eigenes: { seit: 'heute 10:15', von: 'Stefan' }, hinweis: 'Das neue Symbol ist gespeichert.' },
+};
+
+/** Verwaltung → Betreuung (COPI-134): ein Modul je Stufe, mit Formular. */
+const BETREUUNG = {
+  titel: 'Betreuung',
+  nav: navBeispiel('verwaltung'),
   ansicht: 'Betriebs-Admin',
-  versionen: { sicht: 'kunde', bereiche: [{ name: 'Cockpit', satz: 'Aktuell.' }] },
-  antrag: { moeglich: false },
-  // Ohne VAPID-Paar auf der Instanz (COPI-59).
-  push: { eingerichtet: false, oeffentlich: undefined, geraete: [], hinweis: undefined },
+  betreuerZugriff: {
+    aendern: true,
+    hinweis: { art: 'ok', text: 'Gespeichert. Der Betreuer sieht das Modul ab sofort so.' },
+    stufen: [
+      { wert: 'aus', text: 'Aus' },
+      { wert: 'lesen', text: 'Lesen' },
+      { wert: 'entscheiden', text: 'Entscheiden' },
+    ],
+    module: [
+      { kennung: 'lager', name: 'Lager', stufe: 'aus', text: 'Aus', herkunft: undefined },
+      { kennung: 'buero', name: 'Büro', stufe: 'lesen', text: 'Lesen', herkunft: 'von Anna, heute 18:10' },
+      { kennung: 'werkstatt', name: 'Werkstatt', stufe: 'entscheiden', text: 'Entscheiden', herkunft: 'per Server-Kommando, heute 09:00' },
+    ],
+  },
+};
+
+/** Verwaltung (Übersicht): beide Bereiche. */
+const VERWALTUNG = {
+  titel: 'Verwaltung',
+  nav: navBeispiel('verwaltung'),
+  bereiche: [
+    { kennung: 'system', name: 'System', eintraege: [{ href: '/verwaltung/system/updates', text: 'Updates', symbol: 'update' }] },
+    { kennung: 'betrieb', name: 'Betrieb und Daten', eintraege: [{ href: '/benutzer', text: 'Benutzer', symbol: 'personen' }] },
+  ],
 };
 
 /** Die Bestätigung des Update-Antrags (COPI-40): beide Digests vollständig, dazu die signierte Bestätigung. */
@@ -656,7 +703,11 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     token: 'beispiel-token',
   },
   'einladung-fehler.eta': { titel: 'Einrichtung fehlgeschlagen' },
-  'einstellungen.eta': EINSTELLUNGEN_BETREUER,
+  'konto.eta': KONTO,
+  'verwaltung.eta': VERWALTUNG,
+  'verwaltung-betrieb-betreuung.eta': BETREUUNG,
+  'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
+  'verwaltung-system-updates.eta': UPDATES_BETREUER,
   'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
   'erststart.eta': {
     titel: 'Cockpit einrichten',
@@ -1255,9 +1306,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
   });
 
-  describe('Einstellungen (COPI-39)', () => {
+  describe('Verwaltung → Updates (COPI-39)', () => {
     it('zeigt in der Kundensicht nur den Satz: kein Digest, keine Version, keine Marke „Nur Betreuer"', async () => {
-      const html = await app.render('einstellungen.eta', EINSTELLUNGEN_KUNDE);
+      const html = await app.render('verwaltung-system-updates.eta', UPDATES_KUNDE);
 
       expect(html).toContain('<p class="bereich-satz">Aktuell.</p>');
       expect(html).toContain('Ansicht: Betriebs-Admin');
@@ -1267,7 +1318,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('zeigt in der Betreuersicht Marke, Werte und eine ausbleibende Wache in Warnfarbe', async () => {
-      const html = await app.render('einstellungen.eta', EINSTELLUNGEN_BETREUER);
+      const html = await app.render('verwaltung-system-updates.eta', UPDATES_BETREUER);
 
       expect(html).toContain('<span class="nur-betreuer">Nur Betreuer</span>');
       expect(html).toContain('<span class="plakette plakette-gelb">Update verfügbar</span>');
@@ -1277,8 +1328,8 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('bietet dem Betreuer den Antrag an: Feld mit der falschen Eingabe (maskiert), Fehler, Knopf wie im Prototyp', async () => {
-      const html = await app.render('einstellungen.eta', {
-        ...EINSTELLUNGEN_BETREUER,
+      const html = await app.render('verwaltung-system-updates.eta', {
+        ...UPDATES_BETREUER,
         antrag: { moeglich: true, fehler: 'Bitte den vollständigen Digest angeben.', eingabe: '"><img src=x>' },
       });
 
@@ -1293,11 +1344,11 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     describe('Update mit einem Klick (COPI-140)', () => {
       const ZEILE = 'Update verfügbar: 1.5.0 · <b>neu</b> · seit 12.10.2026';
       const mitUpdate = {
-        ...EINSTELLUNGEN_BETREUER,
+        ...UPDATES_BETREUER,
         versionen: {
-          ...EINSTELLUNGEN_BETREUER.versionen,
-          bereiche: [{ ...EINSTELLUNGEN_BETREUER.versionen.bereiche[0], update: { zeile: ZEILE, ziel: `sha256:${'ab'.repeat(32)}` } }],
-          module: [{ ...EINSTELLUNGEN_BETREUER.versionen.module[0], update: { zeile: 'Update verfügbar: 8d41e07 · seit 13.10.2026', ziel: '8d41e07'.padEnd(40, '0') } }],
+          ...UPDATES_BETREUER.versionen,
+          bereiche: [{ ...UPDATES_BETREUER.versionen.bereiche[0], update: { zeile: ZEILE, ziel: `sha256:${'ab'.repeat(32)}` } }],
+          module: [{ ...UPDATES_BETREUER.versionen.module[0], update: { zeile: 'Update verfügbar: 8d41e07 · seit 13.10.2026', ziel: '8d41e07'.padEnd(40, '0') } }],
         },
         antrag: { moeglich: true },
       };
@@ -1308,7 +1359,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       }
 
       it('zeigt das gemeldete Ziel mit „Update installieren": das Formular trägt nur quelle=wache, nie ein Ziel', async () => {
-        const html = await app.render('einstellungen.eta', mitUpdate);
+        const html = await app.render('verwaltung-system-updates.eta', mitUpdate);
         const [cockpit, modul] = angebote(html);
 
         expect(cockpit).toContain('Update verfügbar: 1.5.0 · &lt;b&gt;neu&lt;/b&gt; · seit 12.10.2026');
@@ -1323,7 +1374,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       });
 
       it('klappt den Notweg „Bestimmten Stand wählen" ohne falsche Eingabe ein', async () => {
-        const html = await app.render('einstellungen.eta', mitUpdate);
+        const html = await app.render('verwaltung-system-updates.eta', mitUpdate);
 
         expect(html).toContain('<details class="notweg">');
         expect(html).not.toContain('<details class="notweg" open>');
@@ -1331,7 +1382,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       });
 
       it('bietet ohne gemeldetes Ziel keinen Knopf an, nur den Notweg', async () => {
-        const html = await app.render('einstellungen.eta', { ...EINSTELLUNGEN_BETREUER, antrag: { moeglich: true } });
+        const html = await app.render('verwaltung-system-updates.eta', { ...UPDATES_BETREUER, antrag: { moeglich: true } });
 
         expect(angebote(html)).toEqual([]);
         expect(html).not.toContain('Update installieren');
@@ -1339,7 +1390,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       });
 
       it('verweist bei einer Herkunft außerhalb von module/ auf die Server-Konsole: kein Knopf, kein Feld', async () => {
-        const modul = { ...EINSTELLUNGEN_BETREUER.versionen.module[0], antrag: { art: 'nur-konsole' }, letzterAntrag: undefined };
+        const modul = { ...UPDATES_BETREUER.versionen.module[0], antrag: { art: 'nur-konsole' }, letzterAntrag: undefined };
         const html = await app.render('partials/modul-version', { modul, antrag: { moeglich: true } });
 
         expect(html).toContain('Herkunft nicht unter module/: Update nur per Server-Konsole');
@@ -1354,9 +1405,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       ['mit wartendem Antrag', { art: 'zurueckziehen', id: 7, satz: 'Antrag Nr. 7 wartet auf die Freigabe.' }, 'Antrag zurückziehen'],
       ['mit freigegebenem Antrag', { art: 'unterwegs', satz: 'Antrag Nr. 7 ist freigegeben.' }, 'Antrag Nr. 7 ist freigegeben.'],
     ])('zeigt dem Betreuer %s kein Formular für einen neuen Antrag', async (_name, antrag, text) => {
-      const [bereich] = EINSTELLUNGEN_BETREUER.versionen.bereiche;
-      const html = await app.render('einstellungen.eta', {
-        ...EINSTELLUNGEN_BETREUER,
+      const [bereich] = UPDATES_BETREUER.versionen.bereiche;
+      const html = await app.render('verwaltung-system-updates.eta', {
+        ...UPDATES_BETREUER,
         versionen: { sicht: 'betreuer', bereiche: [{ ...bereich, antrag }] },
         antrag: { moeglich: true, hinweis: 'Antrag gestellt.' },
       });
@@ -1367,21 +1418,26 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('zeigt ohne das Recht zum Antrag keinen Antrag, auch nicht in der Betreuersicht', async () => {
-      const html = await app.render('einstellungen.eta', { ...EINSTELLUNGEN_BETREUER, antrag: { moeglich: false } });
+      const html = await app.render('verwaltung-system-updates.eta', { ...UPDATES_BETREUER, antrag: { moeglich: false } });
 
       expect(html).not.toContain('/einstellungen/update');
       expect(html).not.toContain('Update beantragen');
     });
 
     it('lässt „Ansicht" weg, wenn die Rolle unbekannt ist', async () => {
-      const html = await app.render('einstellungen.eta', { ...EINSTELLUNGEN_KUNDE, ansicht: undefined });
+      const html = await app.render('verwaltung-system-updates.eta', { ...UPDATES_KUNDE, ansicht: undefined });
 
       expect(html).not.toContain('Ansicht:');
     });
 
     it.each<[string, Record<string, unknown>]>([
-      ['einstellungen.eta', EINSTELLUNGEN_KUNDE],
-      ['einstellungen.eta', EINSTELLUNGEN_BETREUER],
+      ['verwaltung-system-updates.eta', UPDATES_KUNDE],
+      ['verwaltung-system-updates.eta', UPDATES_BETREUER],
+      ['verwaltung.eta', VERWALTUNG],
+      ['verwaltung-system-erscheinungsbild.eta', ERSCHEINUNGSBILD],
+      ['verwaltung-betrieb-betreuung.eta', BETREUUNG],
+      ['konto.eta', KONTO],
+      ['konto.eta', KONTO_OHNE_PUSH],
       ['update-bestaetigen.eta', UPDATE_BESTAETIGEN],
       ['modul-update-bestaetigen.eta', MODUL_UPDATE_BESTAETIGEN],
       ['freigabe-bestaetigen.eta', FREIGABE_BESTAETIGEN],
@@ -1413,10 +1469,10 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'dashboard-bearbeiten.eta',
         'dashboard.eta',
         'einladung.eta',
-        'einstellungen.eta',
         'freigabe-bestaetigen.eta',
         'freigabe-detail.eta',
         'freigaben.eta',
+        'konto.eta',
         'meldungen.eta',
         'modul-anhang.eta',
         'modul-detail.eta',
@@ -1433,8 +1489,12 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'uebersicht.eta',
         'update-bestaetigen.eta',
         'update-hinweis.eta',
+        'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
         'verwaltung-navigation.eta',
+        'verwaltung-system-erscheinungsbild.eta',
+        'verwaltung-system-updates.eta',
+        'verwaltung.eta',
         'zeitplan.eta',
       ]);
     });

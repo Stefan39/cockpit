@@ -775,6 +775,11 @@
     @apply grid grid-cols-2 gap-3 lg:grid-cols-4;
   }
 
+  /* Im Widget zählt die Breite der Zelle, nicht die des Fensters: so viele Kacheln, wie in die Zelle passen (COPI-259). */
+  .widget .kennzahlen {
+    @apply grid-cols-[repeat(auto-fit,minmax(7rem,1fr))];
+  }
+
   .kennzahl {
     @apply grid min-w-0 content-start gap-1 rounded-[14px] border border-line bg-surface p-4;
   }
@@ -798,6 +803,11 @@
   /* Ab xl vier Karten je Reihe (COPI-83, freigegebener Entwurf mit Messwerten). */
   .dienste {
     @apply grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4;
+  }
+
+  /* Im Widget zählt die Breite der Zelle, nicht die des Fensters (COPI-259): sonst brechen die Titel in ~170 px breiten Karten buchstabenweise um. */
+  .widget .dienste {
+    @apply grid-cols-[repeat(auto-fit,minmax(18rem,1fr))];
   }
 
   /* Die ganze Karte ist ein Link: ohne Unterstreichung und Linkfarbe, der Fokus bleibt sichtbar (`:focus-visible` oben). */
@@ -2504,6 +2514,15 @@
 
   .darstellung-breit {
     @apply grid gap-1.5;
+  }
+
+  /* Auf der Seite „Mein Konto": die Knöpfe auf der hellen oder dunklen Inhaltsfläche, nicht in der Sidebar. */
+  .darstellung-inhalt {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .darstellung-inhalt .darstellung-knopf {
+    @apply cursor-pointer items-center gap-2 rounded-[10px] border border-field-line bg-surface px-3.5 py-2 text-sm font-semibold text-ink hover:bg-page;
   }
 
   .darstellung-rund {

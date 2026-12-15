@@ -212,7 +212,7 @@ Je aktualisierbarem Bereich eine Wache; für das Cockpit-Image heißt sie **`ver
 - Nach jedem Wechsel des Cockpit-Images meldet der Agent **sofort einmal**, angestoßen von Hand oder vom
   Update-Ablauf. Sonst zeigt „Verfügbar" bis zum nächsten Tageslauf den Stand von vor dem Update.
 - `status`: **gelb** = es gibt eine neuere Version, **grün** = aktuell, **rot** = die Prüfung selbst ist gestört.
-- `text_intern` ist genau das, was der Betreuer in den Einstellungen unter „Verfügbar" liest, etwa
+- `text_intern` ist genau das, was der Betreuer unter Verwaltung → Updates bei „Verfügbar" liest, etwa
   `verfügbar: 1.5.0 (sha256:e77b40…)`. Das Cockpit wertet den Text nicht aus und fragt GHCR nie selbst.
 
 Für jedes Modul mit Herkunft aus agent-blueprints (COPI-106) eine eigene Wache **`version-modul-<kennung>`**, gleiche
@@ -222,7 +222,7 @@ Block oder View dieses Moduls ändert. `text_intern` nennt ihn, etwa `Commit 8d4
 Commit übernimmt der Betreuer als Ziel in den Antrag.
 
 **Das Ziel maschinenlesbar (`update`, COPI-140).** Mit einem gelben Befund meldet die Wache das neuere Ziel zusätzlich als
-Objekt. Daraus bietet die Karte unter Einstellungen › Versionen „Update verfügbar: <Version bzw. Kurz-Commit> · <hinweis>
+Objekt. Daraus bietet die Karte unter Verwaltung › Updates „Update verfügbar: <Version bzw. Kurz-Commit> · <hinweis>
 · seit <Datum>" und den Knopf **„Update installieren"** an. Der Betreuer tippt nichts mehr, das Ziel nimmt das Cockpit
 aus dem jüngsten Befund der Wache, beim Anzeigen der Bestätigung und noch einmal beim Bestätigen. Ohne neues Ziel fehlt
 das Feld.
@@ -283,8 +283,8 @@ curl -X PUT -H "Authorization: Bearer <token>" -H "Content-Type: application/jso
 
 ## Update-Anträge: `/intern/eingriffe`
 
-Recht `eingriff_verwalten`. „Das Cockpit aktualisiert nichts. Es beantragt." (ADR 13.1) Der Betreuer stellt in den
-Einstellungen einen Antrag; der Agent holt ihn ab, lässt ihn von Stefan freigeben, führt ihn aus und meldet den Stand.
+Recht `eingriff_verwalten`. „Das Cockpit aktualisiert nichts. Es beantragt." (ADR 13.1) Der Betreuer stellt unter
+Verwaltung → Updates einen Antrag; der Agent holt ihn ab, lässt ihn von Stefan freigeben, führt ihn aus und meldet den Stand.
 **Den Erfolg stellt das Cockpit selbst fest.**
 
 ### Ein Eingriff
@@ -342,7 +342,7 @@ Der Agent kennt **genau drei Übergänge**:
 | `{"status":"freigegeben","ziel_digest":"sha256:…","ziel_version":"1.5.0"}` | `beantragt` | Stefan hat freigegeben — auf **diese** Vorgangs-ID und **diesen** Ziel-Digest |
 | `{"status":"freigegeben","ziel_commit":"8d41e07"}` | `beantragt` | dasselbe beim Modul: auf **diese** Vorgangs-ID und **diesen** Ziel-Commit, Zeichen für Zeichen wie beantragt |
 | `{"status":"laeuft"}` | `freigegeben` | unmittelbar **bevor** das Image gezogen bzw. die View eingespielt wird |
-| `{"status":"fehlgeschlagen","grund":"…"}` | `laeuft` | das Update ist gescheitert (oder hängt, und der Agent hat es geprüft); `grund` freiwillig, Klartext, 1–300 Zeichen, steht in den Einstellungen |
+| `{"status":"fehlgeschlagen","grund":"…"}` | `laeuft` | das Update ist gescheitert (oder hängt, und der Agent hat es geprüft); `grund` freiwillig, Klartext, 1–300 Zeichen, steht unter Verwaltung → Updates |
 
 `erledigt` gibt es für den Agenten nicht (`400`, `felder: ["status"]`), ebenso wenig `beantragt` und `zurueckgezogen`.
 
@@ -359,7 +359,7 @@ genau einer durch. Bei jedem Fehler ändert sich nichts.
 
 ### Freigabemodus (COPI-141)
 
-Der Betreuer stellt unter Einstellungen › Versionen getrennt für **Cockpit** und **Module** ein, wie freigegeben wird
+Der Betreuer stellt unter Verwaltung › Updates getrennt für **Cockpit** und **Module** ein, wie freigegeben wird
 (Entscheidung Stefan, 13.10.2026, [ADR 0002](adr/0002-freigabe-direkt.md)). Jeder Eingriff trägt den Modus, der beim
 Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 
@@ -413,7 +413,7 @@ nicht fälschlich `erledigt`.
 
 ### Modul-Updates (`art: modul`, COPI-106)
 
-Wie beim Image beantragt der Betreuer in den Einstellungen, nur nennt er statt eines Digests einen **Commit in
+Wie beim Image beantragt der Betreuer unter Verwaltung → Updates, nur nennt er statt eines Digests einen **Commit in
 agent-blueprints** (7–40 Zeichen `0–9a–f`, wie die Versions-Wache ihn meldet; seit COPI-140 per Knopf aus `update`, getippt
 nur noch im Notweg „Bestimmten Stand wählen"). Ein Antrag geht nur für ein Modul, dessen aktive Version mit Herkunft
 `bibliothek@<commit>:module/<kennung>.cockpit.yaml` eingespielt ist (COPI-140): nur diesen Pfad kennt `einspielen`

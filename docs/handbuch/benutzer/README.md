@@ -41,4 +41,4 @@ Folgt mit Cockpit 2.0.
 
 ## Mein Konto
 
-- [Zweite Faktoren verwalten](mein-konto.md)
+- [Mein Konto: Sicherheit, Benachrichtigungen, Darstellung](mein-konto.md)

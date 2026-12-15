@@ -63,7 +63,7 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
   let einrichtung: FastifyInstance;
   /** Die Uhr des Cockpits: die echte, um diesen Versatz verschoben — so bleibt eine Wache aus, ohne zu warten. */
   let versatzMs = 0;
-  const cookies = { betreuer: '', mitarbeiter: '' };
+  const cookies = { betreuer: '', mitarbeiter: '', admin: '' };
   let agentToken = '';
   let marke = 0;
   let antragNr = 0;
@@ -90,6 +90,7 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     for (const [name, rolle] of [
       ['betreuer', 'betreuer'],
       ['mitarbeiter', 'betrieb_mitarbeiter'],
+      ['admin', 'betriebs_admin'],
     ] as const) {
       const konto = await kontoEinrichten(einrichtung, auth, { email: `${name}@example.org`, passwort: PASSWORT, name, mitZweitemFaktor: true });
       cookies[name] = konto.cookie;
@@ -220,7 +221,7 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     expect(zeilen.rows).toHaveLength(1);
     expect(zeilen.rows[0]).toMatchObject({ status: 'beantragt', ziel_digest: ZIEL, digest_vorher: LAUFEND });
     antragNr = zeilen.rows[0]?.id ?? 0;
-    expect((await seite('mitarbeiter', '/einstellungen')).body).toContain('<p class="bereich-satz">Update angefragt.</p>');
+    expect((await seite('admin', '/verwaltung/system/updates')).body).toContain('<p class="bereich-satz">Update angefragt.</p>');
   });
 
   it('6. Der Agent holt den Antrag ab und meldet — nach Stefans Freigabe außerhalb des Cockpits — Freigabe und Start', async () => {
@@ -231,7 +232,7 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     const start = await agent('POST', `/eingriffe/${String(antragNr)}/status`, { status: 'laeuft' });
 
     expect([freigabe.statusCode, start.statusCode]).toEqual([200, 200]);
-    expect((await seite('betreuer', '/einstellungen')).body).toContain('läuft: das Update wird gerade eingespielt.');
+    expect((await seite('betreuer', '/verwaltung/system/updates')).body).toContain('läuft: das Update wird gerade eingespielt.');
   });
 
   it('7. Ein Cockpit mit Ziel-Digest und Ziel-Version meldet sich beim Start: das Cockpit selbst setzt erledigt', async () => {
@@ -242,11 +243,11 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
 
     expect(ergebnis).toEqual({ erledigt: antragNr });
     expect((await agent('GET', `/eingriffe/${String(antragNr)}`)).json()).toMatchObject({ eingriff: { status: 'erledigt' } });
-    const betreuer = (await seite('betreuer', '/einstellungen')).body;
+    const betreuer = (await seite('betreuer', '/verwaltung/system/updates')).body;
     expect(betreuer).toContain('<dd>1.5.0+89abcde</dd>');
     expect(betreuer).toContain('<dt>Stand</dt><dd>erledigt</dd>');
     expect(betreuer).toContain(`<dt>Weg zurück</dt><dd class="digest-wert"><code class="digest">${LAUFEND}</code></dd>`);
-    expect((await seite('mitarbeiter', '/einstellungen')).body).toContain('<p class="bereich-satz">Aktuell.</p>');
+    expect((await seite('admin', '/verwaltung/system/updates')).body).toContain('<p class="bereich-satz">Aktuell.</p>');
   });
 
   it('8. Ein Update, das nicht ankommt, hängt nach 15 Minuten — die Wache des Agenten sieht es, der Agent meldet den Fehlschlag', async () => {
@@ -259,7 +260,7 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     versatzMs = 16 * 60_000;
     try {
       expect((await eingriffe('?status=haengt')).map((eingriff) => eingriff.id)).toEqual([nr]);
-      expect((await seite('betreuer', '/einstellungen')).body).toContain('<span class="plakette plakette-rot">Update hängt</span>');
+      expect((await seite('betreuer', '/verwaltung/system/updates')).body).toContain('<span class="plakette plakette-rot">Update hängt</span>');
 
       const fehlschlag = await agent('POST', `/eingriffe/${String(nr)}/status`, { status: 'fehlgeschlagen' });
 
@@ -269,9 +270,9 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     }
     // Auch wenn die Seite ausfällt: die API sagt es.
     expect((await eingriffe('?status=fehlgeschlagen')).map((eingriff) => eingriff.id)).toEqual([nr]);
-    expect((await seite('mitarbeiter', '/einstellungen')).body).toContain('Update fehlgeschlagen, Betreuer ist informiert.');
+    expect((await seite('admin', '/verwaltung/system/updates')).body).toContain('Update fehlgeschlagen, Betreuer ist informiert.');
     // Der Weg zurück ist der laufende Digest aus dem erfolgreichen Update.
-    expect((await seite('betreuer', '/einstellungen')).body).toContain(`<code class="digest">${ZIEL}</code>`);
+    expect((await seite('betreuer', '/verwaltung/system/updates')).body).toContain(`<code class="digest">${ZIEL}</code>`);
   });
 
   it('9. Das Protokoll erzählt die Geschichte: Zugang, zwei Anträge, ihre Übergänge — ohne Digest und ohne Token', async () => {

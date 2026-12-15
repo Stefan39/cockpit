@@ -27,10 +27,10 @@ Agentenkacheln, für Kunden nur aus kundensichtbaren Befunden, für den Betreuer
 Anzeigename einer Wache. Inventar und Seiten aus E3 (COPI-38): `PUT /intern/agenten` ersetzt das Inventar der Agenten
 als Ganzes (alles oder nichts), die Seiten Agenten und Zeitplan zeigen es lesend; dazu eine Navigation mit Abmelden auf
 den angemeldeten Seiten. Versionen aus E3 (COPI-39): das Cockpit meldet beim Start Version (gebacken) und Digest (aus
-der Umgebung) nach `cockpit.instanz`; die Einstellungen zeigen dem Betreuer Digests und Versionen, allen anderen einen
+der Umgebung) nach `cockpit.instanz`; Verwaltung → Updates zeigt dem Betreuer Digests und Versionen, allen anderen einen
 Klartextsatz. App-Rahmen wie im Prototyp aus E3 (COPI-43): Seitenleiste bzw. Schublade, Instanzname, Dark Mode
 ohne Skript, die Übersicht mit kompakten Kacheln und „Letzte Meldungen", die Seite Meldungen (Wechsel der Befunde,
-Suche, Filter). Update-Antrag aus E3 (COPI-40): nur der Betreuer beantragt in den Einstellungen ein Update, mit
+Suche, Filter). Update-Antrag aus E3 (COPI-40): nur der Betreuer beantragt unter Verwaltung → Updates ein Update, mit
 Bestätigungsschritt, strenger Digest-Prüfung und CSRF-Schutz; das Cockpit schreibt nur die Zeile `cockpit.eingriff` und
 den Protokolleintrag, höchstens ein offener Antrag, zurückziehen bis zur Freigabe. Lebenszyklus der Eingriffe aus E3
 (COPI-41): der Admin-Agent liest und schaltet über die Agenten-API (freigegeben mit Ziel-Version, läuft, fehlgeschlagen),

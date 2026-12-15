@@ -39,7 +39,8 @@ function alsEintrag(modul: VerwaltungModul, gruppe: { readonly kennung: string; 
 export function verwaltungGruppen(stand: RegistryStand, erweiterungen: readonly ErweiterungEintrag[], einstellungen: NavEinstellungen): VerwaltungGruppe[] {
   const eintraege = [
     alsEintrag({ kennung: KERN_KENNUNG, name: 'Kern' }, KERN_MANIFEST.gruppe),
-    ...stand.module.map((modul) => alsEintrag({ kennung: modul.kennung, name: modul.manifest.name }, modul.manifest.gruppe)),
+    // Module ohne Menüeintrag zeigt die Seitenleiste nie; hier hätten sie nichts zu ordnen.
+    ...stand.module.filter((modul) => modul.manifest.menue.length > 0).map((modul) => alsEintrag({ kennung: modul.kennung, name: modul.manifest.name }, modul.manifest.gruppe)),
   ];
   const gruppen = navGruppenBilden(eintraege, erweiterungen, einstellungen);
   return gruppen.map((gruppe) => {

@@ -58,6 +58,7 @@
     "dupes": "jscpd .",
     "manifest-schema": "tsx scripts/manifest-schema-schreiben.ts",
     "secretscan": "sh scripts/secret-scan.sh",
+    "handbuch-bilder": "tsx scripts/handbuch-bilder.ts",
     "migrate": "tsx db/migrate.ts up",
     "migrate:down": "tsx db/migrate.ts down",
     "prepare": "node scripts/kern-vorbereiten.mjs"
@@ -95,6 +96,7 @@
     "js-yaml": "^5.4.2",
     "jscpd": "^5.0.0",
     "jsqr": "^1.4.0",
+    "playwright": "^1.66.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.19.2",
     "typescript": "^6.0.3",

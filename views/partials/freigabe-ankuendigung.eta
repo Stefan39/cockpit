@@ -4,7 +4,7 @@
   dann bleibt es bei der Rückfrage) und `rueckfrage` (der Satz der Seite für den Ablauf mit Rückfrage).
 */%>
 <% if (it.modus === 'direkt') { %>
-<%~ include('./hinweis', { art: 'info', text: 'Freigabe: direkt. Mit „Freigeben und installieren“ ist das Update freigegeben, ohne Rückfrage in Slack. Ausführen tut es der Admin-Agent; Slack meldet nur das Ergebnis. Bis er beginnt, lässt es sich in den Einstellungen zurückziehen.' }) %>
+<%~ include('./hinweis', { art: 'info', text: 'Freigabe: direkt. Mit „Freigeben und installieren“ ist das Update freigegeben, ohne Rückfrage in Slack. Ausführen tut es der Admin-Agent; Slack meldet nur das Ergebnis. Bis er beginnt, lässt es sich unter Verwaltung → Updates zurückziehen.' }) %>
 <% } else { %>
 <%~ include('./hinweis', { art: 'info', text: it.rueckfrage }) %>
 <% if (it.notweg) { %>

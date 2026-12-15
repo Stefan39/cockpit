@@ -92,6 +92,10 @@ describe('aktuell', () => {
 
   it.each<[NavSeite, string, string[]]>([
     ['dashboard', '/', ['Dashboard']],
+    ['dashboard', '/dashboard/0123', ['Dashboard']],
+    ['dashboard', '/dashboard/0123/bearbeiten', ['Dashboard']],
+    ['verwaltung', '/verwaltung/system/dashboards', ['Verwaltung']],
+    ['modul', '/dashboardx', []],
     ['betrieb', '/agenten', ['Agenten']],
     ['betrieb', '/agenten/0123?bereich=mails', ['Agenten']],
     ['betrieb', '/freigaben', ['Freigaben']],

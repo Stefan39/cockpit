@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PosteingangAnsicht, PosteingangEintragAnsicht } from '../src/posteingang/posteingang.js';
 import type { OffeneFreigabe } from '../src/pipeline/freigaben.js';
-import { ZU_TUN_HOECHSTENS, zuTunAnsicht, type ZuTunModul } from '../src/posteingang/zu-tun.js';
+import { pipelineSpalte, ZU_TUN_HOECHSTENS, zuTunAnsicht, type ZuTunModul } from '../src/posteingang/zu-tun.js';
 
 const JETZT = new Date('2026-10-08T12:00:00.000Z');
 const STUNDE = 3_600_000;
@@ -113,6 +113,11 @@ describe('zuTunAnsicht', () => {
       expect(spalte?.zeilen).toEqual([
         { titel: 'COPI-1 · Ein Titel', meta: 'Stefan39/cockpit · PR #7 · 2 Review-Runden', zeit: 'vor 3 Std.', href: 'https://github.com/Stefan39/cockpit/pull/7', neu: false },
       ]);
+    });
+
+    it('zeigt ohne offene Freigaben keine Zahl, damit keine Null als Marke erscheint', () => {
+      expect(pipelineSpalte([], JETZT)).toMatchObject({ art: 'pipeline', zahl: undefined, zeilen: [] });
+      expect(pipelineSpalte([pr()], JETZT).zahl).toBe('1');
     });
 
     it('zeigt höchstens so viele Zeilen, zählt aber alle', () => {

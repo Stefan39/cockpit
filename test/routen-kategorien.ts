@@ -145,7 +145,9 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /module/:kennung/:id/anhang/:anhang/bild': 'geschuetzt',
   'POST /module/:kennung/:id/entscheiden': 'geschuetzt',
   'POST /module/:kennung/:id/entscheidung-zuruecknehmen': 'geschuetzt',
+  // E6: die Einstellungen sind auf Mein Konto und die Verwaltung verteilt; `GET /einstellungen` leitet nur noch weiter.
   'GET /einstellungen': 'geschuetzt',
+  'GET /konto': 'geschuetzt',
   'POST /einstellungen/update': 'geschuetzt',
   'POST /einstellungen/update/bestaetigen': 'geschuetzt',
   'POST /einstellungen/update/zurueckziehen': 'geschuetzt',
@@ -156,6 +158,12 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /einstellungen/app-symbol/zuruecksetzen': 'geschuetzt',
   'POST /einstellungen/betreuer-zugriff': 'geschuetzt',
   'POST /einstellungen/freigabe': 'geschuetzt',
+  // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
+  'GET /verwaltung': 'geschuetzt',
+  'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',
+  'POST /verwaltung/system/erscheinungsbild/darstellung': 'geschuetzt',
+  'GET /verwaltung/system/updates': 'geschuetzt',
+  'GET /verwaltung/betrieb/betreuung': 'geschuetzt',
   // Verwaltung → Navigation (COPI-259).
   'GET /verwaltung/system/navigation': 'geschuetzt',
   'POST /verwaltung/system/navigation/gruppe': 'geschuetzt',

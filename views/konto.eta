@@ -1,0 +1,20 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Mein Konto (COPI-259; zuvor die Einstellungen): Anmeldung & Sicherheit (Link `/sicherheit`), Benachrichtigungen (Push) und
+  Darstellung (Dark Mode). Angaben: `ansicht` (optional), `sicherheit` (optional), `push`; die Felder erklären die Partials unter
+  `partials/einstellungen/`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht }) %>
+<%~ include('partials/einstellungen/sicherheit', { sicherheit: it.sicherheit }) %>
+<%~ include('partials/einstellungen/benachrichtigungen', { push: it.push }) %>
+<section class="einstellungen-abschnitt" aria-labelledby="darstellung-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="darstellung-titel">Darstellung</h2>
+  </div>
+  <div class="bereich">
+    <p class="bereich-satz">Hell oder Dunkel für Ihr Konto, auf jedem Gerät; „Wie System" folgt der Einstellung des jeweiligen Geräts und gilt vor dem Standard der Instanz.</p>
+    <%~ include('partials/darstellung', { pfad: it.nav.pfad, art: 'inhalt' }) %>
+  </div>
+</section>
+</div>

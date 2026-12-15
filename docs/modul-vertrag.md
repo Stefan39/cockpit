@@ -569,7 +569,7 @@ docker compose exec cockpit node dist/cli/index.js module-auflisten
 `-T` ist nötig, damit `docker compose exec` die Standardeingabe durchreicht. Läuft das über `ssh host 'bash -s'`,
 `</dev/null` an jedes andere `exec` hängen, sonst liest es das restliche Skript mit. `--herkunft` ist frei, aber empfohlen:
 es steht in der Registry und beantwortet später „woher kam diese Version?". In der Form
-`agent-blueprints@<commit>:<pfad>` lässt sich das Modul außerdem in den Einstellungen per Antrag aktualisieren (COPI-106),
+`agent-blueprints@<commit>:<pfad>` lässt sich das Modul außerdem unter Verwaltung → Updates per Antrag aktualisieren (COPI-106),
 und ein laufender Modul-Antrag auf diesen Commit ist mit dem Einspielen erledigt. Der Admin-Agent spielt per Antrag nur
 Module ein, deren **aktive** Herkunft unter `module/<kennung>.cockpit.yaml` liegt, denn `einspielen` in agent-blueprints
 (COPI-127) kennt nur diesen Pfad. Zieht ein Block dorthin um, läuft der erste Wechsel einmal von Hand auf dem Host
@@ -643,7 +643,7 @@ Befehl „Version zurücksetzen" gibt es deshalb nicht — zurück geht es nach 
 
 - **Auf eine frühere Fassung zurück:** den früheren Block (z. B. aus dem vorherigen Commit von `agent-blueprints`)
   erneut einspielen. Das wird eine neue Version mit dem alten Inhalt; die fehlerhafte bleibt als Nachweis stehen.
-- **Modul vor dem Betreuer verbergen:** Das entscheidet der Betriebs-Admin unter Einstellungen („Betreuer-Zugriff"),
+- **Modul vor dem Betreuer verbergen:** Das entscheidet der Betriebs-Admin unter Verwaltung → Betreuung („Betreuer-Zugriff"),
   ohne neue Version. Ein Fachmodul nur für den Betreuer gibt es seit COPI-134 nicht mehr.
 - **View kaputt oder falsch:** View korrigieren (`CREATE OR REPLACE VIEW`). Bis dahin zeigt die Seite den neutralen
   Hinweis, nie falsche Daten.

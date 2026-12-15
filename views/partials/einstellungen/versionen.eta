@@ -1,0 +1,111 @@
+<%/*
+  Versionen (COPI-39), Abschnitt von Verwaltung → System → Updates. Angaben: `versionen` mit `sicht` (`kunde`, `betreuer`) und
+  `bereiche`. Alles wird escaped, nichts verlinkt: der Text der Versions-Wache kommt vom Admin-Agenten. Digests und Versionen
+  gibt es nur in der Betreuersicht; ein Bereich der Kundensicht hat dafür kein Feld.
+
+  Update-Antrag (COPI-40): `antrag.moeglich` nur mit dem Recht dazu (Betreuer), dann optional `antrag.hinweis`,
+  `antrag.fehler`, `antrag.eingabe`; je Bereich sagt `bereich.antrag.art`, was geht (beantragen, ohne-digest,
+  zurueckziehen, unterwegs). Kein „Jetzt aktualisieren": das Cockpit beantragt nur (ADR 13.1). Seit COPI-140 bietet
+  `bereich.update` das von der Versions-Wache gemeldete Ziel mit „Update installieren" an (`partials/update-angebot`);
+  die Eingabe eines Digests ist der eingeklappte Notweg „Bestimmten Stand wählen", nach einer falschen Eingabe offen.
+
+  Freigabe von Updates (COPI-141, nur mit Recht `update_beantragen`): `freigabe` mit `hinweis` und `bereiche` (je `bereich`,
+  `name`, `modus`, `text`, `herkunft`) und `modi` (`wert`, `text`). Umschalten auf „Direkt installieren" geht über eine
+  Bestätigungsseite (`freigabe-bestaetigen.eta`).
+
+  Module (COPI-106, nur Betreuersicht): `versionen.module`, je aktives Modul eine Karte (`partials/modul-version`) mit Antrag
+  auf einen Commit in agent-blueprints. Rückmeldungen mit `antrag.modul` stehen an dessen Karte, nicht hier.
+
+  Letzter Antrag (COPI-41, nur Betreuersicht): `bereich.letzterAntrag` mit Stand, Ziel, Ziel-Version, dem Weg zurück
+  (`digest_vorher`) und den erreichten Stufen — auch nach dem Abschluss, dann braucht man den Weg zurück.
+*/%>
+<section class="einstellungen-abschnitt" aria-labelledby="versionen-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="versionen-titel">Versionen</h2>
+    <% if (it.versionen.sicht === 'betreuer') { %>
+    <span class="nur-betreuer">Nur Betreuer</span>
+    <% } %>
+  </div>
+  <% if (it.freigabe) { %>
+  <%~ include('../freigabe-modus', { freigabe: it.freigabe }) %>
+  <% } %>
+  <ul class="bereiche">
+    <% for (const bereich of it.versionen.bereiche) { %>
+    <li class="bereich">
+      <div class="bereich-kopf">
+        <h3 class="bereich-name"><%= bereich.name %></h3>
+        <% if (it.versionen.sicht === 'betreuer' && bereich.marke) { %>
+        <span class="plakette plakette-<%= bereich.marke.farbe %>"><%= bereich.marke.text %></span>
+        <% } %>
+      </div>
+      <% if (it.versionen.sicht === 'betreuer') { %>
+      <dl class="werte">
+        <div><dt>Version</dt><dd><%= bereich.version ?? 'noch nicht gemeldet' %></dd></div>
+        <div><dt>Laufender Digest</dt><dd class="digest-wert"><% if (bereich.digest) { %><code class="digest"><%= bereich.digest %></code><% } else { %>nicht gesetzt<% } %></dd></div>
+        <% if (bereich.gestartet) { %>
+        <div><dt>Gestartet</dt><dd><%= bereich.gestartet %></dd></div>
+        <% } %>
+        <div><dt>Soll-Digest</dt><dd class="digest-wert"><% if (bereich.sollDigest) { %><code class="digest"><%= bereich.sollDigest %></code><% } else { %>kein Update beantragt<% } %></dd></div>
+        <div><dt>Verfügbar</dt><dd><%= bereich.verfuegbar ?? 'noch nicht gemeldet' %></dd></div>
+        <div><dt>Versions-Wache</dt><dd<% if (bereich.wache.ueberfaellig) { %> class="wert-warn"<% } %>><%= bereich.wache.text %></dd></div>
+      </dl>
+      <% if (bereich.letzterAntrag) { %>
+      <% const letzter = bereich.letzterAntrag %>
+      <section class="letzter-antrag" aria-labelledby="letzter-antrag-<%= letzter.nummer %>">
+        <h4 id="letzter-antrag-<%= letzter.nummer %>" class="letzter-antrag-titel">Letzter Antrag Nr. <%= letzter.nummer %></h4>
+        <dl class="werte">
+          <div><dt>Stand</dt><dd<% if (letzter.haengt) { %> class="wert-rot"<% } %>><%= letzter.stand %></dd></div>
+          <div><dt>Freigabe</dt><dd><%= letzter.freigabe %></dd></div>
+          <div><dt>Ziel</dt><dd class="digest-wert"><code class="digest"><%= letzter.zielDigest %></code></dd></div>
+          <% if (letzter.zielVersion) { %>
+          <div><dt>Ziel-Version</dt><dd><%= letzter.zielVersion %></dd></div>
+          <% } %>
+          <div><dt>Weg zurück</dt><dd class="digest-wert"><code class="digest"><%= letzter.digestVorher %></code></dd></div>
+          <% for (const stufe of letzter.stufen) { %>
+          <div><dt><%= stufe.name %></dt><dd><%= stufe.wann %></dd></div>
+          <% } %>
+        </dl>
+      </section>
+      <% } %>
+      <% if (it.antrag.moeglich) { %>
+      <div class="bereich-antrag">
+        <% if (it.antrag.hinweis && !it.antrag.modul) { %>
+        <%~ include('../hinweis', { art: 'ok', text: it.antrag.hinweis }) %>
+        <% } %>
+        <% if (it.antrag.fehler && !it.antrag.modul) { %>
+        <%~ include('../hinweis', { art: 'fehler', text: it.antrag.fehler }) %>
+        <% } %>
+        <% if (bereich.antrag.art === 'beantragen') { %>
+        <% if (bereich.update) { %>
+        <%~ include('../update-angebot', { zeile: bereich.update.zeile, automatik: bereich.update.automatik, aktion: '/einstellungen/update' }) %>
+        <% } %>
+        <details class="notweg"<% if (!it.antrag.modul && it.antrag.eingabe !== undefined) { %> open<% } %>>
+        <summary class="notweg-kopf"><span>Bestimmten Stand wählen</span><span class="aufklapp-pfeil" aria-hidden="true"></span></summary>
+        <form method="post" action="/einstellungen/update" class="formular notweg-inhalt">
+          <%~ include('../feld', { id: 'ziel-digest', name: 'ziel', label: 'Ziel-Digest', mono: true, wert: it.antrag.modul ? undefined : it.antrag.eingabe, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hilfe: 'Vollständig, mit sha256: und 64 Zeichen – etwa für den Weg zurück auf einen früheren Stand.' }) %>
+          <div><%~ include('../knopf', { text: 'Diesen Stand beantragen', art: 'sekundaer' }) %></div>
+        </form>
+        </details>
+        <% } else if (bereich.antrag.art === 'ohne-digest') { %>
+        <p class="bereich-satz">Ein Update lässt sich erst beantragen, wenn das Cockpit seinen laufenden Digest meldet.</p>
+        <% } else if (bereich.antrag.art === 'zurueckziehen') { %>
+        <p class="bereich-satz"><%= bereich.antrag.satz %></p>
+        <form method="post" action="/einstellungen/update/zurueckziehen">
+          <input type="hidden" name="id" value="<%= bereich.antrag.id %>" />
+          <%~ include('../knopf', { text: 'Antrag zurückziehen', art: 'sekundaer' }) %>
+        </form>
+        <% } else { %>
+        <p class="bereich-satz"><%= bereich.antrag.satz %></p>
+        <% } %>
+      </div>
+      <% } %>
+      <% } else { %>
+      <p class="bereich-satz"><%= bereich.satz %></p>
+      <% } %>
+    </li>
+    <% } %>
+    <% for (const modul of it.versionen.module ?? []) { %>
+    <%~ include('../modul-version', { modul, antrag: it.antrag }) %>
+    <% } %>
+  </ul>
+</section>

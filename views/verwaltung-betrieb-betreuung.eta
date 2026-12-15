@@ -1,0 +1,9 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → Betrieb und Daten → Betreuung (COPI-134; zuvor Abschnitt „Betreuer-Zugriff" der Einstellungen). Angaben:
+  `ansicht` (optional), `betreuerZugriff`; die Felder erklärt `partials/einstellungen/betreuer-zugriff`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<%~ include('partials/einstellungen/betreuer-zugriff', { betreuerZugriff: it.betreuerZugriff }) %>
+</div>

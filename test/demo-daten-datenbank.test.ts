@@ -7,7 +7,11 @@
 import { existsSync, readdirSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { zugangFuerRolle } from '../src/dashboard/dashboard-rechte.js';
+import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
+import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoDatenEinspielen } from '../scripts/dev/demo-daten.js';
+import { demoOberflaecheAbraeumen } from '../scripts/dev/demo-oberflaeche.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -18,6 +22,9 @@ const INTERNE_NAMEN = /jacomeit|vps\.|\bsven\b|\badam\b|\btim\b|\bstefan\b|\bhei
 const ZAEHLER = [
   `SELECT count(*) FROM cockpit.wache WHERE kennung LIKE 'demo-%'`,
   `SELECT count(*) FROM cockpit.befund WHERE wache LIKE 'demo-%'`,
+  `SELECT count(*) FROM cockpit.dashboard WHERE erstellt_von = 'demo-admin' AND geloescht_am IS NULL`,
+  `SELECT count(*) FROM cockpit.dashboard_widget WHERE geloescht_am IS NULL AND dashboard_id IN (SELECT id FROM cockpit.dashboard WHERE erstellt_von = 'demo-admin')`,
+  `SELECT count(*) FROM cockpit.nav_gruppe WHERE gesetzt_von = 'demo-admin'`,
   `SELECT count(*) FROM cockpit.modul WHERE aktiv`,
   'SELECT count(*) FROM cockpit.agent',
   'SELECT count(*) FROM cockpit.nachricht',
@@ -45,6 +52,7 @@ const TEXTE = [
  * (etwa listet `nie-loeschen-datenbank.test.ts` jede Tabelle mit `nie_loeschen`-Sperre in allen Schemas).
  */
 async function seedAufraeumen(pool: pg.Pool): Promise<void> {
+  await demoOberflaecheAbraeumen(pool);
   const ordner = ['docs/beispiele', 'docs/demo'].filter((name) => existsSync(name));
   const views = ordner.flatMap((name) => readdirSync(name).filter((datei) => /^v_modul_[a-z0-9_]+\.sql$/.test(datei)).map((datei) => datei.slice(0, -4)));
   const schemas = ordner.flatMap((name) => (existsSync(`${name}/fach`) ? readdirSync(`${name}/fach`) : []));
@@ -86,6 +94,45 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
     const module = await pool.query<{ kennung: string }>('SELECT kennung FROM cockpit.modul WHERE aktiv ORDER BY kennung');
     expect(module.rows.map((zeile) => zeile.kennung)).toEqual(expect.arrayContaining(['auswahl', 'eingang', 'ki-verbrauch', 'server-zustand']));
     expect(meldungen.at(-1)).toMatch(/^Demodaten angelegt: \d+ Wachen, \d+ Befunde\.$/);
+  });
+
+  it('legt je Rolle ein Rollen-Dashboard und mindestens zwei Navigationsgruppen an, alle mit Präfix demo-', async () => {
+    const dashboards = await pool.query<{ rolle: string; titel: string }>(
+      `SELECT rolle, titel FROM cockpit.dashboard WHERE erstellt_von = 'demo-admin' AND rolle IS NOT NULL AND geloescht_am IS NULL ORDER BY rolle`,
+    );
+    expect(dashboards.rows.map((zeile) => zeile.rolle)).toEqual(['betreuer', 'betriebs_admin', 'betrieb_mitarbeiter'].sort());
+    const geteilt = await pool.query(
+      `SELECT 1 FROM cockpit.dashboard d JOIN cockpit.dashboard_teilen t ON t.dashboard_id = d.id WHERE d.erstellt_von = 'demo-admin' AND d.besitzer_id IS NOT NULL AND t.geloescht_am IS NULL`,
+    );
+    expect(geteilt.rowCount).toBeGreaterThan(0);
+
+    const gruppen = await pool.query<{ kennung: string }>(`SELECT DISTINCT kennung FROM cockpit.nav_gruppe WHERE gesetzt_von = 'demo-admin'`);
+    expect(gruppen.rowCount).toBeGreaterThanOrEqual(2);
+    expect(gruppen.rows.every((zeile) => zeile.kennung.startsWith('demo-'))).toBe(true);
+    const konten = await pool.query<{ id: string; rolle: string }>(`SELECT id, rolle FROM cockpit."user" WHERE id LIKE 'demo-%'`);
+    expect(konten.rows.every((zeile) => zeile.rolle !== 'betreuer')).toBe(true);
+  });
+
+  it('nutzt auf den Demo-Dashboards nur Widgets, die jede Zielrolle im Katalog hat', async () => {
+    const stand = await registryLesen(pool);
+    const zeilen = await pool.query<{ id: string; titel: string; rolle: string | null; teilen: string[] }>(
+      `SELECT d.id, d.titel, d.rolle,
+              coalesce(array_agg(t.rolle) FILTER (WHERE t.rolle IS NOT NULL AND t.geloescht_am IS NULL), '{}') AS teilen
+         FROM cockpit.dashboard d LEFT JOIN cockpit.dashboard_teilen t ON t.dashboard_id = d.id
+        WHERE d.erstellt_von = 'demo-admin' AND d.geloescht_am IS NULL GROUP BY d.id`,
+    );
+    expect(zeilen.rows.length).toBeGreaterThan(3);
+    for (const zeile of zeilen.rows) {
+      const ziele = (zeile.rolle === null ? ['betriebs_admin', ...zeile.teilen] : [zeile.rolle]) as Rolle[];
+      const widgets = await pool.query<{ schluessel: string }>('SELECT schluessel FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL', [zeile.id]);
+      expect(widgets.rows.length).toBeGreaterThan(1);
+      for (const rolle of ziele) {
+        const katalog = new Set(widgetKatalog(stand, zugangFuerRolle(rolle)).map((eintrag) => eintrag.schluessel));
+        for (const widget of widgets.rows) {
+          expect(katalog.has(widget.schluessel), `${zeile.titel}: ${widget.schluessel} für ${rolle}`).toBe(true);
+        }
+      }
+    }
   });
 
   it('ist wiederholbar: ein zweiter Lauf verdoppelt nichts', async () => {

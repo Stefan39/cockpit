@@ -1,0 +1,9 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Erscheinungsbild (COPI-101; zuvor Abschnitt der Einstellungen). Angaben: `ansicht` (optional),
+  `erscheinungsbild`; die Felder erklärt `partials/einstellungen/erscheinungsbild`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<%~ include('partials/einstellungen/erscheinungsbild', { erscheinungsbild: it.erscheinungsbild }) %>
+</div>

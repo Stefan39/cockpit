@@ -8,6 +8,8 @@ Filtern.
 
 ## Die Glocke
 
+![Die geöffnete Glocke mit Reitern und den jüngsten Einträgen](../bilder/navigation-glocke-offen.png)
+
 - **Die Zahl** an der Glocke zählt alles Ungelesene (über 99 steht „99+").
 - **Reiter:** „Alle", „Nachrichten" (Chat, Mails der Module, offene Freigaben) und „Meldungen". Die Zahl im Reiter ist das
   Ungelesene dort. Die Reiter erscheinen, sobald die Seite geladen ist; mit den Pfeiltasten wechseln Sie zwischen ihnen.
@@ -18,6 +20,8 @@ Filtern.
 - **Alle Benachrichtigungen** unten in der Glocke führt zur Seite; daneben stehen die Wege zu Chat und Meldungen.
 
 ## Die Seite Benachrichtigungen
+
+![Die Seite Benachrichtigungen mit Filtern und Liste](../bilder/benachrichtigungen-uebersicht-desktop.png)
 
 Eine Liste, neueste zuerst, höchstens 100 Einträge. Jede Zeile zeigt Titel, Art („Nachricht" oder „Meldung"), Herkunft und
 Zeit und führt aufs Ziel: Chat-Nachrichten in den Chat (so bleibt auch der Koordinator erreichbar), Meldungen auf die

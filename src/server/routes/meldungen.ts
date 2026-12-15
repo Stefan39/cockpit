@@ -60,6 +60,6 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
       // Sichtbarer Stand der Seite, die sich selbst neu lädt (COPI-105).
       stand: standText(jetzt()),
     });
-    reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });
 }

@@ -4,6 +4,10 @@ Für den Betriebs-Admin einer Instanz.
 
 [Zurück zum Handbuch](../README.md)
 
+## Verwaltung
+
+- [Verwaltung: System, Betrieb und Daten](verwaltung.md)
+
 ## Benutzer
 
 - [Benutzer](benutzer.md)

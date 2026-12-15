@@ -112,7 +112,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
 
   describe('Cockpit-Version', () => {
     it.each<Name>(['betreuer', 'admin', 'mitarbeiter'])('steht für %s in der Seitenleiste und auf einer zweiten Seite, ohne den Commit', async (name) => {
-      for (const url of ['/', '/einstellungen']) {
+      for (const url of ['/', '/konto']) {
         const { body } = await holen(app, url, name);
         expect(body, `${name} ${url}`).toContain('Cockpit v0.6.0');
         expect(body, `${name} ${url}`).not.toContain('0620cc9');
@@ -120,7 +120,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
     });
 
     it('entfällt ohne gesetzte Version', async () => {
-      for (const url of ['/', '/einstellungen']) {
+      for (const url of ['/', '/verwaltung/system/updates']) {
         const { body } = await holen(ohneVersion, url, 'betreuer');
         expect(body, url).not.toContain('versionszeile');
       }
@@ -131,9 +131,9 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
     it('erscheint für den Betreuer bei gelbem Befund, als Link zu den Einstellungen mit Text und Tooltip (escaped)', async () => {
       await wacheMelden('gelb');
 
-      for (const url of ['/', '/einstellungen']) {
+      for (const url of ['/', '/verwaltung/system/updates']) {
         const { body } = await holen(app, url, 'betreuer');
-        expect(body, url).toContain('<a href="/einstellungen" class="update-hinweis"');
+        expect(body, url).toContain('<a href="/verwaltung/system/updates" class="update-hinweis"');
         expect(body, url).toContain('<span class="sr-only">Update verfügbar</span>');
         expect(body, url).toContain('Update verfügbar: verfügbar: 0.7.0 &lt;b&gt;neu&lt;/b&gt;');
         expect(body, url).not.toContain('<b>neu</b>');
@@ -153,7 +153,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
 
     it.each<Name>(['admin', 'mitarbeiter'])('erscheint für %s auch bei gelbem Befund nicht, die Version aber schon', async (name) => {
       await wacheMelden('gelb');
-      for (const url of ['/', '/einstellungen']) {
+      for (const url of ['/', '/konto']) {
         const { body } = await holen(app, url, name);
         expect(body, url).not.toContain('update-hinweis');
         expect(body, url).not.toContain('0.7.0');

@@ -81,14 +81,18 @@ function wunschLesen(formular: Formular, gruppen: readonly VerwaltungGruppe[]): 
     return { ok: false, meldung: 'Diese Gruppe gibt es nicht.' };
   }
   const name = nameLesen(formular?.['name']);
+  // Das Formular schickt den Namen immer mit: ein unveränderter Name legt nichts fest, damit ein Manifest-Name nicht
+  // nebenbei als eigene Einstellung der Instanz festgeschrieben wird. Ein leerer Name nimmt eine eigene zurück.
+  const bisher = gruppen[index]?.name;
+  const nameWunsch = name.ok && name.wert === bisher ? { ok: true as const, wert: undefined } : name;
   const offen = offenLesen(formular);
   const position = positionLesen(formular, index + 1, gruppen.length);
-  for (const teil of [name, offen, position]) {
+  for (const teil of [nameWunsch, offen, position]) {
     if (!teil.ok) {
       return teil;
     }
   }
-  return { ok: true, wert: { kennung, name: name.ok ? name.wert : undefined, standardOffen: offen.ok ? offen.wert : undefined, position: position.ok ? position.wert : undefined } };
+  return { ok: true, wert: { kennung, name: nameWunsch.ok ? nameWunsch.wert : undefined, standardOffen: offen.ok ? offen.wert : undefined, position: position.ok ? position.wert : undefined } };
 }
 
 export function registriereVerwaltungNavigationRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungNavigationAbhaengigkeiten): void {

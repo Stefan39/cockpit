@@ -6,7 +6,7 @@ import fastifyFormbody from '@fastify/formbody';
 import { Eta } from 'eta';
 import type pg from 'pg';
 import { registerHealthRoute } from './routes/health.js';
-import { registriereDarstellungsHaken, registriereDarstellungsRoute } from './darstellung.js';
+import { registriereDarstellungsHaken, registriereDarstellungsRoute, zugangLesenMitDarstellung } from './darstellung.js';
 import { registriereSicherheitsHaken } from './sicherheit.js';
 import { registriereAssetsRoute } from './routes/assets.js';
 import { registerUebersichtRoute } from './routes/uebersicht.js';
@@ -32,6 +32,7 @@ import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js
 import { registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
 import { registerMehrRoute } from './routes/mehr.js';
+import { registerVerwaltungRoutes } from './routes/verwaltung.js';
 import { abrufMitZwischenspeicher, type RepowacheKonfiguration } from '../freigaben/repowache.js';
 import { zugangLesenMitFreigaben } from '../freigaben/zugang.js';
 import { registriereFreigabenRouten } from './routes/freigaben.js';
@@ -311,7 +312,9 @@ export function buildApp(
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
   // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`. Nur der selbst gebaute Zugangsleser
   // bekommt sie; ein von außen gereichter (die meisten Tests) bleibt unverändert.
-  const zugangLesen = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  const zugangLesenNavigation = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
+  const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
 
   // Was die angemeldeten Seiten brauchen: Uhr, Datenbank und Zugang, soweit vorhanden.
   const seiten = {
@@ -324,7 +327,7 @@ export function buildApp(
   };
 
   registerHealthRoute(app);
-  registriereDarstellungsRoute(app);
+  registriereDarstellungsRoute(app, { ...(pool ? { pool } : {}), ...(zugangLesen ? { zugangLesen } : {}) });
   registriereAssetsRoute(app, assets);
   registriereAppDateien(app, abhaengigkeiten.instanzName, symbole);
   registerUebersichtRoute(app, seiten);
@@ -333,12 +336,13 @@ export function buildApp(
   registerModulRoutes(app, seiten);
   registerModulAnhangRoutes(app, seiten);
   registerBenutzerRoute(app, seiten);
-  // Einstellungen zeigen seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth.
+  // Mein Konto zeigt seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth. Die Verwaltung (COPI-259) baut auf denselben Abhängigkeiten auf.
   registerEinstellungenRoute(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
+  registerVerwaltungRoutes(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
   // Der Update-Antrag (COPI-40) braucht die Datenbank und das Konto dahinter: ohne beides keine Route, lieber
   // keine als eine, die niemanden prüfen kann.
   if (pool && zugangLesen) {
-    registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, symbole, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
+    registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
     // Das App-Symbol (COPI-101): ebenso nur mit Datenbank und Konto dahinter.
     registriereErscheinungsbildRouten(app, { pool, zugangLesen, symbole });
     // Der Betreuer-Zugriff auf Fachmodule (COPI-134): nur der Betriebs-Admin setzt ihn.
@@ -395,7 +399,7 @@ export function buildApp(
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
   }
-  registerMehrRoute(app);
+  registerMehrRoute(app, zugangLesen);
   // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
   registriereErweiterungen(app, erweiterungen, zugangLesen);
   registerMeldungenRoute(app, seiten);

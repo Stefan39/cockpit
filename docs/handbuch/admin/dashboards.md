@@ -10,6 +10,8 @@ Wer das Recht „Erscheinungsbild ändern“ hat: der Betreuer und der Betriebs-
 
 ## Ein Dashboard für eine Rolle anlegen
 
+![Die Dashboards der Rollen unter Verwaltung](../bilder/verwaltung-dashboards-desktop.png)
+
 Unter **Verwaltung → System → Dashboards** (`/verwaltung/system/dashboards`) steht jede Rolle mit ihrem Dashboard oder „Kern-Standard“. **Anlegen** kopiert den Kern-Standard der Rolle in ein eigenes Dashboard „Dashboard <Rolle>“ und öffnet es zum Bearbeiten:
 
 | Rolle | Kern-Standard |
