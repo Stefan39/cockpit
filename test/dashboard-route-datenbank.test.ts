@@ -327,6 +327,31 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect(quellen(start.body)).toEqual([`/widget/kern.meldungen-letzte?w=${String((await aktiveWidgets(id))[0]?.id)}`]);
     });
 
+    it('das Rollen-Dashboard einer anderen Rolle führt aus dem Bearbeiten zurück in die Verwaltung, nie in eine 404', async () => {
+      rolle = 'betriebs_admin';
+      const angelegt = await senden('/verwaltung/system/dashboards', [['rolle', 'betrieb_mitarbeiter']]);
+      const bearbeiten = angelegt.headers.location ?? '';
+      const id = /^\/dashboard\/(\d+)\/bearbeiten$/.exec(bearbeiten)?.[1] ?? '';
+      const seite = await holen(bearbeiten);
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).toContain('<a href="/verwaltung/system/dashboards" class="knopf knopf-sekundaer">Fertig</a>');
+      expect(seite.body).not.toContain(`href="/dashboard/${id}"`);
+
+      const widget = (await aktiveWidgets(Number(id)))[0]?.id ?? 0;
+      for (const [pfad, felder] of [
+        [`/dashboard/${id}/widget`, [['schluessel', 'kern.agenten-status']]],
+        [`/dashboard/${id}/widget/${String(widget)}`, [['aktion', 'runter']]],
+      ] as const) {
+        const antwort = await senden(pfad, felder);
+        expect(antwort.statusCode).toBe(303);
+        expect((await holen(antwort.headers.location ?? '')).statusCode).toBe(200);
+      }
+      // Jeder Link der Seite auf ein Dashboard oder die Dashboard-Verwaltung führt auf eine Seite (`/verwaltung` selbst kommt mit Task 8).
+      for (const ziel of [...seite.body.matchAll(/href="(\/(?:dashboard\/|verwaltung\/system\/dashboards)[^"]*)"/g)].map((treffer) => treffer[1] ?? '')) {
+        expect((await holen(ziel)).statusCode, ziel).toBe(200);
+      }
+    });
+
     it('ohne erscheinungsbild_aendern: Seite und Anlegen geben die neutrale 404', async () => {
       rolle = 'betrieb_mitarbeiter';
       expect((await holen('/verwaltung/system/dashboards')).statusCode).toBe(404);

@@ -176,6 +176,8 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
         titel: 'Dashboard bearbeiten',
         nav: navigationFuerZugang('dashboard', zugang, bearbeitenPfad(dashboard)),
         dashboard: { id: dashboard.id, titel: dashboard.titel, art: dashboard.art, rolle: dashboard.rolle === undefined ? undefined : ROLLEN_NAMEN[dashboard.rolle], geteiltMit: dashboard.geteiltMit },
+        // Ein Rollen-Dashboard einer anderen Rolle sieht der Bearbeiter nicht (`dashboardsFuerKonto`): zurück geht es in die Verwaltung.
+        zurueck: dashboard.art === 'rolle' ? { href: DASHBOARDS_VERWALTUNG_PFAD, ziel: 'Dashboards' } : { href: `/dashboard/${String(dashboard.id)}`, ziel: dashboard.titel },
         ...bearbeitenAnsicht(dashboard, katalog),
         groessen: WIDGET_GROESSEN,
         rollen: ALLE_ROLLEN.map((rolle) => ({ wert: rolle, name: ROLLEN_NAMEN[rolle] })),

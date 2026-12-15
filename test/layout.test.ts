@@ -878,6 +878,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     titel: 'Dashboard bearbeiten',
     nav: navBeispiel('dashboard'),
     dashboard: { id: 7, titel: 'Mein <Dashboard>', art: 'eigenes', rolle: undefined, geteiltMit: ['betrieb_mitarbeiter'] },
+    zurueck: { href: '/dashboard/7', ziel: 'Mein <Dashboard>' },
     widgets: [
       { id: 1, titel: 'Letzte Meldungen', groesse: '2x1', position: 0, groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'] },
       { id: 2, titel: 'Agenten-Status', groesse: '1x1', position: 1, groessen: ['1x1', '2x1'] },

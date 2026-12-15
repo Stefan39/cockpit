@@ -5,10 +5,11 @@
   Karte auf eine andere ziehen; das sendet ihr Formular „verschieben" mit `nach` = Zielposition. Lädt keine Widget-Daten.
   Darunter der Katalog des Zielkreises (`katalog`: Gruppen mit `titel` und `eintraege`), Teilen (nur ein eigenes
   Dashboard) und Entfernen. Angaben: `dashboard` (`id`, `titel`, `art`, `rolle`, `geteiltMit`), `widgets` (`id`, `titel`,
-  `groesse`, `position`, `groessen`), `katalog`, `groessen`, `rollen` (`wert`, `name`), optional `meldung`.
+  `groesse`, `position`, `groessen`), `katalog`, `groessen`, `rollen` (`wert`, `name`), `zurueck` (`href`, `ziel`:
+  „Fertig" und Zurück — beim Rollen-Dashboard die Verwaltung, sonst das Dashboard), optional `meldung`.
 */%>
 <% const d = it.dashboard; const basis = '/dashboard/' + d.id; %>
-<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: basis, ziel: d.titel } }) %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: it.zurueck }) %>
 <div class="dashboard">
   <% if (it.meldung) { %>
   <%~ include('partials/hinweis', { art: 'fehler', text: it.meldung }) %>
@@ -16,7 +17,7 @@
   <div class="dashboard-kopf">
     <h2><%= d.titel %></h2>
     <span class="marke"><%= d.art === 'rolle' ? 'Dashboard der Rolle ' + d.rolle : 'Eigenes Dashboard' %></span>
-    <a href="<%= basis %>" class="knopf knopf-sekundaer">Fertig</a>
+    <a href="<%= it.zurueck.href %>" class="knopf knopf-sekundaer">Fertig</a>
   </div>
   <% if (it.widgets.length === 0) { %>
   <p class="hilfe">Noch kein Widget. Fügen Sie unten eines aus dem Katalog hinzu.</p>
