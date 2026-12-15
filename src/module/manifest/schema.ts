@@ -90,7 +90,7 @@ const MENUE_SCHEMA = z.strictObject({
 export type ManifestMenueEintrag = z.infer<typeof MENUE_SCHEMA>;
 
 const EINSTELLUNG_SCHEMA = z.strictObject({
-  kennung: z.string().regex(RECHT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern und „_", beginnt mit einem Buchstaben, höchstens 41 Zeichen.'),
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
   label: text(1, 80),
   typ: z.enum(EINSTELLUNG_TYPEN),
   pflicht: z.boolean().optional(),
@@ -188,9 +188,9 @@ const MANIFEST_SCHEMA = z
         melden([liste, stelle, 'recht'], `Das Recht „${recht}" ist weder ein Kernrecht noch in rechte deklariert.`);
       }
     };
-    const pfadMuster = new RegExp(`^/module/${manifest.kennung}(/[a-z0-9-]+)*$`);
+    const kennungGueltig = KENNUNG.test(manifest.kennung);
     manifest.menue.forEach((eintrag, stelle) => {
-      if (!pfadMuster.test(eintrag.pfad)) {
+      if (kennungGueltig && !menuePfadGueltig(eintrag.pfad, manifest.kennung)) {
         melden(['menue', stelle, 'pfad'], `erwartet: /module/${manifest.kennung}, gefolgt von Segmenten aus Kleinbuchstaben, Ziffern und „-".`);
       }
       rechtPruefen('menue', stelle, eintrag.recht);
@@ -211,6 +211,15 @@ const MANIFEST_SCHEMA = z
       eindeutigPruefen(manifest[liste], [liste], melden);
     }
   });
+
+/** Der Pfad ist `/module/<kennung>` oder darunter, jedes weitere Segment aus Kleinbuchstaben, Ziffern und „-". */
+function menuePfadGueltig(pfad: string, kennung: string): boolean {
+  const basis = `/module/${kennung}`;
+  if (pfad === basis) {
+    return true;
+  }
+  return pfad.startsWith(`${basis}/`) && pfad.slice(basis.length + 1).split('/').every((segment) => /^[a-z0-9-]+$/.test(segment));
+}
 
 type Melden = (pfad: (string | number)[], message: string) => void;
 

@@ -52,7 +52,7 @@ const VOLL = {
     },
   ],
   einstellungen: [
-    { kennung: 'basis_url', label: 'Basis-URL', typ: 'url', pflicht: true, standard: 'https://example.org' },
+    { kennung: 'basis-url', label: 'Basis-URL', typ: 'url', pflicht: true, standard: 'https://example.org' },
     { kennung: 'token', label: 'Token', typ: 'secret' },
   ],
   rechte: [{ kennung: 'eigenes_recht', name: 'Eigenes Recht', beschreibung: 'Darf das Beispiel sehen.' }],
@@ -143,6 +143,17 @@ describe('manifestPruefen', () => {
   it('lehnt einen Menüpfad außerhalb des Moduls ab', () => {
     const menue = [{ kennung: 'x', text: 'X', pfad: '/module/anderes' }];
     expect(grundVon({ ...MINIMAL, menue })).toContain('pfad');
+  });
+
+  it('wirft nicht bei ungültiger Kennung mit Menüeintrag', () => {
+    const menue = [{ kennung: 'x', text: 'X', pfad: '/module/(' }];
+    expect(grundVon({ ...MINIMAL, kennung: '(', menue })).toContain('kennung');
+  });
+
+  it('prüft die Kennung einer Einstellung wie die Modulkennung', () => {
+    const mit = (kennung: string) => ({ ...MINIMAL, einstellungen: [{ kennung, label: 'L', typ: 'text' }] });
+    expect(manifestPruefen(mit('basis-url')).ok).toBe(true);
+    expect(grundVon(mit('basis_url'))).toContain('einstellungen.0.kennung');
   });
 
   it('lehnt ansicht mit abweichender Kennung ab', () => {
