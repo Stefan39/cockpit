@@ -20,15 +20,15 @@
   <body>
     <a href="#inhalt" class="ueberspringen">Zum Inhalt springen</a>
     <% if (it.nav) { %>
-    <%/* Angemeldete Seiten (COPI-43): der App-Rahmen des Prototyps, Sidebar bzw. Tab-Leiste und der Inhalt daneben. */%>
+    <%/* Angemeldete Seiten (COPI-43, COPI-259): Seitenleiste bzw. Schublade, daneben Kopfzeile und Inhalt. */%>
     <div class="app">
       <%~ include('partials/rahmen', { nav: it.nav, instanz: it.instanz, cockpitVersion: it.cockpitVersion }) %>
-      <main id="inhalt" class="app-inhalt">
-        <% if (it.nav.posteingang) { %>
-        <%~ include('partials/posteingang', { posteingang: it.nav.posteingang }) %>
-        <% } %>
-        <%~ it.body %>
-      </main>
+      <div class="app-spalte">
+        <%~ include('partials/kopfzeile', { nav: it.nav, instanz: it.instanz }) %>
+        <main id="inhalt" class="app-inhalt">
+          <%~ it.body %>
+        </main>
+      </div>
     </div>
     <% } else { %>
     <%/* Seiten ohne Konto (Anmelden, Erststart, Einlösen): die Wortmarke und eine Karte. */%>

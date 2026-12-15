@@ -30,11 +30,16 @@
  *    Zwischenablage, werden sie sichtbar und legen den Text des Elements mit dieser `id` hinein. Ohne Skript bleibt der
  *    Text markierbar.
  *
- * 8. Aufklappbare Bereiche der Übersicht (COPI-122): `<details data-merken="<schluessel>">` merkt sich auf/zu in diesem
- *    Browser (`localStorage`, `cockpit-bereich:<schluessel>`). Ein Bereich mit offenen Punkten trägt das Attribut nicht
- *    und bleibt immer offen. Ohne Speicher (privates Fenster, gesperrt) bleibt es beim Stand des Servers.
+ * 8. Aufklappbare Bereiche der Übersicht (COPI-122) und Gruppen der Navigation (COPI-259): `<details data-merken="<schluessel>">`
+ *    merkt sich auf/zu in diesem Browser (`localStorage`, `cockpit-bereich:<schluessel>`). Ein Bereich mit offenen Punkten
+ *    trägt das Attribut nicht und bleibt immer offen; eine Gruppe mit der aktuellen Seite (`aria-current`) ebenso. Ohne Speicher (privates Fenster, gesperrt) bleibt es beim Stand des Servers.
  *
- * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl` und `bereichOffen` stehen einzeln bereit, damit
+ * 9. Die Schublade der Seitennavigation (COPI-259): unter `lg` liegt die Navigation links neben der Seite und ist zu. Der
+ *    Menüknopf (`data-schublade-oeffnen`) öffnet sie (`aria-expanded`, Klasse `schublade-offen` am `body`); Esc, ein Klick
+ *    auf den Hintergrund oder den Schließen-Knopf (`data-schublade-schliessen`) schließen sie, und der Fokus kehrt zum
+ *    Menüknopf zurück. Am Desktop ist die Navigation immer da, der Knopf ausgeblendet.
+ *
+ * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl`, `bereichOffen` und `schubladeVerdrahten` stehen einzeln bereit, damit
  * `test/pwa-skript.test.ts` sie ohne Browser prüfen kann.
  */
 
@@ -358,7 +363,8 @@ function bereicheEinrichten() {
   for (const bereich of document.querySelectorAll('details[data-merken]')) {
     const schluessel = `cockpit-bereich:${bereich.dataset.merken ?? ''}`;
     try {
-      bereich.open = bereichOffen(window.localStorage.getItem(schluessel), bereich.open);
+      // Die Gruppe mit der Seite, auf der man ist, bleibt offen, auch wenn sie zuletzt zugeklappt wurde.
+      bereich.open = bereich.querySelector('[aria-current="page"]') !== null || bereichOffen(window.localStorage.getItem(schluessel), bereich.open);
     } catch {
       // Ohne Speicher bleibt der Stand des Servers.
     }
@@ -372,7 +378,37 @@ function bereicheEinrichten() {
   }
 }
 
+/** Die Schublade der Seitennavigation (9.): Knopf, Hintergrund, Escape und Fokus. */
+export function schubladeVerdrahten(dokument) {
+  const knopf = dokument.querySelector('[data-schublade-oeffnen]');
+  if (!knopf) {
+    return;
+  }
+  let offen = false;
+  const setzen = (neu) => {
+    offen = neu;
+    knopf.setAttribute('aria-expanded', String(neu));
+    if (neu) {
+      dokument.body.classList.add('schublade-offen');
+      dokument.querySelector('#schublade a[href]')?.focus();
+    } else {
+      dokument.body.classList.remove('schublade-offen');
+      knopf.focus();
+    }
+  };
+  knopf.addEventListener('click', () => setzen(true));
+  for (const zu of dokument.querySelectorAll('[data-schublade-schliessen]')) {
+    zu.addEventListener('click', () => setzen(false));
+  }
+  dokument.addEventListener('keydown', (ereignis) => {
+    if (ereignis.key === 'Escape' && offen) {
+      setzen(false);
+    }
+  });
+}
+
 if (typeof document !== 'undefined') {
+  schubladeVerdrahten(document);
   bereicheEinrichten();
   posteingangEinrichten();
   kopierenEinrichten();

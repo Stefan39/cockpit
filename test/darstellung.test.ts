@@ -34,7 +34,7 @@ describe('darstellungAusCookie', () => {
 });
 
 describe('zurueckPfad', () => {
-  it.each(['/', '/meldungen', '/mehr', '/agenten', '/einstellungen'])('lässt die eigene Seite %s zu', (pfad) => {
+  it.each(['/', '/meldungen', '/mehr', '/agenten', '/einstellungen', '/module/akquise', '/agenten/0123abcd'])('lässt die eigene Seite %s zu', (pfad) => {
     expect(zurueckPfad(pfad)).toBe(pfad);
   });
 
@@ -45,6 +45,10 @@ describe('zurueckPfad', () => {
     '/meldungen?art=fehler',
     '/../api/auth/sign-out',
     '/Meldungen',
+    '/module/a/../b',
+    '/module//boese.example',
+    '/module/',
+    '/module/a.b',
     '',
     undefined,
     ['/'],

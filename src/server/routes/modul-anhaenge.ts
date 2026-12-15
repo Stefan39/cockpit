@@ -156,7 +156,7 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
     ];
     const html = await app.render('modul-anhang.eta', {
       titel: 'Anhang herunterladen',
-      nav: navigationFuerZugang('module', ziel.zugang, ziel.modul.kennung),
+      nav: navigationFuerZugang('modul', ziel.zugang, request.url),
       unterzeile: anhang.vorgangTitel === '' ? ziel.modul.block.menuename : `${ziel.modul.block.menuename} · ${anhang.vorgangTitel}`,
       zurueck: { href: ziel.detail, ziel: 'Vorgang' },
       hinweis: typeof request.query.hinweis === 'string' ? HINWEISE[request.query.hinweis] : undefined,

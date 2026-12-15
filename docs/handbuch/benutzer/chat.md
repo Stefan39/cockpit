@@ -11,8 +11,8 @@ gemeinsamen **Team**-Kanal der Instanz. Threads je Vorgang kommen mit E5 (Entsch
 
 - **Seiten** wie „Chat" und „Chat – Desktop" im Prototyp: `GET /chat` (Assistent) und `GET /chat/team`; am Desktop die
   Liste „Verlauf" mit Vorschau und Ungelesenem, mobil eine Umschaltung Assistent/Team im Kopf. `?vor=<id>` blättert zu
-  älteren Nachrichten (50 je Seite). Die Navigation zeigt am Chat die Zahl ungelesener Nachrichten.
-- **Nachrichten und Posteingang (COPI-112):** In der Navigation heißt der Chat „Nachrichten". In „Verlauf" stehen unter
+  älteren Nachrichten (50 je Seite). Die Zahl ungelesener Nachrichten steht an der Glocke in der Kopfzeile.
+- **Nachrichten und Posteingang (COPI-112):** Der Chat ist kein Eintrag der Navigation mehr, man erreicht ihn aus der Glocke. In „Verlauf" stehen unter
   den Kanälen die **Postfächer** — Module mit `posteingang:` (`docs/modul-vertrag.md`), etwa die Nachrichten des Demo-Moduls
   Eingang — unter `/chat/postfach/<kennung>`. Rechts oben auf jeder angemeldeten Seite zeigt ein **Badge** alles
   Ungelesene (Chat, Postfächer, Meldungen auf Gelb/Rot seit dem letzten Besuch der Seite Meldungen) und klappt eine Liste

@@ -170,7 +170,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
   async function hinweisSeite(reply: FastifyReply, zugang: Zugang, status: 403 | 500, text: string): Promise<FastifyReply> {
     const html = await app.render('update-hinweis.eta', {
       titel: status === 403 ? 'Nicht erlaubt' : 'Nicht gespeichert',
-      nav: navigationFuerZugang('einstellungen', zugang),
+      nav: navigationFuerZugang('konto', zugang, '/einstellungen'),
       text,
     });
     return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
@@ -203,7 +203,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const { ziel, vorher, gemeldet } = antrag;
     const html = await app.render('update-bestaetigen.eta', {
       titel: 'Update beantragen',
-      nav: navigationFuerZugang('einstellungen', zugang),
+      nav: navigationFuerZugang('konto', zugang, '/einstellungen'),
       vorher,
       ziel,
       version: gemeldet?.version,
@@ -317,7 +317,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const daten = { kontoId: konto, modul: stand.kennung, ziel: antrag.ziel, herkunftVorher: herkunft };
     const html = await app.render('modul-update-bestaetigen.eta', {
       titel: 'Modul-Update beantragen',
-      nav: navigationFuerZugang('einstellungen', zugang),
+      nav: navigationFuerZugang('konto', zugang, '/einstellungen'),
       modul: { kennung: stand.kennung, name: stand.menuename, version: stand.version },
       vorher: herkunft,
       ziel: antrag.ziel,

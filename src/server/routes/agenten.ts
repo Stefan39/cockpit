@@ -26,14 +26,14 @@ interface Seite {
 const SEITEN: readonly Seite[] = [
   {
     pfad: '/agenten',
-    nav: 'agenten',
+    nav: 'betrieb',
     vorlage: 'agenten.eta',
     titel: 'Agenten',
     daten: (zeilen, sicht, jetzt) => ({ agenten: agentenAnsicht(zeilen, sicht, jetzt) }),
   },
   {
     pfad: '/zeitplan',
-    nav: 'zeitplan',
+    nav: 'betrieb',
     vorlage: 'zeitplan.eta',
     titel: 'Zeitplan',
     daten: (zeilen, _sicht, jetzt) => ({ zeitplan: zeitplanAnsicht(zeilen, jetzt) }),
@@ -65,7 +65,7 @@ export function registerAgentenRoutes(app: FastifyInstance, abhaengigkeiten: Age
       const html = await app.render(seite.vorlage, {
         titel: seite.titel,
         sicht,
-        nav: navigationFuerZugang(seite.nav, zugang),
+        nav: navigationFuerZugang(seite.nav, zugang, request.url),
         ...seite.daten(zeilen, sicht, jetzt()),
       });
       reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);

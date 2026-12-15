@@ -2232,21 +2232,44 @@
   }
 
   /*
-   * Der App-Rahmen der angemeldeten Seiten (COPI-43), Maße aus dem Prototyp. Ab `lg` eine Sidebar (226 px, Wortmarke
-   * 15 px, Instanzname 12 px, Einträge 13 px mit 18-px-Symbol, aktiver Eintrag hinterlegt, unten Dark Mode und
-   * Abmelden); darunter nur die Navigation, als feste Tab-Leiste unten (64 px, 21-px-Symbol, Beschriftung 10,5 px).
-   * Dasselbe Markup für beide Größen.
+   * Der App-Rahmen der angemeldeten Seiten (COPI-43, neu mit COPI-259), nach dem Tailwind-Plus-Muster „Sidebar layout
+   * with off-canvas mobile menu": ab `lg` eine feste Seitenleiste (226 px), darunter dieselbe Navigation als Schublade
+   * von links (`#schublade`), die der Menüknopf in der Kopfzeile öffnet. Dasselbe Markup für beide; die Tab-Leiste gibt
+   * es nicht mehr. Zu ist die Schublade unsichtbar (`invisible`): sie ist dann auch per Tastatur nicht erreichbar.
    */
   .app {
     @apply lg:flex lg:min-h-dvh;
   }
 
-  .rahmen {
-    @apply lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[226px] lg:shrink-0 lg:flex-col lg:bg-side lg:px-3.5 lg:py-[22px];
+  .schublade {
+    @apply invisible fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] -translate-x-full flex-col gap-4 overflow-y-auto bg-side px-3.5 py-[22px] transition-[translate,visibility] duration-200 motion-reduce:transition-none;
+    @apply lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:w-[226px] lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:transition-none;
+  }
+
+  .schublade-offen .schublade {
+    @apply visible translate-x-0;
+  }
+
+  /* Der abgedunkelte Hintergrund hinter der offenen Schublade; ein Klick darauf schließt sie. */
+  .schublade-hintergrund {
+    @apply invisible fixed inset-0 z-40 bg-black/40 opacity-0 transition-[opacity,visibility] duration-200 motion-reduce:transition-none lg:hidden;
+  }
+
+  .schublade-offen .schublade-hintergrund {
+    @apply visible opacity-100;
+  }
+
+  /* Hinter der offenen Schublade scrollt die Seite nicht mit. */
+  .schublade-offen {
+    @apply max-lg:overflow-hidden;
   }
 
   .rahmen-marke {
-    @apply hidden lg:mb-[22px] lg:grid lg:gap-0.5 lg:px-2;
+    @apply flex items-start justify-between gap-2 px-2;
+  }
+
+  .rahmen-marke-text {
+    @apply grid gap-0.5;
   }
 
   .rahmen-name {
@@ -2257,77 +2280,100 @@
     @apply text-xs uppercase text-side-ink-2;
   }
 
+  .schublade-zu {
+    @apply -mt-1 -mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-side-ink hover:bg-side-act lg:hidden;
+  }
+
+  .schublade-zu .symbol {
+    @apply size-[18px];
+  }
+
   .hauptnav {
-    @apply fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:static lg:border-0 lg:bg-transparent lg:pb-0;
+    @apply flex min-h-0 flex-1 flex-col gap-1;
   }
 
   .hauptnav-liste {
-    @apply flex h-16 lg:h-auto lg:flex-col lg:gap-0.5;
-  }
-
-  .hauptnav-liste li {
-    @apply flex-1 lg:flex-none;
-  }
-
-  .hauptnav-eintrag {
-    @apply flex h-full flex-col items-center justify-center gap-[3px] text-[10.5px] font-semibold text-ink-3 no-underline lg:h-auto lg:flex-row lg:justify-start lg:gap-2.5 lg:rounded-[9px] lg:px-2.5 lg:py-[9px] lg:text-[13px] lg:text-side-ink;
-  }
-
-  a.hauptnav-eintrag:hover {
-    @apply lg:bg-side-act;
-  }
-
-  /* Aktiv: mobil Akzent in der Tab-Leiste, am Desktop Navy-Hinterlegung mit 3-px-Balken links (COPI-214). */
-  a.hauptnav-eintrag[aria-current='page'] {
-    @apply text-accent lg:bg-side-act lg:text-side-act-ink lg:shadow-[inset_3px_0_0_var(--color-side-mark)];
-  }
-
-  .hauptnav-eintrag .symbol {
-    @apply size-[21px] lg:size-[18px];
-  }
-
-  /* Ausgegraut: das Ziel gibt es noch nicht (Chat mit E4, Module mit E5). Kein Link, nicht fokussierbar. */
-  /* „Mehr" nur in der mobilen Tab-Leiste (COPI-108). */
-  .hauptnav-nur-mobil {
-    @apply lg:hidden;
-  }
-
-  /* „Meldungen" neben einem angehefteten Modul und weitere angeheftete Module (COPI-121): nur in der Sidebar. */
-  .hauptnav-nur-desktop {
-    @apply max-lg:hidden;
-  }
-
-  /* Die Gruppe „Verwaltung" der Desktop-Sidebar (COPI-108): dieselben Einträge wie „Mehr", im Stil der Hauptnavigation. */
-  .verwaltungsnav {
-    @apply hidden lg:mt-[22px] lg:block;
-  }
-
-  .verwaltungsnav-titel {
-    @apply px-2.5 pb-1.5 text-[11px] font-semibold tracking-[0.06em] text-side-ink-2 uppercase;
-  }
-
-  .verwaltungsnav-liste {
     @apply flex flex-col gap-0.5;
   }
 
-  .hauptnav-folgt {
-    @apply cursor-default opacity-45;
+  .hauptnav-eintrag {
+    @apply relative flex items-center gap-2.5 rounded-[9px] px-2.5 py-[9px] text-[13px] font-semibold text-side-ink no-underline;
+  }
+
+  a.hauptnav-eintrag:hover {
+    @apply bg-side-act;
+  }
+
+  /* Aktiv: Navy-Hinterlegung mit 3-px-Balken links (COPI-214). */
+  a.hauptnav-eintrag[aria-current='page'] {
+    @apply bg-side-act text-side-act-ink shadow-[inset_3px_0_0_var(--color-side-mark)];
+  }
+
+  .hauptnav-eintrag .symbol {
+    @apply size-[18px] shrink-0;
+  }
+
+  /* Eine Gruppe: Überschrift zum Auf- und Zuklappen (`details`, der Stand je Nutzer liegt im Browser, `pwa.js`). */
+  .navgruppe {
+    @apply mt-2;
+  }
+
+  .navgruppe-kopf {
+    @apply flex cursor-pointer list-none items-center justify-between rounded-[9px] px-2.5 py-1.5 text-[11px] font-semibold tracking-[0.06em] text-side-ink-2 uppercase hover:text-side-ink [&::-webkit-details-marker]:hidden;
+  }
+
+  .navgruppe-kopf .symbol {
+    @apply size-3.5 transition-transform motion-reduce:transition-none;
+  }
+
+  .navgruppe[open] > .navgruppe-kopf .symbol {
+    @apply rotate-90;
+  }
+
+  .navgruppe .hauptnav-liste {
+    @apply mt-0.5;
+  }
+
+  .navgruppe .hauptnav-eintrag {
+    @apply pl-3.5;
+  }
+
+  .hauptnav-unten {
+    @apply mt-auto border-t border-side-act pt-3;
   }
 
   .rahmen-fuss {
-    @apply hidden lg:mt-auto lg:grid lg:gap-2;
+    @apply grid gap-2;
+  }
+
+  /* Die Kopfzeile: mobil Menüknopf, Titel und Glocke; am Desktop nur die Glocke, rechts über dem Inhalt. */
+  .app-spalte {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+
+  .kopfzeile {
+    @apply sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface px-4;
+    @apply lg:static lg:h-16 lg:justify-end lg:border-0 lg:bg-transparent lg:px-10 lg:pt-3;
+  }
+
+  .kopfzeile-menue {
+    @apply flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-ink-2 hover:bg-page lg:hidden;
+  }
+
+  .kopfzeile-menue .symbol {
+    @apply size-[21px];
+  }
+
+  .kopfzeile-titel {
+    @apply min-w-0 flex-1 truncate text-[15px] font-bold text-ink lg:hidden;
   }
 
   /*
-   * Die Versionszeile (COPI-84): klein und gedämpft; das Update-Symbol steht daneben. Mobil nur auf „Mehr"
-   * (`versionszeile-mobil`, am Desktop aus), in der Sidebar (`rahmen-fuss`, mobil ohnehin versteckt) am Desktop.
+   * Die Versionszeile (COPI-84): klein und gedämpft; das Update-Symbol steht daneben. Unten in der Seitenleiste und
+   * in der Schublade.
    */
   .versionszeile {
-    @apply flex items-center gap-1.5 px-1 text-[11px] text-ink-3 lg:text-side-ink-2;
-  }
-
-  .versionszeile-mobil {
-    @apply justify-center pt-4 lg:hidden;
+    @apply flex items-center gap-1.5 px-1 text-[11px] text-side-ink-2;
   }
 
   /* Symbol als Link: sichtbarer Fokus, Tooltip bei Hover und Tastaturfokus (nicht nur `title`). */
@@ -2350,10 +2396,6 @@
   .update-hinweis:hover .update-tipp,
   .update-hinweis:focus-visible .update-tipp {
     @apply block;
-  }
-
-  .versionszeile-mobil .update-tipp {
-    @apply left-auto right-[-4.5rem];
   }
 
   .rahmen-knopf,
@@ -2404,28 +2446,18 @@
     @apply sr-only;
   }
 
-  /* Der Inhalt neben der Sidebar; mobil mit Platz für die Tab-Leiste darunter. */
+  /* Der Inhalt neben der Sidebar, unter der Kopfzeile. */
   .app-inhalt {
-    @apply relative grid min-w-0 flex-1 content-start gap-6 px-5 pt-[26px] pb-[calc(92px+env(safe-area-inset-bottom))] lg:px-10 lg:py-[34px];
+    @apply relative grid min-w-0 flex-1 content-start gap-6 px-5 pt-5 pb-[calc(24px+env(safe-area-inset-bottom))] lg:px-10 lg:pt-3 lg:pb-[34px];
   }
 
   /*
-   * Der Posteingang (COPI-112, freigegebener Entwurf): ein 44-px-Knopf rechts oben im Inhalt, auf der Höhe des Titels,
-   * mit der Zahl in der Primärfarbe (Ungelesenes ist kein Fehler). Der Kopf der Seite hält rechts Platz für ihn frei.
-   * Aufgeklappt am Desktop ein Panel (400 px) unter dem Knopf, mobil ein Blatt von unten über einem abgedunkelten
-   * Hintergrund, über der Tab-Leiste.
+   * Die Glocke (COPI-112, freigegebener Entwurf; seit COPI-259 in der Kopfzeile): ein 44-px-Knopf mit der Zahl in der
+   * Primärfarbe (Ungelesenes ist kein Fehler). Aufgeklappt am Desktop ein Panel (400 px) unter dem Knopf, mobil ein
+   * Blatt von unten über einem abgedunkelten Hintergrund.
    */
   .posteingang {
-    @apply absolute top-[22px] right-5 z-20 lg:top-[30px] lg:right-10;
-  }
-
-  /* Der Seitenkopf liegt im Rand des Inhalts, der Chat-Kopf reicht bis an den Rand: er braucht den Rand dazu. */
-  .app-inhalt:has(> .posteingang) .seiten-kopf {
-    @apply pr-14;
-  }
-
-  .app-inhalt:has(> .posteingang) .chat-kopf {
-    @apply pr-[76px] lg:pr-24;
+    @apply relative z-20 ml-auto;
   }
 
   .posteingang-knopf {
@@ -2761,35 +2793,18 @@
     @apply absolute left-2 top-2 -translate-y-16 rounded-lg bg-surface px-3 py-2 text-sm focus:translate-y-0;
   }
 
-  /* Zahl ungelesener Nachrichten am Chat in der Navigation (COPI-53). */
-  .hauptnav-eintrag {
-    @apply relative;
-  }
-
+  /* Die Zahl an einem Eintrag der Navigation (COPI-53, COPI-259). */
   .hauptnav-zahl,
   .chat-zahl {
     @apply inline-grid min-w-[18px] place-items-center rounded-full bg-primary px-1.5 text-[10px] leading-[18px] font-bold text-on-primary;
   }
 
   .hauptnav-zahl {
-    @apply absolute top-1.5 left-[calc(50%+4px)] lg:static lg:ml-auto;
-  }
-
-  /* Hinweispunkt „Update verfügbar" (COPI-140): mobil an „Mehr" wie die Zahl am Chat, am Desktop rechts an „Einstellungen". */
-  .nav-punkt {
-    @apply absolute top-2 left-[calc(50%+8px)] size-2 rounded-full bg-warn lg:static lg:ml-auto;
-  }
-
-  .liste-zeile .hauptnav-zahl {
-    @apply static mr-1 ml-auto;
-  }
-
-  .liste-zeile .nav-punkt {
-    @apply static mr-1 ml-auto;
+    @apply ml-auto;
   }
 
   /*
-   * Der Chat (COPI-53), Maße aus dem Prototyp: mobil der Kanal über der ganzen Höhe bis zur Tab-Leiste (Kopf 20 px Titel
+   * Der Chat (COPI-53), Maße aus dem Prototyp: mobil der Kanal über der ganzen Höhe unter der Kopfzeile (Kopf 20 px Titel
    * mit KI-Marke, Blasen 13 px mit 78 % Breite, Eingabe als runde Zeile mit 36-px-Knopf); am Desktop links „Verlauf"
    * (280 px) und rechts der Kanal (Blasen bis 520 px, Eingabe bis 640 px). Die Seite füllt den Inhalt ohne dessen Rand.
    */
@@ -2798,7 +2813,7 @@
   }
 
   .chat {
-    @apply flex h-[calc(100dvh-64px-env(safe-area-inset-bottom))] min-h-0 lg:h-dvh;
+    @apply flex h-[calc(100dvh-3.5rem)] min-h-0 lg:h-[calc(100dvh-4rem)];
   }
 
   .chat-kanaele {

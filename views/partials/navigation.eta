@@ -1,0 +1,27 @@
+<%/*
+  Die Seitennavigation (COPI-259), ein Block für Seitenleiste (ab `lg`) und Schublade (darunter): oben „Dashboard",
+  dann die Gruppen aus der Registry als `<details data-merken="nav-<kennung>">` — der Standard der Instanz steht im
+  Attribut `open`, den Stand je Nutzer merkt `pwa.js` —, unten „Verwaltung" (nur mit Recht) und „Mein Konto".
+  Eine Gruppe mit der aktuellen Seite ist immer offen. Angabe: `nav` (aus `navigationFuerZugang`, src/server/navigation.ts).
+*/%>
+<nav class="hauptnav" aria-label="Hauptnavigation">
+  <ul class="hauptnav-liste">
+    <li><%~ include('./nav-eintrag', { eintrag: it.nav.dashboard, symbol: 'haus' }) %></li>
+  </ul>
+  <% for (const gruppe of it.nav.gruppen) { %>
+  <details class="navgruppe" data-merken="nav-<%= gruppe.kennung %>"<% if (gruppe.offen || gruppe.eintraege.some((eintrag) => eintrag.aktuell)) { %> open<% } %>>
+    <summary class="navgruppe-kopf"><span><%= gruppe.name %></span><%~ include('./symbol', { name: 'weiter' }) %></summary>
+    <ul class="hauptnav-liste">
+      <% for (const eintrag of gruppe.eintraege) { %>
+      <li><%~ include('./nav-eintrag', { eintrag }) %></li>
+      <% } %>
+    </ul>
+  </details>
+  <% } %>
+  <ul class="hauptnav-liste hauptnav-unten">
+    <% if (it.nav.verwaltung) { %>
+    <li><%~ include('./nav-eintrag', { eintrag: it.nav.verwaltung, symbol: 'zahnrad' }) %></li>
+    <% } %>
+    <li><%~ include('./nav-eintrag', { eintrag: it.nav.konto, symbol: 'uebernehmen' }) %></li>
+  </ul>
+</nav>

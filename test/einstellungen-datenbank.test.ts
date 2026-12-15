@@ -347,9 +347,9 @@ describe.skipIf(!datenbankUrl)('Einstellungen mit echten Sitzungen je Rolle (ech
     expect(antwort.body).not.toContain('Versionen');
   });
 
-  it('liegt im App-Rahmen unter „Mehr": der Eintrag „Mehr" ist markiert (COPI-43)', async () => {
+  it('liegt im App-Rahmen: „Mein Konto" ist markiert (COPI-43, COPI-259)', async () => {
     const antwort = await app.inject({ method: 'GET', url: '/einstellungen', headers: { cookie: cookies.mitarbeiter } });
 
-    expect(antwort.body).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+    expect(antwort.body).toContain('<a href="/konto" class="hauptnav-eintrag" aria-current="page">');
   });
 });

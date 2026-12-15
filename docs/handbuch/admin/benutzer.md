@@ -4,14 +4,14 @@
 
 ## Benutzer (Epic E2, COPI-45)
 
-Die Seite **Benutzer** (`/benutzer`, unter „Mehr" an erster Stelle) zeigt jedes Konto — echte Menschen, keine Agenten
+Die Seite **Benutzer** (`/benutzer`, erreichbar über „Verwaltung") zeigt jedes Konto — echte Menschen, keine Agenten
 (ADR Abschnitt 5) — und die offenen Einladungen. Bearbeiten (Name, E-Mail-Adresse, Rolle, entfernen, zweiten Faktor
 zurücksetzen) steht unten unter „Konten bearbeiten" (COPI-46, COPI-47).
 
 | Wer | Was |
 | --- | --- |
 | Betreuer, Betriebs-Admin (Recht `benutzer_sehen`) | alle Konten, **auch den Betreuer-Zugang** (der Betrieb soll sehen, wer Zugriff auf sein System hat), und alle offenen Einladungen, gleich wer eingeladen hat; mit dem Recht `einladen` dazu der Knopf „Jemanden einladen" |
-| Mitarbeiter, unbekannte Rolle | die neutrale 404 wie bei „Einladen", kein Eintrag unter „Mehr" |
+| Mitarbeiter, unbekannte Rolle | die neutrale 404 wie bei „Einladen", kein Eintrag „Verwaltung" |
 | ohne Sitzung / ohne zweiten Faktor | das Tor wie bei jeder geschützten Seite: zur Anmeldung bzw. zur Einrichtung |
 
 Je Konto eine Karte (Muster der Seite Agenten; der Prototyp hat keinen Benutzer-Bildschirm), geordnet nach Rolle

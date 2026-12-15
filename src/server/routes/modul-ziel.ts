@@ -52,7 +52,7 @@ export function seiteSenden(reply: FastifyReply, html: string): FastifyReply {
 export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyReply, zugang: Zugang | undefined, status: 403 | 503, text: string, zurueck: string): Promise<FastifyReply> {
   const html = await app.render('benutzer-hinweis.eta', {
     titel: status === 403 ? 'Nicht erlaubt' : 'Nicht verfügbar',
-    nav: navigationFuerZugang('module', zugang),
+    nav: navigationFuerZugang('modul', zugang),
     text,
     zurueck,
   });

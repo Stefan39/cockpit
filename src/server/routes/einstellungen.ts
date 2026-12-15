@@ -266,7 +266,7 @@ export async function einstellungenSenden(
 
   const html = await app.render('einstellungen.eta', {
     titel: 'Einstellungen',
-    nav: navigationFuerZugang('einstellungen', zugang),
+    nav: navigationFuerZugang('konto', zugang, '/einstellungen'),
     ansicht: zugang?.angemeldet === true && istRolle(zugang.rolle) ? ROLLEN_NAMEN[zugang.rolle] : undefined,
     versionen,
     // Ohne das Recht gibt es keinen Antrag — und damit auch keine Rückmeldung dazu.

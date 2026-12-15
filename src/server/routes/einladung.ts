@@ -46,6 +46,7 @@ import {
   ROLLE_DEFAULT,
   ROLLEN_NAMEN,
   type VergebbareRolle,
+  type Zugang,
   type ZugangLesen,
 } from '../../auth/berechtigung.js';
 import { EINLADUNG_GUELTIGKEIT_MS } from '../../auth/einladung-token.js';
@@ -61,7 +62,7 @@ import {
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
-import { navigation } from '../navigation.js';
+import { navigationFuerZugang } from '../navigation.js';
 import { emailPlausibel, namePruefen, passwortFehler, text } from './formular.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -106,16 +107,15 @@ export function registriereEinladungRouten(
 
   async function formularZeigen(
     reply: FastifyReply,
+    zugang: Zugang,
     rollen: readonly VergebbareRolle[],
     daten: { fehler?: string; erfolgFuer?: string; erfolgRolle?: VergebbareRolle },
     status = 200,
   ): Promise<void> {
     const html = await app.render('einladung.eta', {
       titel: 'Nutzer einladen',
-      // Das Formular wird nur nach der Zugangsprüfung gezeigt: angemeldet und einladen dürfen ist hier gegeben. Wer
-      // einladen darf, darf auch die Benutzer sehen und chatten (Betreuer, Betriebs-Admin; `berechtigung.test.ts` hält
-      // das fest). Das Kennzeichen ungelesener Nachrichten fehlt hier: die Seite liest ihren Zugang nicht dafür.
-      nav: navigation('einladung', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 }),
+      // Das Formular wird nur nach der Zugangsprüfung gezeigt: angemeldet und einladen dürfen ist hier gegeben.
+      nav: navigationFuerZugang('verwaltung', zugang, EINLADUNG_PFAD),
       fehler: daten.fehler,
       erfolgFuer: daten.erfolgFuer,
       erfolgRolle: daten.erfolgRolle ? ROLLEN_NAMEN[daten.erfolgRolle] : undefined,
@@ -156,11 +156,12 @@ export function registriereEinladungRouten(
   }
 
   app.get(EINLADUNG_PFAD, { preHandler: nurEinladende }, async (request, reply) => {
-    const rollen = einladbareRollen(await zugangLesen(request));
+    const zugang = await zugangLesen(request);
+    const rollen = einladbareRollen(zugang);
     if (rollen.length === 0) {
       return nichtGefunden(app, reply);
     }
-    return formularZeigen(reply, rollen, {});
+    return formularZeigen(reply, zugang, rollen, {});
   });
 
   app.post<{ Body: EinladungFormular }>(
@@ -191,6 +192,7 @@ export function registriereEinladungRouten(
       if (!emailPlausibel(email)) {
         return formularZeigen(
           reply,
+          zugang,
           rollen,
           { fehler: 'Bitte eine gültige E-Mail-Adresse angeben.' },
           400,
@@ -199,6 +201,7 @@ export function registriereEinladungRouten(
       if (await kontoVorhanden(pool, email)) {
         return formularZeigen(
           reply,
+          zugang,
           rollen,
           { fehler: 'Für diese Adresse gibt es bereits einen Zugang.' },
           400,
@@ -230,12 +233,13 @@ export function registriereEinladungRouten(
         );
         return formularZeigen(
           reply,
+          zugang,
           rollen,
           { fehler: 'Die Einladung konnte nicht verschickt werden.' },
           502,
         );
       }
-      return formularZeigen(reply, rollen, { erfolgFuer: email, erfolgRolle: rolle });
+      return formularZeigen(reply, zugang, rollen, { erfolgFuer: email, erfolgRolle: rolle });
     },
   );
 }

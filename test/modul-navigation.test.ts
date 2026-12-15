@@ -1,7 +1,7 @@
 /**
- * Angeheftete Module (COPI-121): das Block-Feld `navigation: haupt`, der Zielpfad der Posteingang-Einträge und das Markup
- * der Navigation — Sidebar mit „Akquise" unter „Nachrichten", mobil statt „Meldungen", Meldungen dann unter „Mehr".
- * Die Regeln der Navigation selbst prüft `navigation.test.ts`.
+ * Das Block-Feld `navigation: haupt` (COPI-121), der Zielpfad der Posteingang-Einträge und das Markup eines Moduls in der
+ * Seitennavigation (COPI-259): sein Eintrag steht in seiner Gruppe, mit der Zahl seines Postfachs. Die Regeln der Navigation
+ * selbst prüft `navigation.test.ts`.
  */
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,15 +44,23 @@ describe('posteingangZielPfad', () => {
   });
 });
 
-describe('Navigation mit angeheftetem Modul (Markup)', () => {
+describe('Ein Modul in der Seitennavigation (Markup)', () => {
   let app: FastifyInstance;
   const zugang: Zugang = {
     angemeldet: true,
     rolle: 'betreuer',
     zweiterFaktorAktiv: true,
     benutzerId: 'konto-1',
-    moduleSichtbar: true,
-    moduleAngeheftet: [{ kennung: 'akquise', menuename: 'Akquise' }],
+    navigation: {
+      gruppen: [
+        {
+          kennung: 'vertrieb',
+          name: 'Vertrieb',
+          offen: true,
+          eintraege: [{ schluessel: 'akquise.start', modul: 'akquise', gruppe: { kennung: 'vertrieb', name: 'Vertrieb' }, text: 'Akquise', pfad: '/module/akquise', badge: true }],
+        },
+      ],
+    },
     posteingang: { gesamt: 3, zahlen: { freigabe: 0, chat: 0, postfach: 3, meldung: 0 }, eintraege: [], postfaecher: { akquise: 3 } },
   };
 
@@ -65,26 +73,12 @@ describe('Navigation mit angeheftetem Modul (Markup)', () => {
     await app.close();
   });
 
-  async function hauptnav(url: string): Promise<string> {
-    const antwort = await app.inject({ method: 'GET', url });
-    expect(antwort.statusCode, url).toBe(200);
-    return /<nav class="hauptnav" aria-label="Hauptnavigation">([^]*?)<\/nav>/.exec(antwort.body)?.[1] ?? '';
-  }
+  it('setzt „Akquise" mit der Zahl seines Postfachs in die Gruppe „Vertrieb"', async () => {
+    const antwort = await app.inject({ method: 'GET', url: '/' });
+    const nav = /<nav class="hauptnav" aria-label="Hauptnavigation">([^]*?)<\/nav>/.exec(antwort.body)?.[1] ?? '';
 
-  it('setzt „Akquise" mit Zahl unter „Nachrichten" und führt „Meldungen" nur am Desktop', async () => {
-    const nav = await hauptnav('/mehr');
-
-    expect([...nav.matchAll(/<a href="([^"]+)" class="hauptnav-eintrag"/g)].map((m) => m[1])).toEqual(['/', '/chat', '/module/akquise', '/module', '/meldungen', '/mehr']);
-    expect(nav).toMatch(/<a href="\/module\/akquise" class="hauptnav-eintrag">.*<span>Akquise<\/span><span class="hauptnav-zahl"><span aria-hidden="true">3<\/span>/s);
-    expect(nav).toMatch(/<li class="hauptnav-nur-desktop">\s*<a href="\/meldungen"/);
-  });
-
-  it('führt „Meldungen" auf „Mehr", aber nicht in der Gruppe „Verwaltung" der Sidebar', async () => {
-    const antwort = await app.inject({ method: 'GET', url: '/mehr' });
-    const verwaltung = /<nav class="verwaltungsnav" aria-label="Verwaltung">([^]*?)<\/nav>/.exec(antwort.body)?.[1] ?? '';
-    const liste = /<ul class="liste">([^]*?)<\/ul>/.exec(antwort.body)?.[1] ?? '';
-
-    expect(liste).toContain('href="/meldungen"');
-    expect(verwaltung).not.toContain('href="/meldungen"');
+    expect(antwort.statusCode).toBe(200);
+    expect(nav).toMatch(/<details class="navgruppe" data-merken="nav-vertrieb" open>\s*<summary[^>]*><span>Vertrieb<\/span>/);
+    expect(nav).toMatch(/<a href="\/module\/akquise" class="hauptnav-eintrag"><span>Akquise<\/span><span class="hauptnav-zahl"><span aria-hidden="true">3<\/span>/);
   });
 });

@@ -10,6 +10,8 @@ import { modulBlockAusText } from '../src/module/block.js';
 import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
 import { pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { navEinstellungenLesen, navGruppeSetzen, navModulGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
+import { buildApp } from '../src/server/app.js';
+import { navigationFuerZugang } from '../src/server/navigation.js';
 import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { betreuerDarf, wieImBetrieb } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -27,7 +29,7 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
   const anfrage = (methode = 'GET'): FastifyRequest => ({ method: methode, url: '/', log: { warn: () => undefined } }) as unknown as FastifyRequest;
   const lesen = (z: Zugang, methode = 'GET') => zugangLesenMitNavigation(() => Promise.resolve(z), pool)(anfrage(methode));
 
-  async function modulEinfuegen(kennung: string, art: string, rollen: string, gruppe = 'fachlich'): Promise<void> {
+  async function modulEinfuegen(kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true): Promise<void> {
     const text = blockText(kennung, art, rollen);
     const geprueft = modulBlockAusText(text);
     if (!geprueft.ok) {
@@ -36,8 +38,8 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
     const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe } };
     await pool.query(
       `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
-       VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', true, now())`,
-      [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text)],
+       VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,
+      [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text), aktiv],
     );
   }
 
@@ -117,6 +119,24 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
 
       await betreuerDarf(pool, 'lager', 'lesen');
       expect(module(await lesen(zugang('betreuer')))).toContain('lager');
+    });
+
+    it('ein deaktiviertes Modul fehlt in der Navigation, und die Seite rendert mit dem Rest', async () => {
+      await modulEinfuegen('lager', 'fach', 'betriebs_admin', 'fachlich', false);
+      await modulEinfuegen('buero', 'fach', 'betriebs_admin');
+      const gelesen = await lesen(zugang('betriebs_admin'));
+      const nav = navigationFuerZugang('dashboard', gelesen);
+      const app = buildApp({ nodeEnv: 'test' });
+      try {
+        const html = await app.render('zeitplan.eta', { titel: 'Zeitplan', nav, zeitplan: { stand: undefined, gruppen: [] } });
+
+        expect(nav.gruppen.flatMap((gruppe) => gruppe.eintraege.map((e) => e.href))).toContain('/module/buero');
+        expect(html).toContain('/module/buero');
+        expect(html).not.toContain('/module/lager');
+        expect(html).toContain('<h1>Zeitplan</h1>');
+      } finally {
+        await app.close();
+      }
     });
 
     it('ein fehlerhaftes Manifest bricht nichts: das Modul fehlt, der Rest bleibt', async () => {

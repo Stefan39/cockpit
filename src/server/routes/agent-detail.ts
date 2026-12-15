@@ -195,7 +195,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
 
     const html = await app.render('agent-detail.eta', {
       titel: agent.rolle,
-      nav: navigationFuerZugang('agenten', zugang),
+      nav: navigationFuerZugang('betrieb', zugang, request.url),
       kennung,
       technik,
       initiale: initiale(agent.rolle, kennung),

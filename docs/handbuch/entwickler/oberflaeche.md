@@ -75,42 +75,48 @@ durchsetzen: keine Seite am Layout vorbei, **kein `style=`, kein `<style>`, kein
 jedes Formularfeld hat ein `<label for>`. Der QR-Code ist ein Inline-SVG ohne `style`; seine Größe setzt `.qr svg`.
 Interaktive Teile kommen später mit Stimulus, nicht mit Alpine oder React.
 
-### App-Rahmen und Navigation (COPI-38, COPI-43)
+### App-Rahmen und Navigation (COPI-38, COPI-43, COPI-259)
 
-Die angemeldeten Seiten laufen im Rahmen des Prototyps (`.cowork/prototyp/Design.html`): **am Desktop** (ab 1024 px)
-eine Sidebar mit Wortmarke, Instanzname, fünf Einträgen und unten Dark Mode und Abmelden; **mobil** nur die
-Navigation als feste Tab-Leiste unten, darüber im Seitenkopf der Instanzname und ein runder Dark-Mode-Knopf. Ein
-Markup für beide Größen, eine Navigation. Die Einträge liefert `navigation()` (`src/server/navigation.ts`, eine reine
-Funktion); eine Seite übergibt `nav: navigationFuerZugang('<seite>', zugang)`.
+Die angemeldeten Seiten laufen in einem Rahmen nach dem Tailwind-Plus-Muster „Sidebar layout with off-canvas mobile menu":
+**ab 1024 px** eine feste Seitenleiste (Wortmarke, Instanzname, Navigation, unten Version, Dark Mode und Abmelden),
+**darunter** dieselbe Navigation als **Schublade** von links, die der Menüknopf der Kopfzeile öffnet. Eine Tab-Leiste gibt
+es nicht mehr. Ein Markup für beide Größen (`views/partials/rahmen.eta`, `navigation.eta`), genau eine
+`<nav aria-label="Hauptnavigation">`. Die Kopfzeile (`views/partials/kopfzeile.eta`) trägt mobil Menüknopf, Titel und die
+Glocke, am Desktop nur die Glocke.
+
+Die Navigation liefert `navigationFuerZugang('<seite>', zugang, request.url)` (`src/server/navigation.ts`, eine reine
+Funktion). `<seite>` ist `dashboard`, `modul`, `betrieb`, `verwaltung`, `konto`, `benachrichtigungen`, `chat` oder
+`meldungen`; markiert wird der Eintrag mit dem längsten Pfad-Präfix von `request.url`. Aufruf aus einer Hilfsfunktion
+ohne `request` (etwa eine Bestätigungsseite nach einem POST): den üblichen Pfad der Seite als dritte Angabe nennen, nie
+die Adresse einer POST-Route (dorthin kehrt der Dark-Mode-Schalter zurück).
 
 | Eintrag | Ziel |
 | --- | --- |
-| Übersicht | `/` |
-| Nachrichten | `/chat` mit dem Recht `chat_nutzen` (jede Rolle), sonst ausgegraut; Zahl ungelesener Chats und Postfach-Zeilen (E4, COPI-112) |
-| Module | **ausgegraut**, kommt mit E5 |
-| Meldungen | `/meldungen` |
-| Mehr | `/mehr`: Agenten, Zeitplan, Einstellungen, Einladen (nur mit dem Recht), Abmelden |
+| Dashboard | `/` |
+| Gruppen | die Menüeinträge der Registry (`zugang.navigation`, `navigation-lesen.ts`): Kerngruppe „Betrieb" (Agenten, Zeitplan, Freigaben), je Modul seine Gruppe, die Gruppe „Erweiterungen" |
+| Verwaltung | `/verwaltung`, nur mit einem der Rechte `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben` |
+| Mein Konto | `/konto` |
 
-- **Ausgegraut heißt: kein Link.** Module (und der Chat ohne Recht) stehen da, damit der Rahmen aussieht wie geplant,
-  sind aber nicht fokussierbar und für Screenreader „folgt" — keine Seite, die auf eine `404` führt. Auf den Seiten unter „Mehr" ist
-  „Mehr" markiert, wie im Prototyp bei den Einstellungen.
+- **Gruppen** sind `<details data-merken="nav-<kennung>">`; der Standard der Instanz steht im Attribut `open`, den Stand je
+  Nutzer merkt `assets/js/pwa.js` im Browser. Eine Gruppe mit der aktuellen Seite ist immer offen.
+- **Zahlen** stehen an Modulen mit `badge` (ungelesene Zeilen ihres Postfachs) und an „Freigaben" (offene Entwürfe), mit
+  Klartext für Screenreader.
+- **Chat und Meldungen** sind keine Einträge mehr; man erreicht sie aus der Glocke. `/mehr` leitet mit 303 zu `/verwaltung`.
+- **Schublade:** Menüknopf (`data-schublade-oeffnen`, `aria-controls="schublade"`, `aria-expanded`), Hintergrund und
+  Schließen-Knopf (`data-schublade-schliessen`), Esc schließt, der Fokus kehrt zum Menüknopf zurück
+  (`schubladeVerdrahten` in `pwa.js`, Test `test/pwa-skript.test.ts`). Ohne Skript bleibt sie zu.
 - **Ein Link ist keine Zugriffsregel.** Die Route prüft selbst (Tor, Rechte). Die Navigation zeigt nur, was diese Prüfung
-  ohnehin durchlässt, und nutzt dafür dieselbe Regel (`hatRecht`): „Einladen" steht nur bei Konten mit dem Recht
-  `einladen`.
-- **Abmelden ist ein Formular** (`POST /abmelden`, die vorhandene Route), kein Link: ein GET dürfte nichts ändern. Am
-  Desktop in der Sidebar, mobil unter „Mehr". Ohne Sitzung gibt es keins.
-- **Neue Seite in die Navigation:** in `HAUPT` oder `MEHR` (`navigation.ts`) und in `test/navigation.test.ts`
-  eintragen; ein neues Symbol in `views/partials/symbol.eta`.
+  ohnehin durchlässt, und nutzt dafür dieselbe Regel (`hatRecht`, bei Modulen `modulZugriffErlaubt`).
+- **Abmelden ist ein Formular** (`POST /abmelden`, die vorhandene Route), kein Link: ein GET dürfte nichts ändern. Unten in
+  der Seitenleiste bzw. Schublade. Ohne Sitzung gibt es keins.
+- **Neue Seite in die Navigation:** über das Manifest des Moduls (`menue:` mit Gruppe, siehe `docs/modul-manifest.md`), für
+  den Kern in `KERN_MANIFEST` (`src/module/manifest/kern.ts`); ein neues Symbol in `views/partials/symbol.eta`.
 - **Erweiterungen (COPI-193):** Ein Modul kann über `AppAbhaengigkeiten.erweiterungen` Routen (nur `GET`/`HEAD`) und höchstens
-  einen Navigationseintrag anmelden: am Desktop an Position 2 hinter „Übersicht", mobil unter „Mehr", die Tab-Leiste bleibt
-  bei fünf Plätzen. Im Kundenimage ist die Liste leer, dann ändert sich nichts. Regeln und Beispiel: `docs/erweiterungen.md`.
-- **Am Desktop kein „Mehr" (COPI-108, Entscheidung Stefan, bewusste Abweichung vom Prototyp):** Die Sidebar zeigt die
-  Einträge von „Mehr" (Benutzer, Agenten, Zeitplan, Einstellungen, Einladen) direkt als zweite Gruppe „Verwaltung"
-  (`nav.mehr`, dieselbe Rechte-Regel), „Mehr" steht nur noch in der mobilen Tab-Leiste (`nurMobil`). `/mehr` bleibt
-  erreichbar. Geprüft in `test/navigation.test.ts` und `test/verwaltungsnav.test.ts`.
-- **Rückweg auf Unterseiten (COPI-100):** Jede Seite unterhalb der fünf Haupteinträge übergibt dem Seitenkopf
+  einen Navigationseintrag anmelden; der Eintrag steht in der Gruppe „Erweiterungen". Im Kundenimage ist die Liste leer,
+  dann gibt es die Gruppe nicht. Regeln und Beispiel: `docs/erweiterungen.md`.
+- **Rückweg auf Unterseiten (COPI-100):** Jede Seite unterhalb der Hauptseiten übergibt dem Seitenkopf
   `zurueck: { href, ziel }`. Mobil erscheint dann links neben dem Titel der runde Zurück-Knopf des Prototyps (in der
-  installierten App gibt es keine Browserleiste); am Desktop führen Sidebar, Brotkrume und Listenspalte zurück. Die
+  installierten App gibt es keine Browserleiste); am Desktop führen Seitenleiste, Brotkrume und Listenspalte zurück. Die
   Karten der Übersicht hängen `?von=uebersicht` an, dann führt der Knopf zur Übersicht statt zur Liste
   (`src/module/rueckweg.ts`, nur dieser eine Wert zählt). Geprüft in `test/rueckweg.test.ts` und den Modultests.
 - **Seiten aktualisieren sich selbst (COPI-105):** Übersicht, Meldungen und alle Modulseiten übergeben dem Seitenkopf

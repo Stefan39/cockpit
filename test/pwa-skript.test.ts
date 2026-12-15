@@ -3,7 +3,7 @@
  * gehen, und ob es ein iPhone oder iPad ist — auch eines, das sich als Mac ausgibt.
  */
 import { describe, expect, it } from 'vitest';
-import { bereichOffen, formularBeschaeftigt, istIos, neuLadenFaellig, pushZugang, schluesselBytes, symbolZahl, type FormularDokument, type PushUmgebung } from '../assets/js/pwa.js';
+import { bereichOffen, formularBeschaeftigt, istIos, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 
 const DESKTOP: PushUmgebung = { ios: false, standalone: false, serviceWorker: true, pushManager: true, notification: true, erlaubnis: 'default' };
@@ -120,5 +120,93 @@ describe('bereichOffen (COPI-122)', () => {
     ['unsinn', true, true],
   ])('gemerkt %j, Server offen %s → %s', (gemerkt, standard, erwartet) => {
     expect(bereichOffen(gemerkt, standard)).toBe(erwartet);
+  });
+});
+
+describe('schubladeVerdrahten (COPI-259)', () => {
+  type Hoerer = () => void;
+  function element(name: string, protokoll: string[]) {
+    const hoerer: Hoerer[] = [];
+    const attribute = new Map<string, string>();
+    return {
+      attribute,
+      klick: () => hoerer.forEach((h) => h()),
+      setAttribute: (schluessel: string, wert: string) => {
+        attribute.set(schluessel, wert);
+      },
+      addEventListener: (_art: 'click', h: Hoerer) => {
+        hoerer.push(h);
+      },
+      focus: () => {
+        protokoll.push(`fokus:${name}`);
+      },
+    };
+  }
+
+  function aufbau(mitKnopf = true) {
+    const protokoll: string[] = [];
+    const knopf = element('knopf', protokoll);
+    const hintergrund = element('hintergrund', protokoll);
+    const zu = element('zu', protokoll);
+    const ersterLink = element('link', protokoll);
+    const klassen = new Set<string>();
+    let taste: ((ereignis: { key: string }) => void) | undefined;
+    const dokument: SchubladeDokument = {
+      body: { classList: { add: (k) => klassen.add(k), remove: (k) => klassen.delete(k) } },
+      querySelector: (auswahl) => (auswahl === '[data-schublade-oeffnen]' ? (mitKnopf ? knopf : null) : auswahl === '#schublade a[href]' ? ersterLink : null),
+      querySelectorAll: () => [hintergrund, zu],
+      addEventListener: (_art, h) => {
+        taste = h;
+      },
+    };
+    schubladeVerdrahten(dokument);
+    return { knopf, hintergrund, zu, klassen, protokoll, taste: (key: string) => taste?.({ key }) };
+  }
+
+  it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
+    const { knopf, klassen, protokoll } = aufbau();
+
+    knopf.klick();
+
+    expect(knopf.attribute.get('aria-expanded')).toBe('true');
+    expect(klassen.has('schublade-offen')).toBe(true);
+    expect(protokoll).toEqual(['fokus:link']);
+  });
+
+  it.each(['hintergrund', 'zu'] as const)('schließt mit %s und gibt den Fokus an den Menüknopf zurück', (wer) => {
+    const lage = aufbau();
+    lage.knopf.klick();
+    lage.protokoll.length = 0;
+
+    lage[wer].klick();
+
+    expect(lage.knopf.attribute.get('aria-expanded')).toBe('false');
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+    expect(lage.protokoll).toEqual(['fokus:knopf']);
+  });
+
+  it('schließt mit Escape, aber nur, wenn sie offen ist, und ignoriert andere Tasten', () => {
+    const lage = aufbau();
+
+    lage.taste('Escape');
+    expect(lage.protokoll).toEqual([]);
+
+    lage.knopf.klick();
+    lage.protokoll.length = 0;
+    lage.taste('Enter');
+    expect(lage.klassen.has('schublade-offen')).toBe(true);
+
+    lage.taste('Escape');
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+    expect(lage.knopf.attribute.get('aria-expanded')).toBe('false');
+    expect(lage.protokoll).toEqual(['fokus:knopf']);
+  });
+
+  it('tut nichts ohne Menüknopf', () => {
+    const lage = aufbau(false);
+
+    lage.taste('Escape');
+
+    expect(lage.klassen.size).toBe(0);
   });
 });

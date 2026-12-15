@@ -385,7 +385,7 @@ export function buildApp(
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
   }
-  registerMehrRoute(app, zugangLesen ? { zugangLesen } : {});
+  registerMehrRoute(app);
   // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
   registriereErweiterungen(app, erweiterungen, zugangLesen);
   registerMeldungenRoute(app, seiten);

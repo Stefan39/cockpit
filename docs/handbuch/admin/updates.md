@@ -110,8 +110,8 @@ Bestätigung mit dem neuen Ziel und einem Hinweis zurück (`409`), meldet sie ke
   Update nur per Server-Konsole", und die Routen nehmen keinen Antrag an (`409`, Anlass COPI-143).
 - **Notweg:** die Eingabe von Digest bzw. Commit steht eingeklappt unter „Bestimmten Stand wählen" (etwa für den Weg
   zurück); nach einer falschen Eingabe ist sie offen.
-- **Hinweispunkt:** solange mindestens eine Karte „Update installieren" anbietet, trägt „Einstellungen" (Desktop) bzw.
-  „Mehr" (mobil, dort auch „Einstellungen") einen Punkt, nur mit `technik_sehen` (`status/update-hinweis.ts`).
+- **Hinweis „Update verfügbar":** unten in Seitenleiste und Schublade steht neben der Version ein Link-Symbol zu den Einstellungen,
+  nur mit `technik_sehen` (`status/update-hinweis.ts`). Der frühere Hinweispunkt an „Einstellungen" entfällt mit der neuen Navigation.
 
 Getestet in `test/status-versionen.test.ts` (Zeile, Knopf, offener Antrag, laufendes Ziel, nur Server-Konsole),
 `test/layout.test.ts` (Formulare ohne Ziel, Notweg, Punkt), `test/modul-update-datenbank.test.ts` und

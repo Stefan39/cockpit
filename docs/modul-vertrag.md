@@ -60,7 +60,7 @@ ignoriert werden).
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
 | `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (COPI-113, Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
 | `posteingang` | optional; `{ anriss, zeit }`; nur bei `ansicht: liste-detail` | Meldet die Zeilen für den Posteingang im Kopf und als Postfach unter „Nachrichten" an (siehe „Posteingang" unten). Ab Cockpit v0.12.0. |
-| `navigation` | optional; nur `haupt` | Ein eigener Eintrag in der Hauptnavigation statt nur unter „Module" (siehe „Hauptnavigation" unten). Ab Cockpit v0.19.0. |
+| `navigation` | optional; nur `haupt` | Führt Einträge des Posteingangs auf die Detailseite des Moduls statt ins Postfach (siehe „Hauptnavigation" unten); in der Seitennavigation steht jedes Modul ohnehin in seiner Gruppe. Ab Cockpit v0.19.0. |
 | `statuswoerter` | optional; `{ rot, gelb, gruen }`, je 1–30 Zeichen | Eigene Wörter für die Statusfarben (siehe „Statuswörter" unten). Ab Cockpit v0.17.0. |
 | `anhaenge` | optional; wie `view`, aber eine **eigene** View; nur bei `ansicht: liste-detail` | Die Anhänge der Zeilen, auf der Detailseite mit Warnseite vor dem Download (siehe „Anhänge" unten). Ab Cockpit v0.16.0. |
 | `bildvorschau` | optional; nur `true`; nur mit `anhaenge` | Bild-Anhänge (PNG, JPEG, WebP) direkt auf der Detailseite zeigen (siehe „Anhänge" unten). Ab Cockpit v0.20.0. |
@@ -627,15 +627,14 @@ sehen darf (`rollen`), sieht seine Zeilen weder im Badge noch in der Zahl, und d
 ## Hauptnavigation: `navigation: haupt` (optional, COPI-121)
 
 Ein Modul, das man täglich braucht (etwa die Akquise), steht mit `navigation: haupt` als **eigener Eintrag** in der
-Hauptnavigation: am Desktop in der Sidebar direkt unter „Nachrichten", mobil in der Tab-Leiste anstelle von
-„Meldungen" (die Tab-Leiste behält fünf Plätze; „Meldungen" steht dann unter „Mehr"). Unter „Module" bleibt es
-trotzdem erreichbar. Sichtbar ist der Eintrag nur für Rollen, die das Modul sehen dürfen (`rollen`).
+Hauptnavigation: seit der Seitennavigation (COPI-259) steht jedes Modul mit seinen Menüeinträgen in seiner Gruppe; das Feld
+beeinflusst dort nichts mehr und bestimmt nur noch den Zielpfad der Posteingang-Einträge (Detailseite statt Postfach).
+Sichtbar ist der Eintrag nur für Rollen, die das Modul sehen dürfen (`rollen`).
 
 Trägt das Modul zusätzlich `posteingang:`, steht am Eintrag die Zahl seiner ungelesenen Zeilen. Diese Zeilen zählen dann
 **nicht mehr** an „Nachrichten", und das Modul steht dort nicht als Postfach; Einträge im Posteingang im Kopf führen
 direkt auf die Detailseite des Moduls. Das Badge im Kopf zählt weiter alles.
 
-Mobil zeigt die Tab-Leiste nur das erste angeheftete Modul (nach Menüname), weitere stehen nur in der Sidebar.
 
 ## Rückweg
 

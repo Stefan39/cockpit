@@ -8,6 +8,10 @@ Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Allt
 
 - [Anmeldung, zweiter Faktor, Passkey](anmelden.md)
 
+## Navigation
+
+- [Seitenleiste, Gruppen, Schublade am Telefon](navigation.md)
+
 ## Dashboard
 
 - [Übersicht](dashboard.md)

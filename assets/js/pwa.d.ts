@@ -46,3 +46,20 @@ export function formularBeschaeftigt(dokument: FormularDokument): boolean;
 export function symbolZahl(wert: unknown): number | undefined;
 /** Ob ein aufklappbarer Bereich offen ist (COPI-122): `auf`/`zu` aus dem Speicher, sonst der Stand des Servers. */
 export function bereichOffen(gemerkt: string | null, standard: boolean): boolean;
+
+/** Das Stück Dokument, das `schubladeVerdrahten` braucht (COPI-259). */
+export interface SchubladeElement {
+  setAttribute(name: string, wert: string): void;
+  addEventListener(art: 'click', hoerer: () => void): void;
+  focus(): void;
+}
+
+export interface SchubladeDokument {
+  readonly body: { readonly classList: { add(klasse: string): void; remove(klasse: string): void } };
+  querySelector(auswahl: string): SchubladeElement | null;
+  querySelectorAll(auswahl: string): Iterable<SchubladeElement>;
+  addEventListener(art: 'keydown', hoerer: (ereignis: { readonly key: string }) => void): void;
+}
+
+/** Die Schublade der Seitennavigation: Knopf, Hintergrund, Escape, Fokus zurück an den Menüknopf. */
+export function schubladeVerdrahten(dokument: SchubladeDokument): void;

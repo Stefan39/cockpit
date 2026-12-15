@@ -14,8 +14,22 @@ const EIGENE = { host: HOST, origin: `https://${HOST}` };
 const JETZT = new Date('2026-10-29T12:00:00Z');
 
 const sitzungLesen: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
+/** Der Menüeintrag, den die Registry einem Konto mit Recht `technik_sehen` und konfigurierter Repo-Wache liefert. */
+const FREIGABEN_GRUPPE = {
+  kennung: 'betrieb',
+  name: 'Betrieb',
+  offen: true,
+  eintraege: [{ schluessel: 'kern.freigaben', modul: 'kern', gruppe: { kennung: 'betrieb', name: 'Betrieb' }, text: 'Freigaben', pfad: '/freigaben', badge: false }],
+};
+
 const zugangLesen: ZugangLesen = (request) =>
-  Promise.resolve({ angemeldet: true, rolle: (request.headers['x-rolle'] ?? ROLLE_BETREUER) as Rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1' } satisfies Zugang);
+  Promise.resolve({
+    angemeldet: true,
+    rolle: (request.headers['x-rolle'] ?? ROLLE_BETREUER) as Rolle,
+    zweiterFaktorAktiv: true,
+    benutzerId: 'konto-1',
+    navigation: { gruppen: [FREIGABEN_GRUPPE] },
+  } satisfies Zugang);
 
 const eintrag = (id: string, status = 'offen') => ({
   id, quelle: 'github', repo: 'beispiel/projekt', nummer: 42, titel: 'Absturz', status, ereignis_am: '2026-10-29T10:00:00Z',
@@ -84,9 +98,9 @@ describe('Freigabe-Inbox, Aktionen (COPI-217)', () => {
       eintraege = [eintrag('e2')];
       return json({ status: 'verworfen' });
     });
-    await instanz.inject({ method: 'GET', url: '/mehr' });
+    await instanz.inject({ method: 'GET', url: '/' });
     await absenden(instanz, 'verwerfen');
-    expect((await instanz.inject({ method: 'GET', url: '/mehr' })).body).toMatch(/, 1 offen</);
+    expect((await instanz.inject({ method: 'GET', url: '/' })).body).toMatch(/, 1 offen</);
   });
 
   it('Ändern und senden schickt aktion aendern mit dem geänderten Text', async () => {

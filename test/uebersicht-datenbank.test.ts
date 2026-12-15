@@ -434,16 +434,16 @@ describe.skipIf(!datenbankUrl)('Übersicht mit echten Sitzungen je Rolle (echte 
     ['mitarbeiter', false],
     ['admin', true],
     ['betreuer', true],
-  ] as const)('zeigt dem Konto %s die Navigation, unter „Mehr" „Einladen" %s, das Abmelden immer (COPI-38, COPI-43)', async (name, einladen) => {
-    const uebersicht = await app.inject({ method: 'GET', url: '/', headers: { cookie: cookies[name] } });
-    const mehr = await app.inject({ method: 'GET', url: '/mehr', headers: { cookie: cookies[name] } });
+  ] as const)('zeigt dem Konto %s die Navigation, „Verwaltung" %s, das Abmelden immer (COPI-38, COPI-43, COPI-259)', async (name, verwaltung) => {
+    const antwort = await app.inject({ method: 'GET', url: '/', headers: { cookie: cookies[name] } });
 
-    expect(uebersicht.body).toContain('<a href="/" class="hauptnav-eintrag" aria-current="page">');
-    expect(uebersicht.body).toContain('<form method="post" action="/abmelden"');
-    expect(mehr.statusCode).toBe(200);
+    expect(antwort.body).toContain('<a href="/" class="hauptnav-eintrag" aria-current="page">');
+    expect(antwort.body).toContain('<form method="post" action="/abmelden"');
+    expect(antwort.body).toMatch(/<details class="navgruppe" data-merken="nav-betrieb" open>[^]*?href="\/agenten"[^]*?href="\/zeitplan"/);
+    expect(antwort.body).toContain('<a href="/konto" class="hauptnav-eintrag">');
     // Die Navigation zeigt nur, was die Route auch durchlässt: ohne das Recht kein Link, der auf eine 404 führt.
-    expect(mehr.body.includes('href="/einladung"')).toBe(einladen);
-    expect(mehr.body).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+    expect(antwort.body.includes('href="/verwaltung"')).toBe(verwaltung);
+    expect(antwort.body).not.toContain('href="/einladung"');
   });
 
   it('meldet über das Formular der Seite wirklich ab: dieselbe Sitzung ist danach ungültig (COPI-38)', async () => {

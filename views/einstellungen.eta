@@ -36,7 +36,7 @@
   (`digest_vorher`) und den erreichten Stufen — auch nach dem Abschluss, dann braucht man den Weg zurück.
 */%>
 <div class="seite-schmal">
-<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/mehr', ziel: 'Mehr' } }) %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
 <% if (it.sicherheit) { %>
 <section class="einstellungen-abschnitt" aria-labelledby="sicherheit-titel">
   <div class="abschnitt-kopf">

@@ -26,7 +26,8 @@ import { zuTunAnsicht } from '../src/posteingang/zu-tun.js';
 import { dashboardAnsicht } from '../src/module/uebersicht-karten.js';
 import type { VerlaufPunkt } from '../src/module/zeitraster.js';
 import { buildApp } from '../src/server/app.js';
-import { navigation, type NavSeite } from '../src/server/navigation.js';
+import type { Zugang } from '../src/auth/berechtigung.js';
+import { navigationFuerZugang, type NavSeite } from '../src/server/navigation.js';
 
 const wurzel = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWS = path.join(wurzel, 'views');
@@ -52,13 +53,27 @@ const POSTEINGANG_BEISPIEL: PosteingangAnsicht = {
   ],
 };
 
-const navBeispiel = (aktuell: NavSeite, abmelden = true) =>
-  navigation(aktuell, { angemeldet: abmelden, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0, ...(abmelden ? { posteingang: POSTEINGANG_BEISPIEL } : {}) });
+const navBeispiel = (aktuell: NavSeite, abmelden = true) => {
+  const zugang: Zugang = {
+    angemeldet: abmelden,
+    rolle: 'betreuer',
+    zweiterFaktorAktiv: true,
+    benutzerId: 'konto-1',
+    navigation: {
+      gruppen: [
+        { kennung: 'betrieb', name: 'Betrieb', offen: true, eintraege: [{ schluessel: 'kern.agenten', modul: 'kern', gruppe: { kennung: 'betrieb', name: 'Betrieb' }, text: 'Agenten', pfad: '/agenten', badge: false }] },
+        { kennung: 'module', name: 'Fachmodule', offen: false, eintraege: [{ schluessel: 'kommunikation.posteingang', modul: 'kommunikation', gruppe: { kennung: 'module', name: 'Fachmodule' }, text: 'Kommunikation', pfad: '/module/kommunikation', badge: true }] },
+      ],
+    },
+    ...(abmelden ? { posteingang: POSTEINGANG_BEISPIEL } : {}),
+  };
+  return navigationFuerZugang(aktuell, zugang);
+};
 
 /** Die Detailseite eines Agenten (COPI-113), Steckbrief in der Betreuersicht: Kennzahlen, Grenzen, Zeitplan, Module, Zuletzt. */
 const AGENT_DETAIL = {
   titel: 'Assistent – Akquise',
-  nav: navBeispiel('agenten'),
+  nav: navBeispiel('betrieb'),
   kennung: 'assistent',
   technik: true,
   initiale: 'S',
@@ -131,7 +146,7 @@ const UEBERSICHT_KUNDE = {
     { titel: 'Die Buchungen sind gerade nicht erreichbar.', farbe: 'rot', zeit: 'vor 1 Min.', meta: 'vor 1 Min. · Buchungs-Agent', intern: false },
     { titel: 'Reinigungsplan bestätigt.', farbe: 'gruen', zeit: 'vor 3 Std.', meta: 'vor 3 Std. · Reinigung', intern: false },
   ],
-  nav: navBeispiel('uebersicht'),
+  nav: navBeispiel('dashboard'),
   uebersicht: {
     status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'Die Buchungen sind gerade nicht erreichbar.' },
     kacheln: [
@@ -147,7 +162,7 @@ const UEBERSICHT_BETREUER = {
   titel: 'Übersicht',
   sicht: 'betreuer',
   letzteMeldungen: [{ titel: 'postgres beendet (Exit 137)', farbe: 'rot', zeit: 'vor 1 Min.', meta: 'vor 1 Min. · container', intern: true }],
-  nav: navBeispiel('uebersicht'),
+  nav: navBeispiel('dashboard'),
   uebersicht: {
     status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'postgres beendet (Exit 137)' },
     kacheln: [
@@ -163,7 +178,7 @@ const UEBERSICHT_LEER = {
   titel: 'Übersicht',
   sicht: 'kunde',
   letzteMeldungen: [],
-  nav: navBeispiel('uebersicht'),
+  nav: navBeispiel('dashboard'),
   uebersicht: { status: { farbe: 'leer', satz: 'Noch keine Meldungen', detail: 'Sobald der Betrieb meldet, erscheint hier der Stand.' }, kacheln: [] },
 };
 
@@ -174,7 +189,7 @@ const UEBERSICHT_DASHBOARD = {
   titel: 'Übersicht',
   sicht: 'betreuer',
   letzteMeldungen: [],
-  nav: navBeispiel('uebersicht'),
+  nav: navBeispiel('dashboard'),
   uebersicht: UEBERSICHT_BETREUER.uebersicht,
   dashboard: dashboardAnsicht(
     [
@@ -287,7 +302,7 @@ const KACHELN_ALLE = kachelnAnsicht('server-zustand', KACHELN_BLOCK, KACHELN_ZEI
 const KACHELN_FILTER = kachelFilterAus({});
 const MODUL_KACHELN = {
   titel: 'Server & Dienste',
-  nav: navBeispiel('module'),
+  nav: navBeispiel('modul'),
   kennung: 'server-zustand',
   versionText: 'Version 1 · eingespielt am 01.09.2026',
   verfuegbar: true,
@@ -308,7 +323,7 @@ const SPERRE_FORMULAR = { bis: '1790000000000', token: 'a'.repeat(43) };
 /** Detailseite mit übernommenem Vorgang (COPI-85): Band mit „Zurückgeben", Marke in der Liste, Hinweis nach der Aktion. */
 const MODUL_DETAIL_GESPERRT = {
   titel: 'Familie Brandt – Buchungsanfrage',
-  nav: navBeispiel('module'),
+  nav: navBeispiel('modul'),
   kennung: 'anfragen',
   id: 'brandt',
   verfuegbar: true,
@@ -336,7 +351,7 @@ const MODUL_DETAIL_FREI = {
 const AGENTEN_KUNDE = {
   titel: 'Agenten',
   sicht: 'kunde',
-  nav: navBeispiel('agenten'),
+  nav: navBeispiel('betrieb'),
   agenten: {
     stand: 'gemeldet vor 5 Minuten',
     karten: [
@@ -350,7 +365,7 @@ const AGENTEN_KUNDE = {
 const AGENTEN_BETREUER = {
   titel: 'Agenten',
   sicht: 'betreuer',
-  nav: navBeispiel('agenten'),
+  nav: navBeispiel('betrieb'),
   agenten: {
     stand: 'gemeldet vor 5 Minuten',
     karten: [
@@ -361,12 +376,12 @@ const AGENTEN_BETREUER = {
 };
 
 /** Kein Inventar gemeldet. */
-const AGENTEN_LEER = { titel: 'Agenten', sicht: 'kunde', nav: navBeispiel('agenten'), agenten: { stand: undefined, karten: [] } };
+const AGENTEN_LEER = { titel: 'Agenten', sicht: 'kunde', nav: navBeispiel('betrieb'), agenten: { stand: undefined, karten: [] } };
 
 /** Die Seite Zeitplan (COPI-38): alle Takte, je Agent unter seiner Rolle. */
 const ZEITPLAN = {
   titel: 'Zeitplan',
-  nav: navBeispiel('zeitplan'),
+  nav: navBeispiel('betrieb'),
   zeitplan: {
     stand: 'gemeldet vor 5 Minuten',
     gruppen: [
@@ -379,7 +394,7 @@ const ZEITPLAN = {
 /** Die Seite Benutzer (COPI-45): ein aktives eigenes Konto, eines mit offener Einrichtung, eine offene Einladung. */
 const BENUTZER = {
   titel: 'Benutzer',
-  nav: navBeispiel('benutzer'),
+  nav: navBeispiel('verwaltung'),
   einladen: true,
   liste: {
     konten: [
@@ -409,12 +424,12 @@ const BENUTZER = {
 };
 
 /** Noch niemand außer … niemandem, keine Einladung, und wer ansieht, darf nicht einladen. */
-const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('benutzer'), einladen: false, liste: { konten: [], einladungen: [] } };
+const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('verwaltung'), einladen: false, liste: { konten: [], einladungen: [] } };
 
 /** Ein Konto bearbeiten (COPI-46): frisch angemeldet, alle vier Aktionen. */
 const BENUTZER_BEARBEITEN = {
   titel: 'Konto bearbeiten',
-  nav: navBeispiel('benutzer'),
+  nav: navBeispiel('verwaltung'),
   pfad: '/benutzer/konto-7',
   konto: BENUTZER.liste.konten[1],
   aktionen: ['name', 'email', 'rolle', 'entfernen', 'zuruecksetzen'],
@@ -425,15 +440,15 @@ const BENUTZER_BEARBEITEN = {
 };
 
 /** Es gibt ein Inventar, aber keinen einzigen Takt. */
-const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('zeitplan'), zeitplan: { stand: 'gemeldet vor 5 Minuten', gruppen: [] } };
+const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: 'gemeldet vor 5 Minuten', gruppen: [] } };
 
 /** Kein Inventar gemeldet. */
-const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('zeitplan'), zeitplan: { stand: undefined, gruppen: [] } };
+const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: undefined, gruppen: [] } };
 
 /** Einstellungen (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
 const EINSTELLUNGEN_BETREUER = {
   titel: 'Einstellungen',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   ansicht: 'Betreuer',
   versionen: {
     sicht: 'betreuer',
@@ -523,7 +538,7 @@ const EINSTELLUNGEN_BETREUER = {
 /** Einstellungen, Kundensicht: ein Satz je Bereich. */
 const EINSTELLUNGEN_KUNDE = {
   titel: 'Einstellungen',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   ansicht: 'Betriebs-Admin',
   versionen: { sicht: 'kunde', bereiche: [{ name: 'Cockpit', satz: 'Aktuell.' }] },
   antrag: { moeglich: false },
@@ -534,7 +549,7 @@ const EINSTELLUNGEN_KUNDE = {
 /** Die Bestätigung des Update-Antrags (COPI-40): beide Digests vollständig, dazu die signierte Bestätigung. */
 const UPDATE_BESTAETIGEN = {
   titel: 'Update beantragen',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   vorher: `sha256:${'9f'.repeat(32)}`,
   ziel: `sha256:${'e7'.repeat(32)}`,
   bis: '1790000000000',
@@ -544,7 +559,7 @@ const UPDATE_BESTAETIGEN = {
 /** Die Bestätigung vor „Direkt installieren" (COPI-141). */
 const FREIGABE_BESTAETIGEN = {
   titel: 'Direkt installieren',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   bereich: 'module',
   name: 'Module',
 };
@@ -552,7 +567,7 @@ const FREIGABE_BESTAETIGEN = {
 /** Die Bestätigung eines Modul-Antrags (COPI-106): Herkunft davor und Ziel-Commit, dazu die signierte Bestätigung. */
 const MODUL_UPDATE_BESTAETIGEN = {
   titel: 'Modul-Update beantragen',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   modul: { kennung: 'kommunikation', name: 'Kommunikation', version: 4 },
   vorher: 'bibliothek@3f2a9c1:agents/assistent.yaml',
   ziel: '8d41e07',
@@ -563,7 +578,7 @@ const MODUL_UPDATE_BESTAETIGEN = {
 /** Die Warnseite vor einem Anhang (COPI-110), im Zweig mit starker Warnung, Pflicht-Haken und Hinweis. */
 const MODUL_ANHANG = {
   titel: 'Anhang herunterladen',
-  nav: navBeispiel('module'),
+  nav: navBeispiel('modul'),
   unterzeile: 'Kommunikation · Relaunch unserer Website',
   zurueck: { href: '/module/kommunikation/1', ziel: 'Vorgang' },
   hinweis: 'Die Bestätigung war abgelaufen.',
@@ -587,7 +602,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'benutzer-bearbeiten.eta': BENUTZER_BEARBEITEN,
   'benutzer-bestaetigen.eta': {
     titel: 'Bitte bestätigen',
-    nav: navBeispiel('benutzer'),
+    nav: navBeispiel('verwaltung'),
     pfad: '/benutzer/konto-7',
     aktion: 'rolle',
     wert: 'betriebs_admin',
@@ -598,7 +613,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'benutzer-zurueckgesetzt.eta': {
     titel: 'Zweiter Faktor zurückgesetzt',
-    nav: navBeispiel('benutzer'),
+    nav: navBeispiel('verwaltung'),
     pfad: '/benutzer/konto-7',
     name: 'Lena',
     link: `https://fewotest.example.com/zugang-wiederherstellen/${'B'.repeat(43)}`,
@@ -606,12 +621,12 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'email-bestaetigen.eta': { titel: 'E-Mail-Adresse bestätigen', token: 'A'.repeat(43), email: 'lena.neu@example.org', fehler: 'Diese Adresse gehört inzwischen zu einem anderen Konto.' },
   'email-bestaetigt.eta': { titel: 'E-Mail-Adresse bestätigen', email: 'lena.neu@example.org' },
-  'benutzer-hinweis.eta': { titel: 'Nicht geändert', nav: navBeispiel('benutzer'), text: 'Es wurde nichts geändert.', zurueck: '/benutzer/konto-7' },
+  'benutzer-hinweis.eta': { titel: 'Nicht geändert', nav: navBeispiel('verwaltung'), text: 'Es wurde nichts geändert.', zurueck: '/benutzer/konto-7' },
   'anmelden.eta': { titel: 'Anmelden', fehler: 'Anmeldung nicht möglich.' },
   'anmelden-code.eta': { titel: 'Zweiter Faktor', fehler: 'Code falsch.', passkeyAngeboten: true },
   'einladung.eta': {
     titel: 'Nutzer einladen',
-    nav: navBeispiel('einladung'),
+    nav: navBeispiel('verwaltung'),
     fehler: 'Adresse ungültig.',
     erfolgFuer: 'kunde@example.org',
     erfolgRolle: 'Betriebs-Admin',
@@ -652,11 +667,10 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
       { titel: 'postgres beendet', farbe: 'rot', zeit: 'vor 3 Min.', meta: 'vor 3 Min. · container', intern: true },
     ],
   },
-  'mehr.eta': { titel: 'Mehr', nav: navBeispiel('mehr') },
   // Freigabe-Inbox (COPI-139)
   'freigaben.eta': {
     titel: 'Freigaben',
-    nav: navBeispiel('freigaben'),
+    nav: navBeispiel('betrieb'),
     stand: 'heute, 09:50',
     hinweis: undefined,
     kennzahlen: [
@@ -668,7 +682,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'freigabe-detail.eta': {
     titel: 'Freigabe',
-    nav: navBeispiel('freigaben'),
+    nav: navBeispiel('betrieb'),
     zurueck: { href: '/freigaben', ziel: 'Freigaben' },
     hinweis: undefined,
     detail: {
@@ -680,7 +694,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'module.eta': {
     titel: 'Module',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     module: [
       { kennung: 'buchungen', menuename: 'Buchungen', version: 2 },
       { kennung: 'server-zustand', menuename: 'Server & Dienste', version: 1 },
@@ -688,7 +702,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'modul.eta': {
     titel: 'Buchungen',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     kennung: 'buchungen',
     verfuegbar: true,
     zeilen: [
@@ -698,7 +712,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'modul-kennzahlen.eta': {
     titel: 'KI-Verbrauch',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     versionText: 'Version 1 · eingespielt am 30.09.2026',
     stand: 'heute, 16:10',
     krume: [{ text: 'Module', href: '/module' }],
@@ -729,7 +743,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'modul-detail.eta': {
     titel: 'Familie Brandt',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     kennung: 'buchungen',
     id: '1',
     verfuegbar: true,
@@ -790,12 +804,12 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'modul-update-bestaetigen.eta': MODUL_UPDATE_BESTAETIGEN,
   'freigabe-bestaetigen.eta': FREIGABE_BESTAETIGEN,
   'modul-anhang.eta': MODUL_ANHANG,
-  'update-hinweis.eta': { titel: 'Nicht erlaubt', nav: navBeispiel('einstellungen'), text: 'Diese Aktion ist für dieses Konto nicht erlaubt.' },
+  'update-hinweis.eta': { titel: 'Nicht erlaubt', nav: navBeispiel('konto'), text: 'Diese Aktion ist für dieses Konto nicht erlaubt.' },
   'passkey-fertig.eta': { titel: 'Passkey eingerichtet', ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
   // Anmeldung & Sicherheit (COPI-94).
   'sicherheit.eta': {
     titel: 'Anmeldung & Sicherheit',
-    nav: navBeispiel('sicherheit'),
+    nav: navBeispiel('konto'),
     bestaetigt: 'Bestätigt mit einem Ersatzcode. Änderungen sind bis 14:42 Uhr möglich, danach fragt das Cockpit erneut.',
     hinweis: 'Passkey hinzugefügt. An Ihre E-Mail-Adresse ging ein Hinweis.',
     passkeys: [
@@ -810,16 +824,16 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'sicherheit-bestaetigen.eta': {
     titel: 'Bestätigen',
-    nav: navBeispiel('sicherheit'),
+    nav: navBeispiel('konto'),
     weiter: '/sicherheit/passkey',
     anlass: 'Sie möchten einen Passkey hinzufügen.',
     passkeyMoeglich: true,
     fehler: 'Die Bestätigung ist nicht gelungen.',
   },
-  'sicherheit-passkey.eta': { titel: 'Passkey hinzufügen', nav: navBeispiel('sicherheit'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Der Passkey konnte nicht angelegt werden.' },
+  'sicherheit-passkey.eta': { titel: 'Passkey hinzufügen', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Der Passkey konnte nicht angelegt werden.' },
   'sicherheit-frage.eta': {
     titel: 'Entfernen',
-    nav: navBeispiel('sicherheit'),
+    nav: navBeispiel('konto'),
     bestaetigt: 'Bestätigt mit einem Passkey.',
     frage: 'Passkey „iMac“ entfernen?',
     saetze: ['Danach meldet sich dieses Gerät nicht mehr mit diesem Passkey an.'],
@@ -827,8 +841,8 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     knopf: 'Entfernen',
     gefahr: true,
   },
-  'sicherheit-codes.eta': { titel: 'Neue Ersatzcodes', nav: navBeispiel('sicherheit'), ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
-  'sicherheit-totp.eta': { titel: 'Authenticator-App einrichten', nav: navBeispiel('sicherheit'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Das Passwort ist nicht korrekt.' },
+  'sicherheit-codes.eta': { titel: 'Neue Ersatzcodes', nav: navBeispiel('konto'), ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
+  'sicherheit-totp.eta': { titel: 'Authenticator-App einrichten', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Das Passwort ist nicht korrekt.' },
   'uebersicht.eta': UEBERSICHT_KUNDE,
   'zeitplan.eta': ZEITPLAN,
   'zugang-wiederherstellen.eta': {
@@ -1031,7 +1045,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       const angemeldet = 'nav' in (DATEN[datei] ?? {});
 
       expect(html, datei).toContain(`<main id="inhalt" class="${angemeldet ? 'app-inhalt' : 'karte'}">`);
-      expect(html.includes('<aside class="rahmen">'), datei).toBe(angemeldet);
+      expect(html.includes('<aside id="schublade" class="schublade">'), datei).toBe(angemeldet);
     }
   });
 
@@ -1248,17 +1262,6 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         expect(html).not.toContain('Update installieren');
         expect(html).not.toContain('name="ziel"');
       });
-
-      it('setzt den Hinweispunkt an „Mehr" und „Einstellungen", mit Klartext — ohne Update keinen', async () => {
-        const rechte = { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 };
-        const mit = await app.render('mehr.eta', { titel: 'Mehr', nav: navigation('mehr', { ...rechte, updateInstallierbar: true }) });
-        const ohne = await app.render('mehr.eta', { titel: 'Mehr', nav: navigation('mehr', rechte) });
-
-        // Rahmen: „Mehr" (Tab-Leiste) und „Einstellungen" (Verwaltung); dazu die Liste der Mehr-Seite.
-        expect(mit.match(/class="nav-punkt"/g)).toHaveLength(3);
-        expect(mit).toContain('<span class="sr-only">, Update verfügbar</span>');
-        expect(ohne).not.toContain('nav-punkt');
-      });
     });
 
     it.each<[string, Record<string, unknown>, string]>([
@@ -1326,7 +1329,6 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'freigabe-bestaetigen.eta',
         'freigabe-detail.eta',
         'freigaben.eta',
-        'mehr.eta',
         'meldungen.eta',
         'modul-anhang.eta',
         'modul-detail.eta',
@@ -1347,35 +1349,58 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       ]);
     });
 
-    it('führt die fünf Einträge des Prototyps, markiert genau einen und verlinkt die, die es gibt', async () => {
+    it('führt Dashboard, die Gruppen, Verwaltung und Mein Konto, markiert genau einen und hat genau eine Navigation', async () => {
       const html = await uebersicht();
 
-      expect((html.match(/<nav class="hauptnav" aria-label="Hauptnavigation"/g) ?? []).length, 'eine Navigation für Sidebar und Tab-Leiste').toBe(1);
-      expect(html).toMatch(/<a href="\/" class="hauptnav-eintrag" aria-current="page"><svg[^]*?<span>Übersicht<\/span><\/a>/);
-      expect(html).toMatch(/<a href="\/meldungen" class="hauptnav-eintrag"><svg[^]*?<span>Meldungen<\/span><\/a>/);
-      expect(html).toMatch(/<a href="\/mehr" class="hauptnav-eintrag"><svg[^]*?<span>Mehr<\/span><\/a>/);
+      expect((html.match(/<nav [^>]*aria-label="Hauptnavigation"/g) ?? []).length, 'eine Navigation für Seitenleiste und Schublade').toBe(1);
+      expect(html).toMatch(/<a href="\/" class="hauptnav-eintrag" aria-current="page"><svg[^]*?<span>Dashboard<\/span><\/a>/);
+      expect(html).toMatch(/<a href="\/agenten" class="hauptnav-eintrag">[^]*?<span>Agenten<\/span><\/a>/);
+      expect(html).toMatch(/<a href="\/verwaltung" class="hauptnav-eintrag">[^]*?<span>Verwaltung<\/span><\/a>/);
+      expect(html).toMatch(/<a href="\/konto" class="hauptnav-eintrag">[^]*?<span>Mein Konto<\/span><\/a>/);
       expect((html.match(/aria-current="page"/g) ?? []).length, 'genau eine aktuelle Seite').toBe(1);
+      expect(html).not.toContain('hauptnav-nur-');
+      const nav = /<nav class="hauptnav"[^]*?<\/nav>/.exec(html)?.[0] ?? '';
+      for (const weg of ['href="/mehr"', 'href="/meldungen"', 'href="/chat"', 'Nachrichten', 'Meldungen']) {
+        expect(nav, weg).not.toContain(weg);
+      }
     });
 
-    it('graut Module aus: kein Link, nicht fokussierbar, für Screenreader „folgt"', async () => {
+    it('legt jede Gruppe als merkbares <details> an, offen nach dem Standard der Instanz', async () => {
       const html = await uebersicht();
 
-      expect(html).toMatch(/<span class="hauptnav-eintrag hauptnav-folgt" aria-disabled="true"><svg[^]*?<span>Module<\/span><span class="sr-only"> \(folgt\)<\/span><\/span>/);
-      expect(html).not.toMatch(/href="\/module"/);
-      expect(html).toContain('<a href="/chat" class="hauptnav-eintrag">');
+      expect(html).toMatch(/<details class="navgruppe" data-merken="nav-betrieb" open>\s*<summary[^>]*>[^]*?Betrieb/);
+      expect(html).toMatch(/<details class="navgruppe" data-merken="nav-module">\s*<summary[^>]*>[^]*?Fachmodule/);
     });
 
-    it('zeigt am Chat die Zahl ungelesener Nachrichten, mit Klartext für Screenreader (COPI-53)', async () => {
-      const nav = navigation('uebersicht', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 3 });
+    it('hat in der Kopfzeile den Menü-Knopf der Schublade, die Glocke und die Schublade selbst', async () => {
+      const html = await uebersicht();
+
+      expect(html).toMatch(/<button type="button" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade" aria-expanded="false">/);
+      expect(html).toContain('<aside id="schublade" class="schublade">');
+      expect(html).toContain('data-schublade-schliessen');
+      const kopf = html.slice(html.indexOf('<header class="kopfzeile">'), html.indexOf('</header>'));
+      expect(kopf).toContain('<details class="posteingang" data-posteingang>');
+      expect(html.indexOf('<header class="kopfzeile">')).toBeLessThan(html.indexOf('<main id="inhalt"'));
+    });
+
+    it('zeigt an einem Modul mit Badge die Zahl, mit Klartext für Screenreader', async () => {
+      const nav = navigationFuerZugang('dashboard', {
+        angemeldet: true,
+        rolle: 'betreuer',
+        zweiterFaktorAktiv: true,
+        benutzerId: 'konto-1',
+        navigation: { gruppen: [{ kennung: 'module', name: 'Module', offen: true, eintraege: [{ schluessel: 'a.b', modul: 'a', gruppe: { kennung: 'module', name: 'Module' }, text: 'Anfragen', pfad: '/module/a', badge: true }] }] },
+        posteingang: { ...POSTEINGANG_BEISPIEL, postfaecher: { a: 3 } },
+      });
       const html = await app.render('uebersicht.eta', { ...(DATEN['uebersicht.eta'] ?? {}), nav });
 
       expect(html).toContain('<span class="hauptnav-zahl"><span aria-hidden="true">3</span><span class="sr-only">, 3 ungelesen</span></span>');
     });
 
-    it('markiert auf den Seiten unter „Mehr" den Eintrag „Mehr"', async () => {
-      const html = await app.render('zeitplan.eta', DATEN['zeitplan.eta'] ?? {});
+    it('markiert auf einer Seite des Betriebs deren Eintrag', async () => {
+      const html = await app.render('agenten.eta', DATEN['agenten.eta'] ?? {});
 
-      expect(html).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+      expect(html).toContain('<a href="/agenten" class="hauptnav-eintrag" aria-current="page">');
     });
 
     it('bietet in der Sidebar Dark Mode und Abmelden an, beides als Formular (ein GET dürfte nichts ändern)', async () => {
@@ -1403,19 +1428,10 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('lässt das Abmelden weg, wenn es keine Sitzung gibt, und behält die Navigation', async () => {
-      const html = await app.render('uebersicht.eta', { ...UEBERSICHT_KUNDE, nav: navBeispiel('uebersicht', false) });
+      const html = await app.render('uebersicht.eta', { ...UEBERSICHT_KUNDE, nav: navBeispiel('dashboard', false) });
 
-      expect(html).toContain('<nav class="hauptnav" aria-label="Hauptnavigation"');
+      expect(html).toContain('<nav class="hauptnav" aria-label="Hauptnavigation">');
       expect(html).not.toContain('action="/abmelden"');
-    });
-
-    it('bietet unter „Mehr" die Unterseiten und das Abmelden an', async () => {
-      const html = await app.render('mehr.eta', DATEN['mehr.eta'] ?? {});
-
-      for (const [href, text] of [['/agenten', 'Agenten'], ['/zeitplan', 'Zeitplan'], ['/einstellungen', 'Einstellungen'], ['/einladung', 'Einladen']]) {
-        expect(html, text).toMatch(new RegExp(`<a href="${href}" class="liste-zeile">[^]*?<span class="liste-text">${text}</span>`));
-      }
-      expect(html).toMatch(/<form method="post" action="\/abmelden">\s*<button type="submit" class="liste-zeile">[^]*?Abmelden/);
     });
 
     it.each(ohneNav)('%s hat keinen App-Rahmen: Anmelden, Erststart und Einlösen sind noch ohne Konto', async (datei) => {

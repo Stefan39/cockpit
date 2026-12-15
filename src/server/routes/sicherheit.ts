@@ -181,7 +181,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
 
   async function seite(request: FastifyRequest, reply: FastifyReply, datei: string, titel: string, daten: object, status = 200): Promise<void> {
     const zugang = await zugangLesen(request);
-    const html = await app.render(datei, { titel, nav: navigationFuerZugang('sicherheit', zugang), ...daten });
+    const html = await app.render(datei, { titel, nav: navigationFuerZugang('konto', zugang, request.method === 'GET' ? request.url : '/sicherheit'), ...daten });
     reply.header('cache-control', 'no-store');
     await htmlSenden(reply, html, status);
   }

@@ -93,8 +93,8 @@ erneut. Getestet in `test/messwert-kurve.test.ts` und `test/modul-messwert-daten
   gesuchte `id`) ausschließlich als Parameter. Jede Abfrage läuft in einer eigenen `BEGIN READ ONLY`-Transaktion mit
   `SET LOCAL statement_timeout = '2s'` und `LIMIT 200` — eine langsame oder fehlerhafte Fach-View hält das Cockpit
   nie länger als zwei Sekunden auf.
-- **Navigation ohne Cache:** der Eintrag „Module" wird zum Link, sobald für die Rolle mindestens ein aktives Modul
-  sichtbar ist, sonst bleibt er wie bisher ausgegraut (`folgt`) — die Tab-Leiste behält so immer ihre fünf Plätze.
+- **Navigation ohne Cache:** die Menüeinträge eines Moduls stehen in seiner Gruppe, sobald es für die Rolle aktiv und sichtbar
+  ist; ein deaktiviertes Modul fehlt in der Navigation.
   Berechnet wird das bei **jeder** Anfrage neu (`zugangLesenMitModulen`, wie `chatUngelesen` bei COPI-53), nie
   zwischengespeichert.
 - **Moduldaten werden nie automatisch verlinkt und immer escaped** (dieselbe Regel wie bei Gästeinhalten im Chat,

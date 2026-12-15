@@ -474,17 +474,17 @@ describe.skipIf(!datenbankUrl)('Modulseiten: Navigation mit echten Sitzungen je 
     await pool.end();
   });
 
-  it.each(['betreuer', 'admin'] as const)('zeigt „Module" als Link, wenn für das Konto %s ein Modul sichtbar ist', async (name) => {
+  it.each(['betreuer', 'admin'] as const)('zeigt dem Konto %s das sichtbare Modul als Eintrag seiner Gruppe', async (name) => {
     const antwort = await app.inject({ method: 'GET', url: '/', headers: { cookie: cookies[name] } });
 
-    expect(antwort.body).toContain('<a href="/module" class="hauptnav-eintrag">');
+    expect(antwort.body).toContain('<a href="/module/nav-modul" class="hauptnav-eintrag">');
   });
 
-  it('lässt „Module" für ein Konto ohne sichtbares Modul ausgegraut', async () => {
+  it('lässt dem Konto ohne sichtbares Modul keinen Eintrag, und die Seite lädt', async () => {
     const antwort = await app.inject({ method: 'GET', url: '/', headers: { cookie: cookies.mitarbeiter } });
 
-    expect(antwort.body).toContain('hauptnav-folgt');
-    expect(antwort.body).not.toContain('<a href="/module" class="hauptnav-eintrag">');
+    expect(antwort.statusCode).toBe(200);
+    expect(antwort.body).not.toContain('href="/module/nav-modul"');
   });
 
   it('lässt den Mitarbeiter ohne sichtbares Modul auf /module keine Liste sehen', async () => {

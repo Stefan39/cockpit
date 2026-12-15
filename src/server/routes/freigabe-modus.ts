@@ -51,7 +51,7 @@ export function registriereFreigabeModusRoute(app: FastifyInstance, abhaengigkei
     if (modus !== 'rueckfrage' && bestaetigt !== 'ja' && (await freigabeModusLesen(pool, bereich)) !== modus) {
       const html = await app.render('freigabe-bestaetigen.eta', {
         titel: FREIGABE_TEXT[modus],
-        nav: navigationFuerZugang('einstellungen', await zugangLesen(request)),
+        nav: navigationFuerZugang('konto', await zugangLesen(request), '/einstellungen'),
         bereich,
         name: FREIGABE_BEREICH_TEXT[bereich],
         modus,

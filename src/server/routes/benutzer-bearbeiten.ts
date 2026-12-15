@@ -190,7 +190,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
   async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 500 | 502, text: string, zurueck: string): Promise<FastifyReply> {
     const seite = await app.render('benutzer-hinweis.eta', {
       titel: status === 403 ? 'Nicht geändert' : 'Nicht gespeichert',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       text,
       zurueck,
     });
@@ -250,7 +250,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     const offen = await offeneAenderungLesen(pool, konto.id, zeitpunkt);
     const seite = await app.render('benutzer-bearbeiten.eta', {
       titel: 'Konto bearbeiten',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       pfad: `${BENUTZER_PFAD}/${konto.id}`,
       konto: zeile,
       aktionen: aktionen(zugang, konto),
@@ -298,7 +298,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     const felder = bestaetigungAusstellen(schluessel, ZWECK, [zugang.benutzerId ?? '', konto.id, vorhaben.aktion, vorhaben.wert], jetzt());
     const seite = await app.render('benutzer-bestaetigen.eta', {
       titel: 'Bitte bestätigen',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       pfad,
       aktion: vorhaben.aktion,
       wert: vorhaben.wert,
@@ -345,7 +345,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       const { token } = ergebnis.wert;
       const seite = await app.render('benutzer-zurueckgesetzt.eta', {
         titel: 'Zweiter Faktor zurückgesetzt',
-        nav: navigationFuerZugang('benutzer', zugang),
+        nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
         pfad,
         name: konto.name,
         link: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}`,
