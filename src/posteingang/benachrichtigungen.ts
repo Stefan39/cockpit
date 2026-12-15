@@ -143,7 +143,8 @@ async function meldungenLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string,
     modul: undefined,
     titel: anrissKuerzen(`${zeile.name ?? NAME_OHNE_ANZEIGENAME}: ${zeile.text}`, TITEL_ZEICHEN),
     zeit: zeile.gemeldetAm,
-    ungelesen: zeile.gemeldetAm.getTime() > bis.getTime(),
+    // Grün ist nie ungelesen: die Glocke zählt nur Gelb und Rot (`meldungTeil`), sonst ließe es sich nicht mehr löschen.
+    ungelesen: zeile.status !== 'gruen' && zeile.gemeldetAm.getTime() > bis.getTime(),
     href: '/meldungen',
   }));
 }

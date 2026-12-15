@@ -107,10 +107,10 @@ describe.skipIf(!testDatenbankUrl)('Benachrichtigungen (echte Datenbank)', () =>
     await pool.query(`INSERT INTO cockpit.benach_test_quelle (id, titel, status, absender, zusammenfassung, eingang) VALUES ($1, $2, 'gelb', 'a@example.org', 'Text', $3)`, [id, titel, zeit]);
   }
 
-  async function befund(wache: string, kundensichtbar: boolean, zeit: Date): Promise<void> {
+  async function befund(wache: string, kundensichtbar: boolean, zeit: Date, status: 'gelb' | 'gruen' = 'gelb'): Promise<void> {
     await befundMelden(pool, {
       wache,
-      status: 'gelb',
+      status,
       textIntern: GEHEIM,
       textKunde: kundensichtbar ? 'Das Zertifikat läuft bald ab.' : undefined,
       kundensichtbar,
@@ -185,6 +185,20 @@ describe.skipIf(!testDatenbankUrl)('Benachrichtigungen (echte Datenbank)', () =>
     expect(alle.map((eintrag) => eintrag.ungelesen)).toEqual([false, true, true, false]);
     expect(ungelesen.map((eintrag) => eintrag.titel)).toEqual(['Kommunikation: Anfrage Relaunch', 'Koordinator: Hallo Team']);
     expect(gelesen.map((eintrag) => eintrag.quelle)).toEqual(['kern', 'agent']);
+  });
+
+  it('zählt eine grüne Meldung nie als ungelesen, wie die Zahl an der Glocke', async () => {
+    await staendeSetzen();
+    await befund('zertifikate', true, minuten(30), 'gruen');
+    await befund('rechnung', true, minuten(31));
+
+    const ungelesen = await lesen('betriebs_admin', { status: 'ungelesen' });
+    const gelesen = await lesen('betriebs_admin', { status: 'gelesen' });
+
+    expect(ungelesen).toHaveLength(1);
+    expect(ungelesen[0]?.zeit).toEqual(minuten(31));
+    expect(gelesen).toHaveLength(1);
+    expect(gelesen[0]?.zeit).toEqual(minuten(30));
   });
 
   it('zeigt der Kundensicht nur kundensichtbare Meldungen im Klartext', async () => {
