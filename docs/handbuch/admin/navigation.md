@@ -26,7 +26,7 @@ Die Erweiterungen des privaten Images stehen in der Gruppe „Erweiterungen“. 
 
 ## Ein Modul in eine andere Gruppe stellen
 
-Wählen Sie beim Modul die Zielgruppe und **Verschieben**. Für eine neue Gruppe tragen Sie stattdessen ins Feld „Oder neue Gruppe“ eine Kennung ein: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 63 Zeichen, nicht mit einem Bindestrich beginnend (etwa `werkstatt`). Die neue Gruppe heißt zunächst wie ihre Kennung und steht am Ende; Sie benennen und ordnen sie wie jede andere.
+Wählen Sie beim Modul die Zielgruppe und **Verschieben**. Für eine neue Gruppe tragen Sie stattdessen ins Feld „Oder neue Gruppe“ eine Kennung ein: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 63 Zeichen, nicht mit einem Bindestrich beginnend (etwa `werkstatt`). Die neue Gruppe heißt zunächst wie ihre Kennung und steht am Ende der Navigation; Sie benennen und ordnen sie wie jede andere.
 
 Eine Gruppe ohne Modul erscheint nicht in der Navigation und nicht auf dieser Seite.
 

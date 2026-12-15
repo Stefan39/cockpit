@@ -137,6 +137,17 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
     expect(zuordnung.rows).toEqual([{ gruppe: 'werkstatt' }]);
   });
 
+  it('eine neue Gruppe steht am Ende, mit und ohne vorher gespeicherte Gruppen', async () => {
+    await post('modul', { modul: 'lager', gruppe: 'fachlich', neue_gruppe: 'zzz-erste' });
+    expect(reihenfolge((await seite()).body).at(-1)).toBe('zzz-erste');
+
+    await post('gruppe', { kennung: 'betrieb', richtung: 'runter' });
+    await post('modul', { modul: 'buero', gruppe: 'fachlich', neue_gruppe: 'aaa-zweite' });
+    const gruppen = reihenfolge((await seite()).body);
+    expect(gruppen.at(-1)).toBe('aaa-zweite');
+    expect(gruppen.at(-2)).toBe('zzz-erste');
+  });
+
   it('ein Modul in eine vorhandene Gruppe verschieben', async () => {
     expect((await post('modul', { modul: 'lager', gruppe: 'verwaltung-gruppe' })).statusCode).toBe(303);
     const gruppen = reihenfolge((await seite()).body);

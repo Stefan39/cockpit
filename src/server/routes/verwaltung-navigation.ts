@@ -149,7 +149,7 @@ export function registriereVerwaltungNavigationRouten(app: FastifyInstance, abha
       return reply;
     }
     const zugang = await zugangLesen(request);
-    const { gruppen } = await lesen(zugang);
+    const { gruppen, einstellungen } = await lesen(zugang);
     const modul = textLesen(request.body, 'modul') ?? '';
     if (!gruppen.some((g) => g.module.some((m) => m.kennung === modul))) {
       return seiteSenden(reply, zugang, 422, 'Dieses Modul gibt es nicht.');
@@ -159,7 +159,16 @@ export function registriereVerwaltungNavigationRouten(app: FastifyInstance, abha
     if (!gruppe.ok) {
       return seiteSenden(reply, zugang, 422, gruppe.meldung);
     }
-    await navModulGruppeSetzen(pool, { modul, gruppe: gruppe.wert, von: konto });
+    // Eine neue Gruppe steht am Ende: alle gezeigten Positionen festschreiben, die neue bekommt n + 1.
+    const neueGruppe: VerwaltungGruppe = { kennung: gruppe.wert, name: gruppe.wert, offen: true, module: [] };
+    const zeilen = gruppen.some((g) => g.kennung === gruppe.wert) ? [] : gruppenZeilenPlanen([...gruppen, neueGruppe], einstellungen, { kennung: gruppe.wert });
+    await inTransaktion(pool, async (client) => {
+      for (const zeile of zeilen) {
+        await navGruppeSetzen(client, { ...zeile, von: konto });
+      }
+      await navModulGruppeSetzen(client, { modul, gruppe: gruppe.wert, von: konto });
+      return true;
+    });
     request.log.info({ modul, gruppe: gruppe.wert }, 'Navigation: Modul verschoben');
     return zurueck(reply);
   });
