@@ -107,6 +107,30 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
     expect(danach).toContain('<span>fachlich</span>');
   });
 
+  it('Speichern mit unverändertem Namen legt den Namen nicht fest: ein geänderter Manifest-Name gilt weiter', async () => {
+    const antwort = await post('gruppe', { kennung: 'fachlich', name: 'fachlich', standard_offen: 'nein' });
+    expect(antwort.statusCode).toBe(303);
+    const zeilen = await pool.query<{ name: string | null }>(`SELECT name FROM cockpit.nav_gruppe WHERE kennung = 'fachlich'`);
+    expect(zeilen.rows.map((zeile) => zeile.name)).toEqual([null]);
+  });
+
+  it('ein geänderter Name wird gespeichert, der Wunsch „Standard" durch einen leeren Namen nimmt ihn zurück', async () => {
+    await post('gruppe', { kennung: 'fachlich', name: 'Logistik' });
+    await post('gruppe', { kennung: 'fachlich', name: '' });
+    const zeilen = await pool.query<{ name: string | null }>(`SELECT name FROM cockpit.nav_gruppe WHERE kennung = 'fachlich' ORDER BY id`);
+    expect(zeilen.rows.map((zeile) => zeile.name)).toEqual(['Logistik', null]);
+  });
+
+  it('ein Modul ohne Menüeinträge steht nicht auf der Seite: die Seitenleiste zeigt es nie', async () => {
+    await navModulEinfuegen(pool, 'versteckt', 'fach', 'betriebs_admin', 'nur-hier', true, true);
+
+    const html = (await seite()).body;
+
+    expect(html).not.toContain('versteckt');
+    expect(reihenfolge(html)).not.toContain('nur-hier');
+    expect((await post('modul', { modul: 'versteckt', gruppe: 'fachlich' })).statusCode).toBe(422);
+  });
+
   it('Standard zu: die Gruppe ist in der Navigation geschlossen', async () => {
     await post('gruppe', { kennung: 'fachlich', standard_offen: 'nein' });
     const html = (await seite()).body;

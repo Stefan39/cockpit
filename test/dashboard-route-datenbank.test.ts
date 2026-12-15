@@ -270,6 +270,13 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect(zeile.rows[0]?.geloescht_von).toBe(ICH);
       expect((await holen(`/dashboard/${String(id)}`)).statusCode).toBe(404);
     });
+
+    it('entfernen eines Rollen-Dashboards führt zurück in die Verwaltung der Dashboards', async () => {
+      const id = await dashboardAnlegen({ rolle: 'betrieb_mitarbeiter', titel: 'Team' });
+      const antwort = await senden(`/dashboard/${String(id)}/entfernen`, []);
+      expect(antwort.statusCode).toBe(303);
+      expect(antwort.headers.location).toBe('/verwaltung/system/dashboards');
+    });
   });
 
   describe('geteilte und Rollen-Dashboards', () => {

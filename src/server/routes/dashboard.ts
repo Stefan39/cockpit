@@ -322,7 +322,8 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     }
     await dashboardEntfernen(pool, gefunden.dashboard.id ?? 0, gefunden.konto);
     request.log.info({ dashboard: gefunden.dashboard.id }, 'Dashboard: entfernt');
-    return weiter(reply, '/');
+    // Ein Rollen-Dashboard wird in der Verwaltung angelegt und entfernt: dorthin geht es zurück, nicht auf die Startseite.
+    return weiter(reply, gefunden.dashboard.art === 'rolle' ? DASHBOARDS_VERWALTUNG_PFAD : '/');
   });
 
   async function verwaltungSeite(reply: FastifyReply, zugang: Zugang, status = 200, meldung?: string): Promise<FastifyReply> {

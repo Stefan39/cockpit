@@ -422,13 +422,13 @@ function navBlockText(kennung: string, art: string, rollen: string): string {
 }
 
 /** Ein Modul mit Manifest in einer Gruppe für die Navigationstests (die View `v_modul_nav_test` legt der Test an). */
-export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true): Promise<void> {
+export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true, ohneMenue = false): Promise<void> {
   const text = navBlockText(kennung, art, rollen);
   const geprueft = modulBlockAusText(text);
   if (!geprueft.ok) {
     throw new Error(geprueft.grund);
   }
-  const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe } };
+  const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe }, ...(ohneMenue ? { menue: [] } : {}) };
   await pool.query(
     `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
      VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,
