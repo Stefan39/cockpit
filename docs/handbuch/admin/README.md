@@ -21,6 +21,10 @@ Für den Betriebs-Admin einer Instanz.
 
 - [Navigation einrichten](navigation.md)
 
+## Dashboards
+
+- [Dashboards der Rollen](dashboards.md)
+
 ## Benachrichtigungskanäle
 
 Folgt mit Cockpit 2.0.

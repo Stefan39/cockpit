@@ -329,12 +329,15 @@ describe.skipIf(!datenbankUrl)('Modul „KI-Verbrauch": Ansichtstyp kennzahlen (
     });
   });
 
+  // Die Karte steht seit COPI-259 im Widget der Modulübersicht, das das Dashboard nachlädt.
+  const WIDGET = '/widget/ki-verbrauch.uebersicht';
+
   describe('Übersicht', () => {
     it('zeigt dem Betreuer die Karte mit den Kosten des Monats, dem Vormonat und dem Link aufs Modul', async () => {
       await einspielen();
       await verbrauchMelden();
 
-      const { html } = await seite('/');
+      const { html } = await seite(WIDGET);
 
       expect(html).toContain('Kosten im September');
       expect(html).toContain('7,00\u00a0€');
@@ -346,7 +349,7 @@ describe.skipIf(!datenbankUrl)('Modul „KI-Verbrauch": Ansichtstyp kennzahlen (
       await einspielen();
       await intern('/intern/verbrauch', EINTRAG);
 
-      const { html } = await seite('/');
+      const { html } = await seite(WIDGET);
 
       expect(html).toContain('dienst-gelb');
       expect(html).toContain('1 Einsätze ohne Wechselkurs');
@@ -354,10 +357,10 @@ describe.skipIf(!datenbankUrl)('Modul „KI-Verbrauch": Ansichtstyp kennzahlen (
 
     it('zeigt die Karte niemandem, der das Modul nicht sehen darf, und nicht ohne uebersicht im Block', async () => {
       await einspielen();
-      expect((await seite('/', 'betriebs_admin')).html).not.toContain('Kosten im');
+      expect((await seite(WIDGET, 'betriebs_admin')).html).not.toContain('Kosten im');
 
       await einspielen(BLOCK_YAML.slice(0, BLOCK_YAML.indexOf('  uebersicht:')));
-      expect((await seite('/', 'betreuer')).html).not.toContain('Kosten im');
+      expect((await seite(WIDGET, 'betreuer')).html).not.toContain('Kosten im');
     });
   });
 });

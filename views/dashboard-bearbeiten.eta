@@ -1,0 +1,114 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Ein Dashboard bearbeiten (COPI-259, E2): je Widget eine Karte im Raster mit Formularen für Hoch, Runter, Größe und
+  Entfernen — alles klassische POSTs, ohne Skript bedienbar. Mit Skript (`dashboard.js`, `ziehenVerdrahten`) lässt sich eine
+  Karte auf eine andere ziehen; das sendet ihr Formular „verschieben" mit `nach` = Zielposition. Lädt keine Widget-Daten.
+  Darunter der Katalog des Zielkreises (`katalog`: Gruppen mit `titel` und `eintraege`), Teilen (nur ein eigenes
+  Dashboard) und Entfernen. Angaben: `dashboard` (`id`, `titel`, `art`, `rolle`, `geteiltMit`), `widgets` (`id`, `titel`,
+  `groesse`, `position`, `groessen`), `katalog`, `groessen`, `rollen` (`wert`, `name`), optional `meldung`.
+*/%>
+<% const d = it.dashboard; const basis = '/dashboard/' + d.id; %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: basis, ziel: d.titel } }) %>
+<div class="dashboard">
+  <% if (it.meldung) { %>
+  <%~ include('partials/hinweis', { art: 'fehler', text: it.meldung }) %>
+  <% } %>
+  <div class="dashboard-kopf">
+    <h2><%= d.titel %></h2>
+    <span class="marke"><%= d.art === 'rolle' ? 'Dashboard der Rolle ' + d.rolle : 'Eigenes Dashboard' %></span>
+    <a href="<%= basis %>" class="knopf knopf-sekundaer">Fertig</a>
+  </div>
+  <% if (it.widgets.length === 0) { %>
+  <p class="hilfe">Noch kein Widget. Fügen Sie unten eines aus dem Katalog hinzu.</p>
+  <% } else { %>
+  <ol class="dashboard-raster" aria-label="Widgets in Reihenfolge">
+    <% for (const w of it.widgets) { %>
+    <li class="widget widget-<%= w.groesse %> widget-karte" data-ziehen data-position="<%= w.position %>" draggable="true">
+      <h3 class="agent-name"><%= w.titel %></h3>
+      <p class="hilfe">Position <%= w.position + 1 %> · Größe <%= w.groesse %></p>
+      <form method="post" action="<%= basis %>/widget/<%= w.id %>" data-verschieben hidden>
+        <input type="hidden" name="aktion" value="verschieben" />
+        <input type="hidden" name="nach" value="<%= w.position %>" />
+        <button type="submit" tabindex="-1">Verschieben</button>
+      </form>
+      <div class="knopf-reihe">
+        <% for (const [aktion, text, gesperrt] of [['hoch', 'Nach vorn', w.position === 0], ['runter', 'Nach hinten', w.position === it.widgets.length - 1]]) { %>
+        <form method="post" action="<%= basis %>/widget/<%= w.id %>">
+          <input type="hidden" name="aktion" value="<%= aktion %>" />
+          <button type="submit" class="knopf knopf-sekundaer"<% if (gesperrt) { %> disabled<% } %> aria-label="<%= text %>: <%= w.titel %>"><%= text %></button>
+        </form>
+        <% } %>
+        <form method="post" action="<%= basis %>/widget/<%= w.id %>">
+          <input type="hidden" name="aktion" value="entfernen" />
+          <button type="submit" class="knopf knopf-sekundaer" aria-label="Entfernen: <%= w.titel %>">Entfernen</button>
+        </form>
+      </div>
+      <form method="post" action="<%= basis %>/widget/<%= w.id %>" class="knopf-reihe">
+        <input type="hidden" name="aktion" value="groesse" />
+        <label for="groesse-<%= w.id %>" class="sr-only">Größe: <%= w.titel %></label>
+        <select id="groesse-<%= w.id %>" name="groesse" class="eingabe">
+          <% for (const g of w.groessen) { %>
+          <option value="<%= g %>"<% if (g === w.groesse) { %> selected<% } %>><%= g %></option>
+          <% } %>
+        </select>
+        <button type="submit" class="knopf knopf-sekundaer" aria-label="Größe übernehmen: <%= w.titel %>">Größe übernehmen</button>
+      </form>
+    </li>
+    <% } %>
+  </ol>
+  <% } %>
+  <section class="formular" aria-labelledby="katalog-titel">
+    <h2 id="katalog-titel">Widget hinzufügen</h2>
+    <% if (it.katalog.length === 0) { %>
+    <p class="hilfe">Für den Kreis, der dieses Dashboard sieht, gibt es kein Widget.</p>
+    <% } else { %>
+    <form method="post" action="<%= basis %>/widget" class="formular">
+      <div class="feld">
+        <label for="katalog-schluessel">Widget</label>
+        <select id="katalog-schluessel" name="schluessel" class="eingabe">
+          <% for (const gruppe of it.katalog) { %>
+          <optgroup label="<%= gruppe.titel %>">
+            <% for (const eintrag of gruppe.eintraege) { %>
+            <option value="<%= eintrag.schluessel %>"><%= eintrag.titel %></option>
+            <% } %>
+          </optgroup>
+          <% } %>
+        </select>
+      </div>
+      <div class="feld">
+        <label for="katalog-groesse">Größe</label>
+        <select id="katalog-groesse" name="groesse" class="eingabe">
+          <option value="">Standard des Widgets</option>
+          <% for (const g of it.groessen) { %>
+          <option value="<%= g %>"><%= g %></option>
+          <% } %>
+        </select>
+      </div>
+      <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Hinzufügen' }) %></div>
+    </form>
+    <p class="hilfe">Der Katalog zeigt nur Widgets, die jeder sehen darf, der dieses Dashboard sieht.</p>
+    <% } %>
+  </section>
+  <% if (d.art === 'eigenes') { %>
+  <section class="formular" aria-labelledby="teilen-titel">
+    <h2 id="teilen-titel">Teilen</h2>
+    <form method="post" action="<%= basis %>/teilen" class="formular">
+      <fieldset class="feld">
+        <legend>Mit diesen Rollen teilen</legend>
+        <% for (const rolle of it.rollen) { %>
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="teilen-<%= rolle.wert %>" name="rollen[]" value="<%= rolle.wert %>"<% if (d.geteiltMit.includes(rolle.wert)) { %> checked<% } %> />
+          <label for="teilen-<%= rolle.wert %>"><%= rolle.name %></label>
+        </div>
+        <% } %>
+      </fieldset>
+      <p class="hilfe">Wer ein Widget nicht sehen darf, sieht es auch auf einem geteilten Dashboard nicht.</p>
+      <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Teilen speichern', art: 'sekundaer' }) %></div>
+    </form>
+  </section>
+  <% } %>
+  <form method="post" action="<%= basis %>/entfernen" class="knopf-reihe">
+    <button type="submit" class="knopf knopf-sekundaer">Dashboard entfernen<span class="sr-only">: <%= d.titel %></span></button>
+  </form>
+</div>
+<script type="module" src="/dashboard.js"></script>

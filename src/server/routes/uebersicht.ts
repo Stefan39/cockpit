@@ -2,25 +2,20 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { standText } from '../../chat/ansicht.js';
 import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
-import { dashboardAnsicht } from '../../module/uebersicht-karten.js';
-import { dashboardModuleLesen, kennzahlenKartenLesen } from '../../module/uebersicht-lesen.js';
 import { betreuerUebersicht, kundenUebersicht } from '../../status/uebersicht.js';
 import { betreuerWachenLesen, kundenWachenLesen } from '../../status/uebersicht-speicher.js';
-import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../../status/meldungen-speicher.js';
-import { meldungenAnsicht } from '../../status/meldungen.js';
 import { entscheidungAlsAufgabe, freigabeErlaubt, inHauptnavigation } from '../../module/block.js';
 import type { Meldung } from '../../module/liste-detail.js';
 import { offeneFreigaben } from '../../pipeline/freigaben.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
-import { modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { angemeldetMitFaktor, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { startDashboardLesen } from '../../dashboard/dashboard-speicher.js';
+import { dashboardBereich } from './dashboard.js';
 import { sichtbarePostfaecher } from '../../posteingang/lesen.js';
 import { modulQuelle } from '../../posteingang/posteingang.js';
 import { offeneZeilenLesen, standSichern } from '../../posteingang/posteingang-speicher.js';
 import { ZU_TUN_HOECHSTENS, zuTunAnsicht, type ZuTunModul, type ZuTunSpalte } from '../../posteingang/zu-tun.js';
 import { navigationFuerZugang } from '../navigation.js';
-
-/** Wie viele Meldungen die Übersicht zeigt, wie im Prototyp. */
-const LETZTE_MELDUNGEN = 3;
 
 export interface UebersichtAbhaengigkeiten {
   /** Ohne Datenbank zeigt die Seite den Leerzustand (Tests und Entwicklung ohne Datenbank). */
@@ -31,34 +26,24 @@ export interface UebersichtAbhaengigkeiten {
 }
 
 /**
- * Erste Seite der Informationsarchitektur (Architektur-Vorschlag Abschnitt 5, COPI-37): ein Satz Klartext-
- * Status, die Kacheln der Wachen und, was ein Mensch tun muss.
+ * Die erste Seite (COPI-37, seit COPI-259 das Start-Dashboard): oben die Statuskarte und die Kacheln der Wachen, darunter
+ * „Zu tun", dann das
+ * Start-Dashboard des Kontos (`startDashboardLesen`: eigene Wahl → Dashboard der Rolle → Kern-Standard) als Raster aus
+ * Platzhaltern, die `assets/js/dashboard.js` einzeln füllt (`dashboardBereich` in `dashboard.ts`). Was früher sonst fest
+ * auf dieser Seite stand — „Letzte Meldungen", die Bereiche und Kennzahlen-Karten der Module — sind jetzt Widgets
+ * (`widgets.ts`) und kommen aus dem Dashboard. Die Kacheln der Wachen bleiben oben, weil die Kundensicht sonst kein Widget
+ * für sie hat (`kern.server-zustand` verlangt `technik_sehen`); zeigt das Dashboard dieses Widget, entfallen sie oben.
  *
- * **Zwei Sichten auf dieselben Daten.** Der Betreuer (Recht `rohbefunde_sehen`) sieht jede Wache mit ihrem
- * Rohbefund. Alle anderen — Betriebs-Admin, Mitarbeiter, ein Konto mit unbekannter Rolle — bekommen die
- * Kundensicht: **nur** kundensichtbare Befunde mit ihrem Klartext. Der Unterschied liegt schon in der
- * Abfrage (`uebersicht-speicher.ts`), nicht erst in der Vorlage: die Kundensicht lädt keinen Rohbefund.
- * Im Zweifel sieht ein Konto weniger.
+ * **Zwei Sichten auf dieselben Daten.** Die Statuskarte rechnet für den Betreuer (Recht `rohbefunde_sehen`) über jede
+ * Wache, für alle anderen nur über kundensichtbare Befunde; ebenso die Kacheln. Der Unterschied liegt schon in der Abfrage
+ * (`uebersicht-speicher.ts`): die Kundensicht lädt keinen Rohbefund. Die Widgets prüfen ihre Rechte selbst.
  *
- * **Dashboard (COPI-81).** Sieht der Zugang mindestens ein aktives Modul mit `uebersicht:` (dieselbe Regel wie
- * die Modulseiten), wird die Seite ein Dashboard: Zustandsband, Kennzahlen, Kartenraster je Modul, Wochendiagramm
- * und „Letzte Meldungen"; die Wachen-Kacheln zeigt dann nur noch der Betreuer („Alle Wachen · nur Betreuer"). Ohne
- * ein solches Modul bleibt die Seite genau wie bisher.
- *
- * **Kennzahlen-Karten (COPI-98).** Ein Modul mit `ansicht: kennzahlen` und `uebersicht:` zeigt je eine Karte: den
- * Hauptwert des laufenden Monats, den Vormonat und die letzten 30 Tage. Diese Karten tragen keinen Zustand und zählen
- * deshalb nicht in Zustandsband, Kennzahlen und Wochendiagramm des Dashboards.
- *
- * **Zu tun (COPI-122).** Über allem anderen (nach Statuszeile und Kennzahlen) die Reihe „Zu tun": je angeheftetem
- * Modul mit `posteingang:` die offenen Zeilen, die ungelesenen Nachrichten und die wartenden Freigaben
- * (`posteingang/zu-tun.ts`) — mit und ohne Dashboard, denn Arbeit gibt es auch ohne Karten. Sie braucht den Posteingang
- * des Zugangs; ohne (keine Sitzung samt zweitem Faktor) fehlt sie. Scheitert das Lesen, fehlt nur sie.
- * Dazu (COPI-183) die Spalte „PR-Freigaben" mit den offenen Freigaben der Dev-Pipeline: nur mit `technik_sehen` (der
- * Betreuer) gelesen und nur, wenn es welche gibt.
+ * **Zu tun (COPI-122).** Je angeheftetem Modul mit `posteingang:` die offenen Zeilen, die ungelesenen Nachrichten und
+ * die wartenden Freigaben (`posteingang/zu-tun.ts`), dazu (COPI-183) die offenen PR-Freigaben der Dev-Pipeline, nur mit
+ * `technik_sehen`. Ohne Posteingang (keine Sitzung samt zweitem Faktor) fehlt sie; scheitert das Lesen, fehlt nur sie.
  *
  * Die Rolle kommt aus der Datenbank (`zugangLesen`), nicht aus der Sitzung: eine Herabstufung wirkt sofort.
- * Die Seite ist rollenabhängig und deshalb `no-store`. Sie lädt nicht selbst nach: die Aktualisierung in
- * Echtzeit kommt mit E4 (SSE), bis dahin genügt ein Neuladen.
+ * Die Seite ist rollenabhängig und deshalb `no-store`. Ohne Datenbank zeigt sie den Leerzustand.
  */
 /** Die Reihe „Zu tun" (siehe Kopf); leer ohne Posteingang oder wenn das Lesen scheitert. */
 async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldung): Promise<ZuTunSpalte[]> {
@@ -92,42 +77,33 @@ async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldu
   }
 }
 
+/** Die Quelle des Widgets, das die Kacheln der Wachen schon zeigt (`kern.server-zustand`). */
+const SERVER_ZUSTAND_QUELLE = '/widget/kern.server-zustand';
+
 export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: UebersichtAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt } = abhaengigkeiten;
 
   app.get('/', async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
     const sicht = zugang && hatRecht(zugang, 'rohbefunde_sehen') ? 'betreuer' : 'kunde';
-    const module = pool && zugang ? await dashboardModuleLesen(pool, zugang, jetzt(), request.log) : [];
-    const dashboard = module.length > 0 ? dashboardAnsicht(module, jetzt()) : undefined;
-    // Im Dashboard braucht die Kundensicht die Wachen nicht mehr: sie lädt sie dann gar nicht erst.
-    const uebersicht =
-      sicht === 'betreuer'
-        ? betreuerUebersicht(pool ? await betreuerWachenLesen(pool) : [], jetzt())
-        : dashboard === undefined
-          ? kundenUebersicht(pool ? await kundenWachenLesen(pool) : [], jetzt())
-          : undefined;
-
-    // „Letzte Meldungen" (COPI-43): dieselben Wechsel wie die Seite Meldungen, dieselbe Trennung je Sicht.
-    const letzte = { art: undefined, suche: undefined, anzahl: LETZTE_MELDUNGEN };
-    const meldungen = pool ? await (sicht === 'betreuer' ? betreuerMeldungenLesen : kundenMeldungenLesen)(pool, letzte) : [];
-
-    // Kennzahlen-Module (COPI-98) melden je eine Karte an — unabhängig davon, ob es ein Dashboard gibt.
-    const kennzahlenKarten = pool && zugang ? await kennzahlenKartenLesen(pool, zugang, jetzt(), request.log) : [];
+    // Die Statuskarte (COPI-37): dieselbe Trennung je Sicht wie bisher — die Kundensicht lädt keinen Rohbefund.
+    const { status, kacheln } =
+      sicht === 'betreuer' ? betreuerUebersicht(pool ? await betreuerWachenLesen(pool) : [], jetzt()) : kundenUebersicht(pool ? await kundenWachenLesen(pool) : [], jetzt());
     const zuTun = pool && zugang ? await zuTunLesen(pool, zugang, jetzt(), request.log) : [];
+    const bereich = pool && angemeldetMitFaktor(zugang) ? await dashboardBereich(pool, zugang, await startDashboardLesen(pool, zugang), '/') : undefined;
+    // Zeigt das Dashboard die Wachen schon (Widget „Server-Zustand"), stehen sie nicht noch einmal oben.
+    const wachenImDashboard = bereich?.widgets.some((widget) => widget.src.startsWith(SERVER_ZUSTAND_QUELLE)) === true;
 
     const html = await app.render('uebersicht.eta', {
       titel: 'Übersicht',
       sicht,
-      uebersicht,
-      dashboard,
-      kennzahlenKarten,
+      status,
+      kacheln: wachenImDashboard ? [] : kacheln,
       zuTun,
-      kennzahlenStand: standText(jetzt()),
+      bereich,
       // Sichtbarer Stand der Seite, die sich selbst neu lädt (COPI-105).
       stand: standText(jetzt()),
       nav: navigationFuerZugang('dashboard', zugang, request.url),
-      letzteMeldungen: meldungenAnsicht(meldungen, jetzt()),
     });
     reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });

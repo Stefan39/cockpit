@@ -16,7 +16,7 @@ import type { FastifyInstance } from 'fastify';
 const SKRIPT_ORDNER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'assets', 'js');
 
 /** Ein Browser-Skript aus `assets/js`, beim Start gelesen: fehlt die Datei im Image, startet die Anwendung nicht. */
-export function skriptLesen(datei: 'passkey.js' | 'chat.js' | 'pwa.js' | 'sw.js' | 'erscheinungsbild.js'): string {
+export function skriptLesen(datei: 'passkey.js' | 'chat.js' | 'pwa.js' | 'sw.js' | 'erscheinungsbild.js' | 'dashboard.js'): string {
   return readFileSync(path.join(SKRIPT_ORDNER, datei), 'utf8');
 }
 

@@ -2,6 +2,10 @@
 
 [Zurück zum Handbuch](../README.md)
 
+> **Seit Cockpit 2.0 (COPI-259)** ist die Startseite `/` Ihr Start-Dashboard aus Widgets: oben weiter die Statuskarte
+> und die Kacheln der Wachen (unten beschrieben), darunter „Zu tun" und das Raster. „Letzte Meldungen" (jetzt fünf) und die
+> Karten der Module sind Widgets geworden. Wie Sie Dashboards anlegen, ordnen und teilen: [Dashboards](dashboards.md).
+
 ## Übersicht (Epic E3, COPI-37)
 
 Die Startseite `/` ist aufgebaut wie im Prototyp (seit COPI-43): oben ein Satz zum Betrieb mit dem Text dazu und bei
@@ -48,9 +52,14 @@ Getestet in `test/status-uebersicht.test.ts` (die reinen Funktionen), `test/stat
 
 ### Dashboard aus Modul-Karten (COPI-81)
 
+> **Seit COPI-259** ist die Übersicht eines Moduls ein Widget (`<modul>.uebersicht`), das auf einem Dashboard steht. Das
+> Kartenraster, die Bänder und die Messwerte unten gelten dort unverändert. Zustandsband, die vier Kennzahlen, das
+> Wochendiagramm und „Alle Wachen · nur Betreuer" gibt es auf `/` nicht mehr: die Statuskarte steht oben, die Wachen des
+> Betreuers zeigt das Widget „Server-Zustand".
+
 Sieht ein Zugang mindestens ein aktives Modul mit dem Abschnitt `uebersicht:` im `cockpit:`-Block (Vertrag:
-`docs/modul-vertrag.md`; dieselbe Sichtbarkeit wie die Modulseiten), wird `/` ein Dashboard. Ohne ein solches Modul
-bleibt die Seite genau wie oben beschrieben.
+`docs/modul-vertrag.md`; dieselbe Sichtbarkeit wie die Modulseiten), wurde `/` bis COPI-259 ein Dashboard. Ohne ein
+solches Modul blieb die Seite genau wie oben beschrieben.
 
 - **Aufbau:** „Stand: heute, 10:02", das **Zustandsband** (die Statuskarte mit `band`: „1 Störung, 1 Hinweis" oder
   „Alles in Ordnung", die Kurztexte der roten und gelben Karten, „Jetzt ansehen" zur schlimmsten Karte bzw. — wenn

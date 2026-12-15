@@ -221,17 +221,17 @@ describe.skipIf(!datenbankUrl)('Beispiel-Modul „Server & Dienste": Übereinsti
       expect([...(await seite(url, 'betreuer')).matchAll(/data-aktualisieren="(\d+)"/g)].map((m) => m[1])).toEqual(['60']);
     });
 
-    it('verlinkt die Karten der Übersicht mit ihrer Herkunft (COPI-100)', async () => {
-      const html = await seite('/', 'betreuer');
+    it('verlinkt die Karten der Übersicht mit ihrer Herkunft (COPI-100), seit COPI-259 im Widget', async () => {
+      const html = await seite('/widget/server-zustand.uebersicht', 'betreuer');
       expect(html).toContain('href="/module/server-zustand/platte?von=uebersicht"');
       expect(rueckwege(html)).toEqual([]);
     });
 
     it.each(['betriebs_admin', 'betreuer'] as const)('zeigt %s Wert und Kurve aus den kundensichtbaren Befunden, nie einen internen', async (rolle) => {
-      for (const url of ['/', '/module/server-zustand']) {
+      for (const url of ['/', '/widget/server-zustand.uebersicht', '/module/server-zustand']) {
         const html = await seite(url, rolle);
         // Auf der Übersicht steht eine grüne Karte seit COPI-122 nur als Chip: Wert und Kurve zeigt die Modulseite.
-        if (url !== '/') {
+        if (url.startsWith('/module/')) {
           expect(html).toContain('messwert-wert-gruen">86</span>');
           expect(html).toMatch(/aria-label="Plattenplatz, letzte (24 Stunden|7 Tage): 80 – 86 %, aktuell 86 %"/);
         }

@@ -43,6 +43,7 @@ HEAD verhält sich wie GET.
 | `GET /icons/:datei` | erreichbar | erreichbar | erreichbar |
 | `GET /favicon.ico` | erreichbar | erreichbar | erreichbar |
 | `GET /pwa.js` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /dashboard.js` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /push/abo` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /push/abmelden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /push/geraete/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -114,6 +115,16 @@ HEAD verhält sich wie GET.
 | `GET /posteingang` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /posteingang/gelesen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /widget/:schluessel` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /dashboard/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /dashboard/:id/bearbeiten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/start` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/:id/widget` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/:id/widget/:wid` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/:id/teilen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/dashboards` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/dashboards` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /anmelden` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `POST /anmelden` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `GET /anmelden/code` | erreichbar | → `/zwei-faktor` | erreichbar |
@@ -203,3 +214,11 @@ Wahl, solange es sie noch sieht, sonst mit dem Dashboard seiner Rolle, sonst mit
 (`src/dashboard/kern-standard.ts`). Der Kern-Standard hält je Rolle nur Kern-Widgets; die Übersichten der sichtbaren
 Bestandsmodule hängt er erst beim Lesen an (Betriebs-Admin und Mitarbeiter). Welche Widgets eines Dashboards erscheinen,
 entscheidet immer der Widget-Katalog des Kontos: ein Recht steht nie im Dashboard.
+
+Die Seiten dazu (COPI-259, `src/server/routes/dashboard.ts`): `GET /` und `GET /dashboard/:id` zeigen je sichtbarem
+Widget einen Platzhalter, den `/dashboard.js` einzeln über `GET /widget/:schluessel?w=` füllt (Zeitlimit 10 s, bei 404
+fällt der Platzhalter weg). Bearbeiten (`GET /dashboard/:id/bearbeiten` und die `POST`-Routen darunter) darf bei einem
+eigenen Dashboard nur der Besitzer, bei einem Rollen-Dashboard, wer `erscheinungsbild_aendern` hat; alles andere — fremd,
+nur geteilt, gelöscht, keine Zahl — bekommt dieselbe neutrale 404. Ein Schlüssel außerhalb des Katalogs des Zielkreises
+und eine unbekannte Größe geben 422. `aktion=einstellen` wird angenommen und ändert nichts, solange kein Widget
+Einstellungen erklärt. Rollen-Dashboards legt `POST /verwaltung/system/dashboards` als Kopie des Kern-Standards an.

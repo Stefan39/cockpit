@@ -1,0 +1,30 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Dashboards (COPI-259, E4): je Rolle ihr Dashboard. Gibt es keins, startet die Rolle mit dem
+  Kern-Standard; „Anlegen" kopiert ihn in ein Dashboard der Rolle, das sich dann bearbeiten lässt. Angaben: `rollen`
+  (`wert`, `name`, `dashboard` mit `titel`, `href`, `widgets` oder `undefined`), optional `meldung`.
+*/%>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<% if (it.meldung) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.meldung }) %>
+<% } %>
+<p class="hilfe">Das Dashboard einer Rolle sieht jedes Konto dieser Rolle, solange es kein anderes als Start gewählt hat. Ohne Dashboard gilt der Kern-Standard der Rolle.</p>
+<ul class="konten">
+  <% for (const rolle of it.rollen) { %>
+  <li class="konto" id="rolle-<%= rolle.wert %>">
+    <div class="konto-kopf">
+      <h2 class="agent-name"><%= rolle.name %></h2>
+      <span class="marke"><%= rolle.dashboard ? rolle.dashboard.widgets + ' Widgets' : 'Kern-Standard' %></span>
+    </div>
+    <% if (rolle.dashboard) { %>
+    <p><%= rolle.dashboard.titel %></p>
+    <div class="knopf-reihe"><a href="<%= rolle.dashboard.href %>" class="knopf knopf-sekundaer">Bearbeiten<span class="sr-only">: Dashboard <%= rolle.name %></span></a></div>
+    <% } else { %>
+    <form method="post" action="/verwaltung/system/dashboards" class="knopf-reihe">
+      <input type="hidden" name="rolle" value="<%= rolle.wert %>" />
+      <button type="submit" class="knopf knopf-sekundaer">Anlegen<span class="sr-only">: Dashboard <%= rolle.name %></span></button>
+    </form>
+    <% } %>
+  </li>
+  <% } %>
+</ul>

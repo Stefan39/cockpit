@@ -37,6 +37,7 @@ import { zugangLesenMitFreigaben } from '../freigaben/zugang.js';
 import { registriereFreigabenRouten } from './routes/freigaben.js';
 import { registerMeldungenRoute } from './routes/meldungen.js';
 import { registriereWidgetRoute } from './routes/widget.js';
+import { registriereDashboardRouten } from './routes/dashboard.js';
 import { zugangLesenMitPosteingang } from '../posteingang/lesen.js';
 import { registriereBenachrichtigungenRoute } from './routes/benachrichtigungen.js';
 import { registrierePosteingangRouten } from './routes/posteingang.js';
@@ -351,6 +352,8 @@ export function buildApp(
     registriereBenachrichtigungenRoute(app, { pool, zugangLesen, jetzt });
     // Die Widgets der Dashboards (COPI-259): je eines als Fragment, Rechte im Handler.
     registriereWidgetRoute(app, { pool, zugangLesen, jetzt });
+    // Die Dashboards (COPI-259): ansehen, bearbeiten, teilen, Start wählen, Rollen-Dashboards unter Verwaltung.
+    registriereDashboardRouten(app, { pool, zugangLesen });
     // Der Chat (COPI-53): ebenso nur mit Datenbank und Konto dahinter.
     registriereChatRouten(app, {
       pool,

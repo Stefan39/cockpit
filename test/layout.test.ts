@@ -137,60 +137,60 @@ const KENNZAHLEN_KARTE = kennzahlenKarte(
   20,
 );
 
+/** Ein Dashboard-Bereich (COPI-259): Auswahl, „Bearbeiten", „Als Start" und Platzhalter in drei Größen. */
+const DASHBOARD_BEREICH = {
+  titel: 'Mein <Dashboard>',
+  id: 7,
+  widgets: [
+    { src: '/widget/kern.meldungen-letzte?w=1', titel: 'Letzte Meldungen', groesse: '2x1' },
+    { src: '/widget/kern.agenten-status', titel: 'Agenten-Status', groesse: '1x1' },
+    { src: '/widget/lager.uebersicht?w=3', titel: 'Übersicht Lager', groesse: '3x2' },
+  ],
+  auswahl: [
+    { titel: 'Start', href: '/', aktuell: false },
+    { titel: 'Mein <Dashboard>', href: '/dashboard/7', aktuell: true },
+  ],
+  bearbeitenHref: '/dashboard/7/bearbeiten',
+  istStart: false,
+};
+
 const UEBERSICHT_KUNDE = {
   titel: 'Übersicht',
-  sicht: 'kunde',
-  kennzahlenKarten: [KENNZAHLEN_KARTE],
-  kennzahlenStand: 'heute, 16:10',
-  letzteMeldungen: [
-    { titel: 'Die Buchungen sind gerade nicht erreichbar.', farbe: 'rot', zeit: 'vor 1 Min.', meta: 'vor 1 Min. · Buchungs-Agent', intern: false },
-    { titel: 'Reinigungsplan bestätigt.', farbe: 'gruen', zeit: 'vor 3 Std.', meta: 'vor 3 Std. · Reinigung', intern: false },
-  ],
+  stand: 'heute, 16:10',
   nav: navBeispiel('dashboard'),
-  uebersicht: {
-    status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'Die Buchungen sind gerade nicht erreichbar.' },
-    kacheln: [
-      { name: 'Buchungs-Agent', farbe: 'rot', statusWort: 'Störung', text: 'Die Buchungen sind gerade nicht erreichbar.', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false },
-      { name: 'Reinigung', farbe: 'gelb', statusWort: 'Achtung', text: 'Alles läuft.', geprueft: 'vor 3 Tagen geprüft', ueberfaellig: true },
-      { name: 'Bereich', farbe: 'gruen', statusWort: 'Läuft', text: 'Alles läuft.', geprueft: 'gerade eben geprüft', ueberfaellig: false },
-    ],
-  },
+  status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'Die Buchungen sind gerade nicht erreichbar.' },
+  sicht: 'kunde',
+  kacheln: [
+    { name: 'Buchungs-Agent', farbe: 'rot', statusWort: 'Störung', text: 'Die Buchungen sind gerade nicht erreichbar.', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false },
+    { name: 'Reinigung', farbe: 'gelb', statusWort: 'Achtung', text: 'Alles läuft.', geprueft: 'vor 3 Tagen geprüft', ueberfaellig: true },
+  ],
+  zuTun: [],
+  bereich: DASHBOARD_BEREICH,
 };
 
-/** Dieselbe Übersicht in der Betreuersicht: mit Kennung, Rohbefund und der Angabe, ob der Kunde ihn sieht. */
+/** Die Übersicht des Betreuers: das Start-Dashboard ist der Kern-Standard (keine ID, also kein „Als Start"). */
 const UEBERSICHT_BETREUER = {
   titel: 'Übersicht',
-  sicht: 'betreuer',
-  letzteMeldungen: [{ titel: 'postgres beendet (Exit 137)', farbe: 'rot', zeit: 'vor 1 Min.', meta: 'vor 1 Min. · container', intern: true }],
   nav: navBeispiel('dashboard'),
-  uebersicht: {
-    status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'postgres beendet (Exit 137)' },
-    kacheln: [
-      { name: 'container', kennung: 'container', farbe: 'rot', statusWort: 'Störung', text: 'postgres beendet (Exit 137)', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false, kundensichtbar: false, kundenText: undefined },
-      { name: 'Buchungs-Agent', kennung: 'buchung', farbe: 'gruen', statusWort: 'Läuft', text: 'roh', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false, kundensichtbar: true, kundenText: 'Alles läuft.' },
-      { name: 'backup', kennung: 'backup', farbe: 'gelb', statusWort: 'Achtung', text: 'Noch kein Befund gemeldet.', geprueft: 'noch nie geprüft', ueberfaellig: true, kundensichtbar: undefined, kundenText: undefined },
-    ],
-  },
+  status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'postgres beendet (Exit 137)' },
+  bereich: { ...DASHBOARD_BEREICH, titel: 'Übersicht', id: undefined, bearbeitenHref: undefined, istStart: true, auswahl: [{ titel: 'Start', href: '/', aktuell: true }] },
 };
 
-/** Der Leerzustand der Übersicht. */
+/** Der Leerzustand der Übersicht: ohne Datenbank oder ohne Sitzung samt zweitem Faktor gibt es kein Dashboard. */
 const UEBERSICHT_LEER = {
   titel: 'Übersicht',
-  sicht: 'kunde',
-  letzteMeldungen: [],
   nav: navBeispiel('dashboard'),
-  uebersicht: { status: { farbe: 'leer', satz: 'Noch keine Meldungen', detail: 'Sobald der Betrieb meldet, erscheint hier der Stand.' }, kacheln: [] },
+  status: { farbe: 'leer', satz: 'Noch keine Meldungen', detail: 'Sobald der Betrieb meldet, erscheint hier der Stand.' },
 };
 
-/** Das Dashboard der Übersicht (COPI-81), aus der echten reinen Funktion: eine Störung, ein Hinweis, ein grüner Dienst. */
+/**
+ * Die Übersichten der Module (COPI-81, seit COPI-259 Widgets), aus der echten reinen Funktion: eine Störung, ein Hinweis,
+ * ein grüner Dienst; dazu „Zu tun" auf der Übersicht.
+ */
 const DASHBOARD_JETZT = new Date('2026-09-28T08:02:00.000Z');
 const UEBERSICHT_DASHBOARD = {
+  ...UEBERSICHT_BETREUER,
   kennzahlenKarten: [KENNZAHLEN_KARTE, { ...KENNZAHLEN_KARTE, kennung: 'zweites', verfuegbar: false }],
-  titel: 'Übersicht',
-  sicht: 'betreuer',
-  letzteMeldungen: [],
-  nav: navBeispiel('dashboard'),
-  uebersicht: UEBERSICHT_BETREUER.uebersicht,
   dashboard: dashboardAnsicht(
     [
       {
@@ -872,6 +872,36 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'sicherheit-codes.eta': { titel: 'Neue Ersatzcodes', nav: navBeispiel('konto'), ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
   'sicherheit-totp.eta': { titel: 'Authenticator-App einrichten', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Das Passwort ist nicht korrekt.' },
   'uebersicht.eta': UEBERSICHT_KUNDE,
+  // Dashboards (COPI-259)
+  'dashboard.eta': { titel: 'Mein Dashboard', nav: navBeispiel('dashboard'), bereich: DASHBOARD_BEREICH, meldung: 'Der Titel braucht 1 bis 60 Zeichen.' },
+  'dashboard-bearbeiten.eta': {
+    titel: 'Dashboard bearbeiten',
+    nav: navBeispiel('dashboard'),
+    dashboard: { id: 7, titel: 'Mein <Dashboard>', art: 'eigenes', rolle: undefined, geteiltMit: ['betrieb_mitarbeiter'] },
+    widgets: [
+      { id: 1, titel: 'Letzte Meldungen', groesse: '2x1', position: 0, groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'] },
+      { id: 2, titel: 'Agenten-Status', groesse: '1x1', position: 1, groessen: ['1x1', '2x1'] },
+    ],
+    katalog: [
+      { titel: 'Kern', eintraege: [{ schluessel: 'kern.meldungen-letzte', titel: 'Letzte Meldungen' }] },
+      { titel: 'Module', eintraege: [{ schluessel: 'lager.uebersicht', titel: 'Übersicht <Lager>' }] },
+    ],
+    groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'],
+    rollen: [
+      { wert: 'betreuer', name: 'Betreuer' },
+      { wert: 'betrieb_mitarbeiter', name: 'Mitarbeiter' },
+    ],
+    meldung: 'Diese Größe gibt es für das Widget nicht.',
+  },
+  'verwaltung-dashboards.eta': {
+    titel: 'Dashboards',
+    nav: navBeispiel('verwaltung'),
+    rollen: [
+      { wert: 'betreuer', name: 'Betreuer', dashboard: undefined },
+      { wert: 'betrieb_mitarbeiter', name: 'Mitarbeiter', dashboard: { titel: 'Dashboard <Mitarbeiter>', href: '/dashboard/3/bearbeiten', widgets: 2 } },
+    ],
+    meldung: 'Für die Rolle „Mitarbeiter“ gibt es schon ein Dashboard.',
+  },
   'zeitplan.eta': ZEITPLAN,
   'zugang-wiederherstellen.eta': {
     titel: 'Zugang wiederherstellen',
@@ -979,7 +1009,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
   it.each([
     ['Betreuersicht', UEBERSICHT_BETREUER],
     ['Leerzustand', UEBERSICHT_LEER],
-    ['Dashboard (COPI-81)', UEBERSICHT_DASHBOARD],
+    ['mit „Zu tun" (COPI-122)', UEBERSICHT_DASHBOARD],
   ])('uebersicht.eta rendert auch als %s mit dem Layout, ohne Inline-Stil und ohne Skript', async (_name, daten) => {
     const html = await app.render('uebersicht.eta', daten);
 
@@ -1029,8 +1059,24 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     expect(html).not.toContain('Buchungs-Agent');
   });
 
-  it('uebersicht.eta zeigt die Marke auf der übernommenen Dashboard-Karte, nur dort (COPI-85)', async () => {
-    const html = await app.render('uebersicht.eta', UEBERSICHT_DASHBOARD);
+  /** Ein Widget-Fragment (COPI-259) im Rahmen `partials/widget.eta`, wie `GET /widget/:schluessel` es rendert. */
+  const widgetFragment = (vorlage: string, daten: Record<string, unknown>) =>
+    app.render('partials/widget.eta', { schluessel: 'modul.uebersicht', titel: 'Modul', id: undefined, groesse: '2x1', fehler: false, vorlage, daten });
+
+  it.each([
+    ['dashboard-bereich', { abschnitt: UEBERSICHT_DASHBOARD.dashboard.abschnitte[0], eigenerKopf: true }],
+    ['team-liste', { liste: UEBERSICHT_DASHBOARD.dashboard.listen[0], eigenerKopf: true }],
+    ['kennzahlen-karte', { karte: KENNZAHLEN_KARTE, stand: 'heute, 16:10', eigenerKopf: true }],
+  ])('die Übersicht eines Moduls rendert als Widget %s ohne Inline-Stil und ohne Skript (COPI-81/98)', async (vorlage, daten) => {
+    const html = await widgetFragment(vorlage, daten);
+
+    expect(html).toContain('data-widget="modul.uebersicht"');
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+    expect(html).not.toMatch(/<script/i);
+  });
+
+  it('das Widget der Modulübersicht zeigt die Marke auf der übernommenen Karte, nur dort (COPI-85)', async () => {
+    const html = await widgetFragment('dashboard-bereich', { abschnitt: UEBERSICHT_DASHBOARD.dashboard.abschnitte[0], eigenerKopf: true });
 
     expect((html.match(/class="sperr-marke"/g) ?? []).length).toBe(1);
     expect(html).toMatch(/<\/svg>\s*übernommen · Stefan<\/span>/);
@@ -1363,6 +1409,8 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'benutzer-zurueckgesetzt.eta',
         'benutzer.eta',
         'chat.eta',
+        'dashboard-bearbeiten.eta',
+        'dashboard.eta',
         'einladung.eta',
         'einstellungen.eta',
         'freigabe-bestaetigen.eta',
@@ -1384,6 +1432,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'uebersicht.eta',
         'update-bestaetigen.eta',
         'update-hinweis.eta',
+        'verwaltung-dashboards.eta',
         'verwaltung-navigation.eta',
         'zeitplan.eta',
       ]);
