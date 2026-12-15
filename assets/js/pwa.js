@@ -37,7 +37,7 @@
  * 9. Die Schublade der Seitennavigation (COPI-259): unter `lg` liegt die Navigation links neben der Seite und ist zu. Der
  *    Menüknopf (`data-schublade-oeffnen`) öffnet sie (`aria-expanded`, Klasse `schublade-offen` am `body`); Esc, ein Klick
  *    auf den Hintergrund oder den Schließen-Knopf (`data-schublade-schliessen`) schließen sie, und der Fokus kehrt zum
- *    Menüknopf zurück; ohne Skript öffnet der Link `#schublade` sie per CSS `:target`, ein Wechsel über `lg` schließt sie. Am Desktop ist die Navigation immer da, der Knopf ausgeblendet.
+ *    Menüknopf zurück; ohne Skript öffnet der Link `#schublade` sie per CSS `:target`, ein Wechsel über `lg` schließt sie. Steht `#schublade` beim Laden in der Adresse, startet sie offen; jedes Schließen entfernt den Anker. Am Desktop ist die Navigation immer da, der Knopf ausgeblendet.
  *
  * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl`, `bereichOffen` und `schubladeVerdrahten` stehen einzeln bereit, damit
  * `test/pwa-skript.test.ts` sie ohne Browser prüfen kann.
@@ -413,11 +413,20 @@ export function schubladeVerdrahten(dokument) {
       dokument.querySelector('#schublade a[href]')?.focus();
     } else {
       dokument.body.classList.remove('schublade-offen');
+      // Steht `#schublade` in der Adresse, hielte `:target` sie offen: den Anker entfernen, ohne neuen Verlaufseintrag.
+      const fenster = dokument.defaultView;
+      if (fenster?.location.hash === '#schublade') {
+        fenster.history.replaceState(null, '', fenster.location.pathname + fenster.location.search);
+      }
       if (mitFokus) {
         knopf.focus();
       }
     }
   };
+  // Steht `#schublade` schon in der Adresse (Link vor dem Laden des Skripts, Neuladen, Zurück), ist sie offen: den Zustand angleichen.
+  if (dokument.defaultView?.location.hash === '#schublade') {
+    setzen(true);
+  }
   // Die Elemente sind ohne Skript Links auf `#schublade` bzw. `#` (CSS `:target`); mit Skript ersetzt `setzen` den Sprung.
   knopf.addEventListener('click', (ereignis) => {
     ereignis.preventDefault();

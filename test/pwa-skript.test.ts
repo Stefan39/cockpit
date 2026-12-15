@@ -154,7 +154,7 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     };
   }
 
-  function aufbau(mitKnopf = true) {
+  function aufbau(mitKnopf = true, startHash = '') {
     const protokoll: string[] = [];
     const knopf = element('knopf', protokoll);
     const hintergrund = element('hintergrund', protokoll);
@@ -173,9 +173,18 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     const klassen = new Set<string>();
     let taste: ((ereignis: { key: string }) => void) | undefined;
     const abfragen: string[] = [];
+    const ersetzt: string[] = [];
+    const location = { hash: startHash, pathname: '/seite', search: '?a=1' };
     let breitHoerer: ((ereignis: { matches: boolean }) => void) | undefined;
     const dokument: SchubladeDokument = {
       defaultView: {
+        location,
+        history: {
+          replaceState: (_zustand, _titel, adresse) => {
+            ersetzt.push(adresse);
+            location.hash = '';
+          },
+        },
         matchMedia: (abfrage) => {
           abfragen.push(abfrage);
           return {
@@ -193,7 +202,7 @@ describe('schubladeVerdrahten (COPI-259)', () => {
       },
     };
     schubladeVerdrahten(dokument);
-    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, taste: (key: string) => taste?.({ key }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
+    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, ersetzt, location, taste: (key: string) => taste?.({ key }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
   }
 
   it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
@@ -235,6 +244,29 @@ describe('schubladeVerdrahten (COPI-259)', () => {
 
     lage.breit(true);
     expect(lage.protokoll).toEqual([]);
+  });
+
+  it('startet offen, wenn #schublade in der Adresse steht, und entfernt den Anker beim Schließen (Escape und Schließen-Knopf)', () => {
+    for (const schliessen of [(l: ReturnType<typeof aufbau>) => l.taste('Escape'), (l: ReturnType<typeof aufbau>) => l.zu.klick()]) {
+      const lage = aufbau(true, '#schublade');
+      expect(lage.klassen.has('schublade-offen')).toBe(true);
+      expect(lage.knopf.attribute.get('aria-expanded')).toBe('true');
+      expect(lage.spalte.attribute.get('inert')).toBe('');
+
+      schliessen(lage);
+
+      expect(lage.klassen.has('schublade-offen')).toBe(false);
+      expect(lage.spalte.attribute.has('inert')).toBe(false);
+      expect(lage.ersetzt).toEqual(['/seite?a=1']);
+      expect(lage.location.hash).toBe('');
+    }
+  });
+
+  it('lässt fremde Anker beim Schließen stehen', () => {
+    const lage = aufbau(true, '#andere');
+    lage.knopf.klick();
+    lage.taste('Escape');
+    expect(lage.ersetzt).toEqual([]);
   });
 
   it('hält den Fokus in der offenen Schublade: Seite und Sprunglink inert, Schublade ein modaler Dialog', () => {

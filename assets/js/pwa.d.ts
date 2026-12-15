@@ -57,6 +57,8 @@ export interface SchubladeElement {
 
 /** Der Fenster-Teil, der die `lg`-Grenze meldet (`matchMedia`). */
 export interface SchubladeFenster {
+  readonly location: { readonly hash: string; readonly pathname: string; readonly search: string };
+  readonly history: { replaceState(zustand: null, titel: string, adresse: string): void };
   matchMedia(abfrage: string): { addEventListener(art: 'change', hoerer: (ereignis: { readonly matches: boolean }) => void): void };
 }
 
