@@ -17,6 +17,13 @@ describe('Regeln im Komponenten-CSS (COPI-259)', () => {
     expect(widgetRegel).not.toMatch(/\blg:/);
   });
 
+  it('richtet die Dienste-Karten im Widget nach der Zellenbreite, nicht nach dem Fenster', () => {
+    const widgetRegel = regel('.widget .dienste');
+    expect(widgetRegel).toContain('grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]');
+    expect(widgetRegel).not.toMatch(/\b(md|lg|xl):/);
+    expect(regel('.dienste')).toContain('xl:grid-cols-4');
+  });
+
   it('gibt den Darstellungs-Knöpfen auf „Mein Konto" die Farben der Inhaltsfläche, nicht der Sidebar', () => {
     const knopf = regel('.darstellung-inhalt .darstellung-knopf');
     expect(knopf).toMatch(/text-ink\b/);

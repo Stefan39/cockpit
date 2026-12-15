@@ -73,6 +73,7 @@ const SEITEN_PFAD: Readonly<Record<NavSeite, string>> = {
 };
 
 const HREF_DASHBOARD = '/';
+const DASHBOARD_SEITEN = '/dashboard';
 const HREF_VERWALTUNG = '/verwaltung';
 const HREF_KONTO = '/konto';
 const HREF_FREIGABEN = '/freigaben';
@@ -98,7 +99,7 @@ function unterPfad(pfad: string, wurzel: string): boolean {
 /** Wie gut ein Eintrag zum Pfad passt: die Länge des längsten passenden Präfixes, 0 ohne Treffer. */
 function trefferLaenge(href: string, pfad: string): number {
   if (href === HREF_DASHBOARD) {
-    return pfad === HREF_DASHBOARD ? 1 : 0;
+    return pfad === HREF_DASHBOARD || unterPfad(pfad, DASHBOARD_SEITEN) ? 1 : 0;
   }
   return Math.max(0, ...[href, ...(GEHOERT_ZU[href] ?? [])].filter((wurzel) => unterPfad(pfad, wurzel)).map((wurzel) => wurzel.length));
 }
@@ -130,7 +131,7 @@ function rohEintraege(zugang: Zugang | undefined): Roh[][] {
  */
 export function navigationFuerZugang(aktuell: NavSeite, zugang: Zugang | undefined, pfad?: string): Navigation {
   const seitenPfad = pfadOhneAbfrage(pfad ?? SEITEN_PFAD[aktuell]);
-    const dashboard: Roh = { text: 'Dashboard', href: HREF_DASHBOARD, zahl: undefined };
+  const dashboard: Roh = { text: 'Dashboard', href: HREF_DASHBOARD, zahl: undefined };
   const verwaltung: Roh | undefined = verwaltungSichtbar(zugang)
     ? { text: 'Verwaltung', href: HREF_VERWALTUNG, zahl: undefined, punkt: zugang.updateInstallierbar === true && hatRecht(zugang, 'technik_sehen') }
     : undefined;

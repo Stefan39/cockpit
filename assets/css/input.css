@@ -805,6 +805,11 @@
     @apply grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4;
   }
 
+  /* Im Widget zählt die Breite der Zelle, nicht die des Fensters (COPI-259): sonst brechen die Titel in ~170 px breiten Karten buchstabenweise um. */
+  .widget .dienste {
+    @apply grid-cols-[repeat(auto-fit,minmax(18rem,1fr))];
+  }
+
   /* Die ganze Karte ist ein Link: ohne Unterstreichung und Linkfarbe, der Fokus bleibt sichtbar (`:focus-visible` oben). */
   .dienst {
     @apply grid h-full content-start gap-2.5 rounded-[14px] border border-line bg-surface p-4 font-normal text-ink no-underline hover:border-field-line;

@@ -229,7 +229,9 @@ describe.skipIf(!datenbankUrl)('Betreuer-Zugriff auf Fachmodule (echte Datenbank
     });
 
     it('zeigt dem Mitarbeiter nichts und weist ihn ab', async () => {
-      expect((await seite('/verwaltung/betrieb/betreuung', MIA)).html).not.toContain('Betreuer-Zugriff');
+      const betreuung = await seite('/verwaltung/betrieb/betreuung', MIA);
+      expect(betreuung.status).toBe(404);
+      expect(betreuung.html).not.toContain('Betreuer-Zugriff');
       expect((await senden('/einstellungen/betreuer-zugriff', { kennung: 'auswahl', stufe: 'lesen' }, MIA)).status).toBe(404);
     });
 

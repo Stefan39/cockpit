@@ -89,7 +89,7 @@ export function pipelineSpalte(freigaben: readonly OffeneFreigabe[], jetzt: Date
     art: 'pipeline',
     titel: 'PR-Freigaben',
     symbol: 'haken',
-    zahl: String(freigaben.length),
+    zahl: freigaben.length > 0 ? String(freigaben.length) : undefined,
     zeilen: freigaben.slice(0, ZU_TUN_HOECHSTENS).map((freigabe) => {
       const runden = freigabe.runden === null ? 'Review-Runden unbekannt' : `${String(freigabe.runden)} Review-Runden`;
       return {

@@ -13,11 +13,10 @@
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.
  */
 import type { FastifyInstance } from 'fastify';
-import { hatRecht, ROLLE_BETREUER, type Zugang } from '../../auth/berechtigung.js';
-import { verwaltungSichtbar } from '../navigation.js';
-import { betreuungSenden, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
+import { hatRecht, type Zugang } from '../../auth/berechtigung.js';
+import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
+import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
 import { nichtGefunden } from './neutral.js';
-import { navigationFuerZugang } from '../navigation.js';
 
 export const VERWALTUNG_PFAD = '/verwaltung';
 
@@ -34,7 +33,6 @@ interface VerwaltungBereich {
 }
 
 const darfErscheinungsbild = (zugang: Zugang | undefined): boolean => zugang !== undefined && hatRecht(zugang, 'erscheinungsbild_aendern');
-const darfBetreuung = (zugang: Zugang | undefined): boolean => zugang !== undefined && (hatRecht(zugang, 'betreuer_zugriff_freigeben') || zugang.rolle === ROLLE_BETREUER);
 const darfBenutzer = (zugang: Zugang | undefined): boolean => zugang !== undefined && hatRecht(zugang, 'benutzer_sehen');
 
 /** Die Einträge, die das Konto aufrufen darf; ein Bereich ohne Eintrag entfällt. */

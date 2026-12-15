@@ -137,6 +137,11 @@ function zugriffHerkunft(stand: BetreuerZugriffStand, jetzt: Date): string {
   return `${wer}, ${zeitText(stand.am, jetzt)}`;
 }
 
+/** Wer die Seite Betreuung sieht: der Betriebs-Admin (ändert) und der Betreuer (liest) — Link und Seite fragen dasselbe. */
+export function darfBetreuung(zugang: Zugang | undefined): zugang is Zugang {
+  return zugang !== undefined && (hatRecht(zugang, 'betreuer_zugriff_freigeben') || zugang.rolle === ROLLE_BETREUER);
+}
+
 /**
  * Der Abschnitt Betreuer-Zugriff (COPI-134): je aktives Fachmodul die Stufe, die der Kunde dem Betreuer freigegeben hat.
  * Der Betriebs-Admin (Recht `betreuer_zugriff_freigeben`) ändert sie, der Betreuer sieht nur den Stand — was er sehen
@@ -144,10 +149,10 @@ function zugriffHerkunft(stand: BetreuerZugriffStand, jetzt: Date): string {
  * stehen nicht darin: die sieht der Betreuer immer.
  */
 async function betreuerZugriffAbschnitt(zugang: Zugang | undefined, pool: pg.Pool | undefined, jetzt: Date, hinweis: ZugriffHinweis | undefined) {
-  const aendern = zugang !== undefined && hatRecht(zugang, 'betreuer_zugriff_freigeben');
-  if (pool === undefined || zugang === undefined || !(aendern || zugang.rolle === ROLLE_BETREUER)) {
+  if (pool === undefined || !darfBetreuung(zugang)) {
     return undefined;
   }
+  const aendern = hatRecht(zugang, 'betreuer_zugriff_freigeben');
   const [module, staende] = await Promise.all([aktiveModule(pool), betreuerZugriffeLesen(pool)]);
   return {
     aendern,
