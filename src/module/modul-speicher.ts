@@ -16,7 +16,7 @@
  * **Prüfsumme und `block_roh`.** Beide stammen vom getrimmten Rohtext (führende/nachfolgende
  * Leerzeichen und ein Zeilenumbruch von der Standardeingabe sollen keine neue Version erzeugen, wenn
  * sich am Inhalt nichts geändert hat). Ist die Prüfsumme identisch mit der aktiven Version derselben
- * Kennung, entsteht keine neue Zeile — Meldung „unverändert", auch ohne Katalogprüfung: ein unverändert
+ * Kennung, entsteht keine neue Zeile — Meldung „unverändert“, auch ohne Katalogprüfung: ein unverändert
  * gemeldeter Block ändert nichts an dem, was schon geprüft und aktiv ist.
  *
  * `eingespielt_von`: die Kennung des Aufrufers, wie bei jedem anderen Server-Kommando (`akteur`,
@@ -28,8 +28,8 @@ import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
 import { kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
 import { fachVersionPruefen } from './fach-migration.js';
-import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
+import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
 import { katalogPruefen } from './registry.js';
 
 export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
@@ -70,7 +70,7 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
   let block: ModulBlock;
   let manifest: ModulManifest | undefined;
   if (eingabe.manifest !== undefined) {
-    // Die Invariante „nur geprüfte Manifeste in der Registry" gilt für jeden Aufrufer, nicht nur für das Server-Kommando.
+    // Die Invariante „nur geprüfte Manifeste in der Registry“ gilt für jeden Aufrufer, nicht nur für das Server-Kommando.
     const geprueft = manifestPruefen(eingabe.manifest);
     if (!geprueft.ok) {
       return { ok: false, grund: geprueft.grund };
@@ -203,7 +203,7 @@ export interface AktivesModul {
 }
 
 /**
- * Alle aktiven Module, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
+ * Alle aktiven Module ohne die Kennung `kern`, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
  * zwischengespeichert — die Registry lebt in der Datenbank, damit ein Modul-Update ohne Neustart wirkt
  * (ADR); ein Cache widerspräche genau dem.
  */
@@ -211,7 +211,8 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
   const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
     AKTIVE_MODULE_MIT_ZUGRIFF_SQL,
   );
-  return ergebnis.rows.map((zeile) => {
+  // Eine Zeile mit der Kennung des Kerns kann nur an `modulEinspielen` vorbei entstehen; sie ist kein Modul (die Registry meldet sie als fehlerhaft).
+  return ergebnis.rows.filter((zeile) => zeile.kennung !== KERN_KENNUNG).map((zeile) => {
     // Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die
     // Zeile an der Registry vorbei geschrieben wurde.
     const geprueft = modulBlockPruefen(zeile.block);

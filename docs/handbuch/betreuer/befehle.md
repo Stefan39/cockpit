@@ -40,7 +40,7 @@ genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur 
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
 Bedienung (auch ein fehlendes `DATABASE_URL`).
 
-**Manifest einspielen (COPI-258).** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
+**Manifest einspielen.** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
 Schlüssel `manifest: 1`, mit `ansicht`); Einzelheiten und Fehlermeldungen in `docs/modul-vertrag.md`. `module-auflisten`
 zeigt dazu die Spalte „Format".
 

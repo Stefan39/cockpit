@@ -3,16 +3,17 @@
  * in einer Form, egal ob ein Modul als `cockpit:`-Block (Bestand vor 1.9.0) oder mit Manifest eingespielt wurde.
  *
  * `registryLesen` liest bei jedem Aufruf frisch (nie zwischengespeichert, wie `aktiveModule`) und prüft jede Zeile für
- * sich: eine Zeile mit kaputtem Block oder Manifest landet in `fehlerhafte`, die übrigen Module bleiben. Es wirft nie
- * wegen einer einzelnen Zeile — anders als `aktiveModule`, das für die Bestandsaufrufer weiter wirft.
+ * sich: eine Zeile mit kaputtem Block oder Manifest oder mit der Kennung des Kerns landet in `fehlerhafte`, die übrigen
+ * Module bleiben. Es wirft nie wegen einer einzelnen Zeile — anders als `aktiveModule`, das bei einem kaputten Block für
+ * die Bestandsaufrufer weiter wirft und die Zeile `kern` auslässt. Beide lesen mit derselben Abfrage
+ * (`AKTIVE_MODULE_MIT_ZUGRIFF_SQL`).
  *
  * Die Lesefunktionen sind rein. **Sichtbarkeit** gilt nach der bestehenden Regel `modulZugriffErlaubt`
  * (`../sichtbarkeit.ts`), keiner zweiten: ein Modul, das der Zugang nicht sehen darf, steuert nichts bei. Ein Eintrag mit
- * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt in Etappe 1 mit dem
- * sichtbaren Modul (Rollen kommen in Etappe 2).
+ * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt mit dem sichtbaren Modul.
  *
  * Der Kern steuert Widgets (`kern.<kennung>`) für jeden Zugang mit Sitzung und zweitem Faktor und seine Ereignisse
- * bei; Menüeinträge hat er in Etappe 1 keine.
+ * bei; Menüeinträge hat er in dieser Registry keine.
  */
 import { hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';

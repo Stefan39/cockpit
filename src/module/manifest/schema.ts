@@ -22,6 +22,7 @@ import { parse as yamlParsen } from 'yaml';
 import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
 import { MODUL_ARTEN, modulBlockPruefen } from '../block.js';
+import { KERN_KENNUNG } from './kern.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
 export const MANIFEST_FORMAT = 1;
@@ -41,13 +42,10 @@ const AGENT_KENNUNG = /^[a-z0-9][a-z0-9_.-]{0,62}$/;
 const RECHT_KENNUNG = /^[a-z][a-z0-9_]{0,40}$/;
 const VIEW_NAME = /^v_modul_[a-z0-9_]{1,55}$/;
 
-/** Die Kennung, die dem Kern gehört (Menü, Rechte und Routen des Kerns). */
-const KERN_KENNUNG = 'kern';
-
 /** Die Meldung, wenn ein Modul die Kennung des Kerns trägt (Manifest und Block). */
-export const KERN_KENNUNG_MELDUNG = `Die Kennung „${KERN_KENNUNG}" gehört dem Kern, ein Modul darf sie nicht tragen.`;
+export const KERN_KENNUNG_MELDUNG = `Die Kennung „${KERN_KENNUNG}“ gehört dem Kern, ein Modul darf sie nicht tragen.`;
 
-const KENNUNG_TEXT = 'erwartet: Kleinbuchstaben, Ziffern und „-", beginnt mit Buchstabe oder Ziffer, höchstens 63 Zeichen.';
+const KENNUNG_TEXT = 'erwartet: Kleinbuchstaben, Ziffern und „-“, beginnt mit Buchstabe oder Ziffer, höchstens 63 Zeichen.';
 
 function text(min: number, max: number): z.ZodString {
   return z.string().trim().min(min).max(max);
@@ -59,7 +57,7 @@ const RELATIVER_PFAD = z
   .min(1)
   .max(200)
   .refine((pfad) => !pfad.startsWith('/') && !pfad.includes('\\') && !pfad.split('/').includes('..'), {
-    message: 'erwartet: ein relativer Pfad im Paket, ohne „..", ohne führenden „/".',
+    message: 'erwartet: ein relativer Pfad im Paket, ohne „..“, ohne führenden „/“.',
   });
 
 /** Die Quelle des Moduls: eine https- oder git+https-Adresse. */
@@ -108,14 +106,14 @@ const WIDGET_SCHEMA = z.strictObject({
   titel: text(1, 60),
   groessen: z.strictObject({ min: z.enum(WIDGET_GROESSEN), standard: z.enum(WIDGET_GROESSEN) }),
   recht: z.string().optional(),
-  quelle: z.strictObject({ view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_".') }),
+  quelle: z.strictObject({ view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_“.') }),
   einstellungen: z.array(EINSTELLUNG_SCHEMA).optional(),
 });
 
 export type ManifestWidget = z.infer<typeof WIDGET_SCHEMA>;
 
 const RECHT_SCHEMA = z.strictObject({
-  kennung: z.string().regex(RECHT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern und „_", beginnt mit einem Buchstaben, höchstens 41 Zeichen.'),
+  kennung: z.string().regex(RECHT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern und „_“, beginnt mit einem Buchstaben, höchstens 41 Zeichen.'),
   name: text(1, 60),
   beschreibung: text(1, 200),
 });
@@ -123,7 +121,7 @@ const RECHT_SCHEMA = z.strictObject({
 export type ManifestRecht = z.infer<typeof RECHT_SCHEMA>;
 
 const AGENT_SCHEMA = z.strictObject({
-  kennung: z.string().regex(AGENT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern, „_", „." und „-", höchstens 63 Zeichen.'),
+  kennung: z.string().regex(AGENT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern, „_“, „.“ und „-“, höchstens 63 Zeichen.'),
   name: text(1, 40),
   zweck: text(1, 200),
   vorlagen: z.array(RELATIVER_PFAD).max(20).optional(),
@@ -155,11 +153,11 @@ export const MANIFEST_SCHEMA = z
     manifest: z.literal(MANIFEST_FORMAT),
     kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
     name: text(1, 40),
-    version: z.string().refine((wert) => semverGueltig(wert) === wert, { message: 'erwartet: eine SemVer-Version wie „1.0.0".' }),
+    version: z.string().refine((wert) => semverGueltig(wert) === wert, { message: 'erwartet: eine SemVer-Version wie „1.0.0“.' }),
     lizenz: text(1, 60),
     herausgeber: text(1, 80),
     quelle: QUELLE.optional(),
-    kern: z.string().min(1).refine((wert) => semverBereichGueltig(wert) !== null, { message: 'erwartet: ein SemVer-Bereich wie „>=1.9.0".' }),
+    kern: z.string().min(1).refine((wert) => semverBereichGueltig(wert) !== null, { message: 'erwartet: ein SemVer-Bereich wie „>=1.9.0“.' }),
     art: z.enum(MODUL_ARTEN).default('fach'),
     gruppe: GRUPPE_SCHEMA,
     menue: z.array(MENUE_SCHEMA),
@@ -183,27 +181,27 @@ export const MANIFEST_SCHEMA = z
       melden(['code'], 'Code-Module brauchen den Installer (ab Cockpit 2.x).');
     }
     if (manifest.ansicht !== undefined && manifest.ansicht.kennung !== manifest.kennung) {
-      melden(['ansicht', 'kennung'], `Die Kennung des Blocks („${manifest.ansicht.kennung}") muss der des Manifests („${manifest.kennung}") gleichen.`);
+      melden(['ansicht', 'kennung'], `Die Kennung des Blocks („${manifest.ansicht.kennung}“) muss der des Manifests („${manifest.kennung}“) gleichen.`);
     }
     const ansichtArt = manifest.ansicht?.art ?? 'fach';
     if (manifest.ansicht !== undefined && ansichtArt !== manifest.art) {
-      melden(['ansicht', 'art'], `Die Art der ansicht („${ansichtArt}") muss der des Manifests („${manifest.art}") gleichen.`);
+      melden(['ansicht', 'art'], `Die Art der ansicht („${ansichtArt}“) muss der des Manifests („${manifest.art}“) gleichen.`);
     }
     manifest.rechte.forEach((recht, stelle) => {
       if ((RECHTE as readonly string[]).includes(recht.kennung)) {
-        melden(['rechte', stelle, 'kennung'], `Die Kennung „${recht.kennung}" ist ein Kernrecht und kann nicht neu deklariert werden.`);
+        melden(['rechte', stelle, 'kennung'], `Die Kennung „${recht.kennung}“ ist ein Kernrecht und kann nicht neu deklariert werden.`);
       }
     });
     const bekannteRechte = new Set<string>([...RECHTE, ...manifest.rechte.map((recht) => recht.kennung)]);
     const rechtPruefen = (liste: string, stelle: number, recht: string | undefined): void => {
       if (recht !== undefined && !bekannteRechte.has(recht)) {
-        melden([liste, stelle, 'recht'], `Das Recht „${recht}" ist weder ein Kernrecht noch in rechte deklariert.`);
+        melden([liste, stelle, 'recht'], `Das Recht „${recht}“ ist weder ein Kernrecht noch in rechte deklariert.`);
       }
     };
     const kennungGueltig = KENNUNG.test(manifest.kennung);
     manifest.menue.forEach((eintrag, stelle) => {
       if (kennungGueltig && !menuePfadGueltig(eintrag.pfad, manifest.kennung)) {
-        melden(['menue', stelle, 'pfad'], `erwartet: /module/${manifest.kennung}, gefolgt von Segmenten aus Kleinbuchstaben, Ziffern und „-".`);
+        melden(['menue', stelle, 'pfad'], `erwartet: /module/${manifest.kennung}, gefolgt von Segmenten aus Kleinbuchstaben, Ziffern und „-“.`);
       }
       rechtPruefen('menue', stelle, eintrag.recht);
     });
@@ -215,7 +213,7 @@ export const MANIFEST_SCHEMA = z
     manifest.ereignisse.forEach((ereignis, stelle) => {
       rechtPruefen('ereignisse', stelle, ereignis.recht);
       if (ereignis.schwere === 'sicherheit') {
-        melden(['ereignisse', stelle, 'schwere'], 'Die Schwere „sicherheit" ist dem Kern vorbehalten.');
+        melden(['ereignisse', stelle, 'schwere'], 'Die Schwere „sicherheit“ ist dem Kern vorbehalten.');
       }
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
@@ -224,7 +222,7 @@ export const MANIFEST_SCHEMA = z
     }
   });
 
-/** Der Pfad ist `/module/<kennung>` oder darunter, jedes weitere Segment aus Kleinbuchstaben, Ziffern und „-". */
+/** Der Pfad ist `/module/<kennung>` oder darunter, jedes weitere Segment aus Kleinbuchstaben, Ziffern und „-“. */
 function menuePfadGueltig(pfad: string, kennung: string): boolean {
   const basis = `/module/${kennung}`;
   if (pfad === basis) {
@@ -240,7 +238,7 @@ function eindeutigPruefen(eintraege: readonly { readonly kennung: string }[], pf
   const gesehen = new Set<string>();
   eintraege.forEach((eintrag, stelle) => {
     if (gesehen.has(eintrag.kennung)) {
-      melden([...pfad, stelle, 'kennung'], `Die Kennung „${eintrag.kennung}" kommt mehrfach vor.`);
+      melden([...pfad, stelle, 'kennung'], `Die Kennung „${eintrag.kennung}“ kommt mehrfach vor.`);
     }
     gesehen.add(eintrag.kennung);
   });
@@ -251,7 +249,7 @@ function groessePruefen(widget: ManifestWidget, stelle: number, melden: Melden):
   const [minBreite, minHoehe] = widget.groessen.min.split('x').map(Number);
   const [breite, hoehe] = widget.groessen.standard.split('x').map(Number);
   if ((breite ?? 0) < (minBreite ?? 0) || (hoehe ?? 0) < (minHoehe ?? 0)) {
-    melden(['widgets', stelle, 'groessen', 'standard'], `Die Standardgröße „${widget.groessen.standard}" darf nicht kleiner sein als das Minimum „${widget.groessen.min}".`);
+    melden(['widgets', stelle, 'groessen', 'standard'], `Die Standardgröße „${widget.groessen.standard}“ darf nicht kleiner sein als das Minimum „${widget.groessen.min}“.`);
   }
 }
 
@@ -261,16 +259,16 @@ function einstellungenPruefen(einstellungen: readonly ManifestEinstellung[], pfa
   einstellungen.forEach((einstellung, stelle) => {
     const hier = [...pfad, stelle];
     if (einstellung.typ === 'auswahl' && einstellung.optionen === undefined) {
-      melden([...hier, 'optionen'], `fehlt: die Einstellung „${einstellung.kennung}" ist eine Auswahl und braucht optionen.`);
+      melden([...hier, 'optionen'], `fehlt: die Einstellung „${einstellung.kennung}“ ist eine Auswahl und braucht optionen.`);
     }
     if (einstellung.typ !== 'auswahl' && einstellung.optionen !== undefined) {
-      melden([...hier, 'optionen'], `nur beim Typ „auswahl" möglich (Einstellung „${einstellung.kennung}").`);
+      melden([...hier, 'optionen'], `nur beim Typ „auswahl“ möglich (Einstellung „${einstellung.kennung}“).`);
     }
     if (einstellung.typ === 'secret' && einstellung.standard !== undefined) {
-      melden([...hier, 'standard'], `Die Einstellung „${einstellung.kennung}" ist ein Secret und darf keinen Standardwert tragen.`);
+      melden([...hier, 'standard'], `Die Einstellung „${einstellung.kennung}“ ist ein Secret und darf keinen Standardwert tragen.`);
     }
     if (einstellung.typ === 'auswahl' && einstellung.optionen !== undefined && einstellung.standard !== undefined && !einstellung.optionen.includes(String(einstellung.standard))) {
-      melden([...hier, 'standard'], `Der Standardwert der Einstellung „${einstellung.kennung}" muss eine der optionen sein.`);
+      melden([...hier, 'standard'], `Der Standardwert der Einstellung „${einstellung.kennung}“ muss eine der optionen sein.`);
     }
   });
 }
@@ -301,9 +299,14 @@ function fehlerBeschreiben(fehler: z.ZodError): string {
   const teile = new Set<string>();
   for (const issue of fehler.issues) {
     const pfad = issue.path.join('.');
+    if (issue.path[0] === 'manifest') {
+      // Vor jeder Heuristik: ein falsches `manifest:` ist immer eine Formatfrage, nie ein Typfehler.
+      teile.add(`manifest: unbekanntes Manifest-Format, dieser Kern liest nur Format ${MANIFEST_FORMAT}.`);
+      continue;
+    }
     if (issue.code === 'unrecognized_keys') {
       for (const name of issue.keys) {
-        teile.add(pfad === '' ? `unbekanntes Feld „${name}"` : `${pfad}.${name}: unbekanntes Feld`);
+        teile.add(pfad === '' ? `unbekanntes Feld „${name}“` : `${pfad}.${name}: unbekanntes Feld`);
       }
       continue;
     }

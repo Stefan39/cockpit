@@ -1,7 +1,7 @@
 # Handbuch
 
 Der Einstieg in die Dokumentation des Cockpits, gegliedert nach Zielgruppen. Kapitel ohne Inhalt tragen nur die
-Überschrift und „Folgt mit Cockpit 2.0". Die Seite [`docs/handbuch.md`](../handbuch.md) verweist auf dieselben Kapitel.
+Überschrift und „Folgt mit Cockpit 2.0“. Die Seite [`docs/handbuch.md`](../handbuch.md) verweist auf dieselben Kapitel.
 
 ## Für wen welcher Teil ist
 

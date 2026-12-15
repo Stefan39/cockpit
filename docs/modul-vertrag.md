@@ -589,7 +589,7 @@ Was `modul-einspielen` tut, in **einer** Transaktion:
 Scheitert ein Schritt, bleibt die bisher aktive Version aktiv. Exit-Codes: `0` eingespielt oder unverändert, `1`
 abgelehnt (Grund auf stderr), `2` falsche Bedienung.
 
-**Manifest statt Block (COPI-258, ab Cockpit 1.9).** Trägt die Eingabe den obersten Schlüssel `manifest: 1`, liest
+**Manifest statt Block (ab Cockpit 1.9; die Felder stehen in [Modul-Manifest](modul-manifest.md#einspielen)).** Trägt die Eingabe den obersten Schlüssel `manifest: 1`, liest
 `modul-einspielen` sie als Modul-Manifest: Schema prüfen, dann `kern` (SemVer-Bereich) gegen die Version dieses Cockpits
 halten (`COCKPIT_VERSION`, sonst `package.json`) — passt sie nicht, lautet die Meldung „Das Modul <kennung> braucht
 Cockpit <bereich>, installiert ist <version>." Ein Manifest braucht in 1.9 eine `ansicht` (Module ohne Seite kommen mit
