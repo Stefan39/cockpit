@@ -83,7 +83,8 @@ function pipelineHref(freigabe: OffeneFreigabe): string {
     : `https://github.com/${freigabe.repo}/pulls`;
 }
 
-function pipelineSpalte(freigaben: readonly OffeneFreigabe[], jetzt: Date): ZuTunSpalte {
+/** Die Spalte „PR-Freigaben" (auch das Kern-Widget „Offene Freigaben", COPI-259). */
+export function pipelineSpalte(freigaben: readonly OffeneFreigabe[], jetzt: Date): ZuTunSpalte {
   return {
     art: 'pipeline',
     titel: 'PR-Freigaben',

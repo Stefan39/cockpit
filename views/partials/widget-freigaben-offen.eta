@@ -1,0 +1,5 @@
+<%/*
+  Kern-Widget „Offene Freigaben" (COPI-259): die PR-Freigaben der Dev-Pipeline als eine Spalte der Reihe „Zu tun"
+  (`pipelineSpalte`), mit Zahl, den ältesten Anfragen und Leerzustand. Angabe: `spalten`.
+*/%>
+<%~ include('./zu-tun', { spalten: it.spalten }) %>

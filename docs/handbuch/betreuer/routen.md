@@ -113,6 +113,7 @@ HEAD verhält sich wie GET.
 | `GET /chat/postfach/:kennung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /posteingang` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /posteingang/gelesen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /widget/:schluessel` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /anmelden` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `POST /anmelden` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `GET /anmelden/code` | erreichbar | → `/zwei-faktor` | erreichbar |
@@ -178,3 +179,27 @@ HEAD verhält sich wie GET.
 <!-- e2-routen:ende -->
 
 Hinweis zur Zeile `GET /mehr`: Die Tabelle wird erzeugt und zeichengenau geprüft, kennt also keine Anmerkungen. `/mehr` ist seit COPI-259 nur noch eine Weiterleitung (`303`) auf `/verwaltung`; die Rechte prüft erst diese Seite.
+
+Hinweis zur Zeile `GET /widget/:schluessel` (COPI-259): Das Tor lässt nur mit zweitem Faktor durch, die Rechte prüft
+der Handler. Der Schlüssel (`<modul>.<kennung>`, etwa `kern.meldungen-letzte`) muss im Widget-Katalog des Kontos stehen:
+Recht des Widgets, Modul aktiv und sichtbar, ein Fachmodul für den Betreuer nur mit Freigabe des Betriebs-Admins. Mit
+`?w=<id>` muss das gespeicherte Widget zu einem Dashboard gehören, das das Konto sieht, und denselben Schlüssel tragen.
+Sonst kommt die neutrale 404 ohne Daten. Die Antwort ist nur der Rahmen `partials/widget.eta` (`no-store`). Scheitert das
+Lesen, antwortet die Route mit 200 und `data-widget-fehler` und schreibt den Grund als Warnung ins Log, nie eine 500.
+
+## Dashboards: Datenmodell (Migration 0063)
+
+Vier Tabellen im Schema `cockpit`, alle unter `nie_loeschen()`, Fremdschlüssel ohne `CASCADE`/`SET NULL`:
+
+| Tabelle | Inhalt | Änderbar |
+| --- | --- | --- |
+| `dashboard` | Titel (1–60 Zeichen), genau eines von `besitzer_id` (eigenes) und `rolle` (Dashboard der Rolle); je Rolle höchstens ein aktives | Titel, einmal die Löschmarke |
+| `dashboard_teilen` | ein eigenes Dashboard mit einer Rolle geteilt, je Rolle höchstens eine aktive Zeile | einmal die Löschmarke |
+| `dashboard_widget` | Schlüssel, Position, Größe (`1x1` … `3x2`), Einstellungen (`jsonb`-Objekt) | Position, Größe, Einstellungen, einmal die Löschmarke |
+| `start_dashboard` | die Startwahl eines Kontos, `dashboard_id` NULL heißt „das der Rolle“ | nie, nur anhängen; die jüngste Zeile gilt |
+
+Ein Konto sieht seine eigenen Dashboards, das seiner Rolle und die mit seiner Rolle geteilten. Es startet mit seiner
+Wahl, solange es sie noch sieht, sonst mit dem Dashboard seiner Rolle, sonst mit dem Kern-Standard
+(`src/dashboard/kern-standard.ts`). Der Kern-Standard hält je Rolle nur Kern-Widgets; die Übersichten der sichtbaren
+Bestandsmodule hängt er erst beim Lesen an (Betriebs-Admin und Mitarbeiter). Welche Widgets eines Dashboards erscheinen,
+entscheidet immer der Widget-Katalog des Kontos: ein Recht steht nie im Dashboard.

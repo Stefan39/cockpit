@@ -193,6 +193,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /chat/postfach/:kennung': 'geschuetzt',
   'GET /posteingang': 'geschuetzt',
   'POST /posteingang/gelesen': 'geschuetzt',
+  // Ein Widget der Dashboards als Fragment (COPI-259); Katalog und Dashboard prüft der Handler.
+  'GET /widget/:schluessel': 'geschuetzt',
   'GET /anmelden': 'oeffentlich',
   'POST /anmelden': 'oeffentlich',
   'GET /anmelden/code': 'oeffentlich',
@@ -304,6 +306,7 @@ export function beispielPfad(muster: string): string {
     .replace(':token', 'beispiel-token')
     .replace(':datei', 'beispiel.css')
     .replace(':kennung', 'beispiel-kennung')
+    .replace(':schluessel', 'kern.meldungen-letzte')
     .replace(':id', 'beispiel-id')
     .replace('*', 'beispiel');
 }

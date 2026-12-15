@@ -22,7 +22,11 @@ import { modulBlockPruefen, type ModulBlock } from '../block.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
-import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './schema.js';
+import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest, type WIDGET_GROESSEN } from './schema.js';
+
+/** Eine Größe im Raster der Übersicht (`1x1` … `3x2`). */
+export type WidgetGroesse = (typeof WIDGET_GROESSEN)[number];
+type ModulArt = ModulManifest['art'];
 
 export interface RegistriertesModul {
   readonly kennung: string;
@@ -147,11 +151,26 @@ export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintr
   return [...kernMenue(zugang), ...module];
 }
 
+/**
+ * Ein Widget im Katalog eines Zugangs (COPI-258/259). `quelle` sagt, woher seine Daten kommen: `kern` (die Leser des
+ * Kerns), `bestand` (die Übersicht eines Bestandsmoduls, gerechnet wie das Dashboard der Übersicht) oder `modul` (die
+ * View aus dem Manifest, `view`). `modulArt` ist die Art des Moduls (`fach`/`betrieb`), beim Kern `undefined`.
+ */
 export interface WidgetEintrag {
   readonly schluessel: string;
   readonly modul: string;
   readonly titel: string;
-  readonly groessen: { readonly min: string; readonly standard: string };
+  readonly groessen: { readonly min: WidgetGroesse; readonly standard: WidgetGroesse };
+  readonly quelle: 'kern' | 'bestand' | 'modul';
+  readonly modulArt: ModulArt | undefined;
+  /** Nur bei `quelle: 'modul'`: die vom Schema geprüfte View (`v_modul_…`). */
+  readonly view?: string;
+}
+
+/** Die Quelle eines Modul-Widgets: ein aus dem Block abgeleitetes Manifest trägt nur die Übersicht des Bestands. */
+function modulWidget(modul: RegistriertesModul, widget: ModulManifest['widgets'][number]): WidgetEintrag {
+  const gemeinsam = { schluessel: schluessel(modul.kennung, widget.kennung), modul: modul.kennung, titel: widget.titel, groessen: widget.groessen, modulArt: modul.manifest.art };
+  return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, quelle: 'modul', view: widget.quelle.view };
 }
 
 export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintrag[] {
@@ -160,11 +179,9 @@ export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintr
   }
   const kern = KERN_MANIFEST.widgets
     .filter((widget) => widget.recht === undefined || hatRecht(zugang, widget.recht))
-    .map((widget) => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen }));
+    .map((widget): WidgetEintrag => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen, quelle: 'kern', modulArt: undefined }));
   const module = sichtbareModule(stand, zugang).flatMap((modul) =>
-    modul.manifest.widgets
-      .filter((widget) => rechtErfuellt(zugang, widget.recht))
-      .map((widget) => ({ schluessel: schluessel(modul.kennung, widget.kennung), modul: modul.kennung, titel: widget.titel, groessen: widget.groessen })),
+    modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, widget.recht)).map((widget) => modulWidget(modul, widget)),
   );
   return [...kern, ...module];
 }
