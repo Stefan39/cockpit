@@ -32,6 +32,7 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
       { schluessel: 'kern.ki-verbrauch', groesse: '1x1' },
       { schluessel: 'kern.agenten-status', groesse: '1x1' },
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
+      { schluessel: 'server-zustand.uebersicht', groesse: '2x1' },
     ],
   },
   {
@@ -40,8 +41,7 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
     widgets: [
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
       { schluessel: 'kern.agenten-status', groesse: '1x1' },
-      { schluessel: 'eingang.uebersicht', groesse: '2x1' },
-      { schluessel: 'auswahl.uebersicht', groesse: '2x1' },
+      { schluessel: 'server-zustand.uebersicht', groesse: '2x1' },
     ],
   },
   {
@@ -49,16 +49,15 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
     titel: 'Mein Tag',
     widgets: [
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
-      { schluessel: 'eingang.uebersicht', groesse: '2x1' },
+      { schluessel: 'kern.agenten-status', groesse: '1x1' },
     ],
   },
 ];
 
 const GETEILT_TITEL = 'Gemeinsame Übersicht';
 const GETEILT_WIDGETS: readonly WidgetWahl[] = [
-  { schluessel: 'eingang.uebersicht', groesse: '2x1' },
-  { schluessel: 'auswahl.uebersicht', groesse: '2x1' },
   { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
+  { schluessel: 'kern.agenten-status', groesse: '1x1' },
 ];
 
 const GRUPPEN = [

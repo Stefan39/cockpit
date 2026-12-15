@@ -5,8 +5,8 @@ als Schublade, die sich über den Menüknopf oben links öffnet.
 
 ## Aufbau
 
-
 ![Seitenleiste mit Dashboard, Gruppen, Verwaltung und Mein Konto](../bilder/navigation-seitenleiste-desktop.png)
+
 Von oben nach unten:
 
 - **Dashboard**: Ihre Startseite.
@@ -33,8 +33,8 @@ Fachmoduls oder offene Freigaben.
 
 ## Am Telefon: die Schublade
 
-
 ![Die geöffnete Schublade am Telefon](../bilder/navigation-schublade-offen.png)
+
 Oben links steht der Menüknopf. Er öffnet die Navigation von links; der Rest der Seite wird abgedunkelt. Schließen können Sie
 die Schublade
 

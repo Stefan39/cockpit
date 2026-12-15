@@ -6,13 +6,13 @@ Die Seitennavigation gruppiert die Seiten der Module. Welche Gruppe ein Modul be
 
 ## Wer das darf
 
-
-![Verwaltung → System → Navigation mit zwei Gruppen](../bilder/verwaltung-navigation-desktop.png)
 Wer das Recht „Erscheinungsbild ändern“ hat: der Betreuer und der Betriebs-Admin. Alle anderen sehen die Seite nicht (die Adresse antwortet wie eine unbekannte Seite).
 
 Die Seite nennt alle Module mit Namen und Kennung, auch Fachmodule, die der Betreuer nicht freigegeben bekommen hat. Daten der Module zeigt sie nicht. Ob jemand ein Modul in der Navigation sieht, entscheidet weiterhin die Freigabe, nicht die Gruppe.
 
 ## Eine Gruppe umbenennen
+
+![Verwaltung → System → Navigation mit zwei Gruppen](../bilder/verwaltung-navigation-desktop.png)
 
 Tragen Sie bei der Gruppe einen Namen von höchstens 30 Zeichen ein und wählen Sie **Speichern**. Lassen Sie das Feld leer, gilt wieder der Name aus dem Manifest.
 

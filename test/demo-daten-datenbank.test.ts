@@ -7,6 +7,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { zugangFuerRolle } from '../src/dashboard/dashboard-rechte.js';
+import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
+import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoDatenEinspielen } from '../scripts/dev/demo-daten.js';
 import { demoOberflaecheAbraeumen } from '../scripts/dev/demo-oberflaeche.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -108,6 +111,28 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
     expect(gruppen.rows.every((zeile) => zeile.kennung.startsWith('demo-'))).toBe(true);
     const konten = await pool.query<{ id: string; rolle: string }>(`SELECT id, rolle FROM cockpit."user" WHERE id LIKE 'demo-%'`);
     expect(konten.rows.every((zeile) => zeile.rolle !== 'betreuer')).toBe(true);
+  });
+
+  it('nutzt auf den Demo-Dashboards nur Widgets, die jede Zielrolle im Katalog hat', async () => {
+    const stand = await registryLesen(pool);
+    const zeilen = await pool.query<{ id: string; titel: string; rolle: string | null; teilen: string[] }>(
+      `SELECT d.id, d.titel, d.rolle,
+              coalesce(array_agg(t.rolle) FILTER (WHERE t.rolle IS NOT NULL AND t.geloescht_am IS NULL), '{}') AS teilen
+         FROM cockpit.dashboard d LEFT JOIN cockpit.dashboard_teilen t ON t.dashboard_id = d.id
+        WHERE d.erstellt_von = 'demo-admin' AND d.geloescht_am IS NULL GROUP BY d.id`,
+    );
+    expect(zeilen.rows.length).toBeGreaterThan(3);
+    for (const zeile of zeilen.rows) {
+      const ziele = (zeile.rolle === null ? ['betriebs_admin', ...zeile.teilen] : [zeile.rolle]) as Rolle[];
+      const widgets = await pool.query<{ schluessel: string }>('SELECT schluessel FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL', [zeile.id]);
+      expect(widgets.rows.length).toBeGreaterThan(1);
+      for (const rolle of ziele) {
+        const katalog = new Set(widgetKatalog(stand, zugangFuerRolle(rolle)).map((eintrag) => eintrag.schluessel));
+        for (const widget of widgets.rows) {
+          expect(katalog.has(widget.schluessel), `${zeile.titel}: ${widget.schluessel} für ${rolle}`).toBe(true);
+        }
+      }
+    }
   });
 
   it('ist wiederholbar: ein zweiter Lauf verdoppelt nichts', async () => {

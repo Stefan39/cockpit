@@ -30,7 +30,7 @@ export interface Aufnahme {
   /** `<bereich>-<seite>-<zustand>.png` */
   readonly datei: string;
   readonly geraet: 'desktop' | 'mobil';
-  readonly vorher?: 'schublade-offen' | 'glocke-offen' | 'bearbeiten' | 'dunkel';
+  readonly vorher?: 'schublade-offen' | 'glocke-offen' | 'dashboard' | 'dunkel';
   /** Der Titel des Demo-Dashboards, dessen ID für `:id` im Pfad eingesetzt wird. */
   readonly dashboardTitel?: string;
 }
@@ -47,8 +47,8 @@ const STARTSEITEN: readonly { readonly rolle: Rolle; readonly name: string }[] =
 
 export const AUFNAHMEN: readonly Aufnahme[] = [
   ...STARTSEITEN.flatMap(({ rolle, name }) => [
-    { rolle, pfad: START, datei: `dashboard-${name}-desktop.png`, geraet: 'desktop' } as const,
-    { rolle, pfad: START, datei: `dashboard-${name}-mobil.png`, geraet: 'mobil' } as const,
+    { rolle, pfad: START, datei: `dashboard-${name}-desktop.png`, geraet: 'desktop', vorher: 'dashboard' } as const,
+    { rolle, pfad: START, datei: `dashboard-${name}-mobil.png`, geraet: 'mobil', vorher: 'dashboard' } as const,
   ]),
   { rolle: 'betriebs_admin', pfad: START, datei: 'navigation-schublade-offen.png', geraet: 'mobil', vorher: 'schublade-offen' },
   { rolle: 'betriebs_admin', pfad: START, datei: 'navigation-seitenleiste-desktop.png', geraet: 'desktop' },
@@ -136,13 +136,13 @@ function installierteHeadlessShell(): string | undefined {
 async function browserStarten(): Promise<Browser> {
   const { chromium } = await import('playwright');
   try {
-    return await chromium.launch();
+    return await chromium.launch({ args: ['--lang=de-DE'] });
   } catch (fehler) {
     const pfad = installierteHeadlessShell();
     if (pfad === undefined) {
       throw fehler;
     }
-    return chromium.launch({ executablePath: pfad });
+    return chromium.launch({ executablePath: pfad, args: ['--lang=de-DE'] });
   }
 }
 
@@ -166,6 +166,9 @@ async function vorherAusfuehren(seite: Page, vorher: Aufnahme['vorher']): Promis
   if (vorher === 'schublade-offen') {
     await seite.locator('[data-schublade-oeffnen]').click();
     await seite.locator('#schublade').waitFor({ state: 'visible' });
+  } else if (vorher === 'dashboard') {
+    // Das Raster steht unter der Übersicht: bis knapp über den Kopf des Dashboards blättern.
+    await seite.evaluate('document.querySelector(".dashboard-kopf").scrollIntoView(); window.scrollBy(0, -16);');
   } else if (vorher === 'glocke-offen') {
     await seite.locator('summary.posteingang-knopf').click();
     await seite.locator('.posteingang-panel').waitFor({ state: 'visible' });

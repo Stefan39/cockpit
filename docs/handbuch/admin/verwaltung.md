@@ -6,8 +6,8 @@ Die Seite **Verwaltung** (`/verwaltung`) bündelt, was Sie an der Instanz einste
 
 ## Zwei Bereiche
 
-
 ![Die Seite Verwaltung](../bilder/verwaltung-start-desktop.png)
+
 **System** erscheint, wenn Sie das Recht „Erscheinungsbild ändern“ oder „Update beantragen“ haben:
 
 | Eintrag | Adresse | Wer |

@@ -14,7 +14,7 @@
   </div>
   <div class="bereich">
     <p class="bereich-satz">Hell oder Dunkel für Ihr Konto, auf jedem Gerät; „Wie System" folgt der Einstellung des jeweiligen Geräts und gilt vor dem Standard der Instanz.</p>
-    <%~ include('partials/darstellung', { pfad: it.nav.pfad, art: 'breit' }) %>
+    <%~ include('partials/darstellung', { pfad: it.nav.pfad, art: 'inhalt' }) %>
   </div>
 </section>
 </div>

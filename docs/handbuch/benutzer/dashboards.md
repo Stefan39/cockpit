@@ -6,12 +6,18 @@ Ein Dashboard ist eine Seite aus Widgets: kleine Kästen wie „Letzte Meldungen
 
 ## Welches Dashboard beim Start erscheint
 
-
 ![Start-Dashboard des Betriebs-Admins am Rechner](../bilder/dashboard-admin-desktop.png)
 
 ![Start-Dashboard des Betreuers am Telefon](../bilder/dashboard-betreuer-mobil.png)
 
 ![Start-Dashboard des Mitarbeiters am Rechner](../bilder/dashboard-mitarbeiter-desktop.png)
+
+![Start-Dashboard des Mitarbeiters am Telefon](../bilder/dashboard-mitarbeiter-mobil.png)
+
+![Start-Dashboard des Betreuers am Rechner](../bilder/dashboard-betreuer-desktop.png)
+
+![Start-Dashboard des Betriebs-Admins am Telefon](../bilder/dashboard-admin-mobil.png)
+
 1. das Dashboard, das Sie selbst als Start gewählt haben, solange Sie es noch sehen;
 2. sonst das Dashboard Ihrer Rolle, wenn Ihre Verwaltung eines angelegt hat;
 3. sonst der Kern-Standard Ihrer Rolle: für Mitarbeiter „Letzte Meldungen“ und die Übersichten der Module, die Sie sehen; für den Betriebs-Admin zusätzlich „Agenten-Status“.
@@ -32,8 +38,8 @@ Unter dem Raster öffnen Sie **Neues Dashboard**, geben einen Titel mit höchste
 
 ## Bearbeiten
 
-
 ![Ein Dashboard im Bearbeiten-Modus](../bilder/dashboard-bearbeiten-desktop.png)
+
 **Bearbeiten** erscheint an Ihren eigenen Dashboards. Im Bearbeiten-Modus zeigt jede Karte ein Widget mit seiner Position und Größe:
 
 - **Nach vorn** und **Nach hinten** verschieben das Widget um eine Stelle.
@@ -47,8 +53,8 @@ Unter **Widget hinzufügen** wählen Sie ein Widget und eine Größe („Standar
 
 ## Teilen
 
-
 ![Ein mit Rollen geteiltes Dashboard, hier aus Sicht eines Mitarbeiters](../bilder/dashboard-geteilt-desktop.png)
+
 Ein eigenes Dashboard teilen Sie mit **Rollen**, nicht mit einzelnen Personen: kreuzen Sie unter **Teilen** die Rollen an und wählen Sie **Teilen speichern**. Ein Haken weg nimmt die Freigabe zurück. Wer es geteilt bekommt, sieht es als Reiter und kann es als Start wählen, aber nicht bearbeiten.
 
 ## Entfernen
