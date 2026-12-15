@@ -1,5 +1,5 @@
 <%/*
-  „Update verfügbar" mit Knopf (COPI-140), im Antragsteil einer Karte unter Einstellungen › Versionen. Angaben: `zeile`
+  „Update verfügbar" mit Knopf (COPI-140), im Antragsteil einer Karte unter Verwaltung › Updates. Angaben: `zeile`
   (`VerfuegbaresUpdate.zeile`, enthält den Hinweis der Versions-Wache — escaped), `aktion` (das Formular des Antrags) und
   optional `modul` (die Kennung) und `automatik` (der Satz zur Automatik, COPI-142). Der Knopf schickt kein Ziel, nur `quelle=wache`: das Ziel liest der Server aus dem
   Befund der Wache, beim Anzeigen der Bestätigung und noch einmal beim Bestätigen.

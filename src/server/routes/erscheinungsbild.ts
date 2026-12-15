@@ -1,14 +1,14 @@
 /**
- * Das App-Symbol der Instanz ändern (COPI-101), aus dem Abschnitt „Erscheinungsbild" der Einstellungen.
+ * Das App-Symbol der Instanz ändern (COPI-101), aus Verwaltung → System → Erscheinungsbild.
  *
- *   * `POST /einstellungen/app-symbol` — JSON `{ png }` (Base64): das PNG, das das Skript der Einstellungen
+ *   * `POST /einstellungen/app-symbol` — JSON `{ png }` (Base64): das PNG, das das Skript der Seite
  *     (`assets/js/erscheinungsbild.js`) aus dem gewählten Bild zugeschnitten hat, genau 512 × 512 Pixel. Das Cockpit
  *     liest es streng (`pwa/png.ts`), rechnet alle Größen neu und speichert nur, was es selbst kodiert hat (`201`).
  *     Passt die Datei nicht: `400` mit `{ fehler: 'bild' }` — Dateityp, Größe und Lesbarkeit hat das Skript schon
  *     vorher geprüft und dort erklärt; hier kommt nur an, was das Skript umgangen hat.
  *   * `GET /einstellungen/app-symbol/skript.js` — das Skript dazu (hinter dem Tor, wie `/pwa.js`).
  *   * `POST /einstellungen/app-symbol/zuruecksetzen` — Formular, auch ohne Skript: zurück auf das Standard-Symbol,
- *     dann zu den Einstellungen (`303`).
+ *     dann zu Verwaltung → Erscheinungsbild (`303`).
  *
  * **Wer:** Recht `erscheinungsbild_aendern` (Betreuer, Betriebs-Admin); sonst die neutrale 404. **CSRF:** Herkunft
  * Pflicht (`herkunftBelegt`); das Hochladen nimmt dazu nur `application/json` an — das schickt kein fremdes Formular.
@@ -20,7 +20,7 @@ import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { PngFehler } from '../../pwa/png.js';
 import { symbolSpeichern, symbolZuruecksetzen, type SymbolQuelle } from '../../pwa/symbol-speicher.js';
 import { eigenerSymbolSatz } from '../../pwa/symbol.js';
-import { EINSTELLUNGEN_PFAD } from './einstellungen.js';
+import { ERSCHEINUNGSBILD_PFAD } from './einstellungen.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { skriptAusliefern, skriptLesen } from './passkey-skript.js';
 
@@ -91,6 +91,6 @@ export function registriereErscheinungsbildRouten(app: FastifyInstance, abhaengi
     }
     await symbolZuruecksetzen(pool, konto);
     symbole.vergessen();
-    return reply.code(303).header('location', `${EINSTELLUNGEN_PFAD}?symbol=zurueckgesetzt`).header('cache-control', 'no-store').send();
+    return reply.code(303).header('location', `${ERSCHEINUNGSBILD_PFAD}?symbol=zurueckgesetzt`).header('cache-control', 'no-store').send();
   });
 }

@@ -10,7 +10,7 @@ ohne Sitzung und ohne zweiten Faktor. Das ist die **einzige Ausnahme** von „Si
 jeder Route", und sie liegt auf dem einzigen öffentlich erreichbaren Dienst mit Login. Deshalb ist sie eng
 gebaut und mehrfach abgesichert (unten). Endpunkte: `GET /intern/ping` (ein Agent prüft, ob Adresse, Token und
 Rechte stimmen), `POST /intern/befund`, `PUT /intern/agenten` sowie `GET /intern/eingriffe`, `GET /intern/eingriffe/:id`
-und `POST /intern/eingriffe/:id/status` (siehe unten). Den Update-Antrag stellt der Betreuer in den Einstellungen
+und `POST /intern/eingriffe/:id/status` (siehe unten). Den Update-Antrag stellt der Betreuer unter Verwaltung → Updates
 (COPI-40); der Agent holt ihn über die Agenten-API ab und meldet seinen Stand (COPI-41).
 
 **Der Vertrag steht in [`docs/agenten-api.md`](../../agenten-api.md)** (COPI-42): Zugang, Antworten und Fehler, Befunde

@@ -202,7 +202,7 @@ describe.skipIf(!datenbankUrl)('Betreuer-Zugriff auf Fachmodule (echte Datenbank
 
   describe('in den Einstellungen', () => {
     it('lässt den Betriebs-Admin die Stufe wählen und speichern', async () => {
-      const { html } = await seite('/einstellungen', CARLA);
+      const { html } = await seite('/verwaltung/betrieb/betreuung', CARLA);
       expect(html).toContain('Betreuer-Zugriff');
       expect(html).toContain('action="/einstellungen/betreuer-zugriff"');
       expect(html).toContain('<option value="aus" selected>Kein Zugriff</option>');
@@ -210,16 +210,16 @@ describe.skipIf(!datenbankUrl)('Betreuer-Zugriff auf Fachmodule (echte Datenbank
       expect(html).not.toContain('value="technik"');
 
       const antwort = await senden('/einstellungen/betreuer-zugriff', { kennung: 'auswahl', stufe: 'lesen' }, CARLA);
-      expect(antwort).toMatchObject({ status: 303, ort: '/einstellungen?zugriff=gesetzt#betreuer-zugriff-titel' });
+      expect(antwort).toMatchObject({ status: 303, ort: '/verwaltung/betrieb/betreuung?zugriff=gesetzt#betreuer-zugriff-titel' });
       expect(await stufe('auswahl')).toEqual({ stufe: 'lesen', weg: 'oberflaeche', gesetzt_von: CARLA.id });
 
-      const danach = await seite('/einstellungen?zugriff=gesetzt', CARLA);
+      const danach = await seite('/verwaltung/betrieb/betreuung?zugriff=gesetzt', CARLA);
       expect(danach.html).toContain('Gespeichert.');
       expect(danach.html).toContain('Zuletzt geändert von Carla Admin');
     });
 
     it('zeigt dem Betreuer den Stand, aber kein Formular, und weist sein Speichern ab', async () => {
-      const { html } = await seite('/einstellungen', BEN);
+      const { html } = await seite('/verwaltung/betrieb/betreuung', BEN);
       expect(html).toContain('Betreuer-Zugriff');
       expect(html).toContain('Kein Zugriff');
       expect(html).not.toContain('action="/einstellungen/betreuer-zugriff"');
@@ -229,7 +229,7 @@ describe.skipIf(!datenbankUrl)('Betreuer-Zugriff auf Fachmodule (echte Datenbank
     });
 
     it('zeigt dem Mitarbeiter nichts und weist ihn ab', async () => {
-      expect((await seite('/einstellungen', MIA)).html).not.toContain('Betreuer-Zugriff');
+      expect((await seite('/verwaltung/betrieb/betreuung', MIA)).html).not.toContain('Betreuer-Zugriff');
       expect((await senden('/einstellungen/betreuer-zugriff', { kennung: 'auswahl', stufe: 'lesen' }, MIA)).status).toBe(404);
     });
 

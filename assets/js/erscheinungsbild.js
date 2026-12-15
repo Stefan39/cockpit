@@ -202,7 +202,7 @@ function einrichten(wurzel) {
       if (!antwort.ok) {
         throw new Error(String(antwort.status));
       }
-      window.location.assign('/einstellungen?symbol=gespeichert');
+      window.location.assign('/verwaltung/system/erscheinungsbild?symbol=gespeichert');
     } catch {
       fehlerZeigen(meldung('server'));
       speichern.disabled = false;

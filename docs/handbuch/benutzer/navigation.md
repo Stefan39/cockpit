@@ -48,4 +48,4 @@ erreichen Sie auch den Chat und die Meldungen; beide stehen nicht mehr in der Na
 
 ## Alte Adressen
 
-Die frühere Seite „Mehr" gibt es nicht mehr. Wer sie als Lesezeichen gespeichert hat, landet automatisch in der Verwaltung.
+Die frühere Seite „Mehr" gibt es nicht mehr. Wer sie als Lesezeichen gespeichert hat, landet automatisch in der Verwaltung, ohne Verwaltungsrecht auf dem Dashboard. Auch die frühere Seite „Einstellungen“ ist aufgeteilt: Persönliches steht unter „Mein Konto“, die Instanz unter „Verwaltung“.

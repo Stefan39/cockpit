@@ -102,7 +102,7 @@ describe.skipIf(!datenbankUrl)('App-Symbol ändern (echte Datenbank)', () => {
     expect(hash).not.toBe(STANDARD);
     expect(await manifestHash()).toBe(hash);
 
-    const seite = await app.inject({ method: 'GET', url: '/einstellungen?symbol=gespeichert' });
+    const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/erscheinungsbild?symbol=gespeichert' });
     expect(seite.body).toContain(`href="/icons/apple-touch-icon.${hash}.png"`);
     expect(seite.body).toContain(`href="/icons/favicon-32.${hash}.png"`);
     expect(seite.body).toContain('Das neue Symbol ist gespeichert.');
@@ -130,14 +130,14 @@ describe.skipIf(!datenbankUrl)('App-Symbol ändern (echte Datenbank)', () => {
     const antwort = await zuruecksetzen();
 
     expect(antwort.statusCode).toBe(303);
-    expect(antwort.headers.location).toBe('/einstellungen?symbol=zurueckgesetzt');
+    expect(antwort.headers.location).toBe('/verwaltung/system/erscheinungsbild?symbol=zurueckgesetzt');
     expect(await manifestHash()).toBe(STANDARD);
     const zeilen = await pool.query<{ geloescht_von: string | null }>('SELECT geloescht_von FROM cockpit.app_symbol');
     expect(zeilen.rows).toEqual([{ geloescht_von: 'anna' }]);
     expect(await protokollSeit(pool, marke)).toEqual([
       { art: 'erscheinungsbild_geaendert', akteur: 'anna', ziel: null, einzelheiten: { weg: 'zurueckgesetzt' } },
     ]);
-    const seite = await app.inject({ method: 'GET', url: '/einstellungen?symbol=zurueckgesetzt' });
+    const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/erscheinungsbild?symbol=zurueckgesetzt' });
     expect(seite.body).toContain('Das Standard-Symbol gilt wieder.');
     expect(seite.body).not.toContain('Auf Standard zurücksetzen');
 
@@ -187,7 +187,7 @@ describe.skipIf(!datenbankUrl)('App-Symbol ändern (echte Datenbank)', () => {
 
     expect((await hochladen(logoPng())).statusCode).toBe(404);
     expect((await zuruecksetzen()).statusCode).toBe(404);
-    const seite = await app.inject({ method: 'GET', url: '/einstellungen' });
+    const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/erscheinungsbild' });
     expect(seite.body).not.toContain('Erscheinungsbild');
     expect(seite.body).not.toContain('/einstellungen/app-symbol/skript.js');
     // Das Symbol selbst gilt für alle Seiten, auch seine.
@@ -197,7 +197,7 @@ describe.skipIf(!datenbankUrl)('App-Symbol ändern (echte Datenbank)', () => {
   it('zeigt dem Betreuer den Abschnitt und lässt ihn hochladen', async () => {
     als('betreuer');
 
-    const seite = await app.inject({ method: 'GET', url: '/einstellungen' });
+    const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/erscheinungsbild' });
     expect(seite.body).toContain('Erscheinungsbild');
     expect(seite.body).toContain('data-symbol="/einstellungen/app-symbol"');
     expect(seite.body).toContain(`src="/icons/apple-touch-icon.${STANDARD}.png"`);

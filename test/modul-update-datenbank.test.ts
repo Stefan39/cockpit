@@ -162,7 +162,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       const antwort = await beantragen('8d41e07');
 
       expect(antwort.statusCode).toBe(303);
-      expect(antwort.headers.location).toBe('/einstellungen?antrag=gestellt&modul=test-update');
+      expect(antwort.headers.location).toBe('/verwaltung/system/updates?antrag=gestellt&modul=test-update');
       expect(await antraege()).toEqual([
         expect.objectContaining({
           art: 'modul',
@@ -177,7 +177,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       ]);
       expect((await protokollSeit(pool, marke)).map((eintrag) => eintrag.art)).toEqual(['update_beantragt']);
 
-      const seite = await app.inject({ method: 'GET', url: '/einstellungen?antrag=gestellt&modul=test-update' });
+      const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/updates?antrag=gestellt&modul=test-update' });
       expect(seite.body).toContain('Antrag Nr.');
       expect(seite.body).toContain('Antrag zurückziehen');
     });
@@ -260,7 +260,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       const antwort = await senden('/einstellungen/update/zurueckziehen', { id: String(id) });
 
       expect(antwort.statusCode).toBe(303);
-      expect(antwort.headers.location).toBe('/einstellungen?antrag=zurueckgezogen&modul=test-update');
+      expect(antwort.headers.location).toBe('/verwaltung/system/updates?antrag=zurueckgezogen&modul=test-update');
       expect((await antraege())[0]).toMatchObject({ status: 'zurueckgezogen' });
     });
 
@@ -275,7 +275,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
         jetzt: new Date(),
       });
 
-      const seite = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
 
       expect(seite.body).toContain('Update verfügbar');
       expect(seite.body).toContain('Commit 8d41e07 · &lt;b&gt;Block&lt;/b&gt; geändert');
@@ -357,7 +357,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       expect(antwort.statusCode).toBe(200);
       expect(antwort.json().eingriff).toMatchObject({ status: 'fehlgeschlagen', grund: 'Fachmigration 0005 fehlt' });
       await expect(pool.query(`UPDATE cockpit.eingriff SET fehler_grund = 'anders' WHERE id = $1`, [id])).rejects.toThrow(/eingriff_fehler_grund/);
-      const seite = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const seite = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
       expect(seite.body).toContain('Fachmigration 0005 fehlt');
       expect(seite.body).toContain('Update fehlgeschlagen');
       expect(seite.body).toContain('id="ziel-test-update"');
@@ -452,7 +452,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
     it('zeigt das Ziel an der Karte und führt mit einem Klick zur Bestätigung, ohne Eingabe', async () => {
       await wacheMeldet(ZIEL_COMMIT);
 
-      const karte = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const karte = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
       expect(karte.body).toContain('Update verfügbar: 8d41e07 · Block geändert · seit 12.10.2026');
       expect(karte.body).toContain('Update installieren');
 
@@ -515,7 +515,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       await wacheMeldet(ZIEL_COMMIT);
       await bestaetigen(await senden('/einstellungen/modul-update', { modul: 'test-update', quelle: 'wache' }));
 
-      const karte = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const karte = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
 
       expect(karte.body).not.toContain('Update installieren');
       expect(karte.body).toContain('wartet auf die Freigabe');
@@ -525,7 +525,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       await einspielen('test-update', `agent-blueprints@${VORHER_COMMIT}:agents/agent-admin.yaml`, 'Test-Update alt');
       await wacheMeldet(ZIEL_COMMIT);
 
-      const karte = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const karte = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
       const knopf = await senden('/einstellungen/modul-update', { modul: 'test-update', quelle: 'wache' });
       const notweg = await senden('/einstellungen/modul-update', { modul: 'test-update', ziel: ZIEL_COMMIT });
 
@@ -541,7 +541,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       await wacheMeldet(ZIEL_COMMIT);
       rolle = 'betriebs_admin';
 
-      const karte = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const karte = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
       const klick = await senden('/einstellungen/modul-update', { modul: 'test-update', quelle: 'wache' });
 
       expect(karte.body).not.toContain('Update installieren');

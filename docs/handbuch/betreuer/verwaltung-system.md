@@ -1,0 +1,32 @@
+# Verwaltung → System und Betrieb (für Betreuer)
+
+Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früheren Einstellungen geblieben sind. Die Rechte sind dieselben wie vorher (Entscheidung E5); nur die Seiten sind aufgeteilt.
+
+[Zurück zum Handbuch für Betreuer](README.md)
+
+## Seiten und Rechte
+
+| Seite | Adresse | Recht |
+| --- | --- | --- |
+| Übersicht | `/verwaltung` | mindestens eines von `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben` |
+| Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | `erscheinungsbild_aendern` |
+| Updates | `/verwaltung/system/updates` | `erscheinungsbild_aendern` oder `update_beantragen`; die Betreuersicht mit Digests und Antrag braucht `technik_sehen` und `update_beantragen` |
+| Betreuung | `/verwaltung/betrieb/betreuung` | `betreuer_zugriff_freigeben` (ändert) oder die Rolle Betreuer (sieht den Stand) |
+| Mein Konto | `/konto` | jedes angemeldete Konto |
+
+Ohne das Recht antwortet jede Seite mit der neutralen 404. Die Übersicht zeigt je Bereich nur die Einträge, die das Konto aufrufen darf; ein Link ist keine Zugriffsregel, die Seite prüft selbst.
+
+## Updates
+
+**Verwaltung → Updates** enthält den Abschnitt Versionen mit dem Freigabemodus und dem Update-Antrag; Verhalten und Prüfungen stehen in [Updates](../admin/updates.md). Die schreibenden Pfade bleiben `POST /einstellungen/update`, `/einstellungen/update/bestaetigen`, `/einstellungen/update/zurueckziehen`, `/einstellungen/modul-update`, `/einstellungen/modul-update/bestaetigen` und `/einstellungen/freigabe`. Ihre Weiterleitungen und Fehlerseiten zeigen auf `/verwaltung/system/updates`. Der Hinweis „Update verfügbar“ unten in der Seitenleiste verlinkt dorthin.
+
+## Betreuung und Erscheinungsbild
+
+`POST /einstellungen/betreuer-zugriff` kehrt zu `/verwaltung/betrieb/betreuung` zurück, `POST /einstellungen/app-symbol/zuruecksetzen` zu `/verwaltung/system/erscheinungsbild`; das Skript des App-Symbols (`/einstellungen/app-symbol/skript.js`) lädt nach dem Speichern dieselbe Seite.
+
+## Alte Adressen
+
+- `GET /einstellungen` → 303 `/konto`.
+- `GET /mehr` → 303 `/verwaltung`; ohne Verwaltungsrecht 303 `/`, weil die Verwaltung dort eine 404 wäre.
+
+Alle neuen Routen stehen in der Tabelle in [Routen: was erreichbar ist](routen.md).

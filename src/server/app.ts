@@ -32,6 +32,7 @@ import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js
 import { registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
 import { registerMehrRoute } from './routes/mehr.js';
+import { registerVerwaltungRoutes } from './routes/verwaltung.js';
 import { abrufMitZwischenspeicher, type RepowacheKonfiguration } from '../freigaben/repowache.js';
 import { zugangLesenMitFreigaben } from '../freigaben/zugang.js';
 import { registriereFreigabenRouten } from './routes/freigaben.js';
@@ -333,12 +334,13 @@ export function buildApp(
   registerModulRoutes(app, seiten);
   registerModulAnhangRoutes(app, seiten);
   registerBenutzerRoute(app, seiten);
-  // Einstellungen zeigen seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth.
+  // Mein Konto zeigt seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth. Die Verwaltung (COPI-259) baut auf denselben Abhängigkeiten auf.
   registerEinstellungenRoute(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
+  registerVerwaltungRoutes(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
   // Der Update-Antrag (COPI-40) braucht die Datenbank und das Konto dahinter: ohne beides keine Route, lieber
   // keine als eine, die niemanden prüfen kann.
   if (pool && zugangLesen) {
-    registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, symbole, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
+    registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
     // Das App-Symbol (COPI-101): ebenso nur mit Datenbank und Konto dahinter.
     registriereErscheinungsbildRouten(app, { pool, zugangLesen, symbole });
     // Der Betreuer-Zugriff auf Fachmodule (COPI-134): nur der Betriebs-Admin setzt ihn.
@@ -395,7 +397,7 @@ export function buildApp(
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
   }
-  registerMehrRoute(app);
+  registerMehrRoute(app, zugangLesen);
   // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
   registriereErweiterungen(app, erweiterungen, zugangLesen);
   registerMeldungenRoute(app, seiten);

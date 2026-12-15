@@ -101,7 +101,7 @@ die Adresse einer POST-Route (dorthin kehrt der Dark-Mode-Schalter zurück).
   Nutzer merkt `assets/js/pwa.js` im Browser. Eine Gruppe mit der aktuellen Seite ist immer offen.
 - **Zahlen** stehen an Modulen mit `badge` (ungelesene Zeilen ihres Postfachs) und an „Freigaben" (offene Entwürfe), mit
   Klartext für Screenreader.
-- **Chat und Meldungen** sind keine Einträge mehr; man erreicht sie aus der Glocke. `/mehr` leitet mit 303 zu `/verwaltung`.
+- **Chat und Meldungen** sind keine Einträge mehr; man erreicht sie aus der Glocke. `/mehr` leitet mit 303 zu `/verwaltung` (ohne Verwaltungsrecht zu `/`), `/einstellungen` mit 303 zu `/konto`. Die Verwaltung (`/verwaltung`, `src/server/routes/verwaltung.ts`) hat die Bereiche System und Betrieb und Daten; die Abschnitte der früheren Einstellungen liegen als Partials unter `views/partials/einstellungen/`.
 - **Schublade:** Menüknopf (`data-schublade-oeffnen`, `aria-controls="schublade"`, `aria-expanded`), Hintergrund und
   Schließen-Knopf (`data-schublade-schliessen`), Esc schließt, der Fokus kehrt zum Menüknopf zurück
   (`schubladeVerdrahten` in `pwa.js`, Test `test/pwa-skript.test.ts`). Ohne Skript bleibt sie zu.

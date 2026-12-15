@@ -2,9 +2,17 @@
 
 [Zurück zum Handbuch](../README.md)
 
+**Mein Konto** (`/konto`) steht unten in der Seitennavigation und ist für jedes angemeldete Konto da. Es ist der frühere persönliche Teil der Einstellungen (COPI-259): die Seite hat drei Abschnitte.
+
+- **Anmeldung & Sicherheit:** eine Zusammenfassung Ihrer zweiten Faktoren mit dem Weg zu `/sicherheit` (unten).
+- **Benachrichtigungen:** ob Push auf diesem Gerät geht, die Geräte mit Benachrichtigungen und der Test-Push (siehe [Installierbare App](app.md)).
+- **Darstellung:** Hell, Dunkel oder „Wie System“ für dieses Gerät.
+
+Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht unter [Verwaltung](../admin/verwaltung.md). Die alte Adresse `/einstellungen` leitet hierher.
+
 ### Zweite Faktoren verwalten (`/sicherheit`)
 
-„Anmeldung & Sicherheit" (COPI-94), erreichbar über den Abschnitt oben in den Einstellungen, für
+„Anmeldung & Sicherheit" (COPI-94), erreichbar über den Abschnitt oben auf „Mein Konto“, für
 jede Rolle (es ist das eigene Konto): die Passkeys mit Name und Datum, die Authenticator-App, die
 Zahl offener Ersatzcodes und die letzten Änderungen aus dem Protokoll. Von dort: einen weiteren
 Passkey auf diesem Gerät anlegen (etwa am iPhone neben dem iMac), die App einrichten oder

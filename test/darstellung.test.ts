@@ -109,7 +109,7 @@ describe('Schalter und Auslieferung', () => {
   });
 
   it('setzt die Wahl als data-theme auf <html>, auf jeder HTML-Seite', async () => {
-    for (const url of ['/', '/agenten', '/einstellungen']) {
+    for (const url of ['/', '/agenten', '/konto']) {
       const mit = await app.inject({ method: 'GET', url, headers: { cookie: `${DARSTELLUNG_COOKIE}=dunkel` } });
       const ohne = await app.inject({ method: 'GET', url });
 

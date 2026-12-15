@@ -196,8 +196,8 @@ describe.skipIf(!datenbankUrl)('Posteingang-Push (echte Datenbank, Fake-Push-Die
       const zweiter = await testPush();
 
       expect(erster.statusCode).toBe(303);
-      expect(erster.headers.location).toBe('/einstellungen?push=test');
-      expect(zweiter.headers.location).toBe('/einstellungen?push=test-fehler');
+      expect(erster.headers.location).toBe('/konto?push=test');
+      expect(zweiter.headers.location).toBe('/konto?push=test-fehler');
       expect(gesendet).toEqual([{ endpoint: 'https://fcm.googleapis.com/fcm/send/stefan', rumpf: TEST_RUMPF }]);
     });
 
@@ -206,18 +206,18 @@ describe.skipIf(!datenbankUrl)('Posteingang-Push (echte Datenbank, Fake-Push-Die
       await pool.query(`UPDATE cockpit.push_abo SET abgemeldet_am = now() WHERE benutzer_id = 'anna'`);
       angemeldet = { angemeldet: true, rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, benutzerId: 'anna' };
 
-      expect((await testPush()).headers.location).toBe('/einstellungen?push=test-fehler');
+      expect((await testPush()).headers.location).toBe('/konto?push=test-fehler');
       expect((await testPush({})).statusCode).toBe(403);
       expect(gesendet).toEqual([]);
     });
 
     it('zeigt in den Einstellungen, wann ein Push kommt, den Knopf und das Ergebnis', async () => {
-      const seite = await app.inject({ method: 'GET', url: '/einstellungen?push=test' });
+      const seite = await app.inject({ method: 'GET', url: '/konto?push=test' });
 
       expect(seite.body).toContain('Ein Push kommt');
       expect(seite.body).toContain('action="/push/test"');
       expect(seite.body).toContain('Test-Push verschickt.');
-      const fehler = await app.inject({ method: 'GET', url: '/einstellungen?push=test-fehler' });
+      const fehler = await app.inject({ method: 'GET', url: '/konto?push=test-fehler' });
       expect(fehler.body).toContain('Kein Gerät hat den Test-Push angenommen');
     });
   });

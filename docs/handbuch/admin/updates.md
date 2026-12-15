@@ -1,17 +1,17 @@
-# Einstellungen und Updates
+# Updates und Versionen
 
 [Zurück zum Handbuch](../README.md)
 
-## Einstellungen und Versionen (Epic E3, COPI-39)
+## Versionen (Epic E3, COPI-39)
 
-Die Seite **Einstellungen** (`/einstellungen`) ist aufgebaut wie der Bildschirm „Einstellungen" des Prototyps: oben
+Die Seite **Verwaltung → Updates** (`/verwaltung/system/updates`, bis COPI-259 der Abschnitt „Versionen“ der Einstellungen; sie sehen Konten mit dem Recht „Erscheinungsbild ändern“ oder „Update beantragen“, also Betreuer und Betriebs-Admin) ist aufgebaut wie der Bildschirm „Einstellungen" des Prototyps: oben
 „Ansicht: <Rolle>", darunter der Abschnitt **Versionen** mit einer Karte je Bereich. Ein Bereich ist eine Komponente,
 die sich aktualisieren lässt — heute das Cockpit-Image, mit E5 die Module. Der Betreuer beantragt hier Updates
 (COPI-40, unten). Die Stammdaten des Prototyps (Benachrichtigungs-E-Mail) fehlen noch.
 
 | Sicht | Wer | Was sie zeigt |
 | --- | --- | --- |
-| Kunde | Betriebs-Admin, Mitarbeiter, unbekannte Rolle | ein Satz je Bereich: „Aktuell.", „Update angefragt." oder „Update fehlgeschlagen, Betreuer ist informiert." — **keine Digests, keine Versionsnummern** (ADR 13.1) |
+| Kunde | Betriebs-Admin | ein Satz je Bereich: „Aktuell.", „Update angefragt." oder „Update fehlgeschlagen, Betreuer ist informiert." — **keine Digests, keine Versionsnummern** (ADR 13.1) |
 | Betreuer | Recht `technik_sehen` | Marke „Nur Betreuer"; je Bereich Version, laufender Digest, gestartet, Soll-Digest, verfügbare Version, Stand der Versions-Wache, eine Plakette und der letzte Antrag |
 
 | Angabe | Quelle |
@@ -43,7 +43,7 @@ und Mitarbeiter sehen weder Feld noch Knopf, und ein „Jetzt aktualisieren" gib
 2. `POST /einstellungen/update/bestaetigen` (das Formular der Bestätigungsseite) schreibt **eine** Zeile
    `cockpit.eingriff` (`art: cockpit-image`, `ziel_digest`, `digest_vorher` = der laufende Digest, `beantragt_von` = das
    Konto, Status `beantragt`) und den Protokolleintrag `update_beantragt` — in einer Transaktion — und kehrt zu den
-   Einstellungen zurück („Antrag gestellt. Die Freigabe erfolgt außerhalb des Cockpits.").
+   Verwaltung → Updates zurück („Antrag gestellt. Die Freigabe erfolgt außerhalb des Cockpits.").
 3. Solange der Antrag auf die Freigabe wartet, steht dort „Antrag Nr. … wartet auf die Freigabe." mit **Antrag
    zurückziehen** (`POST /einstellungen/update/zurueckziehen`, Status `zurueckgezogen`, Protokoll
    `update_zurueckgezogen`). Ist er freigegeben oder läuft, gibt es hier nichts mehr zu tun.
@@ -110,7 +110,7 @@ Bestätigung mit dem neuen Ziel und einem Hinweis zurück (`409`), meldet sie ke
   Update nur per Server-Konsole", und die Routen nehmen keinen Antrag an (`409`, Anlass COPI-143).
 - **Notweg:** die Eingabe von Digest bzw. Commit steht eingeklappt unter „Bestimmten Stand wählen" (etwa für den Weg
   zurück); nach einer falschen Eingabe ist sie offen.
-- **Hinweis „Update verfügbar":** unten in Seitenleiste und Schublade steht neben der Version ein Link-Symbol zu den Einstellungen,
+- **Hinweis „Update verfügbar":** unten in Seitenleiste und Schublade steht neben der Version ein Link-Symbol zu Verwaltung → Updates,
   nur mit `technik_sehen` (`status/update-hinweis.ts`). Ist ein Update installierbar, trägt der Eintrag „Verwaltung" der Seitennavigation einen Hinweispunkt.
 
 Getestet in `test/status-versionen.test.ts` (Zeile, Knopf, offener Antrag, laufendes Ziel, nur Server-Konsole),

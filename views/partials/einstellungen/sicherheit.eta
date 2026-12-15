@@ -1,0 +1,19 @@
+<%/*
+  Anmeldung & Sicherheit (COPI-94, für jede Rolle), Abschnitt von Mein Konto: `sicherheit` mit `plakette`, `passkeys` (Namen,
+  escaped), `totp` und `ersatzcodes` — eine Zusammenfassung, verwaltet wird auf `/sicherheit`.
+*/%>
+<% if (it.sicherheit) { %>
+<section class="einstellungen-abschnitt" aria-labelledby="sicherheit-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="sicherheit-titel">Anmeldung &amp; Sicherheit</h2>
+  </div>
+  <div class="bereich">
+    <div class="bereich-kopf">
+      <h3 class="bereich-name">Zweite Faktoren</h3>
+      <span class="plakette plakette-gruen"><%= it.sicherheit.plakette %></span>
+    </div>
+    <p class="bereich-satz">Passkeys: <%= it.sicherheit.passkeys %> · Authenticator-App: <%= it.sicherheit.totp %> · <%= it.sicherheit.ersatzcodes %> Ersatzcodes übrig</p>
+    <div class="knopf-reihe"><a href="/sicherheit" class="knopf knopf-sekundaer">Verwalten</a></div>
+  </div>
+</section>
+<% } %>

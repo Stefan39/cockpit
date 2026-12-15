@@ -86,6 +86,11 @@ const GEHOERT_ZU: Readonly<Record<string, readonly string[]>> = {
 /** Die Rechte, mit denen die Verwaltung etwas anbietet. */
 const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben'];
 
+/** Ob die Verwaltung dem Konto etwas anbietet (mindestens ein Verwaltungsrecht); sonst gibt es weder Eintrag noch Seite. */
+export function verwaltungSichtbar(zugang: Zugang | undefined): zugang is Zugang {
+  return zugang !== undefined && VERWALTUNGSRECHTE.some((recht) => hatRecht(zugang, recht));
+}
+
 function unterPfad(pfad: string, wurzel: string): boolean {
   return pfad === wurzel || pfad.startsWith(`${wurzel}/`);
 }
@@ -125,9 +130,8 @@ function rohEintraege(zugang: Zugang | undefined): Roh[][] {
  */
 export function navigationFuerZugang(aktuell: NavSeite, zugang: Zugang | undefined, pfad?: string): Navigation {
   const seitenPfad = pfadOhneAbfrage(pfad ?? SEITEN_PFAD[aktuell]);
-  const verwaltungSichtbar = zugang !== undefined && VERWALTUNGSRECHTE.some((recht) => hatRecht(zugang, recht));
-  const dashboard: Roh = { text: 'Dashboard', href: HREF_DASHBOARD, zahl: undefined };
-  const verwaltung: Roh | undefined = verwaltungSichtbar
+    const dashboard: Roh = { text: 'Dashboard', href: HREF_DASHBOARD, zahl: undefined };
+  const verwaltung: Roh | undefined = verwaltungSichtbar(zugang)
     ? { text: 'Verwaltung', href: HREF_VERWALTUNG, zahl: undefined, punkt: zugang.updateInstallierbar === true && hatRecht(zugang, 'technik_sehen') }
     : undefined;
   const konto: Roh = { text: 'Mein Konto', href: HREF_KONTO, zahl: undefined };

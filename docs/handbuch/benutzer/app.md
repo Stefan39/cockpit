@@ -11,8 +11,8 @@ nach „Zum Home-Bildschirm".
   Symbole in 192 und 512 px (auch `maskable`), dazu `apple-touch-icon` (180 px) und ein Favicon (32 px, auch unter
   `/favicon.ico`). Das Standard-Symbol — ein Rundinstrument in Weiß auf dem Akzent — zeichnet das Cockpit selbst
   (`src/pwa/icon.ts`), ohne Binärdatei im Repo.
-- **Eigenes Symbol (COPI-101):** Betreuer und Betriebs-Admin (Recht `erscheinungsbild_aendern`) laden in den
-  Einstellungen unter „Erscheinungsbild" ein Logo hoch (PNG, JPEG oder WebP, längere Seite mindestens 512 px, höchstens 5 MB; nie
+- **Eigenes Symbol (COPI-101):** Betreuer und Betriebs-Admin (Recht `erscheinungsbild_aendern`) laden unter
+  Verwaltung → Erscheinungsbild ein Logo hoch (PNG, JPEG oder WebP, längere Seite mindestens 512 px, höchstens 5 MB; nie
   SVG) oder setzen auf den Standard zurück. Der Browser schneidet zu (mit Rand: das ganze Logo in der sicheren Zone für
   `maskable`; ohne: Ausschnitt aus der Mitte), legt es auf eine Hintergrundfarbe und schickt ein PNG mit 512 × 512 px
   (`POST /einstellungen/app-symbol`, JSON, Herkunft Pflicht). Das Cockpit liest es streng (`src/pwa/png.ts`: nur 8 Bit
@@ -26,11 +26,11 @@ nach „Zum Home-Bildschirm".
 - **Vor dem Tor:** Manifest, Service Worker, Favicon und Symbole (`APP_DATEIEN` und `SYMBOL_PFAD`), weil der Browser
   das Manifest ohne Cookie holt — genau diese Pfade, exakt, kein Unterpfad. Sie tragen keine Daten außer dem Namen der
   Instanz. `GET /pwa.js` (Anmeldung des Service Workers) bleibt dahinter und lädt nur auf angemeldeten Seiten.
-- **Benachrichtigungen** in den Einstellungen: ob sie auf diesem Gerät gehen — möglich, erlaubt, abgelehnt, nicht
+- **Benachrichtigungen** unter „Mein Konto“: ob sie auf diesem Gerät gehen — möglich, erlaubt, abgelehnt, nicht
   unterstützt, oder (iPhone/iPad im Safari-Tab) mit der Anleitung „Zum Home-Bildschirm". Die Erkennung ist eine reine
   Funktion (`pushZugang` in `assets/js/pwa.js`); ein iPad, das sich als Mac ausgibt, verrät sich über den Touchscreen.
 - **Web Push (COPI-59):** das VAPID-Paar erzeugt `vapid-erzeugen` einmal; es steht in der Umgebung der Instanz, nie in
-  der Datenbank. In den Einstellungen schaltet jedes Gerät Push an und aus (`POST /push/abo`, `/push/abmelden`, JSON,
+  der Datenbank. Unter „Mein Konto“ schaltet jedes Gerät Push an und aus (`POST /push/abo`, `/push/abmelden`, JSON,
   Herkunft Pflicht); die Liste der eigenen Geräte (Name aus dem Push-Dienst abgeleitet) entfernt eines auch ohne
   Skript. Push geht bei jeder Antwort des Koordinators und bei allem Dringenden an die Geräte des Kanalbesitzers — nur
   „Neue Antwort des Assistenten" bzw. „Dringende Nachricht im Chat", **nie der Text**; der Klick öffnet immer `/chat`.
@@ -45,5 +45,5 @@ nach „Zum Home-Bildschirm".
   „Freigabe nötig: eine Antwort wartet auf dich." oder „2 neue Einträge im Posteingang.", und trägt die Zahl für das
   App-Symbol. Ziele stehen fest im Service Worker (`chat` → `/chat`, `posteingang` → `/#posteingang`, der den Posteingang
   aufklappt). Keine Ruhezeiten, Quellen nicht einzeln abschaltbar (Entscheidung Stefan, 02.10.2026).
-  `POST /push/test` (Formular in den Einstellungen) schickt einen Test-Push an alle eigenen Geräte, höchstens einen je
+  `POST /push/test` (Formular unter „Mein Konto“) schickt einen Test-Push an alle eigenen Geräte, höchstens einen je
   Konto und 30 Sekunden.

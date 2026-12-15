@@ -1,0 +1,42 @@
+# Verwaltung
+
+Die Seite **Verwaltung** (`/verwaltung`) bündelt, was Sie an der Instanz einstellen. Sie steht in der Seitennavigation unten, über „Mein Konto“. Seit COPI-259 ersetzt sie die frühere Seite „Mehr“ und den Einstellungen-Teil für die Instanz.
+
+[Zurück zum Handbuch für Administratoren](README.md)
+
+## Zwei Bereiche
+
+**System** erscheint, wenn Sie das Recht „Erscheinungsbild ändern“ oder „Update beantragen“ haben:
+
+| Eintrag | Adresse | Wer |
+| --- | --- | --- |
+| Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | Betreuer, Betriebs-Admin |
+| Navigation | `/verwaltung/system/navigation` | Betreuer, Betriebs-Admin ([Navigation einrichten](navigation.md)) |
+| Dashboards | `/verwaltung/system/dashboards` | Betreuer, Betriebs-Admin ([Dashboards der Rollen](dashboards.md)) |
+| Module | `/module` | wer System sieht ([Module](module.md)) |
+| Updates | `/verwaltung/system/updates` | wer System sieht; beantragen darf nur der Betreuer ([Updates](updates.md)) |
+
+**Betrieb und Daten** erscheint, wenn Sie „Benutzer sehen“ oder „Betreuer-Zugriff freigeben“ haben:
+
+| Eintrag | Adresse | Wer |
+| --- | --- | --- |
+| Benutzer | `/benutzer` | Betreuer, Betriebs-Admin ([Benutzer](benutzer.md)) |
+| Einladen | `/einladung` | wer einladen darf ([Einladungen](einladungen.md)) |
+| Betreuung | `/verwaltung/betrieb/betreuung` | Betriebs-Admin ändert, der Betreuer sieht den Stand ([Betreuer-Zugriff auf Fachmodule](betreuer-zugriff.md)) |
+
+Wer weder das eine noch das andere Recht hat (der Mitarbeiter), sieht den Eintrag „Verwaltung“ nicht; die Adresse antwortet wie eine unbekannte Seite.
+
+## Das Erscheinungsbild
+
+Hier laden Sie ein eigenes Logo als App-Symbol hoch oder setzen auf den Standard zurück (siehe [Installierbare App](../benutzer/app.md)). Nach dem Speichern oder Zurücksetzen kehren Sie auf diese Seite zurück.
+
+## Was sich gegenüber den Einstellungen geändert hat
+
+Die Rechte sind dieselben wie vorher; nur die Orte sind neu:
+
+- Versionen, Freigabemodus und Update-Antrag: **Verwaltung → Updates** (vorher Abschnitt „Versionen“). Der Mitarbeiter sah dort bisher einen Satz je Bereich; die Seite gehört jetzt zum Bereich System und ist für ihn nicht mehr erreichbar.
+- Betreuer-Zugriff: **Verwaltung → Betreuung**.
+- App-Symbol: **Verwaltung → Erscheinungsbild**.
+- Anmeldung & Sicherheit, Benachrichtigungen: **Mein Konto** ([Mein Konto](../benutzer/mein-konto.md)).
+- Alte Lesezeichen: `/einstellungen` leitet auf `/konto`, `/mehr` auf `/verwaltung` (ohne Verwaltungsrecht auf das Dashboard).
+- Die Formulare senden weiter an die bisherigen Adressen unter `/einstellungen/…`; danach geht es auf die neue Seite zurück.

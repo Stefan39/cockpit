@@ -17,7 +17,12 @@ import type { CockpitAuth } from '../../auth/konfiguration.js';
 import { faktorenLesen } from '../../auth/faktoren.js';
 import { navigationFuerZugang } from '../navigation.js';
 
+/** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
+export const KONTO_PFAD = '/konto';
+export const UPDATES_PFAD = '/verwaltung/system/updates';
+export const ERSCHEINUNGSBILD_PFAD = '/verwaltung/system/erscheinungsbild';
+export const BETREUUNG_PFAD = '/verwaltung/betrieb/betreuung';
 
 export interface EinstellungenAbhaengigkeiten {
   /** Ohne Datenbank zeigt die Seite, was ohne Daten gilt (Tests und Entwicklung ohne Datenbank). */
@@ -65,12 +70,6 @@ export interface AntragsRueckmeldung {
   readonly eingabe?: string;
   /** Betrifft die Rückmeldung ein Modul (COPI-106), steht sie bei dessen Karte; sonst beim Cockpit. */
   readonly modul?: string;
-  /** Nach dem Entfernen eines Geräts (COPI-59) oder einem Test-Push (COPI-116). */
-  readonly pushHinweis?: string;
-  /** Kein Gerät hat den Test-Push angenommen (COPI-116). */
-  readonly pushFehler?: string;
-  /** Nach dem Speichern oder Zurücksetzen des App-Symbols (COPI-101). */
-  readonly symbolHinweis?: string;
 }
 
 /**
@@ -228,9 +227,25 @@ const HINWEISE: Readonly<Record<string, string>> = {
   zurueckgezogen: 'Antrag zurückgezogen.',
 };
 
+/** Die Rolle der Ansicht für die Kopfzeile („Ansicht: Betreuer"); ohne Sitzung oder bei unbekannter Rolle keine. */
+function ansichtVon(zugang: Zugang | undefined): string | undefined {
+  return zugang?.angemeldet === true && istRolle(zugang.rolle) ? ROLLEN_NAMEN[zugang.rolle] : undefined;
+}
+
+async function seiteSenden(app: FastifyInstance, reply: FastifyReply, vorlage: string, daten: Record<string, unknown>, status: number): Promise<void> {
+  const html = await app.render(vorlage, daten);
+  await reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+}
+
+/** Wer die Seite Verwaltung → System → Updates sieht: wer im Bereich System etwas darf (die Rechte von heute, E5). */
+export function darfUpdatesSehen(zugang: Zugang | undefined): boolean {
+  return zugang !== undefined && (hatRecht(zugang, 'erscheinungsbild_aendern') || hatRecht(zugang, 'update_beantragen'));
+}
+
 /**
- * Die Einstellungen (COPI-39) mit dem Abschnitt **Versionen** — aufgebaut wie der Bildschirm „Einstellungen" des
- * Prototyps. Die Stammdaten des Prototyps (Benachrichtigungs-E-Mail) kommen erst, wenn es sie gibt.
+ * Verwaltung → System → Updates (COPI-39, COPI-40, COPI-141): der Abschnitt **Versionen** mit der Freigabe von Updates —
+ * aufgebaut wie der Bildschirm „Einstellungen" des Prototyps. Die Stammdaten des Prototyps (Benachrichtigungs-E-Mail)
+ * kommen erst, wenn es sie gibt.
  *
  * **Zwei Sichten** (ADR 13.1): wer das Recht `technik_sehen` hat (der Betreuer), sieht Version, laufenden Digest,
  * Soll-Digest, verfügbare Version und den Stand der Versions-Wache; alle anderen einen Klartextsatz je Bereich,
@@ -238,17 +253,15 @@ const HINWEISE: Readonly<Record<string, string>> = {
  * Kundensicht lädt nur den Status des jüngsten Antrags. Ein Konto mit unbekannter Rolle bekommt die Kundensicht.
  *
  * Wer das Recht `update_beantragen` hat (der Betreuer), stellt hier den Update-Antrag oder zieht ihn zurück
- * (COPI-40, `update-antrag.ts`). Wer es nicht hat, sieht dafür weder Knopf noch Formular.
- *
- * Oben steht wie im Prototyp „Ansicht: <Rolle>". Die Rolle kommt bei jeder Anfrage frisch aus der Datenbank; die
- * Seite ist rollenabhängig und deshalb `no-store`.
+ * (COPI-40, `update-antrag.ts`). Wer es nicht hat, sieht dafür weder Knopf noch Formular. Die Seite ist
+ * rollenabhängig und deshalb `no-store`; auch die Fehlerseiten der Update-Routen zeigen sie (mit `status`).
  */
-export async function einstellungenSenden(
+export async function updatesSenden(
   app: FastifyInstance,
   reply: FastifyReply,
   zugang: Zugang | undefined,
-  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'pushOeffentlich' | 'symbole' | 'auth' | 'wartungsfenster'>,
-  rueckmeldung: AntragsRueckmeldung & { readonly zugriffHinweis?: ZugriffHinweis; readonly freigabeHinweis?: ZugriffHinweis } = {},
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'wartungsfenster'>,
+  rueckmeldung: AntragsRueckmeldung & { readonly freigabeHinweis?: ZugriffHinweis } = {},
   status = 200,
 ): Promise<void> {
   const { pool, jetzt } = abhaengigkeiten;
@@ -258,55 +271,100 @@ export async function einstellungenSenden(
     ? { sicht: 'betreuer', ...betreuerVersionen(pool ? await betreuerVersionenLesen(pool, jetzt(), fenster) : { instanz: undefined, antrag: undefined, wache: undefined }, jetzt()) }
     : { sicht: 'kunde', ...kundenVersionen(pool ? await kundenVersionenLesen(pool) : { antragStatus: undefined }) };
   const beantragen = zugang !== undefined && hatRecht(zugang, 'update_beantragen');
-  const push = await pushAbschnitt(zugang, abhaengigkeiten, rueckmeldung.pushHinweis, rueckmeldung.pushFehler);
-  const erscheinungsbild = await erscheinungsbildAbschnitt(zugang, abhaengigkeiten, rueckmeldung.symbolHinweis);
-  const sicherheit = await sicherheitAbschnitt(zugang, abhaengigkeiten);
-  const betreuerZugriff = await betreuerZugriffAbschnitt(zugang, pool, jetzt(), rueckmeldung.zugriffHinweis);
   const freigabe = await freigabeAbschnitt(pool, betreuer && beantragen, jetzt(), rueckmeldung.freigabeHinweis, fenster);
+  await seiteSenden(
+    app,
+    reply,
+    'verwaltung-system-updates.eta',
+    {
+      titel: 'Updates',
+      nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
+      ansicht: ansichtVon(zugang),
+      versionen,
+      // Ohne das Recht gibt es keinen Antrag — und damit auch keine Rückmeldung dazu.
+      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true } : { moeglich: false },
+      freigabe,
+    },
+    status,
+  );
+}
 
-  const html = await app.render('einstellungen.eta', {
-    titel: 'Einstellungen',
-    nav: navigationFuerZugang('konto', zugang, '/einstellungen'),
-    ansicht: zugang?.angemeldet === true && istRolle(zugang.rolle) ? ROLLEN_NAMEN[zugang.rolle] : undefined,
-    versionen,
-    // Ohne das Recht gibt es keinen Antrag — und damit auch keine Rückmeldung dazu.
-    antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true } : { moeglich: false },
-    push,
-    erscheinungsbild,
-    sicherheit,
-    betreuerZugriff,
-    freigabe,
-  });
-  await reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+/** Verwaltung → System → Erscheinungsbild (COPI-101); `false`, wenn es keine Symbol-Quelle gibt oder das Recht fehlt. */
+export async function erscheinungsbildSenden(
+  app: FastifyInstance,
+  reply: FastifyReply,
+  zugang: Zugang | undefined,
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'symbole' | 'jetzt'>,
+  hinweis: string | undefined,
+): Promise<boolean> {
+  const erscheinungsbild = await erscheinungsbildAbschnitt(zugang, abhaengigkeiten, hinweis);
+  if (erscheinungsbild === undefined) {
+    return false;
+  }
+  await seiteSenden(app, reply, 'verwaltung-system-erscheinungsbild.eta', { titel: 'Erscheinungsbild', nav: navigationFuerZugang('verwaltung', zugang, ERSCHEINUNGSBILD_PFAD), ansicht: ansichtVon(zugang), erscheinungsbild }, 200);
+  return true;
+}
+
+/** Verwaltung → Betrieb und Daten → Betreuung (COPI-134); `false`, wenn die Seite für dieses Konto nichts zeigt. */
+export async function betreuungSenden(
+  app: FastifyInstance,
+  reply: FastifyReply,
+  zugang: Zugang | undefined,
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt'>,
+  hinweis: ZugriffHinweis | undefined,
+): Promise<boolean> {
+  const betreuerZugriff = await betreuerZugriffAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweis);
+  if (betreuerZugriff === undefined) {
+    return false;
+  }
+  await seiteSenden(app, reply, 'verwaltung-betrieb-betreuung.eta', { titel: 'Betreuung', nav: navigationFuerZugang('verwaltung', zugang, BETREUUNG_PFAD), ansicht: ansichtVon(zugang), betreuerZugriff }, 200);
+  return true;
+}
+
+/** Mein Konto: Anmeldung & Sicherheit (COPI-94), Benachrichtigungen (COPI-58, COPI-59) und Darstellung (COPI-43); für jede Rolle. */
+export async function kontoSenden(
+  app: FastifyInstance,
+  reply: FastifyReply,
+  zugang: Zugang | undefined,
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'pushOeffentlich' | 'auth'>,
+  rueckmeldung: { readonly pushHinweis?: string; readonly pushFehler?: string } = {},
+): Promise<void> {
+  const push = await pushAbschnitt(zugang, abhaengigkeiten, rueckmeldung.pushHinweis, rueckmeldung.pushFehler);
+  const sicherheit = await sicherheitAbschnitt(zugang, abhaengigkeiten);
+  await seiteSenden(app, reply, 'konto.eta', { titel: 'Mein Konto', nav: navigationFuerZugang('konto', zugang, KONTO_PFAD), ansicht: ansichtVon(zugang), push, sicherheit }, 200);
+}
+
+const festerText = (tabelle: Readonly<Record<string, string>>, wert: unknown): string | undefined => (typeof wert === 'string' && Object.hasOwn(tabelle, wert) ? tabelle[wert] : undefined);
+
+/** Die Rückmeldungen aus der Adresse von Verwaltung → System → Updates: nur feste Texte, nie ein Wert aus ihr. */
+export function updatesHinweise(abfrage: { readonly antrag?: unknown; readonly modul?: unknown; readonly freigabe?: unknown }): AntragsRueckmeldung & { readonly freigabeHinweis?: ZugriffHinweis } {
+  const hinweis = festerText(HINWEISE, abfrage.antrag);
+  // Nur eine gültige Kennung, und nur als Zuordnung zu einer Karte: der Text bleibt fest.
+  const modul = hinweis !== undefined && typeof abfrage.modul === 'string' && istModulKennung(abfrage.modul) ? abfrage.modul : undefined;
+  const freigabe = typeof abfrage.freigabe === 'string' && Object.hasOwn(FREIGABE_HINWEISE, abfrage.freigabe) ? FREIGABE_HINWEISE[abfrage.freigabe] : undefined;
+  return { ...(hinweis === undefined ? {} : { hinweis }), ...(modul === undefined ? {} : { modul }), ...(freigabe === undefined ? {} : { freigabeHinweis: freigabe }) };
+}
+
+export const symbolHinweis = (wert: unknown): string | undefined => festerText(SYMBOL_HINWEISE, wert);
+
+export function zugriffHinweis(wert: unknown): ZugriffHinweis | undefined {
+  return typeof wert === 'string' && Object.hasOwn(ZUGRIFF_HINWEISE, wert) ? ZUGRIFF_HINWEISE[wert] : undefined;
 }
 
 export function registerEinstellungenRoute(app: FastifyInstance, abhaengigkeiten: EinstellungenAbhaengigkeiten): void {
   const { zugangLesen } = abhaengigkeiten;
 
-  app.get<{ Querystring: { antrag?: unknown; modul?: unknown; push?: unknown; symbol?: unknown; zugriff?: unknown; freigabe?: unknown } }>(EINSTELLUNGEN_PFAD, async (request, reply) => {
+  // E6: die Einstellungen sind auf Verwaltung und Mein Konto verteilt; die Adresse bleibt für alte Lesezeichen.
+  app.get(EINSTELLUNGEN_PFAD, (_request, reply) => reply.redirect(KONTO_PFAD, 303));
+
+  app.get<{ Querystring: { push?: unknown } }>(KONTO_PFAD, async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
-    const antrag = request.query.antrag;
-    const hinweis = typeof antrag === 'string' && Object.hasOwn(HINWEISE, antrag) ? HINWEISE[antrag] : undefined;
-    // Nur eine gültige Kennung, und nur als Zuordnung zu einer Karte: der Text bleibt fest.
-    const kennung = request.query.modul;
-    const modul = hinweis !== undefined && typeof kennung === 'string' && istModulKennung(kennung) ? kennung : undefined;
     const push = request.query.push;
-    const pushHinweis = typeof push === 'string' && Object.hasOwn(PUSH_HINWEISE, push) ? PUSH_HINWEISE[push] : undefined;
+    const pushHinweis = festerText(PUSH_HINWEISE, push);
     const pushFehler = push === 'test-fehler' ? PUSH_TEST_FEHLER : undefined;
-    const symbol = request.query.symbol;
-    const symbolHinweis = typeof symbol === 'string' && Object.hasOwn(SYMBOL_HINWEISE, symbol) ? SYMBOL_HINWEISE[symbol] : undefined;
-    const zugriff = request.query.zugriff;
-    const zugriffHinweis = typeof zugriff === 'string' && Object.hasOwn(ZUGRIFF_HINWEISE, zugriff) ? ZUGRIFF_HINWEISE[zugriff] : undefined;
-    const freigabeWert = request.query.freigabe;
-    const freigabeHinweis = typeof freigabeWert === 'string' && Object.hasOwn(FREIGABE_HINWEISE, freigabeWert) ? FREIGABE_HINWEISE[freigabeWert] : undefined;
-    await einstellungenSenden(app, reply, zugang, abhaengigkeiten, {
-      ...(hinweis === undefined ? {} : { hinweis }),
-      ...(modul === undefined ? {} : { modul }),
+    await kontoSenden(app, reply, zugang, abhaengigkeiten, {
       ...(pushHinweis === undefined ? {} : { pushHinweis }),
       ...(pushFehler === undefined ? {} : { pushFehler }),
-      ...(symbolHinweis === undefined ? {} : { symbolHinweis }),
-      ...(zugriffHinweis === undefined ? {} : { zugriffHinweis }),
-      ...(freigabeHinweis === undefined ? {} : { freigabeHinweis }),
     });
   });
 }

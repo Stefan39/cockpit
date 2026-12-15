@@ -1,0 +1,23 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung (COPI-259, E5): die Übersicht in zwei Bereichen. Angaben: `bereiche`, je `kennung`, `name` und `eintraege`
+  (`href`, `text`, `symbol`). Welche Bereiche und Einträge da sind, entscheidet die Route nach denselben Rechten, die die
+  Zielseiten prüfen; ein Link ist keine Zugriffsregel. Aufgebaut wie die Listen des Prototyps (Meldungen): Symbol, Text, Pfeil.
+*/%>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht }) %>
+<% for (const bereich of it.bereiche) { %>
+<section class="seiten-abschnitt" aria-labelledby="bereich-<%= bereich.kennung %>">
+  <h2 id="bereich-<%= bereich.kennung %>"><%= bereich.name %></h2>
+  <ul class="liste">
+    <% for (const eintrag of bereich.eintraege) { %>
+    <li>
+      <a href="<%= eintrag.href %>" class="liste-zeile">
+        <span class="liste-symbol"><%~ include('partials/symbol', { name: eintrag.symbol }) %></span>
+        <span class="liste-text"><%= eintrag.text %></span>
+        <span class="liste-weiter"><%~ include('partials/symbol', { name: 'weiter' }) %></span>
+      </a>
+    </li>
+    <% } %>
+  </ul>
+</section>
+<% } %>

@@ -357,7 +357,7 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     expect(seite.body).toContain('Zweiter Faktor eingerichtet (Passkey)');
     expect(seite.body).toContain('<a href="/konto" class="hauptnav-eintrag" aria-current="page">');
 
-    const einstellungen = await holen(konto.cookie, '/einstellungen');
+    const einstellungen = await holen(konto.cookie, '/konto');
     expect(einstellungen.body).toContain('href="/sicherheit"');
     expect(einstellungen.body).toContain('Passkeys: Testgerät');
   });

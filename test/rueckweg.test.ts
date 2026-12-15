@@ -42,14 +42,13 @@ describe('Rückweg im Seitenkopf', () => {
     return antwort.body;
   }
 
-  it.each(['/', '/meldungen'])('hat auf der Hauptseite %s keinen', async (url) => {
+  it.each(['/', '/meldungen', '/konto'])('hat auf der Hauptseite %s keinen', async (url) => {
     expect(rueckwege(await html(url))).toEqual([]);
   });
 
   it.each([
     ['/agenten', { href: '/', ziel: 'Dashboard' }],
     ['/zeitplan', { href: '/', ziel: 'Dashboard' }],
-    ['/einstellungen', { href: '/verwaltung', ziel: 'Verwaltung' }],
   ])('führt von %s zurück zu %j', async (url, ziel) => {
     expect(rueckwege(await html(url))).toEqual([ziel]);
   });

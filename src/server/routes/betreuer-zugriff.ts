@@ -1,8 +1,8 @@
 /**
- * Den Betreuer-Zugriff auf ein Fachmodul setzen (COPI-134), aus dem Abschnitt „Betreuer-Zugriff" der Einstellungen.
+ * Den Betreuer-Zugriff auf ein Fachmodul setzen (COPI-134), aus Verwaltung → Betrieb und Daten → Betreuung.
  *
  *   * `POST /einstellungen/betreuer-zugriff` — Formular mit `kennung` und `stufe` (`aus`, `lesen`, `entscheiden`), dann
- *     zurück zu den Einstellungen (`303`). Ein unbekanntes, inaktives oder technisches Modul und eine unbekannte Stufe:
+ *     zurück zu Verwaltung → Betreuung (`303`). Ein unbekanntes, inaktives oder technisches Modul und eine unbekannte Stufe:
  *     zurück mit einem festen Hinweis, nichts geändert.
  *
  * **Wer:** nur das Recht `betreuer_zugriff_freigeben` — der Betriebs-Admin, ausdrücklich nicht der Betreuer
@@ -14,7 +14,7 @@ import type pg from 'pg';
 import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { betreuerZugriffSetzen, istBetreuerZugriff } from '../../module/betreuer-zugriff.js';
 import { istModulKennung } from '../../module/block.js';
-import { EINSTELLUNGEN_PFAD } from './einstellungen.js';
+import { BETREUUNG_PFAD } from './einstellungen.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 
 export const BETREUER_ZUGRIFF_PFAD = '/einstellungen/betreuer-zugriff';
@@ -25,7 +25,7 @@ export interface BetreuerZugriffAbhaengigkeiten {
 }
 
 function zurueck(hinweis: 'gesetzt' | 'unveraendert' | 'abgewiesen'): string {
-  return `${EINSTELLUNGEN_PFAD}?zugriff=${hinweis}#betreuer-zugriff-titel`;
+  return `${BETREUUNG_PFAD}?zugriff=${hinweis}#betreuer-zugriff-titel`;
 }
 
 export function registriereBetreuerZugriffRoute(app: FastifyInstance, abhaengigkeiten: BetreuerZugriffAbhaengigkeiten): void {

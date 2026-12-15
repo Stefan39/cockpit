@@ -1,0 +1,78 @@
+<%/*
+  Erscheinungsbild (COPI-101, nur mit Recht `erscheinungsbild_aendern`), Abschnitt von Verwaltung → System → Erscheinungsbild:
+  `erscheinungsbild` mit `hash` (des aktuellen Satzes), `eigenes` (`seit`, `von`, nur bei einem eigenen Symbol) und `hinweis`.
+  Auswahl, Vorschau und Speichern macht das Skript (`/einstellungen/app-symbol/skript.js`); ohne Skript bleiben Ansicht und
+  „Zurücksetzen".
+*/%>
+<% if (it.erscheinungsbild) { %>
+<% const eb = it.erscheinungsbild %>
+<section class="einstellungen-abschnitt" aria-labelledby="erscheinungsbild-titel" data-symbol="/einstellungen/app-symbol">
+  <div class="abschnitt-kopf">
+    <h2 id="erscheinungsbild-titel">Erscheinungsbild</h2>
+  </div>
+  <% if (eb.hinweis) { %>
+  <%~ include('../hinweis', { art: 'ok', text: eb.hinweis }) %>
+  <% } %>
+  <div class="bereich">
+    <div class="bereich-kopf">
+      <h3 class="bereich-name">App-Symbol</h3>
+      <span class="symbol-stand" data-symbol-stand><%= eb.eigenes ? 'Eigenes Logo' : 'Standard' %></span>
+    </div>
+    <% if (eb.eigenes) { %>
+    <p class="bereich-satz">Seit <%= eb.eigenes.seit %><% if (eb.eigenes.von) { %>, von <%= eb.eigenes.von %><% } %>.</p>
+    <% } %>
+    <div class="symbol-vorschau">
+      <p class="bereich-satz" data-symbol-titel>So sieht es aus</p>
+      <div class="symbol-figuren" data-symbol-aktuell>
+        <figure class="symbol-figur"><img class="symbol-ios" src="/icons/apple-touch-icon.<%= eb.hash %>.png" alt="" width="64" height="64" /><figcaption>iPhone</figcaption></figure>
+        <figure class="symbol-figur"><img class="symbol-android" src="/icons/icon-192.<%= eb.hash %>.png" alt="" width="64" height="64" /><figcaption>Android</figcaption></figure>
+        <figure class="symbol-figur"><div class="symbol-tab"><img class="symbol-tab-bild" src="/icons/favicon-32.<%= eb.hash %>.png" alt="" width="16" height="16" /><span>Cockpit</span></div><figcaption>Browser-Tab</figcaption></figure>
+      </div>
+      <div class="symbol-figuren" data-symbol-neu hidden>
+        <figure class="symbol-figur"><canvas class="symbol-ios" width="128" height="128" data-symbol-flaeche></canvas><figcaption>iPhone</figcaption></figure>
+        <figure class="symbol-figur"><canvas class="symbol-android" width="128" height="128" data-symbol-flaeche></canvas><figcaption>Android</figcaption></figure>
+        <figure class="symbol-figur"><div class="symbol-tab"><canvas class="symbol-tab-bild" width="32" height="32" data-symbol-flaeche></canvas><span>Cockpit</span></div><figcaption>Browser-Tab</figcaption></figure>
+      </div>
+    </div>
+    <div class="hinweis hinweis-fehler" role="alert" data-symbol-fehler hidden>
+      <svg viewBox="0 0 24 24" class="hinweis-symbol" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.5h.01" /></svg>
+      <p data-symbol-fehlertext></p>
+    </div>
+    <p class="bereich-satz" data-symbol-ohne-skript>Ein eigenes Logo hochladen geht nur mit JavaScript.</p>
+    <div class="symbol-wahl" data-symbol-wahl hidden>
+      <p class="bereich-satz">Ein eigenes Logo ersetzt das Symbol auf dem Home-Bildschirm und im Browser-Tab. PNG, JPEG oder WebP, an der längeren Seite mindestens 512 Pixel, höchstens 5 MB.</p>
+      <label for="symbol-datei" class="knopf knopf-primaer symbol-waehlen">
+        Bild auswählen
+        <input id="symbol-datei" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" data-symbol-datei />
+      </label>
+    </div>
+    <div class="symbol-optionen" data-symbol-optionen hidden>
+      <fieldset class="symbol-rand">
+        <legend>Rand um das Logo</legend>
+        <label for="symbol-rand-ohne"><input id="symbol-rand-ohne" type="radio" name="rand" value="ohne" data-symbol-rand /> Ohne Rand – das Bild füllt das Symbol</label>
+        <label for="symbol-rand-mit"><input id="symbol-rand-mit" type="radio" name="rand" value="mit" checked data-symbol-rand /> Mit Rand – empfohlen für Logos</label>
+        <p class="bereich-satz">Android schneidet das Symbol rund oder als Tropfen aus. Mit Rand bleibt das ganze Logo sichtbar.</p>
+      </fieldset>
+      <div class="symbol-farbe">
+        <label for="symbol-farbe">Hintergrundfarbe</label>
+        <div>
+          <input id="symbol-farbe" type="color" data-symbol-farbe />
+          <span class="symbol-farbwert" data-symbol-farbwert></span>
+          <span class="bereich-satz">füllt Rand und durchsichtige Stellen</span>
+        </div>
+      </div>
+      <div class="knopf-reihe">
+        <button type="button" class="knopf knopf-primaer" data-symbol-speichern>Speichern</button>
+        <button type="button" class="knopf knopf-sekundaer" data-symbol-verwerfen>Verwerfen</button>
+      </div>
+    </div>
+    <p class="bereich-satz">Bereits installierte Apps übernehmen ein neues Symbol erst, wenn man sie neu zum Home-Bildschirm hinzufügt (iPhone) bzw. nach einiger Zeit von selbst (Android).</p>
+    <% if (eb.eigenes) { %>
+    <form method="post" action="/einstellungen/app-symbol/zuruecksetzen">
+      <button type="submit" class="knopf knopf-sekundaer">Auf Standard zurücksetzen</button>
+    </form>
+    <% } %>
+  </div>
+  <script type="module" src="/einstellungen/app-symbol/skript.js"></script>
+</section>
+<% } %>

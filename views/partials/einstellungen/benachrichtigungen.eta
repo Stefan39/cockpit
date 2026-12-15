@@ -1,0 +1,72 @@
+<%/*
+  Benachrichtigungen (COPI-58, COPI-59), Abschnitt von Mein Konto: `push` mit `eingerichtet` (VAPID auf der Instanz),
+  `oeffentlich` (Schlüssel für das Skript; nur mit Recht `chat_nutzen`), `geraete` (die eigenen, mit „Entfernen") und `hinweis`.
+  Ob Push auf diesem Gerät geht, weiß nur der Browser; für iPhone/iPad im Safari-Tab die Anleitung „Zum Home-Bildschirm".
+*/%>
+<section class="einstellungen-abschnitt" aria-labelledby="benachrichtigungen-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="benachrichtigungen-titel">Benachrichtigungen</h2>
+  </div>
+  <% if (it.push.hinweis) { %>
+  <%~ include('../hinweis', { art: 'ok', text: it.push.hinweis }) %>
+  <% } %>
+  <% if (it.push.fehler) { %>
+  <%~ include('../hinweis', { art: 'fehler', text: it.push.fehler }) %>
+  <% } %>
+  <% if (!it.push.eingerichtet) { %>
+  <div class="bereich push-hinweise">
+    <p>Push-Benachrichtigungen sind auf dieser Instanz nicht eingerichtet. Dringende Nachrichten kommen per E-Mail.</p>
+  </div>
+  <% } else { %>
+  <%/* COPI-58: welcher Satz gilt, weiß nur der Browser; `pwa.js` macht den passenden sichtbar. Ohne Skript der erste. */%>
+  <div class="bereich push-hinweise" data-push-hinweise>
+    <p data-push-zustand="ohne-skript">Ob Benachrichtigungen auf diesem Gerät gehen, zeigt diese Seite, wenn JavaScript an ist. Dringende Nachrichten kommen in jedem Fall auch per E-Mail.</p>
+    <p data-push-zustand="moeglich" hidden>Benachrichtigungen sind auf diesem Gerät möglich.</p>
+    <p data-push-zustand="erlaubt" hidden>Benachrichtigungen sind auf diesem Gerät erlaubt.</p>
+    <%/* COPI-116: wann ein Push kommt — für jedes Gerät gleich, deshalb ohne Skript sichtbar. */%>
+    <p><strong>Ein Push kommt</strong>, sobald im Posteingang oben etwas Neues ist: Mails und Vorgänge, „Freigabe nötig", Meldungen und Nachrichten. Höchstens einer pro Minute, bei mehreren Neuen zusammengefasst. Antworten des Assistenten und dringende Nachrichten kommen sofort.</p>
+    <p>Im Push steht nie, wer geschrieben hat oder worum es geht – nur, dass etwas da ist. Die Zahl am App-Symbol zeigt, wie viel ungelesen ist.</p>
+    <p data-push-zustand="abgelehnt" hidden>Benachrichtigungen sind auf diesem Gerät abgelehnt. Erlauben lässt sich das nur in den Einstellungen des Browsers oder des Geräts. Dringende Nachrichten kommen weiter per E-Mail.</p>
+    <p data-push-zustand="nicht_unterstuetzt" hidden>Dieser Browser kann keine Benachrichtigungen empfangen (auf iPhone und iPad erst ab iOS 16.4). Dringende Nachrichten kommen per E-Mail.</p>
+    <div data-push-zustand="home_bildschirm" hidden>
+      <p>Auf iPhone und iPad gehen Benachrichtigungen nur, wenn das Cockpit auf dem Home-Bildschirm liegt:</p>
+      <ol class="push-schritte">
+        <li>In Safari unten auf „Teilen" tippen (das Quadrat mit dem Pfeil nach oben).</li>
+        <li>„Zum Home-Bildschirm" wählen und mit „Hinzufügen" bestätigen.</li>
+        <li>Das Cockpit künftig über das neue Symbol öffnen und hier die Benachrichtigungen einschalten.</li>
+      </ol>
+      <p>Bis dahin kommen dringende Nachrichten per E-Mail.</p>
+    </div>
+    <% if (it.push.oeffentlich) { %>
+    <%/* COPI-59: die Knöpfe braucht das Skript; ohne Skript bleiben sie verborgen. */%>
+    <div class="push-steuerung" data-push-schluessel="<%= it.push.oeffentlich %>" hidden>
+      <button type="button" class="knopf knopf-primaer" data-push-an hidden>Auf diesem Gerät einschalten</button>
+      <button type="button" class="knopf knopf-sekundaer" data-push-aus hidden>Auf diesem Gerät ausschalten</button>
+      <p class="push-meldung" data-push-meldung hidden role="alert">Das hat nicht geklappt. Bitte die Seite neu laden und noch einmal versuchen.</p>
+    </div>
+    <% } %>
+  </div>
+  <% if (it.push.geraete.length > 0) { %>
+  <div class="bereich">
+    <h3 class="bereich-name">Geräte mit Benachrichtigungen</h3>
+    <%/* COPI-116: ohne Skript, an alle eigenen Geräte — so lässt sich prüfen, ob Push überhaupt ankommt. */%>
+    <form method="post" action="/push/test" class="push-test">
+      <button type="submit" class="knopf knopf-sekundaer">Test-Push senden</button>
+    </form>
+    <ul class="push-geraete">
+      <% for (const geraet of it.push.geraete) { %>
+      <li class="push-geraet">
+        <div class="min-w-0">
+          <p class="push-geraet-name"><%= geraet.name %></p>
+          <p class="push-geraet-meta">seit <%= geraet.seit %> · <%= geraet.erreicht %></p>
+        </div>
+        <form method="post" action="/push/geraete/<%= geraet.id %>/entfernen">
+          <button type="submit" class="knopf knopf-sekundaer">Entfernen</button>
+        </form>
+      </li>
+      <% } %>
+    </ul>
+  </div>
+  <% } %>
+  <% } %>
+</section>

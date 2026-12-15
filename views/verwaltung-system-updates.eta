@@ -1,0 +1,9 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Updates (COPI-39, COPI-40, COPI-141; zuvor Abschnitt „Versionen" der Einstellungen). Angaben: `ansicht`
+  (optional), `versionen`, `antrag`, `freigabe`; die Felder erklärt `partials/einstellungen/versionen`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<%~ include('partials/einstellungen/versionen', { versionen: it.versionen, antrag: it.antrag, freigabe: it.freigabe }) %>
+</div>

@@ -52,7 +52,9 @@ describe('Verwaltung und Mein Konto in der Seitenleiste', () => {
 
   it.each([
     ['/benutzer', '/verwaltung'],
-    ['/einstellungen', '/konto'],
+    ['/konto', '/konto'],
+    ['/verwaltung', '/verwaltung'],
+    ['/verwaltung/system/updates', '/verwaltung'],
   ])('markiert auf %s den Eintrag %s', async (url, ziel) => {
     expect(untenListe(await seite('betreuer', url))).toContain(`<a href="${ziel}" class="hauptnav-eintrag" aria-current="page">`);
   });
