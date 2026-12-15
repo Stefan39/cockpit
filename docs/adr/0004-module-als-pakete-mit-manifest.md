@@ -1,0 +1,75 @@
+# 0004 — Module als Pakete mit Manifest, Installation durch einen offenen Installer
+
+- **Status:** angenommen, 15.12.2026 (COPI-258, Entscheidung Stefan)
+- **Bezug:** „Design Cockpit 2.0 (15.12.2026)", Abschnitte 4 und 6; [ADR 0002](0002-freigabe-direkt.md), [ADR 0003](0003-update-automatisch.md); [Modul-Manifest](../modul-manifest.md)
+- **Ändert:** die Leitplanken „Modulseiten sind deklariert, nicht programmiert", „Cockpit schreibt keine Fachtabellen", „Registry lebt in der Datenbank" und „Updates nur durch den Admin-Agenten mit `cockpit-update`" (siehe unten); die Fachmodul-Freigabe per Server-Kommando
+
+## Kontext
+
+Bisher ist ein Modul ein `cockpit:`-Block mit einer SQL-View: eine Seite, deklariert, ohne Code. Cockpit 2.0 braucht mehr
+von einem Modul: Menüeinträge und Navigationsgruppe, Widgets für die Übersicht, Einstellungen, eigene Rechte,
+Agenten-Vorlagen, Ereignisse für Glocke und Kanäle und auf Dauer auch eigene Seiten mit Formularen. Dafür braucht es eine
+Form, in der ein Modul sich vollständig beschreibt, und einen Weg, Module zu installieren, ohne dass der einzige
+öffentlich erreichbare Dienst Code nachlädt.
+
+## Entscheidung
+
+**Reihenfolge (Weg 3):** erst der Vertrag (Manifest-Format und Registry; heutige Blöcke werden darauf abgebildet), dann
+die Oberfläche gegen die Registry, dann Referenzmodule, zuletzt Installer und Code-Module. Die erste Etappe (Cockpit 1.9)
+ist unsichtbar, aber ohne Wegwerfarbeit.
+
+**Installation, Variante A (offener Installer).** Ein Klick im Cockpit ist ein Antrag in `cockpit.eingriff`
+(`art: modul-installieren`). Ein externer, offener Installer (Apache-2.0) liest die freigegebenen Anträge aus der
+Datenbank, löst Kern und Module zu einem Build auf, baut das Image und startet den Cockpit-Container neu. Das Cockpit
+lädt nur das Manifest, nie den Code.
+
+**Das Modul ist ein Paket mit Manifest** ([`docs/modul-manifest.md`](../modul-manifest.md)). Zwei Klassen:
+
+- *Deklarativ*: Manifest, Ansichten, Migrationen. Wirkt wie bisher ohne Image-Neubau (Registry in der Datenbank).
+- *Mit Code*: eigene Routen, Formulare, Widget-Renderer. Braucht Installer und Image-Neubau.
+
+**Rechte für Modulcode (ab Cockpit 2.x).** Eigene Seiten und Formulare, auch mit `POST`; CSRF, Sitzung, zweiter Faktor und
+Rechteprüfung stellt der Kern. Ein Modul läuft mit einer eigenen Datenbank-Login-Rolle (eigenes Passwort, eigener Pool,
+kein `SET ROLE`), die nur in das eigene Schema schreibt und weder `cockpit.*` noch fremde Modulschemata sieht. Kernfunktionen
+(Antrag stellen, Meldung, Benachrichtigung, Protokoll, Einstellungen lesen) erreicht es nur über eine Kern-API im Prozess.
+Schema und Migrationen legt ausschließlich der Installer an, mit Zugangsdaten, die nur er hat; das Cockpit führt nie
+Modul-SQL aus.
+
+**Wo der Installer läuft.** Als eigener Container in jeder Instanz, Teil der mitgelieferten Compose-Datei, ohne
+öffentlichen Port, mit Docker-Socket und Datenbank-Admin-Zugang. Er fragt freigegebene Anträge ab, kein Aufruf von außen.
+Der Docker-Zugriff liegt damit an einer Stelle, die nicht von außen erreichbar ist.
+
+**Freigabe.** Wie bei Updates: Rückfrage, direkt oder automatisch. „Automatisch" gilt nicht für die Erstinstallation und
+nicht für fremde Quellen. Major-Versionen des Kerns und von Modulen werden nie automatisch eingespielt (Ergänzung zu
+[ADR 0003](0003-update-automatisch.md)). Schlägt Start oder Migration fehl, startet der Installer das vorige Image.
+
+### Geänderte Leitplanken
+
+| Bisher | Neu (gilt ab Cockpit 2.0; 1.9 kennt das Manifest bereits) |
+| --- | --- |
+| Modulseiten sind deklariert, nicht programmiert; fünf Ansichtstypen | Module sind Pakete mit Manifest; deklarierte Ansichten bleiben der einfache Fall, Code-Module sind erlaubt (eigene Routen auch mit `POST`, Schreiben nur im eigenen Schema über eine eigene Datenbankrolle). Neue deklarierte Ansichtstypen weiter erst „wenn zweimal gebraucht". |
+| Cockpit schreibt keine Fachtabellen | Der Kern schreibt keine Fachtabellen; ein Modul schreibt nur in sein eigenes Schema. |
+| Registry lebt in der Datenbank, Module wirken ohne Image-Wechsel | Gilt weiter für deklarative Module; Code-Module brauchen einen Image-Neubau durch den Installer. |
+| Updates nur durch den Admin-Agenten mit `cockpit-update` | Updates und Installationen führt der offene Installer aus; der Admin-Agent nutzt ihn. Das Cockpit selbst lädt und führt weiterhin keinen Code nach. |
+| Fachmodul-Freigabe per Server-Kommando auf der Betreiber-Instanz | Entfällt: der Betreiber hat dort beide Rollen (Betreuer und Betriebs-Admin). |
+
+Unverändert: kein Docker-Socket und kein SSH im Cockpit; nie löschen; Domain bei Anlage fest; Erststart-Token; Gästeinhalte
+escapen; Betreuer nicht durch den Kunden vergebbar; Rohbefunde nur über den Koordinator an den Kunden; zweiter Faktor
+oder Passkey Pflicht.
+
+## Folgen
+
+- Cockpit 1.9 liefert nur den Vertrag: Manifest-Schema, JSON-Schema, Registry, die Abbildung der Bestandsblöcke und
+  `modul-einspielen` für Manifeste. Code-Module werden dort erkannt und mit Hinweis auf den Installer abgelehnt.
+- Die Sicherheit der Installation hängt am Installer und an der Prüfung vor dem Bau (Quelle, Prüfsumme oder Herkunftsnachweis),
+  nicht am Cockpit. Fremde Quellen bekommen eine deutliche Warnung und werden nur vom Betriebs-Admin installiert.
+- Migrationen von Modulen brauchen ein `down` oder müssen rückwärtsverträglich sein, damit die Rücknahme trägt.
+- Die Registry wird weiter pro Anfrage gelesen, nie zwischengespeichert.
+
+## Verworfen
+
+- **B: Das Cockpit lädt signierte Module zur Laufzeit selbst** — der einzige öffentlich erreichbare Dienst würde Code
+  nachladen; eine Admin-Übernahme wäre eine Server-Übernahme.
+- **C: Jedes Modul als eigener Container** — zu schwer für die Größe der Module.
+- **Weg 1 (Fundament zuerst) und Weg 2 (Oberfläche zuerst)** — Weg 1 zeigt lange nichts Sichtbares, Weg 2 baut die
+  Herkunft von Widgets und Menüs zweimal.

@@ -2,6 +2,7 @@
  * Das Modul-Manifest (COPI-258, `src/module/manifest/schema.ts`) — ohne Datenbank, ohne Dateisystem:
  * ein gültiges Manifest, jede verletzte Regel einzeln und die Unterscheidung von Manifest und Block.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { istManifestDokument, manifestAusText, manifestPruefen } from '../src/module/manifest/schema.js';
 
@@ -204,5 +205,17 @@ describe('istManifestDokument', () => {
     expect(istManifestDokument({ cockpit: BLOCK })).toBe(false);
     expect(istManifestDokument(null)).toBe(false);
     expect(istManifestDokument([1])).toBe(false);
+  });
+});
+
+describe('Beispielmanifest', () => {
+  it('das Beispielmanifest in docs ist gültig', () => {
+    const text = readFileSync('docs/beispiele/manifest/beispiel.cockpit-modul.yaml', 'utf8');
+    const ergebnis = manifestAusText(text);
+    expect(ergebnis.ok).toBe(true);
+    if (ergebnis.ok) {
+      expect(ergebnis.manifest.kennung).toBe('beispiel');
+      expect(ergebnis.manifest.ansicht?.view).toBe('v_modul_beispiel');
+    }
   });
 });

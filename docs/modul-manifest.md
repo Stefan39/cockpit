@@ -1,0 +1,174 @@
+# Das Modul-Manifest
+
+Stand: COPI-258 (Cockpit 2.0, Etappe 1), 15.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
+Manifest (üblicherweise `cockpit-modul.yaml` im Wurzelverzeichnis des Pakets). Das Manifest bündelt, was ein Modul dem
+Cockpit gibt: Navigationsgruppe, Menüeinträge, Widgets für die Übersicht, Einstellungen, eigene Rechte, Agenten-Vorlagen,
+Ereignisse, Fachmigrationen und optional den bisherigen `cockpit:`-Block als `ansicht` ([Modul-Vertrag](modul-vertrag.md)).
+
+Das Schema steht als JSON-Schema im Kern: [`schema/cockpit-modul.schema.json`](../schema/cockpit-modul.schema.json).
+Ein vollständiges Beispiel mit jedem Feld:
+[`docs/beispiele/manifest/beispiel.cockpit-modul.yaml`](beispiele/manifest/beispiel.cockpit-modul.yaml). Mit dem
+Kommentar `# yaml-language-server: $schema=…` in der ersten Zeile (wie im Beispiel) prüft ein Editor mit YAML-Sprachserver
+das Manifest beim Schreiben.
+
+Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/module/manifest/schema.ts`).
+
+## Strenge Prüfung
+
+- **Unbekannte Felder werden abgelehnt**, auf jeder Ebene (wie beim Block). Ein Tippfehler ist ein Fehler, kein stilles
+  Ignorieren.
+- Fehlermeldungen sind deutsch und nennen Pfad und erwarteten Wert, z. B. `menue.0.pfad: erwartet: /module/beispiel, …`.
+- **Keine Secrets im Manifest.** Eine Einstellung vom Typ `secret` darf keinen `standard` tragen; der Wert kommt zur
+  Laufzeit vom Betreiber, nie aus dem Paket.
+- Alle Listen sind Pflicht (auch leer): `menue`, `widgets`, `einstellungen`, `rechte`, `agenten`, `ereignisse`.
+
+## Felder der obersten Ebene
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `manifest` | ja | genau `1` | Fassung des Formats; unterscheidet ein Manifest von einem Block |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, nicht `kern` | Eindeutige Kennung des Moduls; `kern` gehört dem Kern |
+| `name` | ja | 1 bis 40 Zeichen | Anzeigename |
+| `version` | ja | genaue SemVer-Version, z. B. `1.0.0` | Version des Pakets |
+| `lizenz` | ja | 1 bis 60 Zeichen | Lizenz, z. B. `Apache-2.0` |
+| `herausgeber` | ja | 1 bis 80 Zeichen | Wer das Modul herausgibt |
+| `quelle` | nein | Adresse mit `https:` oder `git+https:` | Wo es das Modul gibt (für die spätere Update-Prüfung) |
+| `kern` | ja | gültiger SemVer-Bereich, z. B. `>=1.9.0` | Welche Kernversionen das Modul braucht |
+| `art` | nein | `fach` (Standard) oder `betrieb` | Wie beim Block: Fachmodule sieht der Betreuer nur nach Freigabe, technische (`betrieb`) immer |
+| `gruppe` | ja | Objekt, siehe unten | Vorgeschlagene Navigationsgruppe |
+| `menue` | ja | Liste, siehe unten | Menüeinträge |
+| `widgets` | ja | Liste, siehe unten | Widgets für die Übersicht |
+| `einstellungen` | ja | Liste, siehe unten | Einstellungsfelder des Moduls |
+| `rechte` | ja | Liste, siehe unten | Rechte, die das Modul neu einführt |
+| `agenten` | ja | Liste, siehe unten | Agenten, die das Modul braucht |
+| `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
+| `migrationen` | nein | relativer Pfad im Paket, ohne `..`, ohne führenden `/` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
+| `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` muss der des Manifests gleichen |
+| `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
+
+### `gruppe`
+
+| Feld | Regel | Bedeutung |
+| --- | --- | --- |
+| `kennung` | `^[a-z0-9][a-z0-9-]{0,62}$` | Kennung der Navigationsgruppe, z. B. `akquise` |
+| `name` | 1 bis 30 Zeichen | Anzeigename der Gruppe |
+
+### `menue[]`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung des Eintrags |
+| `text` | ja | 1 bis 40 Zeichen | Beschriftung |
+| `pfad` | ja | `/module/<kennung>` oder darunter, jedes weitere Segment aus Kleinbuchstaben, Ziffern und `-` | Ziel; muss zum Modul gehören |
+| `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer den Eintrag sieht |
+| `badge` | nein | Wahrheitswert | Ob der Eintrag eine Zählerplakette bekommt |
+
+### `widgets[]`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung des Widgets |
+| `titel` | ja | 1 bis 60 Zeichen | Titel auf der Übersicht |
+| `groessen` | ja | `min` und `standard`, je eines von `1x1`, `2x1`, `3x1`, `1x2`, `2x2`, `3x2` (Breite x Höhe) | Rasterfelder; `standard` darf in Breite und Höhe nicht kleiner sein als `min` |
+| `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Widget sehen darf |
+| `quelle` | ja | Objekt mit `view`: `^v_modul_[a-z0-9_]{1,55}$` | Datenquelle, deklarativ über eine View |
+| `einstellungen` | nein | Liste von Einstellungsfeldern (Regeln wie unten) | Einstellungen des einzelnen Widgets |
+
+### `einstellungen[]`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung des Feldes |
+| `label` | ja | 1 bis 80 Zeichen | Beschriftung |
+| `typ` | ja | `text`, `url`, `zahl`, `auswahl`, `schalter`, `secret` | Art des Feldes |
+| `pflicht` | nein | Wahrheitswert | Ob das Feld ausgefüllt sein muss |
+| `standard` | nein | Text, Zahl oder Wahrheitswert; **nie** bei `secret`; bei `auswahl` eine der `optionen` | Vorgabewert |
+| `optionen` | bei `auswahl` | 1 bis 50 Texte à 1 bis 80 Zeichen; **nur** bei `auswahl` | Auswahlmöglichkeiten |
+
+Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie wieder angezeigt.
+
+### `rechte[]`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z][a-z0-9_]{0,40}$`, je Liste eindeutig | Kennung des Rechts |
+| `name` | ja | 1 bis 60 Zeichen | Anzeigename |
+| `beschreibung` | ja | 1 bis 200 Zeichen | Was das Recht erlaubt |
+
+Wo ein Manifest ein Recht nennt (`menue[].recht`, `widgets[].recht`, `ereignisse[].recht`), muss es ein Kernrecht sein
+oder hier deklariert werden.
+
+### `agenten[]`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9_.-]{0,62}$` | Kennung des Agenten |
+| `name` | ja | 1 bis 40 Zeichen | Anzeigename |
+| `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
+| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, ohne `..` | Vorlagedateien, z. B. n8n-JSON |
+
+### `ereignisse[]`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung der Ereignisart |
+| `name` | ja | 1 bis 60 Zeichen | Anzeigename |
+| `schwere` | ja | `info`, `achtung` oder `stoerung`; `sicherheit` ist dem Kern vorbehalten | Schwere der Meldung |
+| `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
+
+## Der Kern als Manifest
+
+Der Kern beschreibt seinen Beitrag selbst im gleichen Vokabular (`src/module/manifest/kern.ts`). Er geht nie durch die
+Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` melden und braucht keine View als Quelle.
+
+| Art | Kennungen |
+| --- | --- |
+| Gruppe | `betrieb` („Betrieb") |
+| Widgets | `freigaben-offen`, `meldungen-letzte`, `ki-verbrauch`, `agenten-status`, `server-zustand` |
+| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung` (alle `sicherheit`); `update-verfuegbar` (`info`); `freigabe-offen` (`achtung`) |
+
+## Bestandsblöcke
+
+Jeder `cockpit:`-Block, der heute eingespielt ist, lässt sich als Manifest lesen, ohne dass er angefasst wird
+(`src/module/manifest/aus-block.ts`). Die Abbildung ist fest:
+
+| Manifest-Feld | Wert aus dem Block |
+| --- | --- |
+| `manifest` | `1` |
+| `kennung` | `kennung` des Blocks |
+| `name` | `menuename` |
+| `version` | `0.0.0` (der Block kennt keine) |
+| `lizenz`, `herausgeber` | `unbekannt` |
+| `kern` | `>=1.0.0` |
+| `art` | `art` des Blocks, sonst `fach` |
+| `gruppe` | bei `art: betrieb` die Gruppe `betrieb` („Betrieb"), sonst `module` („Module") |
+| `menue` | ein Eintrag `start` mit `menuename` als Text, Pfad `/module/<kennung>`, `badge` genau dann, wenn der Block einen `posteingang` hat |
+| `widgets` | leer; mit `uebersicht` im Block ein Widget `uebersicht` (Titel `menuename`, Größen `1x1` bis `2x1`, Quelle die View des Blocks) |
+| `einstellungen`, `rechte` | leer |
+| `agenten` | ohne `agent` im Block leer; sonst ein Agent mit der Kennung aus dem Block, dem Namen auf 40 Zeichen gekürzt und dem Zweck „aus dem Bestandsblock" |
+| `ereignisse` | leer; mit `posteingang` im Block das Ereignis `neu` („Neuer Eintrag", `info`) |
+| `ansicht` | der Block, unverändert |
+
+Kein Bestandsmodul muss deshalb umgestellt werden.
+
+## Einspielen
+
+`modul-einspielen` liest von der Standardeingabe und erkennt ein Manifest am obersten Schlüssel `manifest: 1`; ohne ihn
+gilt die Eingabe wie bisher als Block. Beim Manifest prüft der Befehl das Schema und hält `kern` gegen die Version des
+laufenden Cockpits (`COCKPIT_VERSION`, sonst `package.json`); passt sie nicht, lautet die Meldung „Das Modul <kennung>
+braucht Cockpit <bereich>, installiert ist <version>." Der Block unter `ansicht` wird wie ein einzeln eingespielter Block
+gespeichert und geprüft, das geprüfte Manifest steht zusätzlich in `cockpit.modul.manifest`. `module-auflisten` zeigt je
+Modul die Spalte „Format": `Block` oder `Manifest <version>`. Einzelheiten stehen im [Modul-Vertrag](modul-vertrag.md),
+Abschnitt „Manifest statt Block".
+
+## Was in 1.9 noch nicht geht
+
+- **`code`** wird erkannt und abgelehnt („Code-Module brauchen den Installer (ab Cockpit 2.x)"). Deklarative Module
+  (Ansichten über SQL-Views) gehen ohne.
+- **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
+- **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene
+  Rollen, Einstellungsseite). Dasselbe gilt für Menüeinträge, Widgets, Agenten-Vorlagen und Ereignisse: 1.9 hält sie
+  bereit, die Oberfläche dazu folgt in den nächsten Etappen.
+- **`migrationen`** und **`quelle`** werden in 1.9 geprüft und gespeichert, aber nicht ausgewertet: Fachmigrationen
+  laufen weiter über den `fach`-Teil des Blocks (Handbuch „Fachmigrationen"), die Update-Prüfung über die Quelle kommt
+  später.

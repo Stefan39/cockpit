@@ -1,0 +1,73 @@
+# yaml-language-server: $schema=../../../schema/cockpit-modul.schema.json
+#
+# Ein vollständiges Modul-Manifest (Cockpit 1.9): jedes Feld einmal belegt. Erklärung der Felder:
+# docs/modul-manifest.md. Eingespielt wird es mit `modul-einspielen` (Standardeingabe).
+manifest: 1
+kennung: beispiel
+name: Beispiel
+version: 1.0.0
+lizenz: Apache-2.0
+herausgeber: Beispiel GmbH
+quelle: https://example.org/beispiel
+kern: ">=1.9.0"
+art: betrieb
+gruppe:
+  kennung: beispiel
+  name: Beispiel
+menue:
+  - kennung: start
+    text: Start
+    pfad: /module/beispiel
+    recht: technik_sehen
+    badge: true
+widgets:
+  - kennung: zustand
+    titel: Zustand
+    groessen:
+      min: 1x1
+      standard: 2x1
+    recht: eigenes_recht
+    quelle:
+      view: v_modul_beispiel_zustand
+    einstellungen:
+      - kennung: zeitraum
+        label: Zeitraum
+        typ: auswahl
+        optionen: [tag, woche]
+        standard: tag
+einstellungen:
+  - kennung: basis-url
+    label: Basis-URL
+    typ: url
+    pflicht: true
+    standard: https://example.org
+  - kennung: token
+    label: Token
+    typ: secret
+rechte:
+  - kennung: eigenes_recht
+    name: Eigenes Recht
+    beschreibung: Darf das Beispiel sehen.
+agenten:
+  - kennung: beispiel-agent
+    name: Beispiel-Agent
+    zweck: Prüft das Beispiel.
+    vorlagen:
+      - agenten/beispiel.yaml
+ereignisse:
+  - kennung: ausfall
+    name: Ausfall
+    schwere: stoerung
+    recht: eigenes_recht
+migrationen: db/migrationen
+ansicht:
+  kennung: beispiel
+  menuename: Beispiel
+  ansicht: liste-detail
+  view: v_modul_beispiel
+  spalten:
+    - { name: titel, label: Titel }
+    - { name: status, label: Zustand }
+    - { name: aktualisiert_am, label: Zuletzt, format: zeitpunkt }
+  rollen: [betriebs_admin]
+  eingriffe: []

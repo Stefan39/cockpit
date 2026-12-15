@@ -1,5 +1,7 @@
 # cockpit
 
+> **Neuer Einstieg:** Das Handbuch ist ab Cockpit 2.0 nach Zielgruppen gegliedert; der Einstieg ist [`docs/handbuch/README.md`](handbuch/README.md). Dieses Dokument bleibt vorerst die vollständige Referenz.
+
 Betriebs-Cockpit der KI-Automatisierungs-Box — läuft als vierter Dienst neben `n8n`/PostgreSQL/Caddy in jeder Kundeninstanz. Node.js/TypeScript, Fastify, serverseitig gerendert. Details und Architekturgrenzen: [`docs/architektur-leitplanken.md`](architektur-leitplanken.md).
 
 ## So sieht es aus
