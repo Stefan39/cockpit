@@ -165,8 +165,10 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
       expect(ohne.navigation?.gruppen[0]?.eintraege.map((e) => e.text)).toEqual(['Agenten', 'Zeitplan']);
     });
 
-    it('nur GET-Seitenanfragen und nur mit Sitzung samt zweitem Faktor', async () => {
-      expect((await lesen(zugang('betreuer'), 'POST')).navigation).toBeUndefined();
+    it('für jede Methode (auch POST nach einem Formularfehler), nicht für den Ereignisstrom, nur mit Sitzung samt zweitem Faktor', async () => {
+      expect((await lesen(zugang('betreuer'), 'POST')).navigation?.gruppen.length).toBeGreaterThan(0);
+      const strom = { method: 'GET', url: '/chat/ereignisse?x=1', log: { warn: () => undefined } } as unknown as FastifyRequest;
+      expect((await zugangLesenMitNavigation(() => Promise.resolve(zugang('betreuer')), pool)(strom)).navigation).toBeUndefined();
       expect((await lesen(zugang('betreuer', { zweiterFaktorAktiv: false }))).navigation).toBeUndefined();
     });
 

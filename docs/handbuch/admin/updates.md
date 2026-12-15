@@ -111,7 +111,7 @@ Bestätigung mit dem neuen Ziel und einem Hinweis zurück (`409`), meldet sie ke
 - **Notweg:** die Eingabe von Digest bzw. Commit steht eingeklappt unter „Bestimmten Stand wählen" (etwa für den Weg
   zurück); nach einer falschen Eingabe ist sie offen.
 - **Hinweis „Update verfügbar":** unten in Seitenleiste und Schublade steht neben der Version ein Link-Symbol zu den Einstellungen,
-  nur mit `technik_sehen` (`status/update-hinweis.ts`). Der frühere Hinweispunkt an „Einstellungen" entfällt mit der neuen Navigation.
+  nur mit `technik_sehen` (`status/update-hinweis.ts`). Ist ein Update installierbar, trägt der Eintrag „Verwaltung" der Seitennavigation einen Hinweispunkt.
 
 Getestet in `test/status-versionen.test.ts` (Zeile, Knopf, offener Antrag, laufendes Ziel, nur Server-Konsole),
 `test/layout.test.ts` (Formulare ohne Ziel, Notweg, Punkt), `test/modul-update-datenbank.test.ts` und

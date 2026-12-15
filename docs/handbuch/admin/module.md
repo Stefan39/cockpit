@@ -95,7 +95,7 @@ erneut. Getestet in `test/messwert-kurve.test.ts` und `test/modul-messwert-daten
   nie länger als zwei Sekunden auf.
 - **Navigation ohne Cache:** die Menüeinträge eines Moduls stehen in seiner Gruppe, sobald es für die Rolle aktiv und sichtbar
   ist; ein deaktiviertes Modul fehlt in der Navigation.
-  Berechnet wird das bei **jeder** Anfrage neu (`zugangLesenMitModulen`, wie `chatUngelesen` bei COPI-53), nie
+  Berechnet wird das bei **jeder** Anfrage neu (`zugangLesenMitNavigation`), nie
   zwischengespeichert.
 - **Moduldaten werden nie automatisch verlinkt und immer escaped** (dieselbe Regel wie bei Gästeinhalten im Chat,
   JAC-577): sie kommen aus einer Fach-View, nicht aus dem Cockpit selbst.

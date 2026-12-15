@@ -3,7 +3,9 @@
  * Zugang sehen darf, `menueEintraege`), die Einträge der Erweiterungen (`zugang.erweiterungen`) und die Einstellungen der
  * Instanz werden zu `zugang.navigation`. Hängt deshalb hinter `zugangLesenMitErweiterungen` und `zugangLesenMitFreigaben`.
  *
- * Nur für angezeigte Seiten (GET), wie der Posteingang. Scheitert das Lesen (Datenbank, Registry), bleibt die Navigation
+ * Für jede Anfrage außer dem Ereignisstrom, nicht nur für GET: auch eine Seite, die ein POST nach einem Formularfehler
+ * rendert, zeigt die Gruppen. Das kostet bei einem reinen Redirect-POST zwei Lesezugriffe, die Entscheidung trifft erst
+ * die Route. Scheitert das Lesen (Datenbank, Registry), bleibt die Navigation
  * leer und die Seite lädt trotzdem; ein einzelnes fehlerhaftes Manifest steht in `fehlerhafte` und fehlt still.
  */
 import type pg from 'pg';
@@ -12,12 +14,12 @@ import { navGruppenBilden } from '../module/manifest/navigation-gruppen.js';
 import { navEinstellungenLesen } from '../module/manifest/navigation-speicher.js';
 import { menueEintraege, registryLesen } from '../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
-import { seitenAnfrage } from '../posteingang/lesen.js';
+import { ereignisstrom } from '../posteingang/lesen.js';
 
 export function zugangLesenMitNavigation(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
   return async (request): Promise<Zugang> => {
     const zugang = await basis(request);
-    if (!seitenAnfrage(request) || !angemeldetMitFaktor(zugang)) {
+    if (ereignisstrom(request) || !angemeldetMitFaktor(zugang)) {
       return zugang;
     }
     try {

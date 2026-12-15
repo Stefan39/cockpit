@@ -50,6 +50,7 @@ export function bereichOffen(gemerkt: string | null, standard: boolean): boolean
 /** Das Stück Dokument, das `schubladeVerdrahten` braucht (COPI-259). */
 export interface SchubladeElement {
   setAttribute(name: string, wert: string): void;
+  removeAttribute(name: string): void;
   addEventListener(art: 'click', hoerer: () => void): void;
   focus(): void;
 }

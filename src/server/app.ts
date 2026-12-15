@@ -58,7 +58,6 @@ import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
 import { zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
-import { zugangLesenMitModulen } from '../module/sichtbarkeit.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
 import type { Mailversand } from '../mail/versand.js';
@@ -289,13 +288,12 @@ export function buildApp(
       app.log.error({ grund: grund instanceof Error ? grund.message : 'unbekannt' }, 'Chat: Abonnent gescheitert');
     });
   // Wer die Seite ansieht, bestimmt die Sicht der Übersicht (Rohbefunde nur für den Betreuer, COPI-37).
-  // Nur der selbst gebaute Zugangsleser bekommt `moduleSichtbar` ergänzt (COPI-78): ein von außen gereichter
-  // (die meisten Tests) bleibt unverändert, damit er nicht ungefragt eine zusätzliche Abfrage der Modul-
-  // Registry auslöst. Ebenso `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und der Posteingang (COPI-112).
+  // Nur der selbst gebaute Zugangsleser bekommt `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und den Posteingang
+  // (COPI-112) ergänzt: ein von außen gereichter (die meisten Tests) bleibt unverändert.
   const zugangLesenKern =
     abhaengigkeiten.zugangLesen ??
     (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitModulen(zugangLeserBauen(auth, pool), pool), pool, jetzt), pool, jetzt)
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLeserBauen(auth, pool), pool, jetzt), pool, jetzt)
       : undefined);
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];

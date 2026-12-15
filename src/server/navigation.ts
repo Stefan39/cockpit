@@ -30,6 +30,8 @@ export interface NavEintragAnsicht {
   readonly aktuell: boolean;
   /** Die Zahl am Eintrag; `undefined` bei null. */
   readonly zahl: number | undefined;
+  /** Der Hinweispunkt „Update installierbar" (COPI-140); nur „Verwaltung" kann ihn tragen. */
+  readonly punkt?: boolean;
 }
 
 export interface NavGruppeAnsicht {
@@ -119,7 +121,9 @@ export function navigationFuerZugang(aktuell: NavSeite, zugang: Zugang | undefin
   const seitenPfad = pfadOhneAbfrage(pfad ?? SEITEN_PFAD[aktuell]);
   const verwaltungSichtbar = zugang !== undefined && VERWALTUNGSRECHTE.some((recht) => hatRecht(zugang, recht));
   const dashboard: Roh = { text: 'Dashboard', href: HREF_DASHBOARD, zahl: undefined };
-  const verwaltung: Roh | undefined = verwaltungSichtbar ? { text: 'Verwaltung', href: HREF_VERWALTUNG, zahl: undefined } : undefined;
+  const verwaltung: Roh | undefined = verwaltungSichtbar
+    ? { text: 'Verwaltung', href: HREF_VERWALTUNG, zahl: undefined, punkt: zugang.updateInstallierbar === true && hatRecht(zugang, 'technik_sehen') }
+    : undefined;
   const konto: Roh = { text: 'Mein Konto', href: HREF_KONTO, zahl: undefined };
   const gruppenRoh = rohEintraege(zugang);
   const alle = [dashboard, ...gruppenRoh.flat(), ...(verwaltung ? [verwaltung] : []), konto];

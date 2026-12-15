@@ -134,6 +134,9 @@ describe('schubladeVerdrahten (COPI-259)', () => {
       setAttribute: (schluessel: string, wert: string) => {
         attribute.set(schluessel, wert);
       },
+      removeAttribute: (schluessel: string) => {
+        attribute.delete(schluessel);
+      },
       addEventListener: (_art: 'click', h: Hoerer) => {
         hoerer.push(h);
       },
@@ -149,18 +152,28 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     const hintergrund = element('hintergrund', protokoll);
     const zu = element('zu', protokoll);
     const ersterLink = element('link', protokoll);
+    const spalte = element('spalte', protokoll);
+    const sprunglink = element('sprunglink', protokoll);
+    const schublade = element('schublade', protokoll);
+    const elemente = new Map([
+      ['[data-schublade-oeffnen]', mitKnopf ? knopf : null],
+      ['#schublade a[href]', ersterLink],
+      ['#schublade', schublade],
+      ['.app-spalte', spalte],
+      ['a.ueberspringen', sprunglink],
+    ]);
     const klassen = new Set<string>();
     let taste: ((ereignis: { key: string }) => void) | undefined;
     const dokument: SchubladeDokument = {
       body: { classList: { add: (k) => klassen.add(k), remove: (k) => klassen.delete(k) } },
-      querySelector: (auswahl) => (auswahl === '[data-schublade-oeffnen]' ? (mitKnopf ? knopf : null) : auswahl === '#schublade a[href]' ? ersterLink : null),
+      querySelector: (auswahl) => elemente.get(auswahl) ?? null,
       querySelectorAll: () => [hintergrund, zu],
       addEventListener: (_art, h) => {
         taste = h;
       },
     };
     schubladeVerdrahten(dokument);
-    return { knopf, hintergrund, zu, klassen, protokoll, taste: (key: string) => taste?.({ key }) };
+    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, taste: (key: string) => taste?.({ key }) };
   }
 
   it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
@@ -171,6 +184,29 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     expect(knopf.attribute.get('aria-expanded')).toBe('true');
     expect(klassen.has('schublade-offen')).toBe(true);
     expect(protokoll).toEqual(['fokus:link']);
+  });
+
+  it('hält den Fokus in der offenen Schublade: Seite und Sprunglink inert, Schublade ein modaler Dialog', () => {
+    const { knopf, spalte, sprunglink, schublade } = aufbau();
+
+    knopf.klick();
+
+    expect(spalte.attribute.get('inert')).toBe('');
+    expect(sprunglink.attribute.get('inert')).toBe('');
+    expect(schublade.attribute.get('role')).toBe('dialog');
+    expect(schublade.attribute.get('aria-modal')).toBe('true');
+  });
+
+  it('hebt inert und die Dialog-Rolle beim Schließen wieder auf', () => {
+    const { knopf, zu, spalte, sprunglink, schublade } = aufbau();
+    knopf.klick();
+
+    zu.klick();
+
+    expect(spalte.attribute.has('inert')).toBe(false);
+    expect(sprunglink.attribute.has('inert')).toBe(false);
+    expect(schublade.attribute.has('role')).toBe(false);
+    expect(schublade.attribute.has('aria-modal')).toBe(false);
   });
 
   it.each(['hintergrund', 'zu'] as const)('schließt mit %s und gibt den Fokus an den Menüknopf zurück', (wer) => {

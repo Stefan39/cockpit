@@ -6,7 +6,7 @@
  * wäre ein Rohbefund; er wird für Kundenrollen deshalb nicht einmal abgefragt.
  *
  * **Dieselbe Quelle wie die Karte „Versionen"** der Einstellungen: der jüngste Befund der Wache `VERSIONS_WACHE`; gelb
- * heißt „Update verfügbar". Wie `moduleSichtbar` (COPI-78) reichert ein Wrapper um den Zugangsleser den Zugang an, damit
+ * heißt „Update verfügbar". Wie der Posteingang reichert ein Wrapper um den Zugangsleser den Zugang an, damit
  * keine Route etwas davon wissen muss. Scheitert die Abfrage, gibt es einen Warnhinweis im Log und keinen Hinweis — nie
  * eine Fehlerseite: die Anzeige ist eine Randnotiz.
  *

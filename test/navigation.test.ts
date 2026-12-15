@@ -163,4 +163,12 @@ describe('Rest', () => {
     expect(mitHinweis('betriebs_admin')).toBeUndefined();
     expect(navigationFuerZugang('dashboard', undefined).updateHinweis).toBeUndefined();
   });
+
+  it('zeigt an „Verwaltung" einen Punkt, wenn ein Update installierbar ist (COPI-140)', () => {
+    const verwaltung = (rolle: Rolle, zusatz: Partial<Zugang>) => navigationFuerZugang('dashboard', zugang(rolle, zusatz)).verwaltung;
+
+    expect(verwaltung('betreuer', { updateInstallierbar: true })?.punkt).toBe(true);
+    expect(verwaltung('betreuer', {})?.punkt).toBe(false);
+    expect(verwaltung('betriebs_admin', { updateInstallierbar: true })?.punkt).toBe(false);
+  });
 });

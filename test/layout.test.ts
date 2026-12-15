@@ -940,6 +940,14 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
   });
 
+  it('zeichnet den Hinweispunkt an „Verwaltung" nur bei installierbarem Update', async () => {
+    const mit = navigationFuerZugang('dashboard', { angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: 'konto-1', updateInstallierbar: true });
+    const ohne = navigationFuerZugang('dashboard', { angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: 'konto-1' });
+
+    expect(await app.render('uebersicht.eta', { ...UEBERSICHT_LEER, nav: mit })).toContain('<span class="nav-punkt"><span class="sr-only">, Update verfügbar</span></span>');
+    expect(await app.render('uebersicht.eta', { ...UEBERSICHT_LEER, nav: ohne })).not.toContain('nav-punkt');
+  });
+
   it.each([
     ['Betreuersicht', UEBERSICHT_BETREUER],
     ['Leerzustand', UEBERSICHT_LEER],

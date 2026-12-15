@@ -8,7 +8,7 @@
  *      eingesetzten `zugangLesen` (wie `agenten-seiten-datenbank.test.ts`), schnell und ohne echte
  *      Sitzungen.
  *   2. Navigation mit echten Sitzungen je Rolle: nur hier läuft die echte Verdrahtung
- *      (`zugangLesenMitModulen`, `server/app.ts`), die `moduleSichtbar` in den Zugang schreibt — eine
+ *      (`server/navigation-lesen.ts`), die die Gruppen in den Zugang schreibt — eine
  *      eingesetzte `zugangLesen` bekommt das nie, würde die Navigation also immer ausgegraut zeigen,
  *      egal was in der Registry steht.
  *

@@ -31,7 +31,6 @@
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { ungeleseneGesamt } from '../chat/nachricht-speicher.js';
 import type { NavGruppe } from '../module/manifest/navigation-gruppen.js';
 import type { PosteingangAnsicht } from '../posteingang/posteingang.js';
 import { SITZUNGS_COOKIE_NAME, type CockpitAuth } from './konfiguration.js';
@@ -93,25 +92,8 @@ export interface Zugang {
    */
   readonly angemeldetSeit?: Date;
   /**
-   * Ungelesene Nachrichten im Chat (COPI-53), für das Kennzeichen in der Navigation. Nur gesetzt, wenn das Konto chatten
-   * darf; ohne Angabe zeigt die Navigation keins.
-   */
-  readonly chatUngelesen?: number;
-  /**
-   * Mindestens ein aktives Modul ist für diese Rolle sichtbar (COPI-78, `module/sichtbarkeit.ts`), für den
-   * Eintrag „Module" der Navigation. Wird nicht hier, sondern beim Aufbau der Anwendung ergänzt
-   * (`server/app.ts`), damit `berechtigung.ts` die Modul-Registry nicht kennen muss (sonst ein Ringschluss:
-   * `module/block.ts` importiert von hier). Ohne Angabe gilt „kein Modul sichtbar".
-   */
-  readonly moduleSichtbar?: boolean;
-  /**
-   * Die Module mit `navigation: haupt` (COPI-121), die dieser Zugang sieht, nach Menüname — je ein eigener Eintrag in der
-   * Navigation. Ergänzt wie `moduleSichtbar`; ohne Angabe keins.
-   */
-  readonly moduleAngeheftet?: readonly AngeheftetesModul[];
-  /**
-   * Die Navigationseinträge der Erweiterungen (COPI-193), die dieser Zugang sehen darf (Recht geprüft). Ergänzt wie
-   * `moduleAngeheftet` in `server/app.ts`; ohne Angabe keiner — im Kundenimage ist die Liste der Erweiterungen leer.
+   * Die Navigationseinträge der Erweiterungen (COPI-193), die dieser Zugang sehen darf (Recht geprüft). Ergänzt in
+   * `server/erweiterungen.ts`; ohne Angabe keiner — im Kundenimage ist die Liste der Erweiterungen leer.
    */
   readonly erweiterungen?: readonly ErweiterungEintrag[];
   /**
@@ -127,7 +109,7 @@ export interface Zugang {
   readonly updateInstallierbar?: boolean;
   /**
    * Der Posteingang im Kopf der Seiten (COPI-112): Ungelesenes aus Chat, Postfächern und Meldungen. Ergänzt in
-   * `server/app.ts` (`posteingang/lesen.ts`), aus demselben Grund wie `moduleSichtbar`. Ohne Angabe: kein Badge.
+   * `server/app.ts` (`posteingang/lesen.ts`), damit `berechtigung.ts` keine Registry kennen muss. Ohne Angabe: kein Badge.
    */
   readonly posteingang?: PosteingangAnsicht;
   /**
@@ -142,12 +124,6 @@ export interface Zugang {
    * angezeigte Seiten, hinter `erweiterungen` und `freigaben`. Ohne Angabe: keine Gruppen.
    */
   readonly navigation?: { readonly gruppen: readonly NavGruppe[] };
-}
-
-/** Ein angeheftetes Modul in der Navigation (COPI-121): Kennung und Menüname, mehr braucht der Eintrag nicht. */
-export interface AngeheftetesModul {
-  readonly kennung: string;
-  readonly menuename: string;
 }
 
 /** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel. */
@@ -315,14 +291,12 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool): ZugangLesen 
       return OHNE_ZUGANG;
     }
     const zustand = await zugangsZustandLesen(pool, sitzung.user.id);
-    const zugang: Zugang = {
+    return {
       angemeldet: true,
       rolle: zustand.rolle,
       zweiterFaktorAktiv: zustand.zweiterFaktorAktiv,
       benutzerId: sitzung.user.id,
       angemeldetSeit: sitzung.session.createdAt,
     };
-    // Eine Abfrage mehr je angemeldeter Seite, dafür steht das Kennzeichen in jeder Navigation ohne Zutun der Route.
-    return hatRecht(zugang, 'chat_nutzen') ? { ...zugang, chatUngelesen: await ungeleseneGesamt(pool, sitzung.user.id) } : zugang;
   };
 }

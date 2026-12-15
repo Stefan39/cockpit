@@ -385,9 +385,29 @@ export function schubladeVerdrahten(dokument) {
     return;
   }
   let offen = false;
+  const schublade = dokument.querySelector('#schublade');
+  // Offen ist die Schublade ein modaler Dialog: Seite und Sprunglink sind `inert`, der Fokus bleibt in ihr.
+  const hinterGrund = ['.app-spalte', 'a.ueberspringen'].map((auswahl) => dokument.querySelector(auswahl));
+  const modalSetzen = (neu) => {
+    for (const element of hinterGrund) {
+      if (neu) {
+        element?.setAttribute('inert', '');
+      } else {
+        element?.removeAttribute('inert');
+      }
+    }
+    if (neu) {
+      schublade?.setAttribute('role', 'dialog');
+      schublade?.setAttribute('aria-modal', 'true');
+    } else {
+      schublade?.removeAttribute('role');
+      schublade?.removeAttribute('aria-modal');
+    }
+  };
   const setzen = (neu) => {
     offen = neu;
     knopf.setAttribute('aria-expanded', String(neu));
+    modalSetzen(neu);
     if (neu) {
       dokument.body.classList.add('schublade-offen');
       dokument.querySelector('#schublade a[href]')?.focus();

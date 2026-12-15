@@ -2803,6 +2803,11 @@
     @apply ml-auto;
   }
 
+  /* Hinweispunkt „Update verfügbar" (COPI-140) an „Verwaltung". */
+  .nav-punkt {
+    @apply ml-auto size-2 rounded-full bg-warn;
+  }
+
   /*
    * Der Chat (COPI-53), Maße aus dem Prototyp: mobil der Kanal über der ganzen Höhe unter der Kopfzeile (Kopf 20 px Titel
    * mit KI-Marke, Blasen 13 px mit 78 % Breite, Eingabe als runde Zeile mit 36-px-Knopf); am Desktop links „Verlauf"
