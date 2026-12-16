@@ -63,6 +63,8 @@
  * angeboten wird (`wenn`: `offen` = noch keine Entscheidung, sonst Werte anderer Optionen). Optional `entwurf`: Spalten der
  * View mit einem Text des Agenten (etwa einem Bewerbungsentwurf) und seiner Fassung — er steht in der Karte zum Kopieren.
  * Gespeichert wird die Entscheidung im Cockpit (`entscheidung.ts`), nie in der Fachtabelle; der Agent fragt sie ab.
+ * Optional `recht` (COPI-260): ein Modulrecht ohne Präfix, das nur ein Manifest deklarieren kann (`blockRechte`,
+ * `blockOhneManifestPruefen`); dann entscheidet nur, wer es hat (`modulEingriffErlaubt`).
  *
  * **Links und Statuswörter (COPI-91).** Das Spaltenformat `link` zeigt eine URL der View als Link nach außen — aber nur,
  * wenn sie `https` ist und ihr Host in `domains` der Spalte steht (genau oder als Subdomain). Das ist die einzige Ausnahme
@@ -184,6 +186,10 @@ const FREIGABE_SCHEMA = z.strictObject({
 
 export type ModulFreigabe = z.infer<typeof FREIGABE_SCHEMA>;
 
+/** Die Kennung eines Modulrechts (Manifest `rechte[].kennung`, COPI-258), auch in `recht` eines Eingriffs (COPI-260). */
+export const MODULRECHT_KENNUNG = /^[a-z][a-z0-9_]{0,40}$/;
+export const MODULRECHT_KENNUNG_TEXT = 'erwartet: Kleinbuchstaben, Ziffern und „_“, beginnt mit einem Buchstaben, höchstens 41 Zeichen.';
+
 /** Der Wert einer Entscheidung (COPI-91): klein, mit Unterstrich, höchstens 30 Zeichen. `offen` ist reserviert. */
 const ENTSCHEIDUNG_WERT = /^[a-z][a-z_]{0,29}$/;
 
@@ -222,6 +228,8 @@ const ENTSCHEIDUNG_SCHEMA = z.strictObject({
   // COPI-124: offene Zeilen (Status rot oder gelb) sind Aufgaben — sie stehen im Posteingang und in „Zu tun" unter
   // „Freigaben", solange sie offen sind (etwa Maras Posts: freigeben oder posten).
   aufgabe: z.boolean().optional(),
+  // COPI-260 (E4): entscheiden darf nur, wer dieses Modulrecht hat (ohne Präfix). Nur mit Manifest, das es unter `rechte` deklariert.
+  recht: z.string().regex(MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT).optional(),
 });
 
 export type ModulEntscheidung = z.infer<typeof ENTSCHEIDUNG_SCHEMA>;
@@ -614,6 +622,21 @@ function entscheidungPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
 /** Ob der Block den Eingriff `entscheiden` erlaubt (COPI-91) — nur dann zeigt die Detailseite die Entscheidungskarte. */
 export function entscheidenErlaubt(block: { readonly eingriffe: readonly string[]; readonly entscheidung?: ModulEntscheidung | undefined }): boolean {
   return block.entscheidung !== undefined && block.eingriffe.includes('entscheiden');
+}
+
+/** Wo ein Block ein Modulrecht verlangt (COPI-260, E4): Pfad im Block und Kennung ohne Präfix. Jeder Eingriff mit `recht` trägt sich hier ein. */
+export function blockRechte(block: { readonly entscheidung?: ModulEntscheidung | undefined }): readonly { readonly pfad: readonly string[]; readonly recht: string }[] {
+  const entscheidung = block.entscheidung?.recht;
+  return entscheidung === undefined ? [] : [{ pfad: ['entscheidung', 'recht'], recht: entscheidung }];
+}
+
+/**
+ * Ein Block ohne Manifest darf kein Recht verlangen (E4): deklariert wird ein Modulrecht nur im Manifest (`rechte`). Liefert den
+ * Grund der Ablehnung, sonst `undefined`.
+ */
+export function blockOhneManifestPruefen(block: { readonly entscheidung?: ModulEntscheidung | undefined }): string | undefined {
+  const erstes = blockRechte(block)[0];
+  return erstes === undefined ? undefined : `Modul-Block ungültig: ${erstes.pfad.join('.')}: nur mit Modul-Manifest möglich, denn das Recht muss dort unter rechte deklariert sein.`;
 }
 
 /** Ob offene Zeilen des Moduls Aufgaben unter „Freigaben" sind (COPI-124): `entscheiden` mit `entscheidung.aufgabe`. */

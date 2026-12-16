@@ -5,7 +5,7 @@
  * `/module` und jede einzelne Modul- bzw. Detailseite (Kunden sehen es mit der Rolle im Block oder über eine eigene Rolle, COPI-259): eine unbekannte Kennung, ein inaktives Modul, eine
  * fehlende Rolle und eine abgelaufene Sitzung enden alle in derselben neutralen 404 — nicht in vieren.
  */
-import { ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
+import { hatModulRecht, ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
 import { istBetriebsmodul } from './block.js';
 import type { AktivesModul } from './modul-speicher.js';
 
@@ -50,4 +50,15 @@ export function modulHandelnErlaubt(zugang: Zugang | undefined, modul: Sichtbare
     return false;
   }
   return zugang?.rolle !== ROLLE_BETREUER || istBetriebsmodul(modul.block) || modul.betreuerZugriff === 'entscheiden';
+}
+
+/**
+ * Darf dieser Zugang diesen Eingriff ausführen (COPI-260, E4)? Ohne `recht` genau `modulHandelnErlaubt`; mit `recht` (ein Modulrecht
+ * ohne Präfix, etwa `entscheidung.recht`) zusätzlich `hatModulRecht`. Dieselbe Regel für Formular, Route und Aufgabe im Posteingang.
+ */
+export function modulEingriffErlaubt(zugang: Zugang | undefined, modul: SichtbaresModul, recht: string | undefined): boolean {
+  if (zugang === undefined || !modulHandelnErlaubt(zugang, modul)) {
+    return false;
+  }
+  return recht === undefined || hatModulRecht(zugang, modul.kennung, recht);
 }

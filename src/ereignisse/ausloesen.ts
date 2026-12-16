@@ -86,7 +86,7 @@ async function wegZiele(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis,
   const zugaenge = new Map<string, Promise<Zugang>>();
   const ziele: Ziel[] = [];
   for (const { benutzerId, weg } of kandidaten) {
-    const zugang = await (zugaenge.get(benutzerId) ?? zugaenge.set(benutzerId, kontoZugangLesen(db, benutzerId, optionen.betreiberInstanz === true, new Date())).get(benutzerId));
+    const zugang = await (zugaenge.get(benutzerId) ?? zugaenge.set(benutzerId, kontoZugangLesen(db, benutzerId, optionen.betreiberInstanz === true, new Date(), stand)).get(benutzerId));
     if (zugang !== undefined && wegErlaubt(art, weg, zugang, sichtbareModulKennungen(stand, zugang), ereignis.betrifft)) {
       ziele.push({ weg, ziel: benutzerId });
     }

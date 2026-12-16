@@ -70,8 +70,12 @@ Ein Bündel enthält:
 - **Modul sehen** je Modul, nur für Module, die ein Betriebs-Admin sehen kann (Block nennt `betriebs_admin`); Module nur der
   Betreuung (Betrieb, Rohbefunde) lassen sich nie bündeln. Wer die Rolle hat, sieht das Modul auch ohne die Grundrolle im Block des Moduls (Navigation,
   Widget-Katalog, Modulseite).
-- **Modulrechte** (`<modul>.<recht>`), die das Manifest deklariert. Sie werden gespeichert und angezeigt; geprüft werden sie
-  erst von Modulen, die sie auswerten.
+- **Modulrechte** (`<modul>.<recht>`), die das Manifest deklariert, etwa „Ideen entscheiden". Sie wirken seit Cockpit 2.1
+  (COPI-260): ein Menüeintrag, ein Widget, ein Ereignis oder ein Eingriff (etwa Entscheiden), der ein Modulrecht verlangt,
+  steht nur Konten mit diesem Recht offen, und nur in Modulen, die das Konto sieht. Ohne eigene Rolle hat der Betriebs-Admin
+  jedes Modulrecht, der Betreuer die der Betriebsmodule und der Fachmodule mit Freigabe „Lesen und entscheiden" (auch in der
+  Vertretung), ein Mitarbeiter keines. Einem Mitarbeiter gibt man ein Modulrecht also über eine eigene Rolle; das Modul
+  selbst sieht er weiter über die Grundrolle im Block oder über „Modul sehen".
 
 **Keine Ausweitung der Rechte:** Ein Bündel enthält nur, was der Schnürende selbst hat: jedes Kernrecht aus seiner
 Rechtemenge, jedes Modul aus dem, was er sehen darf. Vergeben darf eine Rolle nur, wer alle ihre Rechte und Module selbst
@@ -106,7 +110,7 @@ und dem Knopf **Beenden** steht dann auf jeder Seite.
   Auth (`/api/auth/…`); Abmelden und Better Auth beenden die Ansicht dabei mit. Geprüft wird der rohe Pfad der Anfrage, ohne
   Normalisierung: ein Umweg wie `/api/auth/../x` gilt nie als Ausnahme. Auch Lesemarken (Chat, Meldungen, Postfächer) setzt die
   Ansicht nicht.
-- **Nie mehr als die eigenen Rechte.** Die Ansicht zeigt die Rechte der Rolle, geschnitten mit den eigenen, und Module nur,
+- **Nie mehr als die eigenen Rechte.** Die Ansicht zeigt die Rechte und Modulrechte der Rolle, geschnitten mit den eigenen, und Module nur,
   wenn die Person sie selbst sehen darf (Obergrenze `modulGrenze` in `modulZugriffErlaubt`, auch wenn die Rolle ein Modul nennt). Als Grundrolle wählbar ist höchstens die eigene Stufe; „Betreuer" ist nie ein Ziel.
 - **Die Betreuung bleibt Betreuung.** Auch als Rolle mit Fachmodul sieht sie ein Fachmodul nur mit der Freigabe des Kunden
   (`betreuer_zugriff_freigeben`), in Navigation, Widgets, Modulseite und per direkter Adresse.

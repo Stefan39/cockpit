@@ -333,6 +333,7 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 | `entwurf.spalte` / `fassung` | `text` / `integer` in der View | Ein Text des Agenten zur Zeile, in der Karte mit „Text kopieren" (nicht in `spalten`) |
 | `entwurf.format` | optional, nur `einfach` | Den Entwurf mit einfacher Formatierung zeigen: Absätze (Leerzeile), Überschriften (`## `, `### `), Listen (Zeilen mit `* ` oder `- `). Sonst nichts — keine Links, kein HTML, alles maskiert. „Text kopieren" nimmt den Originaltext. Ab Cockpit v0.21.0. |
 | `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist. Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
+| `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix, das in `rechte[]` des Manifests steht | Entscheiden (und Zurücknehmen) darf nur, wer dieses Modulrecht hat; Aufgaben (`aufgabe: true`) erreichen nur Konten mit dem Recht. Ein Block ohne Manifest mit `recht` wird beim Einspielen abgelehnt. Ab Cockpit 2.1 (COPI-260). |
 
 - Gespeichert wird im Cockpit (`cockpit.entscheidung`, Migration 0045), nie in der Fachtabelle; jede Entscheidung und
   jeder Rückzug steht im Protokoll (`entscheidung_getroffen`, `entscheidung_zurueckgenommen`). Es gilt die jüngste nicht
@@ -340,7 +341,11 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 - Das Formular bindet Konto, Vorgang, Wert und den gezeigten Stand; der Server prüft `wenn` erneut. Hat inzwischen jemand
   anders entschieden, wird nichts gespeichert und die Seite sagt es.
 - In der Liste trägt eine Zeile mit geltender Entscheidung die Marke „<kurz> · <Vorname>".
-- **Wer:** jede Rolle, die das Modul sieht. **Was der Agent tun muss:** `agenten-api.md`, „Entscheidungen".
+- **Wer:** ohne `recht` jede Rolle, die das Modul sieht (ein Betreuer nur mit Freigabe „Lesen und entscheiden"). Mit `recht`
+  zusätzlich nur, wer das Modulrecht hat: ohne eigene Rolle der Betriebs-Admin und der Betreuer, soweit er im Modul handeln
+  darf; ein Mitarbeiter nur über eine eigene Rolle, die das Recht bündelt (Handbuch Admin, „Rollen"). Ohne das Recht zeigt
+  die Karte den Stand ohne Knöpfe; ein von Hand abgeschicktes Formular bekommt `403`, gespeichert wird nichts.
+  **Was der Agent tun muss:** `agenten-api.md`, „Entscheidungen".
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)
 

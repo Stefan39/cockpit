@@ -27,7 +27,11 @@ Optionen je Stand (`wenn`), dem Entwurf des Agenten zum Kopieren und „Zurückn
 `cockpit.entscheidung` (Migration 0045, nie löschen, Protokoll), abgefragt vom Agenten über
 `GET /intern/vorgaenge/entscheidungen` (Recht `vorgang_lesen`). In der Liste die Marke „Vorgemerkt · Name".
 
-Getestet in `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts` und `test/betreuer-zugriff-datenbank.test.ts`.
+Verlangt ein Modul für das Entscheiden ein eigenes Recht (`entscheidung.recht`, ab Cockpit 2.1), sehen Sie ohne dieses Recht
+die Karte mit dem geltenden Stand, aber keine Knöpfe, und offene Zeilen erscheinen bei Ihnen nicht als Aufgabe unter
+„Freigaben". Das Recht gibt Ihnen ein Betriebs-Admin über eine eigene Rolle.
+
+Getestet in `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts`, `test/betreuer-zugriff-datenbank.test.ts` und `test/modulrechte-datenbank.test.ts`.
 
 ## Anhänge (COPI-110)
 

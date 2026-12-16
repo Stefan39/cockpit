@@ -61,7 +61,7 @@ import { ZEITRAUM_STANDARD, istZeitraum, zeitraumAus } from '../../module/kennza
 import { modulListeLesen, modulListeUndZeileLesen, modulZeileVorhanden, type Meldung, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { kachelChips, kachelFilterAus, kachelnAnsicht, kachelnGefiltert } from '../../module/modul-kacheln.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
-import { modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { modulVerlaufLesen } from '../../module/uebersicht-lesen.js';
 import {
   aktiveSperren,
@@ -369,6 +369,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     // Ohne Recht zu handeln (Betreuer mit nur lesendem Zugriff, COPI-134) bauen die Karten keine Formulare: ohne Zugang
     // gibt es kein Konto und damit keine Aktion — Inhalte, Sperre und geltende Entscheidung bleiben sichtbar.
     const handelnd = modulHandelnErlaubt(zugang, modul) ? zugang : undefined;
+    // Verlangt die Entscheidung ein Modulrecht (COPI-260), zeigt die Karte ohne das Recht nur den Stand, keine Knöpfe.
+    const entscheidend = modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht) ? zugang : undefined;
 
     const html = await app.render('modul-detail.eta', {
       titel: zeile ? modulZeilenTitel(zeile) || modul.block.menuename : modul.block.menuename,
@@ -385,7 +387,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       abschnitte: zeile ? modulDetailAbschnitte(modul.block.spalten, zeile) : [],
       uebernahme: uebernahmeAnsicht(handelnd, modul, id, sperren.get(id), request.query.hinweis),
       freigabe: freigabeAnsicht(handelnd, modul, id, entwurf?.ok === true ? entwurf.wert : undefined, freigaben, sperren.has(id), request.query),
-      entscheidung: zeile ? entscheidung.ansicht(handelnd, modul, id, geltende.get(id), entscheidungEntwurf?.ok === true ? entscheidungEntwurf.wert : undefined, request.query.hinweis) : undefined,
+      entscheidung: zeile ? entscheidung.ansicht(entscheidend, modul, id, geltende.get(id), entscheidungEntwurf?.ok === true ? entscheidungEntwurf.wert : undefined, request.query.hinweis) : undefined,
       anhaenge: anhaenge?.ok === true ? anhaenge.wert.map((anhang) => anhangZeileAnsicht(anhang, anhangPfad(modul.kennung, id, anhang.id))) : [],
       // Bildvorschau (COPI-124): nur mit `bildvorschau: true` und nur erkannte Bilder (PNG, JPEG, WebP).
       bilder:

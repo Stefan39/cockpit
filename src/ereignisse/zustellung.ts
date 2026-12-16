@@ -100,8 +100,9 @@ async function persoenlichErlaubt(lauf: Lauf, zustellung: Zustellung, art: Ereig
   if (!istPersoenlicherWeg(weg) || (weg === 'mail' && art.schwere === 'sicherheit')) {
     return true;
   }
-  const zugang = await kontoZugangLesen(lauf.abh.pool, zustellung.ziel, lauf.abh.betreiberInstanz === true, new Date());
-  return wegErlaubt(art, weg, zugang, sichtbareModulKennungen(await lauf.registry(), zugang), zustellung.ereignis.betrifft);
+  const stand = await lauf.registry();
+  const zugang = await kontoZugangLesen(lauf.abh.pool, zustellung.ziel, lauf.abh.betreiberInstanz === true, new Date(), stand);
+  return wegErlaubt(art, weg, zugang, sichtbareModulKennungen(stand, zugang), zustellung.ereignis.betrifft);
 }
 
 async function mailZustellen(lauf: Lauf, zustellung: Zustellung, art: EreignisArt): Promise<Ausgang> {

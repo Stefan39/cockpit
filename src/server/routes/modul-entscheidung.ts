@@ -4,7 +4,7 @@
  * danach `303` auf die Detailseite.
  *
  * Dieselben Prüfungen wie Sperre und Freigabe (`vorgangAktionPruefer`): Zugriff, Konto, Eingriff `entscheiden` im Block,
- * Herkunft. Dazu eine signierte Bestätigung (`auth/bestaetigung.ts`), gebunden an Konto, Modul, Vorgang, Wert und den
+ * Herkunft, dazu `entscheidung.recht`, wenn der Block eines verlangt (COPI-260; ohne das Recht 403, auch beim Zurücknehmen). Dazu eine signierte Bestätigung (`auth/bestaetigung.ts`), gebunden an Konto, Modul, Vorgang, Wert und den
  * Stand, den die Seite gezeigt hat; die Option muss bei diesem Stand erlaubt sein (`wenn` im Block), und die Zeile muss
  * in der View stehen. Hat sich der Stand inzwischen geändert (jemand anders hat entschieden), wird nichts gespeichert.
  *
@@ -149,7 +149,13 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
     inhalt: readonly string[],
     felder: { readonly bis?: unknown; readonly token?: unknown },
   ) {
-    const geprueft = await vorgangAktionPruefen(request, reply, (modul) => entscheidenErlaubt(modul.block), `Entscheidung (${aktion})`);
+    const geprueft = await vorgangAktionPruefen(
+      request,
+      reply,
+      (modul) => entscheidenErlaubt(modul.block),
+      `Entscheidung (${aktion})`,
+      (modul) => modul.block.entscheidung?.recht,
+    );
     if (geprueft === undefined) {
       return undefined;
     }

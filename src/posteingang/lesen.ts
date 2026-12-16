@@ -23,7 +23,7 @@ import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
-import { modulHandelnErlaubt } from '../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt } from '../module/sichtbarkeit.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { NAME_OHNE_ANZEIGENAME } from '../status/uebersicht.js';
 import { benachrichtigungenLesen, benachrichtigungFilterAus, herkunftText } from './benachrichtigungen.js';
@@ -133,12 +133,13 @@ async function freigabeTeil(pool: pg.Pool, module: readonly AktivesModul[], zuga
 /**
  * Offene Zeilen der Module mit `entscheidung.aufgabe` (COPI-124, etwa Maras Posts): jede Zeile mit Status rot oder gelb
  * ist eine Aufgabe unter „Freigaben" — so lange, bis sie nicht mehr offen ist, nicht bis sie gelesen ist. Anriss ist der
- * Kurztext der Übersicht, wenn der Block einen nennt.
+ * Kurztext der Übersicht, wenn der Block einen nennt. Verlangt die Entscheidung ein Modulrecht (COPI-260), nur für Konten mit
+ * diesem Recht (`modulEingriffErlaubt`): eine Aufgabe, die man nicht erledigen darf, ist keine.
  */
 async function aufgabenLesen(pool: pg.Pool, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
   const teile = await Promise.all(
     module
-      .filter((modul) => entscheidungAlsAufgabe(modul.block) && modulHandelnErlaubt(zugang, modul))
+      .filter((modul) => entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))
       .map(async (modul) => {
         const gelesen = await modulListeLesen(pool, modul.kennung, modul.block, log);
         if (!gelesen.ok) {

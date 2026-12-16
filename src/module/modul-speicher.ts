@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
-import { kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
+import { blockOhneManifestPruefen, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
 import { fachVersionPruefen } from './fach-migration.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
 import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
@@ -81,6 +81,11 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
     const geparst = modulBlockAusText(rohtext);
     if (!geparst.ok) {
       return { ok: false, grund: geparst.grund };
+    }
+    // Ein Recht an einem Eingriff braucht das Manifest, das es deklariert (COPI-260, E4).
+    const ohneManifest = blockOhneManifestPruefen(geparst.block);
+    if (ohneManifest !== undefined) {
+      return { ok: false, grund: ohneManifest };
     }
     block = geparst.block;
   } else if (manifest.ansicht === undefined) {

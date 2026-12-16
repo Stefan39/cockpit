@@ -6,15 +6,16 @@
  * niemanden. Wer hier schreibt, hat vorher geprüft, was er darf (`eigene-rollen.ts`); die Datenbank sperrt nur, dass ein
  * Betreuer eine eigene Rolle bekommt.
  *
- * `zugangLesenMitEigenenRollen` ist die Zugang-Schicht: sie vereinigt die Grundrechte mit den Bündeln der eigenen Rollen und
- * setzt `eigeneModule`. Der Betreuer bekommt davon nichts (Trigger und hier); für ihn ergänzt sie stattdessen die Admin-Vertretung.
+ * `zugangLesenMitEigenenRollen` ist die Zugang-Schicht: sie vereinigt die Grundrechte mit den Bündeln der eigenen Rollen,
+ * setzt `eigeneModule` und die Modulrechte (`modulRechte`, COPI-260). Der Betreuer bekommt davon nichts (Trigger und hier); für ihn ergänzt sie stattdessen die Admin-Vertretung.
  */
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { VERTRETUNG_RECHTE, vertretungLesen } from './admin-vertretung.js';
-import { rechteBerechnen, ROLLE_BETREUER, type Zugang, type ZugangLesen } from './berechtigung.js';
-import { kernRechteAus, moduleAus, type EigeneRolle } from './eigene-rollen.js';
+import { rechteBerechnen, ROLLE_BETREUER, type Rolle, type Zugang, type ZugangLesen } from './berechtigung.js';
+import { registryJeAnfrage } from '../server/registry-je-anfrage.js';
+import { kernRechteAus, modulRechteBerechnen, moduleAus, type EigeneRolle } from './eigene-rollen.js';
 import { protokollSchreiben, type Abfrager, type Einzelheiten, type ProtokollArt } from './protokoll.js';
 
 interface StandZeile {
@@ -204,19 +205,26 @@ export function zugangLesenMitEigenenRollen(basis: ZugangLesen, pool: pg.Pool, j
       return zugang;
     }
     const betreuer = zugang.rolle === ROLLE_BETREUER;
-    const { rollen, vertretungBis } = await ergaenzungJeAnfrage(request, pool, zugang.benutzerId, betreuer, jetzt());
-    if (vertretungBis !== undefined) {
-      return { ...zugang, rechte: new Set([...(zugang.rechte ?? []), ...VERTRETUNG_RECHTE]), vertretungBis };
-    }
-    if (rollen.length === 0) {
-      return zugang;
-    }
-    // Erweitert, was ankommt (Vereinigung), statt aus der Rolle neu zu rechnen: spätere Schichten (Vorschau) bauen darauf auf.
-    const eigene = rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true, zusatz: kernRechteAus(rollen) });
-    return {
-      ...zugang,
-      rechte: new Set([...(zugang.rechte ?? []), ...eigene]),
-      eigeneModule: new Set([...(zugang.eigeneModule ?? []), ...moduleAus(rollen)]),
-    };
+    const [{ rollen, vertretungBis }, stand] = await Promise.all([ergaenzungJeAnfrage(request, pool, zugang.benutzerId, betreuer, jetzt()), registryJeAnfrage(request, pool)]);
+    const ergaenzt = zugangErgaenzen(zugang, zugang.rolle, rollen, vertretungBis);
+    // Modulrechte (COPI-260) zuletzt: sie hängen an den Modulen, die der ergänzte Zugang sieht. Die Vertretung gibt keine: die
+    // vertretende Person bleibt Betreuer und hat die Modulrechte des Betreuers (F4).
+    return { ...ergaenzt, modulRechte: new Set([...(zugang.modulRechte ?? []), ...modulRechteBerechnen(ergaenzt, rollen, stand)]) };
+  };
+}
+
+/** Rechte und Module aus Vertretung oder eigenen Rollen; erweitert, was ankommt (Vereinigung): spätere Schichten (Vorschau) bauen darauf auf. */
+function zugangErgaenzen(zugang: Zugang, rolle: Rolle, rollen: readonly EigeneRolle[], vertretungBis: Date | undefined): Zugang {
+  if (vertretungBis !== undefined) {
+    return { ...zugang, rechte: new Set([...(zugang.rechte ?? []), ...VERTRETUNG_RECHTE]), vertretungBis };
+  }
+  if (rollen.length === 0) {
+    return zugang;
+  }
+  const eigene = rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true, zusatz: kernRechteAus(rollen) });
+  return {
+    ...zugang,
+    rechte: new Set([...(zugang.rechte ?? []), ...eigene]),
+    eigeneModule: new Set([...(zugang.eigeneModule ?? []), ...moduleAus(rollen)]),
   };
 }

@@ -2,13 +2,13 @@
  * Eigene Rollen als Rechte-Bündel (COPI-259, E1/E2): rein, ohne Datenbank und Fastify.
  *
  * Eine eigene Rolle bündelt Kernrechte des Betriebs-Admins (nie `NICHT_BUENDELBAR`), „Modul sehen" je Modulkennung und die in
- * Manifesten deklarierten Modulrechte (`<modul>.<recht>`). Modulrechte werden in 2b gespeichert und angezeigt, geprüft
- * werden sie noch nirgends. **Keine Rechte-Ausweitung:** wer ein Bündel anlegt oder eine Rolle vergibt, kann nur, was er
+ * Manifesten deklarierten Modulrechte (`<modul>.<recht>`). Seit COPI-260 wirken Modulrechte (`modulRechteBerechnen`, `hatModulRecht`):
+ * ohne eigene Rolle nach dem Standard der Rolle (F4), sonst zusätzlich aus den Bündeln. **Keine Rechte-Ausweitung:** wer ein Bündel anlegt oder eine Rolle vergibt, kann nur, was er
  * selbst hat — jedes Recht in seiner Rechtemenge, jedes Modul in dem, was er sehen darf.
  */
-import { modulBuendelbar, modulZugriffErlaubt } from '../module/sichtbarkeit.js';
+import { modulBuendelbar, modulHandelnErlaubt, modulZugriffErlaubt } from '../module/sichtbarkeit.js';
 import type { RegistryStand } from '../module/manifest/registry.js';
-import { hatRecht, NICHT_BUENDELBAR, RECHTE, type Recht, type Zugang } from './berechtigung.js';
+import { hatRecht, modulRechtSchluessel, NICHT_BUENDELBAR, RECHTE, ROLLE_ADMIN, ROLLE_BETREUER, type Recht, type Zugang } from './berechtigung.js';
 
 export interface EigeneRolle {
   readonly id: number;
@@ -140,4 +140,30 @@ export function kernRechteAus(rollen: readonly EigeneRolle[]): Recht[] {
 /** Alle Module aus einer Liste von Rollen. */
 export function moduleAus(rollen: readonly EigeneRolle[]): ReadonlySet<string> {
   return new Set(rollen.flatMap((rolle) => rolle.module));
+}
+
+/**
+ * Die Modulrechte eines Zugangs (COPI-260), als `<modul>.<recht>`, nur deklarierte Rechte von Modulen, die er sieht
+ * (`modulZugriffErlaubt`; `zugang` trägt dafür schon `eigeneModule`). Standard ohne eigene Rolle (F4): der Betriebs-Admin hat jedes
+ * Modulrecht, der Betreuer die Modulrechte der Module, in denen er handeln darf (Betriebsmodule und Fachmodule mit Freigabe
+ * `entscheiden`, `modulHandelnErlaubt`), ein Mitarbeiter keines. Dazu die Modulrechte der eigenen Rollen, nur bei bündelbaren
+ * Modulen (N1, wie `wirksameRolle`). Die Admin-Vertretung ändert nichts daran: die vertretende Person bleibt Betreuer.
+ */
+export function modulRechteBerechnen(zugang: Zugang, rollen: readonly EigeneRolle[], stand: RegistryStand): ReadonlySet<string> {
+  const ausRollen = modulRechteAus(rollen);
+  const mitStandard = zugang.rolle === ROLLE_ADMIN || zugang.rolle === ROLLE_BETREUER;
+  return new Set(
+    stand.module
+      .filter((modul) => modulZugriffErlaubt(zugang, modul))
+      .flatMap((modul) => {
+        const alle = mitStandard && modulHandelnErlaubt(zugang, modul);
+        const buendelbar = modulBuendelbar(modul);
+        return modul.manifest.rechte.map((recht) => modulRechtSchluessel(modul.kennung, recht.kennung)).filter((schluessel) => alle || (buendelbar && ausRollen.has(schluessel)));
+      }),
+  );
+}
+
+/** Die Modulrechte einer Liste von Rollen (`<modul>.<recht>`), ohne Kernrechte. */
+export function modulRechteAus(rollen: readonly EigeneRolle[]): ReadonlySet<string> {
+  return new Set(rollen.flatMap((rolle) => rolle.rechte.filter((recht) => !istKernRecht(recht))));
 }

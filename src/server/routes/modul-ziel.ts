@@ -9,7 +9,7 @@ import type pg from 'pg';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, istModulKennung } from '../../module/block.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
-import { modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { nichtGefunden } from './neutral.js';
@@ -74,16 +74,18 @@ export type VorgangAktionPruefen = (
   reply: FastifyReply,
   erlaubt: (modul: AktivesModul) => boolean,
   bezeichnung: string,
+  /** Das Modulrecht, das der Eingriff verlangt (COPI-260, etwa `entscheidung.recht`); ohne Angabe keines. */
+  recht?: (modul: AktivesModul) => string | undefined,
 ) => Promise<VorgangAktion | undefined>;
 
 /**
  * Die gemeinsamen ersten Prüfungen jeder Aktion an einem Vorgang (Sperre COPI-85, Freigabe COPI-90, Entscheidung
  * COPI-91): Zugriff auf das Modul, Konto, gültige `id`, Eingriff erlaubt (sonst die neutrale 404), die Herkunft und das
- * Recht zu handeln — ein Betreuer mit nur lesendem Zugriff, COPI-134 (sonst 403). `undefined`: die Antwort ist schon
- * gesendet.
+ * Recht zu handeln — ein Betreuer mit nur lesendem Zugriff, COPI-134 (sonst 403) — und das Modulrecht des Eingriffs, wenn er eines
+ * verlangt (COPI-260, `modulEingriffErlaubt`, sonst 403). `undefined`: die Antwort ist schon gesendet.
  */
 export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielFinder): VorgangAktionPruefen {
-  return async (request, reply, erlaubt, bezeichnung) => {
+  return async (request, reply, erlaubt, bezeichnung, recht) => {
     const ziel = await modulZiel(request, reply);
     if (ziel === undefined) {
       return undefined;
@@ -108,6 +110,11 @@ export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielF
       await modulHinweisSenden(app, reply, zugang, 403, NUR_LESEN_FEHLER, detail);
       return undefined;
     }
+    if (!modulEingriffErlaubt(zugang, modul, recht?.(modul))) {
+      request.log.warn(`${bezeichnung}: Modulrecht fehlt`);
+      await modulHinweisSenden(app, reply, zugang, 403, RECHT_FEHLT_FEHLER, detail);
+      return undefined;
+    }
     return { zugang, modul, db, konto, id, detail };
   };
 }
@@ -115,6 +122,10 @@ export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielF
 /** Die Antwort auf eine Aktion des Betreuers, dem der Kunde nur Lesen freigegeben hat (COPI-134). */
 export const NUR_LESEN_FEHLER =
   'Für dieses Modul hat der Betriebs-Admin Ihnen nur Lesen freigegeben. Es wurde nichts geändert; entscheiden können Sie erst, wenn er unter Einstellungen „Lesen und entscheiden“ wählt.';
+
+/** Die Antwort auf einen Eingriff, dessen Modulrecht dem Konto fehlt (COPI-260). */
+export const RECHT_FEHLT_FEHLER =
+  'Für diesen Schritt fehlt Ihnen das Recht in diesem Modul. Es wurde nichts geändert; ein Betriebs-Admin kann es Ihnen über eine eigene Rolle geben.';
 
 /** Die Antwort auf eine Aktion ohne belegte Herkunft. */
 export const HERKUNFT_FEHLER = 'Die Anfrage kam nicht von dieser Seite. Es wurde nichts geändert.';

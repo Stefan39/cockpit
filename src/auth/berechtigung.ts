@@ -100,6 +100,12 @@ export interface Zugang {
    */
   readonly eigeneModule?: ReadonlySet<string>;
   /**
+   * Die Modulrechte dieses Zugangs (COPI-260, F4) als `<modul>.<recht>`: die Standardrechte der Rolle und die Bündel der eigenen
+   * Rollen, nur für Module, die er sieht (`modulRechteBerechnen`). Gesetzt von `zugangLesenMitEigenenRollen`, `kontoZugangLesen`
+   * und der Ansicht als Rolle. Ohne Angabe rechnet `hatModulRecht` aus der Rolle, damit handgebaute Zugänge (Tests) weiterlaufen.
+   */
+  readonly modulRechte?: ReadonlySet<string>;
+  /**
    * Bis wann dieser Betreuer den Betriebs-Admin vertritt (COPI-259, E5): nur gesetzt, solange eine Vertretung gilt. Die Rechte
    * dazu stehen schon in `rechte` (`zugangLesenMitEigenenRollen`); hier nur für den Hinweis in der Kopfzeile.
    */
@@ -335,6 +341,32 @@ export function hatRecht(zugang: Zugang, recht: Recht): boolean {
   }
   const rechte = zugang.rechte ?? rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true });
   return rechte.has(recht);
+}
+
+/** Der Schlüssel eines Modulrechts: `<modul>.<recht>` (Kennungen ohne Punkt, Manifest-Schema). */
+export function modulRechtSchluessel(modul: string, recht: string): string {
+  return `${modul}.${recht}`;
+}
+
+/** Modul und Recht aus einem Schlüssel `<modul>.<recht>`. */
+export function modulRechtTeile(schluessel: string): { readonly modul: string; readonly recht: string } {
+  const punkt = schluessel.indexOf('.');
+  return punkt < 0 ? { modul: schluessel, recht: '' } : { modul: schluessel.slice(0, punkt), recht: schluessel.slice(punkt + 1) };
+}
+
+/**
+ * Hat dieser Zugang das Modulrecht `recht` des Moduls `modul` (COPI-260)? Wie `hatRecht` nur mit Sitzung, zweitem Faktor und Rolle.
+ * Eine gesetzte `modulRechte`-Menge gilt; sonst (handgebauter Zugang) der Standard der Rolle ohne Registry: der Betriebs-Admin hat
+ * es, niemand sonst — ob er das Modul sieht, prüfen die Aufrufer vorher (`modulZugriffErlaubt`).
+ */
+export function hatModulRecht(zugang: Zugang, modul: string, recht: string): boolean {
+  if (zugang.angemeldet !== true || zugang.zweiterFaktorAktiv !== true || zugang.rolle === undefined) {
+    return false;
+  }
+  if (zugang.modulRechte === undefined) {
+    return zugang.rolle === ROLLE_ADMIN;
+  }
+  return zugang.modulRechte.has(modulRechtSchluessel(modul, recht));
 }
 
 /**
