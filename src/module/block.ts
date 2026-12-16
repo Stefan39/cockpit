@@ -206,6 +206,9 @@ const ENTSCHEIDUNG_OPTION = z.strictObject({
   // COPI-125: nur anbieten, wenn die Zeile einen Entwurf hat (`mit`) bzw. keinen (`ohne`) — etwa „Thema wählen" vor dem
   // Artikel, „Freigeben" erst danach. Ohne Angabe gleich, ob es einen gibt.
   entwurf: z.enum(['mit', 'ohne']).optional(),
+  // COPI-260: Begründung zur Entscheidung — `pflicht` (1–2000 Zeichen verlangt) oder `moeglich` (darf leer bleiben).
+  // Ohne Angabe gibt es kein Textfeld. Der Server prüft sie beim Absenden gegen die gewählte Option.
+  begruendung: z.enum(['pflicht', 'moeglich']).optional(),
 });
 
 export type EntscheidungOption = z.infer<typeof ENTSCHEIDUNG_OPTION>;

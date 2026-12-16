@@ -1,0 +1,18 @@
+<%/*
+  Der Verlauf der Entscheidungen einer Zeile (COPI-260): neueste zuerst, auch zurückgenommene. Angaben: `verlauf` (aus
+  `EntscheidungRouten.verlauf`). Alles Fremdtext und deshalb maskiert, nie verlinkt; die Begründung behält ihre Zeilenumbrüche.
+*/%>
+<section class="freigabe-karte entscheidung-verlauf" aria-labelledby="entscheidung-verlauf-titel">
+  <div class="freigabe-kopf">
+    <span class="freigabe-titel" id="entscheidung-verlauf-titel">Verlauf der Entscheidungen</span>
+  </div>
+  <ol class="entscheidung-verlauf-liste">
+    <% for (const eintrag of it.verlauf) { %>
+    <li class="entscheidung-verlauf-eintrag<% if (eintrag.zurueck) { %> entscheidung-verlauf-zurueck<% } %>">
+      <p><strong><%= eintrag.kurz %></strong> <span>von <%= eintrag.von %>, <%= eintrag.am %></span></p>
+      <% if (eintrag.begruendung) { %><p class="entscheidung-verlauf-begruendung"><%= eintrag.begruendung %></p><% } %>
+      <% if (eintrag.zurueck) { %><p class="entscheidung-verlauf-hinweis">Zurückgenommen von <%= eintrag.zurueck.von %>, <%= eintrag.zurueck.am %></p><% } %>
+    </li>
+    <% } %>
+  </ol>
+</section>

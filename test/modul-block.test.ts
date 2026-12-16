@@ -364,6 +364,12 @@ describe('modulBlockPruefen — Eingriff entscheiden (COPI-91)', () => {
     expect(ergebnis.ok, !ergebnis.ok ? ergebnis.grund : undefined).toBe(true);
   });
 
+  it.each(['pflicht', 'moeglich'])('nimmt die Begründung „%s" an einer Option an (COPI-260)', (art) => {
+    const optionen = [{ wert: 'ja', label: 'Ja', kurz: 'Ja', begruendung: art }];
+    const ergebnis = modulBlockPruefen(mit({ eingriffe: ['entscheiden'], entscheidung: { ...ENTSCHEIDUNG, optionen } }));
+    expect(ergebnis.ok, !ergebnis.ok ? ergebnis.grund : undefined).toBe(true);
+  });
+
   it('nimmt bis zu zehn Optionen an, elf nicht (COPI-146: Social braucht acht)', () => {
     const optionen = (anzahl: number): { wert: string; label: string; kurz: string }[] =>
       Array.from({ length: anzahl }, (_, i) => ({ wert: `wert_${'abcdefghijk'.charAt(i)}`, label: `Option ${String(i)}`, kurz: `O${String(i)}` }));
@@ -388,6 +394,7 @@ describe('modulBlockPruefen — Eingriff entscheiden (COPI-91)', () => {
     ['den reservierten Wert offen', { eingriffe: ['entscheiden'], entscheidung: { ...ENTSCHEIDUNG, optionen: [{ wert: 'offen', label: 'Offen', kurz: 'Offen' }] } }, 'entscheidung.optionen.0.wert'],
     ['einen Wert mit Großbuchstaben', { eingriffe: ['entscheiden'], entscheidung: { ...ENTSCHEIDUNG, optionen: [{ wert: 'Ja', label: 'Ja', kurz: 'Ja' }] } }, 'entscheidung.optionen.0.wert'],
     ['eine Option ohne kurz', { eingriffe: ['entscheiden'], entscheidung: { ...ENTSCHEIDUNG, optionen: [{ wert: 'ja', label: 'Ja' }] } }, 'entscheidung.optionen.0.kurz'],
+    ['eine unbekannte Begründungsart', { eingriffe: ['entscheiden'], entscheidung: { ...ENTSCHEIDUNG, optionen: [{ wert: 'ja', label: 'Ja', kurz: 'Ja', begruendung: 'immer' }] } }, 'entscheidung.optionen.0.begruendung'],
   ])('lehnt %s ab', (_fall, felder, teil) => {
     const ergebnis = modulBlockPruefen(mit(felder));
     expect(!ergebnis.ok && ergebnis.grund).toContain(teil);

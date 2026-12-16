@@ -1051,6 +1051,31 @@
     @apply contents;
   }
 
+  .entscheidung-begruendung-feld {
+    @apply sm:basis-full;
+  }
+
+  /* Verlauf der Entscheidungen (COPI-260): eine Liste, neueste zuerst; zurückgenommene gedämpft. */
+  .entscheidung-verlauf-liste {
+    @apply grid divide-y divide-line;
+  }
+
+  .entscheidung-verlauf-eintrag {
+    @apply grid gap-1 px-4 py-3 text-[13px] text-ink;
+  }
+
+  .entscheidung-verlauf-zurueck {
+    @apply text-ink-3;
+  }
+
+  .entscheidung-verlauf-begruendung {
+    @apply whitespace-pre-wrap [overflow-wrap:anywhere];
+  }
+
+  .entscheidung-verlauf-hinweis {
+    @apply text-xs text-ink-3;
+  }
+
   .freigabe-hinweis {
     @apply text-xs text-ink-3 sm:basis-full;
   }

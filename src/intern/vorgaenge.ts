@@ -26,7 +26,7 @@
  *
  * `GET /intern/vorgaenge/entscheidungen?modul=<kennung>` (COPI-91): die geltenden Entscheidungen eines Moduls mit Eingriff
  * `entscheiden`, jüngste zuerst (höchstens `ENTSCHEIDUNGEN_HOECHSTENS`) — je Vorgang `id`, `wert`, `von` (Anzeigename) und
- * `am`. Der Agent gleicht sie mit seinem eigenen Stand ab (etwa: „interessant" ohne Bewerbungsentwurf → entwerfen) und
+ * `am` und `begruendung` (COPI-260: der Text der Begründung oder `null`). Der Agent gleicht sie mit seinem eigenen Stand ab (etwa: „interessant" ohne Bewerbungsentwurf → entwerfen) und
  * handelt; das Cockpit schickt ihm nichts. Dasselbe Recht `vorgang_lesen`; unbekanntes Modul oder eines ohne den Eingriff
  * `404`.
  */
@@ -124,7 +124,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
         return antworten(reply, 404, 'nicht_gefunden');
       }
       const entscheidungen = await alleGeltendenEntscheidungen(pool, abfrage.modul);
-      return { entscheidungen: entscheidungen.map((e) => ({ id: e.vorgangId, wert: e.wert, von: e.von, am: e.am.toISOString() })) };
+      return { entscheidungen: entscheidungen.map((e) => ({ id: e.vorgangId, wert: e.wert, von: e.von, am: e.am.toISOString(), begruendung: e.begruendung ?? null })) };
     },
   });
 }

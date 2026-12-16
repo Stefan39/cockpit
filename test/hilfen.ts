@@ -197,6 +197,7 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     // Und die Nachweise heruntergeladener Anhänge (COPI-110).
     await client.query('DELETE FROM cockpit.anhang_download');
     // Und Entscheidungen an Vorgängen (COPI-91).
+    await client.query('DELETE FROM cockpit.entscheidung_begruendung');
     await client.query('DELETE FROM cockpit.entscheidung');
     // Und Betreuer-Zugriffe, die ein Konto in der Oberfläche gesetzt hat (COPI-134); die per Server-Kommando bleiben.
     await client.query('DELETE FROM cockpit.modul_betreuer_zugriff WHERE gesetzt_von IS NOT NULL');

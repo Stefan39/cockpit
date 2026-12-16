@@ -27,11 +27,19 @@ Optionen je Stand (`wenn`), dem Entwurf des Agenten zum Kopieren und „Zurückn
 `cockpit.entscheidung` (Migration 0045, nie löschen, Protokoll), abgefragt vom Agenten über
 `GET /intern/vorgaenge/entscheidungen` (Recht `vorgang_lesen`). In der Liste die Marke „Vorgemerkt · Name".
 
+**Begründung und Verlauf** (ab Cockpit 2.1, COPI-260): Verlangt oder erlaubt das Modul bei einer Option eine Begründung
+(`optionen[].begruendung`), steht in der Karte ein Textfeld „Begründung (Pflicht)" bzw. „(freiwillig)"; es gilt für die
+Knöpfe darunter. Ist die Begründung Pflicht und das Feld leer, nur Leerzeichen oder länger als 2000 Zeichen, bleibt die
+Seite stehen, nennt den Grund und behält Ihren Text; gespeichert wird nichts, Sie wählen den Knopf noch einmal. Die
+Begründung ist nur im Cockpit und für den Agenten des Moduls sichtbar, nicht im Protokoll. Unter der Karte zeigt der
+**Verlauf der Entscheidungen** alle bisherigen Entscheidungen der Zeile, die neueste oben, auch zurückgenommene (mit
+„Zurückgenommen von …") samt Begründung.
+
 Verlangt ein Modul für das Entscheiden ein eigenes Recht (`entscheidung.recht`, ab Cockpit 2.1), sehen Sie ohne dieses Recht
 die Karte mit dem geltenden Stand, aber keine Knöpfe, und offene Zeilen erscheinen bei Ihnen nicht als Aufgabe unter
 „Freigaben". Das Recht gibt Ihnen ein Betriebs-Admin über eine eigene Rolle.
 
-Getestet in `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts`, `test/betreuer-zugriff-datenbank.test.ts` und `test/modulrechte-datenbank.test.ts`.
+Getestet in `test/entscheidung-begruendung-datenbank.test.ts`, `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts`, `test/betreuer-zugriff-datenbank.test.ts` und `test/modulrechte-datenbank.test.ts`.
 
 ## Anhänge (COPI-110)
 

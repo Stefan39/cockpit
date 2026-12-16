@@ -332,12 +332,22 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 | `optionen[].entwurf` | optional, `mit` oder `ohne`; nur mit `entwurf:` | Nur anbieten, wenn die Zeile gerade einen Entwurf hat (`mit`) bzw. keinen (`ohne`) — etwa „Thema wählen" vor dem Artikel, „Freigeben" erst danach. Der Server prüft es beim Absenden erneut. Ab Cockpit v0.21.0 (COPI-125). |
 | `entwurf.spalte` / `fassung` | `text` / `integer` in der View | Ein Text des Agenten zur Zeile, in der Karte mit „Text kopieren" (nicht in `spalten`) |
 | `entwurf.format` | optional, nur `einfach` | Den Entwurf mit einfacher Formatierung zeigen: Absätze (Leerzeile), Überschriften (`## `, `### `), Listen (Zeilen mit `* ` oder `- `). Sonst nichts — keine Links, kein HTML, alles maskiert. „Text kopieren" nimmt den Originaltext. Ab Cockpit v0.21.0. |
+| `optionen[].begruendung` | optional, `pflicht` oder `moeglich` | Die Karte zeigt ein Textfeld für die Begründung. `pflicht`: ohne Text (leer oder nur Leerzeichen) wird nichts gespeichert; `moeglich`: darf leer bleiben. Höchstens 2000 Zeichen. Ohne Angabe gibt es für die Option kein Feld, ein mitgeschickter Text wird verworfen. Ab Cockpit 2.1 (COPI-260). |
 | `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist. Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
 | `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix, das in `rechte[]` des Manifests steht | Entscheiden (und Zurücknehmen) darf nur, wer dieses Modulrecht hat; Aufgaben (`aufgabe: true`) erreichen nur Konten mit dem Recht, auch die Spalte „Freigaben“ in „Zu tun“ und den Push. Ein Block ohne Manifest mit `recht` wird beim Einspielen abgelehnt. Ab Cockpit 2.1 (COPI-260). |
 
 - Gespeichert wird im Cockpit (`cockpit.entscheidung`, Migration 0045), nie in der Fachtabelle; jede Entscheidung und
   jeder Rückzug steht im Protokoll (`entscheidung_getroffen`, `entscheidung_zurueckgenommen`). Es gilt die jüngste nicht
   zurückgenommene; „Zurücknehmen" macht die davor wieder geltend.
+- **Begründung (COPI-260):** Gespeichert in `cockpit.entscheidung_begruendung` (Migration 0073, 1:1 zur Entscheidung,
+  unveränderlich, nie löschen), in derselben Transaktion wie die Entscheidung. Der Text steht **nicht** im Protokoll
+  (`einzelheiten` kennt nur Kennungen). Die Karte hat ein gemeinsames Feld für alle Optionen mit `begruendung`; der Server
+  prüft Pflicht und Länge gegen die tatsächlich gewählte Option aus dem Block, nicht gegen das Formular. Fehlt der Text
+  oder ist er zu lang, antwortet er mit `422` und derselben Seite samt Hinweis und erhaltener Eingabe; gespeichert wird nichts.
+  Hat sich der Stand inzwischen geändert, wird auch die Begründung nicht gespeichert.
+- **Verlauf (COPI-260):** Unter der Karte listet die Detailseite alle Entscheidungen der Zeile, neueste zuerst, auch
+  zurückgenommene (mit „Zurückgenommen von …, wann"), je mit `kurz` der Option (gibt es sie im Block nicht mehr, mit dem
+  gespeicherten Wert), Person, Zeit und Begründung. Alles maskiert.
 - Das Formular bindet Konto, Vorgang, Wert und den gezeigten Stand; der Server prüft `wenn` erneut. Hat inzwischen jemand
   anders entschieden, wird nichts gespeichert und die Seite sagt es.
 - In der Liste trägt eine Zeile mit geltender Entscheidung die Marke „<kurz> · <Vorname>".

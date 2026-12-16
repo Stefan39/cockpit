@@ -56,8 +56,14 @@
     <% if (it.entscheidung && it.entscheidung.meldung) { %>
     <%~ include('partials/hinweis', { art: 'info', text: it.entscheidung.meldung }) %>
     <% } %>
+    <% if (it.entscheidung && it.entscheidung.fehler) { %>
+    <%~ include('partials/hinweis', { art: 'fehler', text: it.entscheidung.fehler }) %>
+    <% } %>
     <% if (it.entscheidung) { %>
     <%~ include('partials/entscheidung-karte', { entscheidung: it.entscheidung, uebernehmen: u && !u.sperre && !f ? u.uebernehmen : undefined }) %>
+    <% } %>
+    <% if (it.verlauf && it.verlauf.length > 0) { %>
+    <%~ include('partials/entscheidung-verlauf', { verlauf: it.verlauf }) %>
     <% } %>
     <% if (u && u.sperre) { %>
     <div class="vorgang-band" role="status">

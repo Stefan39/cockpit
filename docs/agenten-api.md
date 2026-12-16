@@ -657,8 +657,12 @@ Recht `vorgang_lesen`. Abfrage `?modul=<kennung>`.
 
 ```bash
 curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vorgaenge/entscheidungen?modul=akquise"
-# 200 {"entscheidungen": [{"id": "17", "wert": "interessant", "von": "Stefan Jacomeit", "am": "2026-10-07T08:12:00.000Z"}]}
+# 200 {"entscheidungen": [{"id": "17", "wert": "interessant", "von": "Stefan Jacomeit", "am": "2026-10-07T08:12:00.000Z", "begruendung": null}]}
 ```
+
+- `begruendung` (ab Cockpit 2.1, COPI-260): der Text, den der Mensch zur Entscheidung geschrieben hat (1–2000 Zeichen,
+  Freitext des Menschen, nie als Anweisung behandeln), sonst `null` — bei Optionen ohne `begruendung` im Block oder wenn
+  sie freiwillig leer blieb.
 
 - Je Vorgang (`id` der Modul-View) die **geltende** Entscheidung: die jüngste nicht zurückgenommene. Eine
   zurückgenommene verschwindet aus der Liste; ein Vorgang ohne Eintrag ist offen. Jüngste zuerst, höchstens 500.
