@@ -131,17 +131,25 @@ export async function vertretungBeenden(pool: pg.Pool, eingabe: { readonly id: n
   return beendet === true;
 }
 
+/** Eine Vertretung, die eine Sperre oder Übergabe vorzeitig beendet hat: wer sie hatte und bis wann sie gegolten hätte. */
+export interface BeendeteVertretung {
+  readonly an: string;
+  readonly bis: Date;
+}
+
 /**
  * Beendet alle laufenden Vertretungen einer Person in der Transaktion des Aufrufers (Sperre, Übergabe): eine Vertretung
  * überlebt weder das eine noch das andere und lebt auch nicht wieder auf, wenn die Person später wieder Zugang hat.
- * `beendetVon` muss ein Konto sein (Fremdschlüssel), `akteur` ist der Handelnde im Protokoll (auch `konsole`).
+ * `beendetVon` muss ein Konto sein (Fremdschlüssel), `akteur` ist der Handelnde im Protokoll (auch `konsole`). Gibt die beendeten
+ * zurück: der Aufrufer meldet sie nach der Transaktion (Sicherheitsmail an beide Seiten, E5).
  */
-export async function vertretungenBeendenFuer(client: Abfrager, benutzerId: string, akteur: string, beendetVon: string): Promise<void> {
-  const beendet = await client.query(
-    'UPDATE cockpit.admin_vertretung SET beendet_am = now(), beendet_von = $2 WHERE an = $1 AND beendet_am IS NULL AND bis > now()',
+export async function vertretungenBeendenFuer(client: Abfrager, benutzerId: string, akteur: string, beendetVon: string): Promise<readonly BeendeteVertretung[]> {
+  const beendet = await client.query<{ an: string; bis: Date }>(
+    'UPDATE cockpit.admin_vertretung SET beendet_am = now(), beendet_von = $2 WHERE an = $1 AND beendet_am IS NULL AND bis > now() RETURNING an, bis',
     [benutzerId, beendetVon],
   );
-  for (let i = 0; i < (beendet.rowCount ?? 0); i += 1) {
+  for (let i = 0; i < beendet.rows.length; i += 1) {
     await protokollSchreiben(client, { art: 'admin_vertretung_beendet', akteur, ziel: benutzerId });
   }
+  return beendet.rows.map((zeile) => ({ an: zeile.an, bis: zeile.bis }));
 }

@@ -119,7 +119,7 @@ async function freigabeTeil(pool: pg.Pool, module: readonly AktivesModul[], zuga
           quelle: 'freigabe' as const,
           herkunft: `Freigabe nötig · ${modul.block.menuename}`,
           titel: zeile.empfaenger === undefined ? zeile.titel : `Antwort an ${empfaengerName(zeile.empfaenger)}: ${zeile.titel}`,
-          anriss: `Ein Antwortentwurf (Fassung ${String(zeile.fassung)}) wartet auf deine Freigabe.`,
+          anriss: `Ein Antwortentwurf (Fassung ${String(zeile.fassung)}) wartet auf Ihre Freigabe.`,
           zeit: zeile.seit ?? jetzt,
           href: posteingangZielPfad(modul.kennung, zeile.id, modul.block.posteingang === undefined || inHauptnavigation(modul.block)),
           kennung: modul.kennung,
@@ -218,8 +218,19 @@ export async function posteingangLesen(
   if (teile === undefined) {
     return undefined;
   }
-  const ansicht = posteingangAnsicht(teile, jetzt);
-  return { ...ansicht, gelesene: await gelesenAuffuellen(pool, zugang, jetzt, POSTEINGANG_HOECHSTENS - ansicht.eintraege.length, log, module) };
+  return posteingangAnsicht(teile, jetzt);
+}
+
+/**
+ * Der Posteingang samt den jüngsten gelesenen Einträgen (COPI-259, Punkt 30): nur für das Panel, das die Glocke beim
+ * Öffnen nachlädt (`GET /posteingang?gelesene=1`). Die Seiten und der Takt lesen sie nicht.
+ */
+export async function posteingangMitGelesenenLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung): Promise<PosteingangAnsicht | undefined> {
+  const ansicht = await posteingangLesen(pool, zugang, jetzt, log);
+  if (ansicht === undefined) {
+    return undefined;
+  }
+  return { ...ansicht, gelesene: await gelesenAuffuellen(pool, zugang, jetzt, POSTEINGANG_HOECHSTENS - ansicht.eintraege.length, log, undefined) };
 }
 
 const GELESEN_QUELLE = { agent: 'chat', modul: 'postfach', kern: 'meldung' } as const;

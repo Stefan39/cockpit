@@ -16,7 +16,7 @@ Unter **Verwaltung → System → Dashboards** (`/verwaltung/system/dashboards`)
 
 | Rolle | Kern-Standard |
 | --- | --- |
-| Betreuer | Offene Freigaben, Server-Zustand, KI-Verbrauch, Agenten-Status, Letzte Meldungen |
+| Betreuer | Offene Freigaben, Zustand, KI-Verbrauch, Agenten-Status, Letzte Meldungen |
 | Betriebs-Admin | Letzte Meldungen, Agenten-Status, die Übersichten der Module, die die Rolle sieht |
 | Mitarbeiter | Letzte Meldungen, die Übersichten der Module, die die Rolle sieht |
 

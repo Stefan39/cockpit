@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { rechteBerechnen, type Zugang } from '../src/auth/berechtigung.js';
-import { buendelPruefen, kernRechteAus, rechteKatalog, sichtbareModulKennungen, vergebenErlaubt, type EigeneRolle } from '../src/auth/eigene-rollen.js';
+import { buendelPruefen, kernRechteAus, rechteKatalog, sichtbareModulKennungen, vergebenErlaubt, wirksameRolle, type EigeneRolle } from '../src/auth/eigene-rollen.js';
 import { modulBlockAusText } from '../src/module/block.js';
 import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
 import type { RegistriertesModul, RegistryStand } from '../src/module/manifest/registry.js';
@@ -57,8 +57,18 @@ describe('buendelPruefen', () => {
     expect(buendelPruefen({ rechte: ['rohbefunde_sehen'], module: [] }, betreuer, rechteKatalog(sichtbar(betreuer)))).toEqual({ ok: false, grund: 'nicht-buendelbar' });
   });
 
+  it('lehnt Rechte jenseits des Betriebs-Admins ab, auch wenn der Handelnde sie hat (Betreiber-Instanz, Vertretung)', () => {
+    const betreiber: Zugang = { ...zugang('betreuer'), betreiberInstanz: true, rechte: rechteBerechnen({ rolle: 'betreuer', zweiterFaktorAktiv: true, betreiberInstanz: true }) };
+    const kat = rechteKatalog(sichtbar(betreiber));
+    expect(kat.kern).not.toContain('technik_sehen');
+    for (const recht of ['technik_sehen', 'update_beantragen', 'betriebs_admins_betreuen', 'rollen_aendern']) {
+      expect(buendelPruefen({ rechte: [recht], module: [] }, betreiber, kat), recht).toEqual({ ok: false, grund: 'nicht-buendelbar' });
+    }
+    expect(buendelPruefen({ rechte: ['einladen', 'rollen_verwalten'], module: [] }, betreiber, kat)).toEqual({ ok: true });
+  });
+
   it('lehnt ein Recht ab, das der Handelnde nicht hat', () => {
-    expect(buendelPruefen({ rechte: ['technik_sehen'], module: [] }, ADMIN, katalog)).toEqual({ ok: false, grund: 'recht-fehlt' });
+    expect(buendelPruefen({ rechte: ['einladen'], module: [] }, zugang('betrieb_mitarbeiter'), katalog)).toEqual({ ok: false, grund: 'recht-fehlt' });
   });
 
   it('lehnt ein unbekanntes Recht und ein unbekanntes Modul ab', () => {
@@ -82,6 +92,13 @@ describe('vergebenErlaubt', () => {
 
   it('verbietet sie, wenn die Rolle ein Recht hat, das der Handelnde nicht hat', () => {
     expect(vergebenErlaubt(rolle(['technik_sehen'], []), ADMIN, modulSicht)).toBe(false);
+    expect(vergebenErlaubt(rolle(['einladen'], []), zugang('betrieb_mitarbeiter'), modulSicht)).toBe(false);
+  });
+
+  it('wirksameRolle lässt Kernrechte jenseits der Bündel-Grenze weg: sie gewähren nichts und sperren nichts', () => {
+    const wirksam = wirksameRolle(rolle(['technik_sehen', 'einladen', 'akquise.lesen'], ['akquise']), STAND);
+    expect(wirksam.rechte).toEqual(['einladen', 'akquise.lesen']);
+    expect(vergebenErlaubt(wirksam, ADMIN, modulSicht)).toBe(true);
   });
 
   it('verbietet sie, wenn ein Modul oder Modulrecht außerhalb der Sicht des Handelnden liegt', () => {

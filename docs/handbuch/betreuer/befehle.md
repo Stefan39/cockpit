@@ -26,6 +26,7 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
+| `umstellen-2-0 [--ausfuehren]` | bestehende Instanz auf 2.0 umstellen: Gruppen „Module“ und „Weitere Module“, je Grundrolle ein Rollen-Dashboard. Ohne `--ausfuehren` ein Probelauf, der nichts schreibt; Handelnder ist der Hauptbetreuer (ohne ihn Exit 1); ein zweiter Lauf ändert nichts. Ablauf: [Umstieg auf 2.0](umstieg-2-0.md) |
 | `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis, COPI-97). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
 
 `--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen

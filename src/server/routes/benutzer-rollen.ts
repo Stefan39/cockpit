@@ -16,7 +16,7 @@ import { hatRecht, ROLLE_BETREUER, type Zugang, type ZugangLesen } from '../../a
 import { erlaubteAktionen, frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import type { KontoDaten } from '../../auth/benutzer-liste.js';
-import { sichtbareModulKennungen, vergebenErlaubt, wirksameRolle } from '../../auth/eigene-rollen.js';
+import { rollenNummer, sichtbareModulKennungen, vergebenErlaubt, wirksameRolle } from '../../auth/eigene-rollen.js';
 import { eigeneRollenLesen, kontoRolleEntziehen, kontoRolleVergeben } from '../../auth/eigene-rollen-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { registryLesen } from '../../module/manifest/registry.js';
@@ -31,7 +31,6 @@ export interface BenutzerRollenAbhaengigkeiten {
   readonly jetzt: () => Date;
 }
 
-const ROLLEN_ID = /^[0-9]{1,15}$/;
 
 const UNGEEIGNET = 'Diese Rolle dürfen Sie nicht vergeben: sie enthält Rechte oder Module, die Sie selbst nicht haben, oder es gibt sie nicht (mehr). Es wurde nichts geändert.';
 
@@ -67,10 +66,7 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
     return { zugang, konto, pfad };
   }
 
-  const rolleNummer = (body: { rolle?: unknown } | undefined): number | undefined => {
-    const roh = body?.rolle;
-    return typeof roh === 'string' && ROLLEN_ID.test(roh) ? Number(roh) : undefined;
-  };
+  const rolleNummer = (body: { rolle?: unknown } | undefined): number | undefined => rollenNummer(body?.rolle);
 
   type Beginn = NonNullable<Awaited<ReturnType<typeof beginnen>>>;
 

@@ -107,8 +107,10 @@ describe('Ziel', () => {
   });
 
   it('erlaubt eine eigene Rolle nur, wenn es sie gibt', () => {
-    const betreuer = zugangMit('betreuer');
+    const betreuer = zugangMit('betreuer', { betreiberInstanz: true, rechte: rechteBerechnen({ rolle: 'betreuer', zweiterFaktorAktiv: true, betreiberInstanz: true }) });
     const rolle = { id: 4, name: 'Vertrieb', rechte: [], module: [] };
+
+    expect(vorschauZielErlaubt(zugangMit('betreuer'), { art: 'eigene', rolleId: 4 }, [rolle])).toBe(false);
 
     expect(vorschauZielErlaubt(betreuer, { art: 'eigene', rolleId: 4 }, [rolle])).toBe(true);
     expect(vorschauZielErlaubt(betreuer, { art: 'eigene', rolleId: 5 }, [rolle])).toBe(false);

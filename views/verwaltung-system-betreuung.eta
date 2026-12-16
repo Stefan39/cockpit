@@ -1,15 +1,19 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Betreuer-Personen (COPI-259, E4): die Betreuer-Personen der Instanz mit Ablauf und Stand. Jede Betreuer-Person
-  sieht die Liste; „Einladen" gibt es nur für den Hauptbetreuer. Angaben: `personen` (aus `personenZeilen`), `einladen`
-  (darf einladen), `hinweis` (Ergebnis der letzten Einladung), `pfad`, `gueltigStunden`.
+  sieht die Liste; „Einladen" und „Sperren" (Review I2) gibt es nur für den Hauptbetreuer. Angaben: `personen` (aus `personenZeilen`),
+  `einladen` (darf einladen), `sperrenPfad` (nur für den Hauptbetreuer), `hinweis` (Ergebnis der letzten Einladung), `personHinweis`
+  (Ergebnis der letzten Sperre), `pfad`, `gueltigStunden`.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
 <section class="seiten-abschnitt" aria-labelledby="personen-titel">
   <h2 id="personen-titel">Personen der Betreuung</h2>
-  <p class="bereich-satz">Wer Ihre Instanz betreut: der Hauptbetreuer und weitere Personen, die er eingeladen hat. Eine weitere Person verliert den Zugang mit dem Ablauf oder wenn der Betriebs-Admin sie sperrt.</p>
-  <%~ include('partials/betreuer-personen-liste', { personen: it.personen }) %>
+  <% if (it.personHinweis) { %>
+  <%~ include('partials/hinweis', { art: it.personHinweis.art, text: it.personHinweis.text }) %>
+  <% } %>
+  <p class="bereich-satz">Wer Ihre Instanz betreut: der Hauptbetreuer und weitere Personen, die er eingeladen hat. Eine weitere Person verliert den Zugang mit dem Ablauf oder wenn der Hauptbetreuer oder der Betriebs-Admin sie sperrt; ihre offenen Einladungen gelten dann nicht mehr.</p>
+  <%~ include('partials/betreuer-personen-liste', { personen: it.personen, sperrenPfad: it.sperrenPfad }) %>
 </section>
 <% if (it.einladen) { %>
 <section class="seiten-abschnitt" aria-labelledby="einladen-titel">

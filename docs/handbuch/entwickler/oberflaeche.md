@@ -112,7 +112,7 @@ die Adresse einer POST-Route (dorthin kehrt der Dark-Mode-Schalter zurück).
 - **Neue Seite in die Navigation:** über das Manifest des Moduls (`menue:` mit Gruppe, siehe `docs/modul-manifest.md`), für
   den Kern in `KERN_MANIFEST` (`src/module/manifest/kern.ts`); ein neues Symbol in `views/partials/symbol.eta`.
 - **Erweiterungen (COPI-193):** Ein Modul kann über `AppAbhaengigkeiten.erweiterungen` Routen (nur `GET`/`HEAD`) und höchstens
-  einen Navigationseintrag anmelden; der Eintrag steht in der Gruppe „Erweiterungen". Im Kundenimage ist die Liste leer,
+  einen Navigationseintrag anmelden; der Eintrag steht in der Gruppe „Erweiterungen" oder, mit `navigation.gruppe`, in einer eigenen. Im Kundenimage ist die Liste leer,
   dann gibt es die Gruppe nicht. Regeln und Beispiel: `docs/erweiterungen.md`.
 - **Rückweg auf Unterseiten (COPI-100):** Jede Seite unterhalb der Hauptseiten übergibt dem Seitenkopf
   `zurueck: { href, ziel }`. Mobil erscheint dann links neben dem Titel der runde Zurück-Knopf des Prototyps (in der

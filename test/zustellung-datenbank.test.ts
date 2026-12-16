@@ -134,6 +134,18 @@ describe.skipIf(!testDatenbankUrl)('Zustelltakt (echte Datenbank)', () => {
       expect(id).toBeDefined();
     });
 
+    it('nimmt für den Kanal den Titel zur aktion, nicht den Namen der Ereignisart (N5)', async () => {
+      const kanal = await slackKanal();
+      await regelnSetzen(pool, admin.id, new Set([`kern.betreuer-neu|${kanal}`, `kern.admin-vertretung|${kanal}`]), KERN_KATALOG);
+      await ausloesen('kern.betreuer-neu', { aktion: 'gesperrt' }, anna.id);
+      await ausloesen('kern.admin-vertretung', { aktion: 'admin-eingeladen' }, admin.id);
+      await zustellungLaufen(abh(), T0);
+      const rumpf = aufrufe.map((aufruf) => aufruf.rumpf).join('\n');
+      expect(rumpf).toContain('Betreuer-Person gesperrt');
+      expect(rumpf).toContain('Betriebs-Admin eingeladen');
+      expect(rumpf).not.toContain('Neuer Betreuer');
+    });
+
     it('stellt zu: Slack-Rumpf mit Name des Ereignisses und Link, ohne Fachdaten, und vermerkt „zugestellt“', async () => {
       await regel([await slackKanal()]);
       await ausloesen();
@@ -376,6 +388,16 @@ describe.skipIf(!testDatenbankUrl)('Zustelltakt (echte Datenbank)', () => {
       await wegSetzen(pool, bert.id, 'kern.anmeldung-neu', 'push', true);
       await ausloesen('kern.anmeldung-neu', {}, anna.id);
       expect((await zustellungen()).map((z) => [z.weg, z.ziel])).toEqual([['mail', anna.id], ['push', anna.id]]);
+    });
+
+    it('die vertretende Person bekommt keinen Push über ihre eigenen Aktionen, wohl aber über Erteilen und Ende (Review M4)', async () => {
+      await wegSetzen(pool, anna.id, 'kern.admin-vertretung', 'push', true);
+      await ausloesen('kern.admin-vertretung', { aktion: 'einladung', rolle: 'betrieb_mitarbeiter' }, anna.id);
+      await ausloesen('kern.admin-vertretung', { aktion: 'zuruecksetzen', konto: bert.id }, anna.id);
+      expect((await zustellungen()).filter((z) => z.weg === 'push')).toEqual([]);
+
+      await ausloesen('kern.admin-vertretung', { aktion: 'beendet', bis: 1 }, anna.id);
+      expect((await zustellungen()).filter((z) => z.weg === 'push').map((z) => z.ziel)).toEqual([anna.id]);
     });
 
     it('Push: ohne Gerät „kein-geraet“, ohne VAPID „push-aus“, jeweils endgültig', async () => {

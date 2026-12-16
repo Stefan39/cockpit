@@ -18,7 +18,7 @@ import type { Rolle } from '../src/auth/berechtigung.js';
 import { wiederherstellungPruefen } from '../src/auth/entsperrung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { buildApp } from '../src/server/app.js';
-import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -76,6 +76,8 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
 
   beforeEach(async () => {
     // Die Konten, an denen gehandelt wird, frisch; die Handelnden bleiben, frisch angemeldet.
+    // Ein Zurücksetzen meldet `kern.faktor-geaendert` an das Konto: das Ereignis verweist darauf, also zuerst abräumen.
+    await ereignisseAbraeumen(pool);
     await pool.query(`DELETE FROM cockpit."user" WHERE id LIKE 'ziel-%'`);
     await ziel('ziel-admin', 'betriebs_admin');
     await ziel('ziel-mitarbeiter', 'betrieb_mitarbeiter');

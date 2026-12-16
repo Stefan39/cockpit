@@ -195,12 +195,15 @@ describe('Das Kommando kennt keine Mail', () => {
   it('importiert nichts aus dem Mailversand: eine Konsolen-Einladung geht nie per Mail raus', () => {
     // Die Einladung ohne Mail ist der Zweck (Kunde ohne Mail, ADR 13.2). Ein Import
     // aus `src/mail` oder `nodemailer` wäre der erste Schritt zu einer Mail, die niemand bestellt hat.
+    // Einzige Ausnahme: der Einstieg baut den Versand aus `SMTP_*` für die Sicherheitsmails einer Übergabe
+    // (Kern-Ereignisse, Schlussreview M3); die Befehle selbst sehen nur die Melde-Umgebung.
     const dateien = readdirSync('src/cli').filter((datei) => datei.endsWith('.ts'));
     expect(dateien.length).toBeGreaterThan(0);
 
     for (const datei of dateien) {
       const quelle = readFileSync(`src/cli/${datei}`, 'utf8');
-      expect(quelle, `${datei} importiert Mailversand`).not.toMatch(/from '[^']*(\/mail\/|nodemailer)/);
+      const erlaubt = datei === 'index.ts' ? quelle.replace("import { mailversandAusEnv } from '../mail/versand.js';", '') : quelle;
+      expect(erlaubt, `${datei} importiert Mailversand`).not.toMatch(/from '[^']*(\/mail\/|nodemailer)/);
     }
   });
 });

@@ -25,7 +25,7 @@
  * **Frische Anmeldung:** jede dieser Aktionen verlangt eine Sitzung, die höchstens 15 Minuten alt ist. Wer eine fremde
  * Sitzung übernommen hat, hat sie meist nicht gerade erst mit Passwort und zweitem Faktor geöffnet.
  */
-import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, type Rolle, type VergebbareRolle, type Zugang } from './berechtigung.js';
+import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, ROLLEN_RANG, type VergebbareRolle, type Zugang } from './berechtigung.js';
 
 export const BEARBEITEN_AKTIONEN = ['name', 'email', 'rolle', 'entfernen', 'zuruecksetzen'] as const;
 
@@ -35,15 +35,9 @@ export function istBearbeitenAktion(wert: unknown): wert is BearbeitenAktion {
   return typeof wert === 'string' && (BEARBEITEN_AKTIONEN as readonly string[]).includes(wert);
 }
 
-/** Wie weit eine Rolle reicht. Nur wer höher steht, bearbeitet. */
-const RANG: Readonly<Record<Rolle, number>> = {
-  betreuer: 3,
-  betriebs_admin: 2,
-  betrieb_mitarbeiter: 1,
-};
 
 function rang(rolle: unknown): number | undefined {
-  return istRolle(rolle) ? RANG[rolle] : undefined;
+  return istRolle(rolle) ? ROLLEN_RANG[rolle] : undefined;
 }
 
 /** Das Konto, das bearbeitet werden soll: Kennung und Rolle, wie sie gerade in der Datenbank stehen. */
@@ -80,7 +74,7 @@ export function vergebbareRollenFuer(akteur: Zugang, ziel: BearbeitenZiel): read
     return [];
   }
   return (['betriebs_admin', 'betrieb_mitarbeiter'] as const).filter(
-    (rolle) => istVergebbareRolle(rolle) && RANG[rolle] < eigener && rolle !== ziel.rolle,
+    (rolle) => istVergebbareRolle(rolle) && ROLLEN_RANG[rolle] < eigener && rolle !== ziel.rolle,
   );
 }
 

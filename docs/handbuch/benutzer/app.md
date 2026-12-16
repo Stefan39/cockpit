@@ -42,7 +42,7 @@ nach „Zum Home-Bildschirm".
   Kennzeichen der gesehenen Einträge, kein Inhalt). Neu ist, was noch nicht gesehen wurde, oder ein Zuwachs der Zahl.
   Höchstens ein Push je Konto und Minute, zusammengefasst; der erste Lauf und ein Neustart melden nichts; nach einem
   Sofort-Push (Antwort, dringend) wird der Stand festgehalten. Der Push nennt nie Absender oder Betreff, nur etwa
-  „Freigabe nötig: eine Antwort wartet auf dich." oder „2 neue Einträge im Posteingang.", und trägt die Zahl für das
+  „Freigabe nötig: eine Antwort wartet auf Sie." oder „2 neue Einträge im Posteingang.", und trägt die Zahl für das
   App-Symbol. Ziele stehen fest im Service Worker (`chat` → `/chat`, `posteingang` → `/#posteingang`, der den Posteingang
   aufklappt). Keine Ruhezeiten, Quellen nicht einzeln abschaltbar (Entscheidung Stefan, 02.10.2026).
   `POST /push/test` (Formular unter „Mein Konto“) schickt einen Test-Push an alle eigenen Geräte, höchstens einen je

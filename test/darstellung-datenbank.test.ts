@@ -39,7 +39,8 @@ describe.skipIf(!testDatenbankUrl)('Darstellung je Instanz und Nutzer (echte Ket
     app.inject({ method: 'POST', url: '/darstellung', headers: { ...FORMULAR, ...kopf, cookie }, payload: new URLSearchParams(felder).toString() });
   const standardSetzen = (cookie: string, modus: string, kopf: Record<string, string> = HERKUNFT) =>
     app.inject({ method: 'POST', url: INSTANZ_PFAD, headers: { ...FORMULAR, ...kopf, cookie }, payload: new URLSearchParams({ modus }).toString() });
-  const thema = (body: string): string | undefined => /<html lang="de"(?: data-theme="(\w+)")?>/.exec(body)?.[1];
+  const thema = (body: string): string | undefined => /<html lang="de"(?: data-theme="(\w+)")?[^>]*>/.exec(body)?.[1];
+  const wurzel = (body: string): string => /<html [^>]*>/.exec(body)?.[0] ?? '';
 
   async function aufraeumen(): Promise<void> {
     await pool.query('DELETE FROM cockpit.einladung');
@@ -141,6 +142,55 @@ describe.skipIf(!testDatenbankUrl)('Darstellung je Instanz und Nutzer (echte Ket
 
     expect(thema((await holen('/konto', mitarbeiter.cookie)).body)).toBe('dunkel');
     expect((await pool.query('SELECT 1 FROM cockpit.darstellung_standard')).rowCount).toBe(2);
+  });
+
+  it('„Wie Instanz“ nimmt die eigene Wahl zurück: der Standard der Instanz gilt wieder, das Cookie ist weg (Punkt 81)', async () => {
+    await standardSetzen(admin.cookie, 'dunkel');
+    await waehlen(mitarbeiter.cookie, { darstellung: 'hell', zurueck: '/konto' });
+    expect(thema((await holen('/konto', mitarbeiter.cookie)).body)).toBe('hell');
+
+    const antwort = await waehlen(mitarbeiter.cookie, { darstellung: 'instanz', zurueck: '/konto' });
+
+    expect(antwort.statusCode).toBe(303);
+    expect(antwort.headers['set-cookie']).toContain('Max-Age=0');
+    expect(thema((await holen('/konto', mitarbeiter.cookie, `; ${DARSTELLUNG_COOKIE}=hell`)).body)).toBe('dunkel');
+    const zeilen = await pool.query('SELECT modus FROM cockpit.konto_darstellung WHERE benutzer_id = $1 ORDER BY id', [mitarbeiter.id]);
+    expect(zeilen.rows).toEqual([{ modus: 'hell' }, { modus: 'instanz' }]);
+  });
+
+  it('„Wie Instanz“ ohne feste Wahl der Instanz folgt dem Gerät', async () => {
+    await waehlen(mitarbeiter.cookie, { darstellung: 'dunkel', zurueck: '/konto' });
+    await waehlen(mitarbeiter.cookie, { darstellung: 'instanz', zurueck: '/konto' });
+
+    expect(thema((await holen('/konto', mitarbeiter.cookie)).body)).toBeUndefined();
+  });
+
+  it('die Seite sagt dem CSS, ob die Instanz einen festen Standard hat und das Konto eine eigene Wahl: „Wie System“ nur ohne Standard, „Wie Instanz“ nur mit beidem (Punkt 82)', async () => {
+    expect(wurzel((await holen('/konto', mitarbeiter.cookie)).body)).not.toMatch(/data-standard|data-eigene/);
+
+    await standardSetzen(admin.cookie, 'dunkel');
+    const nurStandard = wurzel((await holen('/konto', mitarbeiter.cookie)).body);
+    expect(nurStandard).toContain('data-standard="dunkel"');
+    expect(nurStandard).not.toContain('data-eigene');
+
+    await waehlen(mitarbeiter.cookie, { darstellung: 'hell', zurueck: '/konto' });
+    const beides = wurzel((await holen('/konto', mitarbeiter.cookie)).body);
+    expect(beides).toContain('data-standard="dunkel"');
+    expect(beides).toContain('data-eigene');
+
+    await waehlen(mitarbeiter.cookie, { darstellung: 'instanz', zurueck: '/konto' });
+    expect(wurzel((await holen('/konto', mitarbeiter.cookie)).body)).not.toContain('data-eigene');
+    expect((await holen('/konto', mitarbeiter.cookie)).body).toContain('name="darstellung" value="instanz"');
+  });
+
+  it('ein POST liest die Wahl nicht, nur eine Seite per GET (Punkt 79)', async () => {
+    vi.mocked(darstellungLesen).mockClear();
+
+    await waehlen(mitarbeiter.cookie, { darstellung: 'dunkel', zurueck: '/konto' });
+    expect(darstellungLesen).not.toHaveBeenCalled();
+
+    await holen('/konto', mitarbeiter.cookie);
+    expect(darstellungLesen).toHaveBeenCalledTimes(1);
   });
 
   it('die Anmeldeseite nutzt weiter das Cookie, auch bei gesetztem Standard', async () => {

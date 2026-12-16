@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUFNAHMEN, dateinameGueltig, GERAETE } from '../scripts/handbuch-bilder.js';
+import { AUFNAHMEN, browserPfadAus, dateinameGueltig, dashboardBlaetternSkript, GERAETE } from '../scripts/handbuch-bilder.js';
 import { ROUTEN } from './routen-kategorien.js';
 
 /** `/dashboard/1/bearbeiten` und `/dashboard/1` stehen in `ROUTEN` als `/dashboard/:id/bearbeiten` bzw. `/dashboard/:id`. */
@@ -43,5 +43,18 @@ describe('Handbuch-Bilder', () => {
 
   it('kennt zwei Gerätegrößen', () => {
     expect(GERAETE).toEqual({ desktop: { width: 1440, height: 900 }, mobil: { width: 390, height: 844 } });
+  });
+
+  it('weicht auf einen anderen Browser nur aus, wenn HANDBUCH_BROWSER_PFAD ihn nennt (Punkt 85)', () => {
+    expect(browserPfadAus({ HANDBUCH_BROWSER_PFAD: '/opt/chrome/chrome-headless-shell' })).toBe('/opt/chrome/chrome-headless-shell');
+    expect(browserPfadAus({})).toBeUndefined();
+    expect(browserPfadAus({ HANDBUCH_BROWSER_PFAD: '' })).toBeUndefined();
+  });
+
+  it('blättert das Dashboard unter die mitlaufende Kopfzeile der mobilen Ansicht (Punkt 102)', () => {
+    const skript = dashboardBlaetternSkript();
+    expect(skript).toContain('.kopfzeile');
+    expect(skript).toContain('getBoundingClientRect().height');
+    expect(skript).toContain('.dashboard-kopf');
   });
 });

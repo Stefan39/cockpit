@@ -47,7 +47,7 @@ function platzhalter(src: string): FakeElement {
 
 const dokumentMit = (elemente: FakeElement[]) => ({ querySelectorAll: () => elemente }) as unknown as DashboardDokument;
 
-const antwort = (status: number, text: string) => Promise.resolve({ status, text: () => Promise.resolve(text) } as Response);
+const antwort = (status: number, text: string, redirected = false) => Promise.resolve({ status, redirected, text: () => Promise.resolve(text) } as Response);
 
 describe('widgetsLaden', () => {
   it('ersetzt jeden Platzhalter einzeln durch sein Fragment', async () => {
@@ -66,6 +66,17 @@ describe('widgetsLaden', () => {
     expect(b.innerHTML).toBe('<section data-widget="/widget/kern.b?w=7"></section>');
     expect(a.hasAttribute('data-widget-src')).toBe(false);
     expect(a.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('eine umgeleitete Antwort (Sitzung abgelaufen, die Anmeldeseite) zeigt den Fehlerzustand statt der Seite (Punkt 50)', async () => {
+    const abgelaufen = platzhalter('/widget/kern.a');
+    const holen = (() => antwort(200, '<html><form action="/anmelden"></form></html>', true)) as unknown as typeof fetch;
+
+    await widgetsLaden(dokumentMit([abgelaufen]), holen);
+
+    expect(abgelaufen.innerHTML).toBe('<p data-widget-status>Wird geladen …</p>');
+    expect(abgelaufen.hasAttribute('data-widget-fehler')).toBe(true);
+    expect(abgelaufen.status.textContent).toBe('Dieses Widget lässt sich gerade nicht laden.');
   });
 
   it('ein hängender Abruf endet nach dem Zeitlimit im Fehlerzustand, die anderen laden trotzdem (Review Focus 4)', async () => {

@@ -14,7 +14,7 @@
   <% } %>
   <p class="bereich-satz"><%= bz.aendern
     ? 'Hier legen Sie fest, ob Ihr Betreuer die Inhalte eines Moduls sehen darf. Ohne Freigabe sieht er es nicht; technische Module wie Server-Zustand und KI-Verbrauch sieht er immer, damit er den Betrieb sichern kann.'
-    : 'Ob du die Inhalte eines Moduls siehst, legt der Betriebs-Admin fest. Technische Module siehst du immer.' %></p>
+    : 'Ob Sie die Inhalte eines Moduls sehen, legt der Betriebs-Admin fest. Technische Module sehen Sie immer.' %></p>
   <% if (bz.module.length === 0) { %>
   <p class="bereich-satz">Es ist noch kein Fachmodul eingespielt.</p>
   <% } %>

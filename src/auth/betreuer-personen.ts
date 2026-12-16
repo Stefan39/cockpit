@@ -9,7 +9,7 @@
  * Betreuer, nie der Hauptbetreuer und nie man selbst. Der Hauptbetreuer wechselt nur über die Übergabe (`betreuer.ts`).
  */
 import type pg from 'pg';
-import { vertretungenBeendenFuer } from './admin-vertretung.js';
+import { vertretungenBeendenFuer, type BeendeteVertretung } from './admin-vertretung.js';
 import { betreuerGueltig, istBetreuerArt, type BetreuerArt } from './betreuer-gueltig.js';
 import { ROLLE_BETREUER } from './berechtigung.js';
 import { einladungAnlegen, emailNormalisieren } from './einladung-speicher.js';
@@ -78,16 +78,25 @@ export async function weitererBetreuerAnlegen(
 
 export type SperrErgebnis = 'gesperrt' | 'unbekannt' | 'schon-gesperrt';
 
+/** Das Ergebnis einer Sperre samt den Vertretungen, die sie beendet hat (für die Meldungen nach der Transaktion). */
+export interface SperrFolgen {
+  readonly ergebnis: SperrErgebnis;
+  readonly vertretungen: readonly BeendeteVertretung[];
+}
+
+const NICHTS_GESPERRT = (ergebnis: SperrErgebnis): SperrFolgen => ({ ergebnis, vertretungen: [] });
+
 /**
  * Sperrt einen weiteren Betreuer, einmal und dauerhaft (eine neue Einladung legt ein neues Konto an). `unbekannt` ist alles,
  * was sich nicht sperren lässt, ohne zu verraten, warum: ein unbekanntes Konto, der Hauptbetreuer, ein Nicht-Betreuer und das
- * eigene Konto. Protokoll in derselben Transaktion.
+ * eigene Konto. Protokoll in derselben Transaktion; eine laufende Admin-Vertretung der Person endet mit. Offene Einladungen der
+ * Person gelten ab jetzt nicht mehr (geprüft beim Einlösen, `einladungAbsenderUngueltig`).
  */
-export async function betreuerSperren(pool: pg.Pool, eingabe: { readonly benutzerId: string; readonly von: string }): Promise<SperrErgebnis> {
+export async function betreuerSperrenMitFolgen(pool: pg.Pool, eingabe: { readonly benutzerId: string; readonly von: string }): Promise<SperrFolgen> {
   if (eingabe.benutzerId === eingabe.von) {
-    return 'unbekannt';
+    return NICHTS_GESPERRT('unbekannt');
   }
-  const ergebnis = await inTransaktion<SperrErgebnis>(pool, async (client) => {
+  const ergebnis = await inTransaktion<SperrFolgen>(pool, async (client) => {
     const zeile = await client.query<{ gesperrt_am: Date | null }>(
       `SELECT p.gesperrt_am
          FROM cockpit.betreuer_person p JOIN cockpit."user" u ON u.id = p.benutzer_id
@@ -96,20 +105,24 @@ export async function betreuerSperren(pool: pg.Pool, eingabe: { readonly benutze
       [eingabe.benutzerId, ROLLE_BETREUER],
     );
     if (zeile.rowCount !== 1) {
-      return 'unbekannt';
+      return NICHTS_GESPERRT('unbekannt');
     }
     if (zeile.rows[0]?.gesperrt_am) {
-      return 'schon-gesperrt';
+      return NICHTS_GESPERRT('schon-gesperrt');
     }
     await client.query(`UPDATE cockpit.betreuer_person SET gesperrt_am = now(), gesperrt_von = $2 WHERE benutzer_id = $1`, [
       eingabe.benutzerId,
       eingabe.von,
     ]);
     await protokollSchreiben(client, { art: 'betreuer_gesperrt', akteur: eingabe.von, ziel: eingabe.benutzerId });
-    await vertretungenBeendenFuer(client, eingabe.benutzerId, eingabe.von, eingabe.von);
-    return 'gesperrt';
+    return { ergebnis: 'gesperrt', vertretungen: await vertretungenBeendenFuer(client, eingabe.benutzerId, eingabe.von, eingabe.von) };
   });
-  return ergebnis ?? 'unbekannt';
+  return ergebnis ?? NICHTS_GESPERRT('unbekannt');
+}
+
+/** `betreuerSperrenMitFolgen` ohne die Folgen: nur das Ergebnis. */
+export async function betreuerSperren(pool: pg.Pool, eingabe: { readonly benutzerId: string; readonly von: string }): Promise<SperrErgebnis> {
+  return (await betreuerSperrenMitFolgen(pool, eingabe)).ergebnis;
 }
 
 /** Eine Betreuer-Person mit ihrem Stand, für die Seiten. */

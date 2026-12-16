@@ -3,7 +3,7 @@
   Posteingangs-Symbol und der Zahl alles Ungelesenen; er klappt die Liste der jüngsten Einträge auf (am Desktop als
   Panel unter dem Knopf, mobil als Blatt von unten). Ohne Skript ein `<details>`: Auf- und Zuklappen geht trotzdem, nur
   die Reiter (Alle, Nachrichten, Meldungen; COPI-259) blendet erst `pwa.js` ein. Die Liste zeigt das Ungelesene oben und
-  darunter die jüngsten gelesenen Einträge (`gelesene`); ohne Ungelesenes sind es die letzten Einträge. Chat, Mails und
+  darunter die jüngsten gelesenen Einträge (`gelesene`; erst beim Öffnen nachgeladen, `GET /posteingang?gelesene=1`, Punkt 30); ohne Ungelesenes sind es die letzten Einträge. Chat, Mails und
   Freigaben gehören zu „Nachrichten", Befunde zu „Meldungen".
 
   Offene Freigaben (COPI-90) stehen als Aufgabe oben, warm getönt und ohne Ungelesen-Punkt.
@@ -31,10 +31,10 @@
     <% if (zeilen.length > 0) { %>
     <div class="posteingang-filter" role="tablist" aria-label="Benachrichtigungen" data-posteingang-reiter hidden>
       <% for (const [kennung, text, anzahl] of reiter) { %>
-      <button type="button" role="tab" class="posteingang-chip" aria-selected="<%= kennung === 'alle' %>" tabindex="<%= kennung === 'alle' ? 0 : -1 %>" data-reiter="<%= kennung %>"><%= text %><% if (anzahl > 0) { %> · <%= zahl(anzahl) %><% } %></button>
+      <button type="button" role="tab" class="posteingang-chip" id="posteingang-reiter-<%= kennung %>" aria-controls="posteingang-liste" aria-selected="<%= kennung === 'alle' %>" tabindex="<%= kennung === 'alle' ? 0 : -1 %>" data-reiter="<%= kennung %>"><%= text %><% if (anzahl > 0) { %> · <%= zahl(anzahl) %><% } %></button>
       <% } %>
     </div>
-    <ul class="posteingang-liste" data-posteingang-liste>
+    <ul class="posteingang-liste" id="posteingang-liste" role="tabpanel" aria-labelledby="posteingang-reiter-alle" data-posteingang-liste>
       <% for (const { eintrag, neu } of zeilen) { %>
       <li data-quelle="<%= eintrag.quelle %>" data-gruppe="<%= gruppe(eintrag.quelle) %>">
         <a href="<%= eintrag.href %>" class="posteingang-eintrag<% if (eintrag.quelle === 'freigabe') { %> posteingang-eintrag-aufgabe<% } %><% if (!neu) { %> posteingang-eintrag-gelesen<% } %>">

@@ -1,12 +1,12 @@
 /**
  * Eigene Rollen als Rechte-Bündel (COPI-259, E1/E2): rein, ohne Datenbank und Fastify.
  *
- * Eine eigene Rolle bündelt Kernrechte aus `RECHTE` (nie `NICHT_BUENDELBAR`), „Modul sehen" je Modulkennung und die in
+ * Eine eigene Rolle bündelt Kernrechte des Betriebs-Admins (nie `NICHT_BUENDELBAR`), „Modul sehen" je Modulkennung und die in
  * Manifesten deklarierten Modulrechte (`<modul>.<recht>`). Modulrechte werden in 2b gespeichert und angezeigt, geprüft
  * werden sie noch nirgends. **Keine Rechte-Ausweitung:** wer ein Bündel anlegt oder eine Rolle vergibt, kann nur, was er
  * selbst hat — jedes Recht in seiner Rechtemenge, jedes Modul in dem, was er sehen darf.
  */
-import { modulZugriffErlaubt } from '../module/sichtbarkeit.js';
+import { modulBuendelbar, modulZugriffErlaubt } from '../module/sichtbarkeit.js';
 import type { RegistryStand } from '../module/manifest/registry.js';
 import { hatRecht, NICHT_BUENDELBAR, RECHTE, type Recht, type Zugang } from './berechtigung.js';
 
@@ -31,6 +31,11 @@ export interface RechteKatalog {
 export type BuendelFehler = 'recht-fehlt' | 'nicht-buendelbar' | 'unbekannt';
 
 export type BuendelPruefung = { readonly ok: true } | { readonly ok: false; readonly grund: BuendelFehler };
+
+/** Die Nummer einer eigenen Rolle aus Pfad oder Formular (nur Ziffern, höchstens 15); alles andere ist keine. */
+export function rollenNummer(wert: unknown): number | undefined {
+  return typeof wert === 'string' && /^[0-9]{1,15}$/.test(wert) ? Number(wert) : undefined;
+}
 
 /** Die Länge des Namens einer Rolle, wie die Datenbank sie verlangt. */
 export const ROLLEN_NAME_HOECHSTENS = 40;
@@ -67,7 +72,8 @@ export function sichtbareModulKennungen(stand: RegistryStand, zugang: Zugang): R
 export function rechteKatalog(stand: RegistryStand): RechteKatalog {
   return {
     kern: RECHTE.filter((recht) => !NICHT_BUENDELBAR.includes(recht)),
-    module: stand.module.map((modul) => ({
+    // Nur Module, die ein Betriebs-Admin sehen kann (N1): ein anderes taucht nicht auf und gilt beim Speichern als unbekannt (422).
+    module: stand.module.filter(modulBuendelbar).map((modul) => ({
       kennung: modul.kennung,
       name: modul.manifest.name,
       rechte: modul.manifest.rechte.map((recht) => ({ schluessel: `${modul.kennung}.${recht.kennung}`, name: recht.name })),
@@ -99,14 +105,15 @@ export function buendelPruefen(eingabe: { readonly rechte: readonly string[]; re
 }
 
 /**
- * Was von einer Rolle wirkt: Module und Modulrechte eines Moduls, das nicht (mehr) aktiv ist, gewähren nichts und blockieren
- * deshalb weder das Ändern, Löschen noch Vergeben der Rolle. Beim Speichern fallen sie weg: das Formular zeigt sie nicht.
+ * Was von einer Rolle wirkt: Module und Modulrechte eines Moduls, das nicht (mehr) aktiv oder nicht bündelbar ist (N1), und Kernrechte jenseits der
+ * Bündel-Grenze (`NICHT_BUENDELBAR`, etwa aus einer Rolle von vor der Grenze) gewähren nichts und blockieren deshalb weder das
+ * Ändern, Löschen noch Vergeben der Rolle. Beim Speichern fallen sie weg: das Formular zeigt sie nicht.
  */
 export function wirksameRolle<T extends { readonly rechte: readonly string[]; readonly module: readonly string[] }>(rolle: T, stand: RegistryStand): T {
-  const aktiv = new Set(stand.module.map((modul) => modul.kennung));
+  const aktiv = new Set(stand.module.filter(modulBuendelbar).map((modul) => modul.kennung));
   return {
     ...rolle,
-    rechte: rolle.rechte.filter((recht) => istKernRecht(recht) || aktiv.has(modulVon(recht))),
+    rechte: rolle.rechte.filter((recht) => (istKernRecht(recht) ? !NICHT_BUENDELBAR.includes(recht) : aktiv.has(modulVon(recht)))),
     module: rolle.module.filter((kennung) => aktiv.has(kennung)),
   };
 }

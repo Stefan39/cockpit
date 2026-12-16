@@ -16,7 +16,7 @@ Die Seite nennt alle Module mit Namen und Kennung, auch Fachmodule, die der Betr
 
 Tragen Sie bei der Gruppe einen Namen von höchstens 30 Zeichen ein und wählen Sie **Speichern**. Lassen Sie das Feld leer, gilt wieder der Name aus dem Manifest.
 
-Die Erweiterungen des privaten Images stehen in der Gruppe „Erweiterungen“. Benennen Sie diese Gruppe um (im privaten Image etwa „Pipeline“), ändert sich der Name in der Navigation.
+Die Erweiterungen des privaten Images stehen in der Gruppe „Erweiterungen“, sofern sie keine eigene Gruppe mitbringen (das private Image bringt „Pipeline“ mit). Jede Erweiterung ist ein eigener Eintrag in der Liste der Module und lässt sich einzeln in eine andere Gruppe verschieben; die Gruppe selbst benennen und ordnen Sie wie jede andere.
 
 ## Standard offen oder zu
 

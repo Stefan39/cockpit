@@ -1,5 +1,7 @@
--- Nimmt 0066 zurück — ein Werkzeug für die Entwicklung, kein Weg im Betrieb (wie 0050 und 0065). Weitere Betreuer werden
--- Betriebs-Admins, offene Betreuer-Einladungen entwertet. Die Protokollarten bleiben, soweit Einträge sie nutzen (0019).
+-- Nimmt 0066 zurück — ein Werkzeug für die Entwicklung, kein Weg im Betrieb (wie 0050 und 0065). Weitere Betreuer, aktive wie
+-- gesperrte oder abgelaufene, werden nie befördert (Review I3): sie werden Mitarbeiter und als gelöscht markiert (nie löschen,
+-- 0025), ihre Sitzungen enden. Offene Betreuer-Einladungen werden entwertet. Die Protokollarten bleiben, soweit Einträge sie
+-- nutzen (0019).
 DELETE FROM "cockpit"."protokoll_art" a
  WHERE a.art IN ('betreuer_eingeladen', 'betreuer_gesperrt')
    AND NOT EXISTS (SELECT 1 FROM "cockpit"."protokoll" p WHERE p.art = a.art);
@@ -15,9 +17,18 @@ ALTER TABLE "cockpit"."einladung"
 DROP TABLE "cockpit"."betreuer_person";
 DROP FUNCTION "cockpit"."betreuer_person_nur_sperre"();
 
+-- Erst herabstufen (die Übergabe-Ausnahme, wie 0008), dann markieren: einen aktivierten Betreuer markiert 0025 nie als gelöscht.
+CREATE TEMPORARY TABLE "weitere_betreuer_0066" AS SELECT "id" FROM "cockpit"."user" WHERE "betreuer_art" = 'weitere';
 SELECT set_config('cockpit.betreuer_aenderung', 'ja', false);
-UPDATE "cockpit"."user" SET "rolle" = 'betriebs_admin' WHERE "betreuer_art" = 'weitere';
+UPDATE "cockpit"."user" SET "rolle" = 'betrieb_mitarbeiter' WHERE "id" IN (SELECT "id" FROM "weitere_betreuer_0066");
 SELECT set_config('cockpit.betreuer_aenderung', '', false);
+UPDATE "cockpit"."user"
+   SET "geloescht_am" = now(), "geloescht_von" = 'system', "geloescht_email" = "email",
+       "email" = 'geloescht-' || "id" || '@geloescht.invalid', "updatedAt" = now()
+ WHERE "id" IN (SELECT "id" FROM "weitere_betreuer_0066") AND "geloescht_am" IS NULL;
+-- Sitzungen sind technische Kurzzeitdaten (0025): sie dürfen enden.
+DELETE FROM "cockpit"."session" WHERE "userId" IN (SELECT "id" FROM "weitere_betreuer_0066");
+DROP TABLE "weitere_betreuer_0066";
 
 CREATE OR REPLACE FUNCTION "cockpit"."betreuer_bleibt_bestehen"()
 RETURNS trigger

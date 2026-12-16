@@ -318,18 +318,19 @@ export function buildApp(
   // Die Ansicht als Rolle (COPI-259, E6) sitzt hinter der Rollen- und Vertretungsschicht und vor allem, was auf Rechten aufbaut. Ihr HMAC
   // leitet seinen Schlüssel aus `BETTER_AUTH_SECRET` ab (nie der rohe Wert), sonst gilt ein Schlüssel nur dieses Prozesses (dann gilt ein Cookie nach einem Neustart nicht mehr).
   const vorschauGeheimnis = vorschauGeheimnisAbleiten(env.authSecret);
+  // Ein von außen gereichter Zugangsleser (Tests, lokale Vorschau) ersetzt nur den innersten Leser: Rollen, Vertretung und Vorschau
+  // legen sich auch um ihn (Reihenfolge wie beim selbst gebauten; die Vorschau bleibt die äußerste Rechteschicht und kann nie weiten).
+  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz) : undefined);
   const zugangLesenVorschau =
-    !abhaengigkeiten.zugangLesen && auth && pool
-      ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, vorschauGeheimnis, jetzt)
-      : undefined;
-  // Die Sperre auch für einen von außen gereichten Zugangsleser (die lokale Vorschau): hat er die Schicht, gilt sie, sonst bleibt sie ohne Wirkung.
-  const sperreLesen = zugangLesenVorschau ?? abhaengigkeiten.zugangLesen;
-  if (sperreLesen) {
-    registriereVorschauSperre(app, sperreLesen);
+    basisLeser && pool ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(basisLeser, pool, jetzt), pool, vorschauGeheimnis, jetzt) : basisLeser;
+  if (zugangLesenVorschau) {
+    registriereVorschauSperre(app, zugangLesenVorschau);
   }
+  // Update-Hinweis und Posteingang nur beim selbst gebauten Leser: ein von außen gereichter bleibt hier unverändert.
   const zugangLesenKern =
-    abhaengigkeiten.zugangLesen ??
-    (zugangLesenVorschau && pool ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt) : undefined);
+    zugangLesenVorschau && !abhaengigkeiten.zugangLesen && pool
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt)
+      : zugangLesenVorschau;
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
   const zugangLesenErweitert =
@@ -340,9 +341,8 @@ export function buildApp(
     : undefined;
   const zugangLesenFreigaben =
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
-  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`. Nur der selbst gebaute Zugangsleser
-  // bekommt sie; ein von außen gereichter (die meisten Tests) bleibt unverändert.
-  const zugangLesenNavigation = zugangLesenFreigaben && !abhaengigkeiten.zugangLesen && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`; auch ein gereichter Leser bekommt sie.
+  const zugangLesenNavigation = zugangLesenFreigaben && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
   // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
   const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
 

@@ -191,6 +191,8 @@ describe.skipIf(!testDatenbankUrl)('GET /widget/:schluessel (echte Datenbank)', 
       'ki-verbrauch': ['KI-Verbrauch', 'Heute', '1,50\u00a0€', '3 Einsätze', 'Letzte 7 Tage', '3,75\u00a0€', '5 Einsätze'],
       'agenten-status': ['Agenten-Status', 'Rechnungs-Agent', 'agent-rechnung', 'href="/agenten"'],
       'server-zustand': ['Server-Zustand', 'Platte zu 85 % voll', 'Server'],
+      zustand: ['Zustand', 'Server', 'Achtung', 'id="widget-kern.zustand-status-satz"'],
+      woche: ['Letzte 7 Tage', 'Noch keine Verlaufsdaten'],
     };
     expect(Object.keys(erwartet).sort()).toEqual(KERN_MANIFEST.widgets.map((w) => w.kennung).sort());
     for (const [kennung, texte] of Object.entries(erwartet)) {
@@ -201,6 +203,42 @@ describe.skipIf(!testDatenbankUrl)('GET /widget/:schluessel (echte Datenbank)', 
         expect(antwort.body, `${kennung}: ${text}`).toContain(text);
       }
     }
+  });
+
+  it('Zustand und Woche (Punkt 48/57) zeigen mit einem Modul Statuszeile, Verfügbarkeitsband, Wachen und den Verlauf der Modulkarten', async () => {
+    await dashboardModulEinfuegen(pool, 'dienste', 'betrieb', 'betreuer');
+    await befundMelden(pool, { wache: 'server', status: 'rot', textIntern: 'Platte voll', kundensichtbar: false, taktSekunden: 300, quelle: 'admin-agent', anzeigename: 'Server', jetzt: JETZT });
+
+    const zustand = (await holen('/widget/kern.zustand')).body;
+    expect(zustand).toContain('class="statuszeile statuszeile-gelb"');
+    expect(zustand).toContain('Kühlhaus');
+    expect(zustand).toContain('Verfügbarkeit, letzte 24 Stunden');
+    expect(zustand).toContain('class="band band-duenn"');
+    expect(zustand).toContain('Platte voll');
+    // Der Rahmen hat eine Spalte mit `minmax(0, 1fr)`: ohne sie weitet eine Zeile ohne Umbruch (Statuszeile) das Widget über die Zelle.
+    expect(zustand).toContain('grid-cols-[minmax(0,1fr)]');
+    // Die Statuskarte der Wachen entfällt, solange Module melden: die Statuszeile trägt den Satz.
+    expect(zustand).not.toContain('class="status status-');
+
+    const woche = (await holen('/widget/kern.woche')).body;
+    expect(woche).toContain('class="woche-diagramm"');
+    expect(woche).not.toContain('Noch keine Verlaufsdaten');
+  });
+
+  it('Zustand und Woche gehören dem technik_sehen: der Mitarbeiter bekommt die neutrale 404', async () => {
+    rolle = 'betrieb_mitarbeiter';
+    for (const schluessel of ['kern.zustand', 'kern.woche']) {
+      expect((await holen(`/widget/${schluessel}`)).statusCode, schluessel).toBe(404);
+    }
+  });
+
+  it('Zustand und Woche zeigen von einem Fachmodul erst mit Freigabe des Betriebs-Admins etwas', async () => {
+    await dashboardModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin');
+    expect((await holen('/widget/kern.zustand')).body).not.toContain('Kühlhaus');
+
+    await betreuerDarf(pool, 'lager', 'lesen');
+
+    expect((await holen('/widget/kern.zustand')).body).toContain('Kühlhaus');
   });
 
   it('Kern-Widgets ohne Daten zeigen ihren Leerzustand, keinen Fehler', async () => {

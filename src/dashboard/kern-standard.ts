@@ -16,7 +16,7 @@ import type { Dashboard, DashboardWidget } from './dashboard-speicher.js';
 export const KERN_STANDARD_DASHBOARD: Readonly<Record<Rolle, readonly { schluessel: string; groesse: WidgetGroesse }[]>> = {
   betreuer: [
     { schluessel: 'kern.freigaben-offen', groesse: '1x1' },
-    { schluessel: 'kern.server-zustand', groesse: '1x1' },
+    { schluessel: 'kern.zustand', groesse: '2x1' },
     { schluessel: 'kern.ki-verbrauch', groesse: '1x1' },
     { schluessel: 'kern.agenten-status', groesse: '1x1' },
     { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
@@ -42,7 +42,7 @@ const MIT_BESTAND: Readonly<Record<Rolle, (eintrag: WidgetEintrag) => boolean>> 
 const BESTAND_GROESSE: WidgetGroesse = '2x1';
 
 /** Der Titel des Kern-Standards in der Auswahl der Dashboards. */
-export const KERN_STANDARD_TITEL = 'Übersicht';
+export const KERN_STANDARD_TITEL = 'Dashboard';
 
 /** Der Kern-Standard für `rolle`, mit den Bestandsübersichten aus `katalog` (dem Widget-Katalog des Zugangs). */
 export function kernStandardDashboard(rolle: Rolle | undefined, katalog: readonly WidgetEintrag[]): Dashboard {

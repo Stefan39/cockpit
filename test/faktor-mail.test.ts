@@ -21,6 +21,7 @@ describe('faktorMailBauen', () => {
     [{ art: 'totp_hinzugefuegt' }, 'Authenticator-App für Ihren Cockpit-Zugang eingerichtet'],
     [{ art: 'totp_entfernt' }, 'Authenticator-App aus Ihrem Cockpit-Zugang entfernt'],
     [{ art: 'ersatzcodes_erneuert' }, 'Neue Ersatzcodes für Ihren Cockpit-Zugang'],
+    [{ art: 'zurueckgesetzt' }, 'Zweiter Faktor Ihres Cockpit-Zugangs zurückgesetzt'],
   ])('hat für %j den Betreff „%s“ und keinen Link', (aenderung, betreff) => {
     const mail = faktorMailBauen(aenderung, ZEITPUNKT);
 

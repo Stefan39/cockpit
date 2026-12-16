@@ -7,7 +7,8 @@
 - **Anmeldung & Sicherheit:** eine Zusammenfassung Ihrer zweiten Faktoren mit dem Weg zu `/sicherheit` (unten).
 - **Benachrichtigungen:** ob Push auf diesem Gerät geht, die Geräte mit Benachrichtigungen und der Test-Push (siehe [Installierbare App](app.md)).
 - **Meldungen an Sie:** bei welchem Ereignis Sie eine Mail oder einen Push bekommen (unten).
-- **Darstellung:** Hell, Dunkel oder „Wie System“ (COPI-259). Ihre Wahl gilt für Ihr Konto auf jedem Gerät, auch ohne Cookie. „Wie System“ folgt dem jeweiligen Gerät und geht dem Standard vor, den die Instanz setzt (Verwaltung → Erscheinungsbild). Wählen Sie nichts, gilt dieser Standard. Die Anmeldeseite kennt Ihr Konto noch nicht und folgt dem Gerät.
+- **Darstellung:** Hell, Dunkel, „Wie Instanz“ oder „Wie System“ (COPI-259). Ihre Wahl gilt für Ihr Konto auf jedem Gerät, auch ohne Cookie. „Wie System“ folgt dem jeweiligen Gerät und geht dem Standard vor, den die Instanz setzt (Verwaltung → Erscheinungsbild); es wird nur angeboten, solange die Instanz keinen festen Standard (Hell oder Dunkel) hat. „Wie Instanz“ nimmt Ihre eigene Wahl zurück: es erscheint, sobald Sie selbst gewählt haben und die Instanz einen Standard setzt. Wählen Sie nichts, gilt dieser Standard.
+- **Start-Dashboard:** haben Sie selbst ein Start-Dashboard gewählt, bringt **Zurück zum Standard** Sie wieder zum Dashboard Ihrer Rolle (oder zum Kern-Standard). Die Anmeldeseite kennt Ihr Konto noch nicht und folgt dem Gerät.
 
 Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht unter [Verwaltung](../admin/verwaltung.md). Die alte Adresse `/einstellungen` leitet hierher.
 

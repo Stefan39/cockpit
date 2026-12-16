@@ -21,10 +21,14 @@ import { hatRecht, OHNE_ZUGANG, type ErweiterungEintrag, type Recht, type Zugang
 import { beruehrtMaschinellenBereich } from '../auth/zwei-faktor-tor.js';
 import { nichtGefunden } from './routes/neutral.js';
 
-/** Der Navigationseintrag einer Erweiterung: Text und Ziel (eine `GET`-Route der Erweiterung). */
+/**
+ * Der Navigationseintrag einer Erweiterung: Text und Ziel (eine `GET`-Route der Erweiterung). Ohne `gruppe` steht er in der Gruppe
+ * „Erweiterungen"; mit `gruppe` in einer eigenen (die Instanz kann sie wie jede andere umbenennen und ordnen).
+ */
 export interface ErweiterungNavigation {
   readonly text: string;
   readonly href: string;
+  readonly gruppe?: { readonly kennung: string; readonly name: string };
 }
 
 /** Was der Kern dem Plugin als Optionen gibt: den Zugangsleser samt der Einträge, damit die Seite die Navigation baut. */
@@ -45,6 +49,9 @@ export interface Erweiterung {
 
 /** Ohne Zugangsleser (keine Anmeldung eingerichtet) sieht jede Erweiterungsseite ohnehin nur die neutrale 404. */
 const OHNE_ZUGANGSLESER: ZugangLesen = () => Promise.resolve(OHNE_ZUGANG);
+
+/** Die Kennung steckt in der Modulkennung `erweiterung.<kennung>` der Navigation (Spalte `nav_modul_gruppe.modul`, höchstens 63 Zeichen). */
+const KENNUNG_FORM = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const ERLAUBTE_METHODEN: readonly string[] = ['GET', 'HEAD'];
 
@@ -92,6 +99,9 @@ function listePruefen(erweiterungen: readonly Erweiterung[]): void {
       throw new Error(`Erweiterung „${erweiterung.kennung}": die Kennung ist doppelt vergeben`);
     }
     kennungen.add(erweiterung.kennung);
+    if (!KENNUNG_FORM.test(erweiterung.kennung)) {
+      throw new Error(`Erweiterung „${erweiterung.kennung}": die Kennung darf nur aus a-z, 0-9 und „-" bestehen (höchstens 40 Zeichen)`);
+    }
     const fehler = erweiterung.navigation ? erweiterungsPfadFehler(erweiterung.navigation.href) : undefined;
     if (fehler !== undefined) {
       throw new Error(`Erweiterung „${erweiterung.kennung}": Ziel des Eintrags ${erweiterung.navigation?.href ?? ''} — ${fehler}`);
@@ -138,7 +148,7 @@ export function zugangLesenMitErweiterungen(lesen: ZugangLesen, erweiterungen: r
     const zugang = await lesen(request);
     const eintraege = erweiterungen.flatMap((erweiterung): ErweiterungEintrag[] =>
       erweiterung.navigation && hatRecht(zugang, erweiterung.recht)
-        ? [{ kennung: erweiterung.kennung, text: erweiterung.navigation.text, href: erweiterung.navigation.href }]
+        ? [{ kennung: erweiterung.kennung, text: erweiterung.navigation.text, href: erweiterung.navigation.href, ...(erweiterung.navigation.gruppe ? { gruppe: erweiterung.navigation.gruppe } : {}) }]
         : [],
     );
     return eintraege.length > 0 ? ({ ...zugang, erweiterungen: eintraege } satisfies Zugang) : zugang;

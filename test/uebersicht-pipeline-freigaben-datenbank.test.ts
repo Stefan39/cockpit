@@ -138,13 +138,13 @@ describe.skipIf(!testDatenbankUrl)('Übersicht: PR-Freigaben (echte Datenbank)',
       expect(ganz.split(`href="${PR_LINK}"`).length - 1).toBe(1);
     });
 
-    it('hat auf der zusammengesetzten Seite keine doppelte id, auch mit Statuskarte, Server-Zustand und offenen Freigaben', async () => {
+    it('hat auf der zusammengesetzten Seite keine doppelte id, auch mit Statuskarte, Zustand und offenen Freigaben', async () => {
       await freigabeAnfragen('COPI-183', 'Offene Freigaben anzeigen', 4711);
       const html = await seite('betreuer', true);
       const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((treffer) => treffer[1] ?? '');
       const doppelt = ids.filter((id, stelle) => ids.indexOf(id) !== stelle);
 
-      expect(html).toContain('data-widget="kern.server-zustand"');
+      expect(html).toContain('data-widget="kern.zustand"');
       expect(html).toContain('data-widget="kern.freigaben-offen"');
       expect(ids.filter((id) => id.endsWith('status-satz'))).toHaveLength(1);
       expect(ids.some((id) => id.includes('zu-tun-'))).toBe(true);

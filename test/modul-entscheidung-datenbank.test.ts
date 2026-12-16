@@ -154,7 +154,7 @@ describe.skipIf(!datenbankUrl)('Entscheiden (echte Datenbank)', () => {
     it('bietet bei einem neuen Treffer „Vormerken", „Passt nicht" und „Erledigt" an, nichts zum Zurücknehmen', async () => {
       const { html } = await seite();
       expect(html).toContain('Deine Entscheidung');
-      expect(html).toContain('Wartet auf dich');
+      expect(html).toContain('Wartet auf Sie');
       expect(html).toContain('Vormerken – Entwurf erstellen</button>');
       expect(html).toContain('Passt nicht</button>');
       expect(html).toContain('Erledigt – außerhalb abgeschickt</button>');

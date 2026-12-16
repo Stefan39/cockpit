@@ -20,9 +20,9 @@ Ein Dashboard ist eine Seite aus Widgets: kleine Kästen wie „Letzte Meldungen
 
 1. das Dashboard, das Sie selbst als Start gewählt haben, solange Sie es noch sehen;
 2. sonst das Dashboard Ihrer Rolle, wenn Ihre Verwaltung eines angelegt hat;
-3. sonst der Kern-Standard Ihrer Rolle: für Mitarbeiter „Letzte Meldungen“ und die Übersichten der Module, die Sie sehen; für den Betriebs-Admin zusätzlich „Agenten-Status“.
+3. sonst der Kern-Standard Ihrer Rolle (er heißt „Dashboard“; im Reiter „Start“ erscheint er nicht doppelt): für Mitarbeiter „Letzte Meldungen“ und die Übersichten der Module, die Sie sehen; für den Betriebs-Admin zusätzlich „Agenten-Status“.
 
-Ein anderes Dashboard machen Sie mit **Als Start-Dashboard** zum Start. Die Wahl gilt, bis Sie eine neue treffen. Ist das gewählte Dashboard entfernt oder nicht mehr mit Ihnen geteilt, gilt wieder das Dashboard Ihrer Rolle.
+Ein Dashboard hat höchstens 30 Widgets, ein Konto höchstens 20 eigene Dashboards; darüber antwortet das Cockpit mit einem Hinweis, ohne etwas zu ändern. Ein anderes Dashboard machen Sie mit **Als Start-Dashboard** zum Start; den Weg zurück zeigt Mein Konto. Die Wahl gilt, bis Sie eine neue treffen. Ist das gewählte Dashboard entfernt oder nicht mehr mit Ihnen geteilt, gilt wieder das Dashboard Ihrer Rolle.
 
 ## Was Sie sehen
 

@@ -15,6 +15,7 @@ Für die Person, die eine Instanz im Auftrag des Kunden aufsetzt und betreut.
 - [Erststart](erststart.md)
 - [Ersteinrichtung: der Assistent](ersteinrichtung.md)
 - [Geheimnisse](geheimnisse.md)
+- [Umstieg einer bestehenden Instanz auf 2.0](umstieg-2-0.md)
 - [Sicherheit der Anmeldung](sicherheit.md)
 
 ## KI-System anbinden

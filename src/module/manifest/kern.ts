@@ -50,6 +50,9 @@ export const KERN_MANIFEST: KernManifest = {
     { kennung: 'ki-verbrauch', titel: 'KI-Verbrauch', groessen: { min: '1x1', standard: '1x1' }, recht: 'technik_sehen' },
     { kennung: 'agenten-status', titel: 'Agenten-Status', groessen: { min: '1x1', standard: '1x1' } },
     { kennung: 'server-zustand', titel: 'Server-Zustand', groessen: { min: '1x1', standard: '1x1' }, recht: 'technik_sehen' },
+    // Die Inhalte der alten Übersicht (Punkt 48): Statuszeile, Verfügbarkeitsband und Wachen; der Verlauf der letzten sieben Tage.
+    { kennung: 'zustand', titel: 'Zustand', groessen: { min: '1x1', standard: '2x1' }, recht: 'technik_sehen' },
+    { kennung: 'woche', titel: 'Letzte 7 Tage', groessen: { min: '1x1', standard: '2x1' }, recht: 'technik_sehen' },
   ],
   ereignisse: [
     { kennung: 'anmeldung-neu', name: 'Neue Anmeldung', schwere: 'sicherheit' },

@@ -9,6 +9,8 @@
  * Rolle, ohne jedes Mal Erststart/Anmeldung durchzuspielen. Kein Ersatz für den echten Auth-Flow —
  * Sitzung und zweiter Faktor sind hier immer „vorhanden und aktiv", unabhängig von der Datenbank.
  *
+ * `VORSCHAU_JETZT` (ISO-Zeitpunkt) hält die Uhr der Vorschau an (`feste-zeit.ts`); so sind die Handbuch-Bilder wiederholbar.
+ *
  * Standard-Port 3100 (nie 3000 — dort läuft ggf. der normale Dev-Server, `npm run dev`).
  *
  * **Ein Konto je Vorschau-Rolle (COPI-85).** Die Übernahme-Sperre schreibt, wer übernommen hat, per Fremdschlüssel auf
@@ -28,6 +30,7 @@ import { paketVersionLesen } from '../../src/status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../../src/status/update-hinweis.js';
 import type { SitzungLesen } from '../../src/auth/zwei-faktor-tor.js';
 import { direktStarten } from './direkt-starten.js';
+import { festeZeit } from './feste-zeit.js';
 import { sicherstellenLokaleDatenbankUrl } from './lokal-schutz.js';
 
 const STANDARD_PORT = 3100;
@@ -93,6 +96,8 @@ async function main(): Promise<void> {
     databaseUrl: process.env.DATABASE_URL,
   });
   const { rolle, port } = argumenteLesen(process.argv.slice(2));
+  const fest = festeZeit(process.env.VORSCHAU_JETZT);
+  const jetzt = (): Date => fest ?? new Date();
 
   // Frisch gebaut, wie `./dev up` es mit `npm run assets` tut — ohne gebaute Assets liest
   // `buildApp` kein Manifest und startet nicht (`src/assets/manifest.ts`).
@@ -121,8 +126,9 @@ async function main(): Promise<void> {
       // echten Befund der Versions-Wache.
       // Ebenso der Posteingang im Kopf (COPI-112) und die Navigationsgruppen (COPI-259): `buildApp` hängt sie nur an den
       // Zugangsleser, den es selbst baut, nicht an einen übergebenen.
-      zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitVorschau(basisZugangLesen, pool, VORSCHAU_GEHEIMNIS), pool), pool, () => new Date()), pool),
+      zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitVorschau(basisZugangLesen, pool, VORSCHAU_GEHEIMNIS), pool), pool, jetzt), pool),
       instanzName: `Vorschau (${rolle})`,
+      jetzt,
     },
   );
 

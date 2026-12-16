@@ -26,8 +26,8 @@ import {
   ROLLE_DEFAULT,
   ROLLEN,
   ROLLEN_NAMEN,
+  ROLLEN_RANG,
   type Recht,
-  type Rolle,
   type VergebbareRolle,
   type Zugang,
   type ZugangLesen,
@@ -106,7 +106,6 @@ export function vorschauWertAusKopf(kopf: string | undefined): string | undefine
   return undefined;
 }
 
-const RANG: Readonly<Record<Rolle, number>> = { betrieb_mitarbeiter: 0, betriebs_admin: 1, betreuer: 2 };
 
 /** Wen die Person ansehen darf: Grundrollen höchstens auf ihrer Stufe, eigene Rollen der Instanz. Ohne `rollen_verwalten`: niemanden. */
 export function vorschauZielErlaubt(zugang: Zugang, ziel: VorschauZiel, rollen: readonly EigeneRolle[]): boolean {
@@ -114,7 +113,7 @@ export function vorschauZielErlaubt(zugang: Zugang, ziel: VorschauZiel, rollen: 
   if (!hatRecht(zugang, 'rollen_verwalten') || eigene === undefined) {
     return false;
   }
-  return ziel.art === 'grundrolle' ? RANG[ziel.rolle] <= RANG[eigene] : rollen.some((rolle) => rolle.id === ziel.rolleId);
+  return ziel.art === 'grundrolle' ? ROLLEN_RANG[ziel.rolle] <= ROLLEN_RANG[eigene] : rollen.some((rolle) => rolle.id === ziel.rolleId);
 }
 
 /** Die Grundrollen, die diese Person ansehen darf, für die Knöpfe der Seite Rollen. */
@@ -123,7 +122,7 @@ export function vorschauGrundrollen(zugang: Zugang): readonly { readonly wert: s
   if (!hatRecht(zugang, 'rollen_verwalten') || eigene === undefined) {
     return [];
   }
-  return ROLLEN.filter((rolle) => RANG[rolle] <= RANG[eigene]).map((rolle) => ({ wert: zielAlsText({ art: 'grundrolle', rolle }), name: ROLLEN_NAMEN[rolle] }));
+  return ROLLEN.filter((rolle) => ROLLEN_RANG[rolle] <= ROLLEN_RANG[eigene]).map((rolle) => ({ wert: zielAlsText({ art: 'grundrolle', rolle }), name: ROLLEN_NAMEN[rolle] }));
 }
 
 /** Was eine Ansicht zeigt, bevor sie mit der Person geschnitten wird. */

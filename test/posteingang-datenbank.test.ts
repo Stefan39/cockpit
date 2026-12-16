@@ -18,7 +18,6 @@ import { nachrichtAnlegen, teamKanal } from '../src/chat/nachricht-speicher.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
-import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { chatLeeren, kontenLoeschen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -94,7 +93,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
     const basis = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle: wer.rolle, zweiterFaktorAktiv: true, benutzerId: wer.id });
     app = buildApp(
       { nodeEnv: 'test' },
-      { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(basis, pool, () => jetzt), pool) },
+      { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitPosteingang(basis, pool, () => jetzt) },
     );
     await app.ready();
   });
@@ -167,13 +166,25 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(badge(html)).toBe(0);
       expect(html).toContain('data-posteingang');
-      // Ohne Ungelesenes zeigt die Glocke die letzten Einträge (COPI-259): hier die alte Mail, als gelesen.
+      // Die gelesenen Einträge lädt die Glocke erst beim Öffnen (Punkt 30): die Seite trägt sie nicht.
       expect(html).toContain('· alles gelesen');
-      expect(html).toContain('Alte Anfrage');
-      expect(html).toMatch(/posteingang-eintrag-gelesen[^]*?Alte Anfrage/);
+      expect(html).not.toContain('Alte Anfrage');
       expect(html).not.toContain('posteingang-punkt');
       const stand = await pool.query(`SELECT quelle FROM cockpit.posteingang_stand WHERE benutzer_id = $1 ORDER BY quelle`, [CARLA.id]);
       expect(stand.rows.map((zeile: { quelle: string }) => zeile.quelle)).toEqual(['meldungen', 'modul:postfach-test']);
+    });
+
+    it('liest die gelesenen Einträge nur beim Öffnen: nicht auf der Seite, nicht im Takt, aber mit ?gelesene=1', async () => {
+      await holen('/module');
+
+      const takt = await holen('/posteingang');
+      const offen = await holen('/posteingang?gelesene=1');
+
+      expect(takt.status).toBe(200);
+      expect(takt.html).not.toContain('Alte Anfrage');
+      expect(offen.html).toContain('Alte Anfrage');
+      expect(offen.html).toMatch(/posteingang-eintrag-gelesen[^]*?Alte Anfrage/);
+      expect(offen.html).toContain('role="tabpanel"');
     });
 
     it('zeigt eine neue Mail mit Titel, Anriss und Link — Fremdtext nur escaped', async () => {
@@ -191,9 +202,13 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
       expect(html).toContain('Bitte &lt;script&gt;alert(1)&lt;/script&gt; um Rückruf');
       expect(html).not.toContain('<script>alert(1)</script>');
       expect(html).toContain('vor 12 Min.');
-      // Das Gelesene steht unter dem Ungelesenen, ohne Punkt.
-      expect(html.indexOf('Angebot')).toBeLessThan(html.indexOf('Alte Anfrage'));
+      expect(html).not.toContain('Alte Anfrage');
       expect(html.match(/posteingang-punkt/g)).toHaveLength(1);
+      // Das Gelesene steht beim Öffnen unter dem Ungelesenen, ohne Punkt.
+      const geoeffnet = (await holen('/posteingang?gelesene=1')).html;
+      expect(geoeffnet.indexOf('Angebot')).toBeLessThan(geoeffnet.indexOf('Alte Anfrage'));
+      expect(geoeffnet).toMatch(/posteingang-eintrag-gelesen[^]*?Alte Anfrage/);
+      expect(geoeffnet.match(/posteingang-punkt/g)).toHaveLength(1);
     });
 
     it('markiert eine Mail als gelesen, sobald ihre Detailseite offen war — schon in deren eigener Navigation', async () => {

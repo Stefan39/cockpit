@@ -16,3 +16,11 @@ export function betreuerNeuMailBauen(daten: { readonly name: string; readonly gu
     'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
   ]);
 }
+
+/** Die Sicherheitsmail „Betreuer-Person gesperrt" an alle Betriebs-Admins (Review M3): wer, wann; ohne Link, Code und Adresse. */
+export function betreuerGesperrtMailBauen(daten: { readonly name: string }, zeitpunkt: Date): MailInhalt {
+  return mailBauen('Betreuer-Person gesperrt', [
+    `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr wurde „${daten.name}“ aus der Betreuung Ihrer Instanz gesperrt. Die Person hat keinen Zugang mehr; ihre offenen Einladungen gelten nicht mehr, eine Admin-Vertretung endet.`,
+    'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
+  ]);
+}

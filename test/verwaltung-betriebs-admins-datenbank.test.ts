@@ -233,7 +233,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       expect(gesendet).toEqual([]);
     });
 
-    it('meldet, wenn die Mail mit dem Link nicht rausgeht, ohne den Link zu zeigen', async () => {
+    it('meldet, wenn die Mail mit dem Link nicht rausgeht, wie unter /benutzer: 502, derselbe neutrale Satz, kein Link', async () => {
       const kaputt = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, versand: { senden: (n) => (n.betreff === 'Zugang zu Ihrem Konto wiederherstellen' ? Promise.reject(new Error('smtp')) : Promise.resolve()) } });
       await kaputt.ready();
       const { felder } = await vorbereiten('betreuer', 'ziel-admin', kaputt);
@@ -241,8 +241,9 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       const fertig = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder, HERKUNFT, kaputt);
       await kaputt.close();
 
-      expect(fertig.statusCode).toBe(500);
-      expect(fertig.body).toContain('entsperren');
+      expect(fertig.statusCode).toBe(502);
+      expect(fertig.body).toContain('Bis zu einem neuen Link hat das Konto keinen Zugang; bitte das Zurücksetzen später noch einmal auslösen.');
+      expect(fertig.body).not.toContain('entsperren');
       expect(fertig.body).not.toContain('zugang-wiederherstellen/');
     });
 

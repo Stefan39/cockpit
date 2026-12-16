@@ -68,6 +68,25 @@ describe('navGruppenBilden', () => {
     ]);
   });
 
+  it('eine Erweiterung mit gruppe pipeline erscheint in eigener Gruppe Pipeline', () => {
+    const gruppen = navGruppenBilden([], [{ kennung: 'pipeline-ansicht', text: 'Entwicklung', href: '/entwicklung', gruppe: { kennung: 'pipeline', name: 'Pipeline' } }], NAV_EINSTELLUNGEN_LEER);
+    expect(gruppen).toEqual([
+      { kennung: 'pipeline', name: 'Pipeline', offen: true, eintraege: [expect.objectContaining({ schluessel: 'erweiterung.pipeline-ansicht', modul: 'erweiterung.pipeline-ansicht', pfad: '/entwicklung' })] },
+    ]);
+  });
+
+  it('zwei Erweiterungen in verschiedenen Gruppen sind einzeln verschiebbar', () => {
+    const erweiterungen = [
+      { kennung: 'a', text: 'A', href: '/a', gruppe: { kennung: 'pipeline', name: 'Pipeline' } },
+      { kennung: 'b', text: 'B', href: '/b' },
+    ];
+    const ohne = navGruppenBilden([], erweiterungen, NAV_EINSTELLUNGEN_LEER);
+    expect(ohne.map((g) => [g.kennung, g.eintraege.map((e) => e.text)])).toEqual([['erweiterungen', ['B']], ['pipeline', ['A']]]);
+
+    const verschoben = navGruppenBilden([], erweiterungen, einstellungen({ zuordnung: new Map([['erweiterung.b', 'pipeline']]) }));
+    expect(verschoben.map((g) => [g.kennung, g.eintraege.map((e) => e.text)])).toEqual([['pipeline', ['A', 'B']]]);
+  });
+
   it('die Gruppe der Erweiterungen lässt sich umbenennen', () => {
     const gruppen = navGruppenBilden([], [{ kennung: 'pipeline', text: 'Pipeline', href: '/pipeline' }], einstellungen({ gruppen: [gruppe(GRUPPE_ERWEITERUNGEN, { name: 'Pipeline' })] }));
     expect(gruppen[0]?.name).toBe('Pipeline');

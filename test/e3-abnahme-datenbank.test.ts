@@ -183,7 +183,7 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     expect(kachelFarbe(kunde, 'Buchungs-Agent')).toBe('rot');
     expect(kunde).toContain('Die Buchungen sind gerade nicht erreichbar.');
     expect(kunde).not.toContain('exited (137)');
-    const betreuer = (await seite('betreuer', '/')).body;
+    const betreuer = (await seite('betreuer', '/widget/kern.zustand')).body;
     expect(betreuer).toContain('container buchung: exited (137)');
   });
 

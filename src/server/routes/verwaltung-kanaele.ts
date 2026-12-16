@@ -28,6 +28,7 @@ import { ereignisArten, registryLesen } from '../../module/manifest/registry.js'
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
+import { textListe } from './formular.js';
 
 export const KANAELE_PFAD = '/verwaltung/system/kanaele';
 
@@ -53,12 +54,8 @@ const TEST_CODE = /^[a-z]{3,12}(-[a-z0-9]{2,12})?$/;
 
 const feld = (formular: Formular, name: string): string => (typeof formular?.[name] === 'string' ? formular[name] : '');
 
-/** Ein Feld mit einem oder mehreren Werten als Liste; `undefined`, wenn etwas anderes als Text darin steht oder es zu viele sind. */
-function liste(formular: Formular, name: string): string[] | undefined {
-  const roh = formular?.[name];
-  const werte = roh === undefined ? [] : Array.isArray(roh) ? roh : [roh];
-  return werte.length <= EINTRAEGE_HOECHSTENS && werte.every((wert) => typeof wert === 'string') ? [...new Set(werte as string[])] : undefined;
-}
+/** Ein Feld mit einem oder mehreren Werten als Liste (`textListe`, höchstens `EINTRAEGE_HOECHSTENS`). */
+const liste = (formular: Formular, name: string): string[] | undefined => textListe(formular, name, EINTRAEGE_HOECHSTENS);
 
 function testMeldung(code: unknown): Meldung | undefined {
   if (code === 'ok' || code === 'mail-ok') {

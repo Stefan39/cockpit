@@ -465,7 +465,7 @@ export const DASHBOARD_TEST_VIEW = `CREATE OR REPLACE VIEW cockpit.v_modul_dash_
  * eine Bestandszeile (Widget `<kennung>.uebersicht`), mit ihr ein Manifest mit dem einen Widget `<kennung>.zahlen` über
  * diese View. Die Views legt der Test an (`DASHBOARD_TEST_VIEW`).
  */
-export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string): Promise<void> {
+export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string, angeheftet = false): Promise<void> {
   const text = [
     `kennung: ${kennung}`,
     `art: ${art}`,
@@ -477,6 +477,7 @@ export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, ar
     '  - { name: text, label: "Text" }',
     `rollen: [${rollen}]`,
     'eingriffe: []',
+    ...(angeheftet ? ['navigation: haupt'] : []),
     'uebersicht:',
     `  titel: "Übersicht ${kennung}"`,
     '  kurztext: text',
@@ -520,4 +521,21 @@ export async function dashboardsAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<v
 /** Räumt alle Betreuer-Zugriffe ab, auch die per Server-Kommando gesetzten (ohne `gesetzt_von`), die `kontenLoeschen` stehen lässt. */
 export async function betreuerZugriffeAbraeumen(pool: pg.Pool): Promise<void> {
   await pool.query('DELETE FROM cockpit.modul_betreuer_zugriff');
+}
+
+/**
+ * Stellt nach einer Übergabe im Test die Betreuung wieder her: `weitere` wieder weitere Betreuer-Person, `haupt` wieder
+ * Hauptbetreuer (mit der Übergabe-Ausnahme `cockpit.betreuer_aenderung`, wie die Übergabe selbst; erst herab, dann hinauf).
+ */
+export async function betreuungZuruecksetzen(pool: pg.Pool, haupt: string, weitere: string): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('cockpit.betreuer_aenderung', 'ja', true)");
+    await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [weitere]);
+    await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'haupt' WHERE id = $1`, [haupt]);
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
 }

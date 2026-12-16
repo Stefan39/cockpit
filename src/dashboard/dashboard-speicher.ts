@@ -19,6 +19,12 @@ import { WIDGET_GROESSEN } from '../module/manifest/schema.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { kernStandardDashboard } from './kern-standard.js';
 
+/** Wie viele Widgets ein Dashboard höchstens trägt (Punkt 67). */
+export const WIDGETS_JE_DASHBOARD = 30;
+
+/** Wie viele eigene Dashboards ein Konto höchstens anlegt (Punkt 67); Rollen-Dashboards zählen nicht. */
+export const EIGENE_DASHBOARDS_JE_KONTO = 20;
+
 export interface DashboardWidget {
   /** `undefined`: ein Widget des Kern-Standards, ohne Zeile in der Datenbank. */
   readonly id: number | undefined;
@@ -125,6 +131,18 @@ export async function dashboardLesen(db: Abfrager, id: number): Promise<Dashboar
 /** Die aktiven Rollen-Dashboards (Verwaltung → System → Dashboards). */
 export async function rollenDashboardsLesen(db: Abfrager): Promise<readonly Dashboard[]> {
   return dashboardsLesen(db, 'd.rolle IS NOT NULL', [], 'd.rolle');
+}
+
+/** Wie viele eigene, nicht entfernte Dashboards das Konto hat (Grenze `EIGENE_DASHBOARDS_JE_KONTO`). */
+export async function eigeneDashboardsZaehlen(db: Abfrager, benutzerId: string): Promise<number> {
+  const ergebnis = await db.query<{ anzahl: string }>('SELECT count(*) AS anzahl FROM cockpit.dashboard WHERE besitzer_id = $1 AND geloescht_am IS NULL', [benutzerId]);
+  return Number(ergebnis.rows[0]?.anzahl ?? 0);
+}
+
+/** Der Titel des Dashboards, das das Konto selbst als Start gewählt hat und noch sieht; sonst `undefined` („das Standard-Dashboard"). */
+export async function eigeneStartWahlTitel(db: Abfrager, zugang: Zugang): Promise<string | undefined> {
+  const wahl = await startWahlLesen(db, zugang.benutzerId);
+  return typeof wahl === 'number' ? (await dashboardsFuerKonto(db, zugang)).find((dashboard) => dashboard.id === wahl)?.titel : undefined;
 }
 
 /** Die jüngste Startwahl des Kontos: eine Dashboard-ID, `null` („das der Rolle") oder `undefined` (keine Wahl). */

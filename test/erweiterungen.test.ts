@@ -90,6 +90,13 @@ describe('Erweiterungen', () => {
       expect(eintraege(navigationFuerZugang('modul', zugang, '/ansicht'))).toEqual([{ gruppe: 'Erweiterungen', text: 'Testansicht', href: '/ansicht', aktuell: true }]);
     });
 
+    it('gibt die gewünschte Gruppe der Erweiterung bis in die Navigation weiter', async () => {
+      const mitGruppe: Erweiterung = { ...TEST_ERWEITERUNG, navigation: { text: 'Testansicht', href: '/ansicht', gruppe: { kennung: 'pipeline', name: 'Pipeline' } } };
+      const zugang = await zugangMit([mitGruppe], ROLLE_BETREUER);
+
+      expect(eintraege(navigationFuerZugang('dashboard', zugang))).toEqual([{ gruppe: 'Pipeline', text: 'Testansicht', href: '/ansicht', aktuell: false }]);
+    });
+
     it('zeigt ihn nur dem, der das Recht hat', async () => {
       expect(eintraege(navigationFuerZugang('dashboard', await zugangMit([TEST_ERWEITERUNG], 'betriebs_admin')))).toEqual([]);
     });
@@ -109,6 +116,12 @@ describe('Erweiterungen', () => {
 
       expect((await holen(leer, '/')).body).toBe(seiteOhne);
       expect(seiteOhne).not.toContain('Testansicht');
+    });
+  });
+
+  describe('Kennung', () => {
+    it.each(['Gross', 'mit.punkt', 'mit leerzeichen', '', 'a'.repeat(41)])('lässt den Start mit der Kennung „%s" scheitern', async (kennung) => {
+      await expect(starten([{ ...TEST_ERWEITERUNG, kennung }])).rejects.toThrow(/Kennung/);
     });
   });
 

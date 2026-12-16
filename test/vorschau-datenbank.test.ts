@@ -65,9 +65,11 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
   }, 90_000);
 
   beforeEach(async () => {
-    for (const tabelle of ['konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
+    for (const tabelle of ['admin_vertretung', 'konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
       await pool.query(`DELETE FROM cockpit.${tabelle}`);
     }
+    // Auf einer Kunden-Instanz hat die Betreuung `rollen_verwalten` und damit die Vorschau nur in einer Admin-Vertretung (Review I1).
+    await pool.query(`INSERT INTO cockpit.admin_vertretung (an, erteilt_von, bis) VALUES ($1, $2, now() + interval '1 day')`, [ids.betreuer, ids.admin]);
     await pool.query('DELETE FROM cockpit.dashboard_widget');
     await pool.query('DELETE FROM cockpit.start_dashboard');
     await pool.query('DELETE FROM cockpit.dashboard');
@@ -180,6 +182,15 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
       await senden('admin', '/vorschau/beenden', {}, cookieFuer('admin', MITARBEITER));
 
       expect(await protokollSeit(pool, marke)).toEqual([]);
+    });
+  });
+
+  describe('die Betreuung ohne Admin-Vertretung', () => {
+    it('hat keine Vorschau: POST /vorschau gibt die neutrale 404, ein Cookie gilt nicht', async () => {
+      await pool.query('UPDATE cockpit.admin_vertretung SET beendet_am = now(), beendet_von = $1', [ids.admin]);
+
+      expect((await senden('betreuer', '/vorschau', { ziel: 'grundrolle:betrieb_mitarbeiter' })).statusCode).toBe(404);
+      expect((await seite('betreuer', '/', cookieFuer('betreuer', MITARBEITER))).body).not.toContain('/vorschau/beenden');
     });
   });
 

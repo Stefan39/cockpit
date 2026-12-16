@@ -12,7 +12,7 @@ Die Freigabe der Fachdaten für die Betreuung ([Betreuer-Zugriff](betreuer-zugri
 
 Bei Konten gilt die Reichweite des Betriebs-Admins: Die Person bearbeitet Mitarbeiter und lädt Mitarbeiter ein, aber keine Betriebs-Admins, auch nicht Sie.
 
-**Wichtig:** Während einer Vertretung kann die Person Mitarbeiter einladen, und Mitarbeiter sehen die Fachmodule, die für ihre Rolle freigegeben sind. Damit gibt es einen Weg zu Fachdaten, den die Vertretung nicht selbst hat. Deshalb wird **jede** Einladung, jedes Zurücksetzen eines zweiten Faktors und jede beantragte neue E-Mail-Adresse durch die vertretende Person per Sicherheitsmail an alle Betriebs-Admins gemeldet („Aktion der Vertretung des Betriebs-Admins“: wer, was, welches Konto; ohne Link). Den Link zur Wiederherstellung sieht die vertretende Person nie: er geht nur per Mail an das Konto selbst, und ohne Mailversand lässt sich der zweite Faktor dort nicht zurücksetzen.
+**Wichtig:** Während einer Vertretung kann die Person Mitarbeiter einladen, und Mitarbeiter sehen die Fachmodule, die für ihre Rolle freigegeben sind. Damit gibt es einen Weg zu Fachdaten, den die Vertretung nicht selbst hat. Deshalb wird **jede** Einladung, jedes Zurücksetzen eines zweiten Faktors und jede beantragte neue E-Mail-Adresse durch die vertretende Person per Sicherheitsmail an alle Betriebs-Admins gemeldet („Aktion der Vertretung des Betriebs-Admins“: wer, was, welches Konto; ohne Link). Die vertretende Person selbst bekommt zu ihren eigenen Aktionen weder Mail noch Push. Eine eigene Rolle, die sie anlegt oder vergibt, enthält höchstens Ihre Rechte als Betriebs-Admin, nie Rechte der Betreuung wie `technik_sehen`. Den Link zur Wiederherstellung sieht die vertretende Person nie: er geht nur per Mail an das Konto selbst, und ohne Mailversand lässt sich der zweite Faktor dort nicht zurücksetzen.
 
 ## Erteilen
 
@@ -26,7 +26,7 @@ Die Person hat die Rechte mit der nächsten Anfrage und sieht in der Kopfzeile �
 
 - **Von selbst:** Mit Ablauf des Tages. Es gibt keinen Takt; geprüft wird bei jeder Anfrage.
 - **Vorzeitig:** Beim Abschnitt auf **Beenden** klicken. Wieder bekommen die Person und alle Betriebs-Admins eine Mail („Vertretung des Betriebs-Admins beendet“).
-- **Sperre, Übergabe oder Ablauf der Person:** Sperre und Übergabe der Betreuung beenden die Vertretung (Protokoll `admin_vertretung_beendet`). Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
+- **Sperre, Übergabe oder Ablauf der Person:** Sperre und Übergabe der Betreuung beenden die Vertretung (Protokoll `admin_vertretung_beendet`); die Person und alle Betriebs-Admins bekommen dieselbe Mail wie beim Beenden von Hand. Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
 
 ## Protokoll und Technik
 

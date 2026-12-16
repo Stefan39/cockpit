@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  betreiberRechte,
   ALLE_ROLLEN,
   darfEinladen,
   einladbareRollen,
@@ -19,6 +20,7 @@ import {
   NICHT_BUENDELBAR,
   OHNE_ZUGANG,
   RECHTE,
+  RECHTE_JE_ROLLE,
   rechteBerechnen,
   ROLLEN,
   type Rolle,
@@ -45,7 +47,7 @@ describe('darfEinladen — Rolle des Einladenden × Rolle des Einzuladenden', ()
     ['betreuer', 'betrieb_mitarbeiter', false],
     // Der Betriebs-Admin nur Mitarbeiter (kleinstes Recht) — nie einen Admin oder Betreuer.
     ['betriebs_admin', 'betrieb_mitarbeiter', true],
-    ['betriebs_admin', 'betriebs_admin', false],
+    ['betriebs_admin', 'betriebs_admin', true],
     // Der Mitarbeiter niemanden.
     ['betrieb_mitarbeiter', 'betrieb_mitarbeiter', false],
     ['betrieb_mitarbeiter', 'betriebs_admin', false],
@@ -96,7 +98,7 @@ describe('einladbareRollen — was das Formular anbieten darf', () => {
   });
 
   it('bietet dem Betriebs-Admin nur Mitarbeiter an', () => {
-    expect(einladbareRollen(zugang({ rolle: 'betriebs_admin' }))).toEqual(['betrieb_mitarbeiter']);
+    expect(einladbareRollen(zugang({ rolle: 'betriebs_admin' }))).toEqual(['betrieb_mitarbeiter', 'betriebs_admin']);
   });
 
   it('bietet dem Mitarbeiter nichts an', () => {
@@ -109,7 +111,7 @@ describe('hatRecht — der Betreuer hat vollständige Rechte', () => {
     expect(RECHTE).toContain('einladen');
   });
 
-  it.each(RECHTE.filter((recht) => !['betreuer_zugriff_freigeben', 'benutzer_sehen', 'benutzer_bearbeiten'].includes(recht)))('lässt den Betreuer das Recht %s haben — jedes Recht der Liste', (recht) => {
+  it.each(RECHTE.filter((recht) => !['betreuer_zugriff_freigeben', 'benutzer_sehen', 'benutzer_bearbeiten', 'rollen_verwalten'].includes(recht)))('lässt den Betreuer das Recht %s haben — jedes Recht der Liste', (recht) => {
     expect(hatRecht(zugang({ rolle: 'betreuer' }), recht)).toBe(true);
   });
 
@@ -317,9 +319,10 @@ describe('Rechte als Menge (COPI-259, F1/F2)', () => {
     expect(darfEinladen(zugang({ rolle: 'betreuer' }), 'betrieb_mitarbeiter')).toBe(false);
   });
 
-  it('Betriebs-Admin hat rollen_verwalten, der Mitarbeiter nicht', () => {
+  it('Betriebs-Admin hat rollen_verwalten, der Betreuer nur auf der Betreiber-Instanz, der Mitarbeiter nie', () => {
     expect(hatRecht(zugang({ rolle: 'betriebs_admin' }), 'rollen_verwalten')).toBe(true);
-    expect(hatRecht(zugang({ rolle: 'betreuer' }), 'rollen_verwalten')).toBe(true);
+    expect(hatRecht(zugang({ rolle: 'betreuer' }), 'rollen_verwalten')).toBe(false);
+    expect(hatRecht(zugang({ rolle: 'betreuer', betreiberInstanz: true }), 'rollen_verwalten')).toBe(true);
     expect(hatRecht(zugang({ rolle: 'betrieb_mitarbeiter' }), 'rollen_verwalten')).toBe(false);
   });
 
@@ -356,7 +359,28 @@ describe('Rechte als Menge (COPI-259, F1/F2)', () => {
     expect(betreuer.has('benutzer_sehen')).toBe(false);
   });
 
-  it('NICHT_BUENDELBAR enthält rohbefunde_sehen', () => {
+  it('NICHT_BUENDELBAR ist alles außerhalb der Rechte des Betriebs-Admins, dazu rohbefunde_sehen und betreuer_zugriff_freigeben (N1)', () => {
     expect(NICHT_BUENDELBAR).toContain('rohbefunde_sehen');
+    expect(NICHT_BUENDELBAR).toContain('betreuer_zugriff_freigeben');
+    const erwartet = [...RECHTE.filter((recht) => !RECHTE_JE_ROLLE.betriebs_admin.includes(recht)), 'betreuer_zugriff_freigeben'];
+    expect([...NICHT_BUENDELBAR].sort()).toEqual(erwartet.sort());
+    expect(rechteBerechnen({ rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, betreiberInstanz: false, zusatz: ['betreuer_zugriff_freigeben'] }).has('betreuer_zugriff_freigeben')).toBe(false);
+  });
+
+  it('rechteBerechnen gibt aus einem Bündel nichts jenseits der Rechte des Betriebs-Admins', () => {
+    const rechte = rechteBerechnen({ rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, betreiberInstanz: false, zusatz: ['technik_sehen', 'update_beantragen', 'betriebs_admins_betreuen', 'einladen'] });
+    expect([...rechte].sort()).toEqual(['chat_nutzen', 'einladen']);
+  });
+});
+
+describe('betreiberRechte (Schlussreview M5)', () => {
+  it.each([
+    [true, 'betreuer', 'haupt', true],
+    [true, 'betreuer', 'weitere', false],
+    [true, 'betreuer', undefined, false],
+    [true, 'betriebs_admin', undefined, true],
+    [false, 'betreuer', 'haupt', false],
+  ] as const)('Betreiber-Instanz %s, Rolle %s, Art %s: %s', (instanz, rolle, betreuerArt, erwartet) => {
+    expect(betreiberRechte(instanz, { rolle, betreuerArt })).toBe(erwartet);
   });
 });

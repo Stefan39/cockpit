@@ -18,13 +18,23 @@ export function istModus(wert: unknown): wert is Modus {
   return typeof wert === 'string' && (MODI as readonly string[]).includes(wert);
 }
 
+/**
+ * Was ein Konto wählen kann: dazu „Wie Instanz“ (Punkt 81, Migration 0071) — die eigene Wahl zurückgenommen, es gilt der
+ * Standard der Instanz. Die Instanz selbst kennt nur `Modus`.
+ */
+export type KontoModus = Modus | 'instanz';
+
+export function istKontoModus(wert: unknown): wert is KontoModus {
+  return wert === 'instanz' || istModus(wert);
+}
+
 /** Eine feste Wahl wird `data-theme`; `system` und keine Wahl ergeben `undefined`: die Seite folgt dem Gerät. */
 function fest(modus: Modus | undefined): Darstellung | undefined {
   return modus === 'hell' || modus === 'dunkel' ? modus : undefined;
 }
 
-export function darstellungWaehlen(konto: Modus | undefined, instanz: Modus | undefined, cookie: Darstellung | undefined): Darstellung | undefined {
-  if (konto !== undefined) {
+export function darstellungWaehlen(konto: KontoModus | undefined, instanz: Modus | undefined, cookie: Darstellung | undefined): Darstellung | undefined {
+  if (konto !== undefined && konto !== 'instanz') {
     return fest(konto);
   }
   if (instanz !== undefined) {
@@ -34,7 +44,7 @@ export function darstellungWaehlen(konto: Modus | undefined, instanz: Modus | un
 }
 
 export interface DarstellungGelesen {
-  readonly konto: Modus | undefined;
+  readonly konto: KontoModus | undefined;
   readonly instanz: Modus | undefined;
 }
 
@@ -47,6 +57,11 @@ const alsModus = (zeilen: readonly ModusZeile[]): Modus | undefined => {
   return istModus(modus) ? modus : undefined;
 };
 
+const alsKontoModus = (zeilen: readonly ModusZeile[]): KontoModus | undefined => {
+  const modus = zeilen[0]?.modus;
+  return istKontoModus(modus) ? modus : undefined;
+};
+
 export async function darstellungLesen(db: Abfrager, benutzerId: string | undefined): Promise<DarstellungGelesen> {
   const [konto, instanz] = await Promise.all([
     benutzerId === undefined
@@ -54,10 +69,10 @@ export async function darstellungLesen(db: Abfrager, benutzerId: string | undefi
       : db.query<ModusZeile>('SELECT modus FROM cockpit.konto_darstellung WHERE benutzer_id = $1 ORDER BY id DESC LIMIT 1', [benutzerId]),
     db.query<ModusZeile>('SELECT modus FROM cockpit.darstellung_standard ORDER BY id DESC LIMIT 1'),
   ]);
-  return { konto: konto === undefined ? undefined : alsModus(konto.rows), instanz: alsModus(instanz.rows) };
+  return { konto: konto === undefined ? undefined : alsKontoModus(konto.rows), instanz: alsModus(instanz.rows) };
 }
 
-export async function kontoDarstellungSetzen(db: Abfrager, benutzerId: string, modus: Modus): Promise<void> {
+export async function kontoDarstellungSetzen(db: Abfrager, benutzerId: string, modus: KontoModus): Promise<void> {
   await db.query('INSERT INTO cockpit.konto_darstellung (benutzer_id, modus) VALUES ($1, $2)', [benutzerId, modus]);
 }
 

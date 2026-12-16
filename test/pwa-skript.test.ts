@@ -3,7 +3,7 @@
  * gehen, und ob es ein iPhone oder iPad ist — auch eines, das sich als Mac ausgibt.
  */
 import { describe, expect, it } from 'vitest';
-import { bereichOffen, formularBeschaeftigt, glockeReiterWaehlen, istIos, naechsterReiter, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
+import { bereichOffen, formularBeschaeftigt, glockeEscape, glockeReiterWaehlen, gelesenNachladen, istIos, naechsterReiter, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 
 const DESKTOP: PushUmgebung = { ios: false, standalone: false, serviceWorker: true, pushManager: true, notification: true, erlaubnis: 'default' };
@@ -171,7 +171,7 @@ describe('schubladeVerdrahten (COPI-259)', () => {
       ['a.ueberspringen', sprunglink],
     ]);
     const klassen = new Set<string>();
-    let taste: ((ereignis: { key: string }) => void) | undefined;
+    let taste: ((ereignis: { key: string; defaultPrevented?: boolean }) => void) | undefined;
     const abfragen: string[] = [];
     const ersetzt: string[] = [];
     const wurzel = new Set<string>();
@@ -204,7 +204,7 @@ describe('schubladeVerdrahten (COPI-259)', () => {
       },
     };
     schubladeVerdrahten(dokument);
-    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, wurzel, ersetzt, location, taste: (key: string) => taste?.({ key }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
+    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, wurzel, ersetzt, location, taste: (key: string, defaultPrevented = false) => taste?.({ key, defaultPrevented }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
   }
 
   it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
@@ -327,6 +327,17 @@ describe('schubladeVerdrahten (COPI-259)', () => {
     expect(lage.protokoll).toEqual(['fokus:knopf']);
   });
 
+  it('lässt sie bei Escape offen, wenn die Glocke den Tastendruck schon genommen hat (nur das oberste Element schließt)', () => {
+    const lage = aufbau();
+    lage.knopf.klick();
+
+    lage.taste('Escape', true);
+    expect(lage.klassen.has('schublade-offen')).toBe(true);
+
+    lage.taste('Escape');
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+  });
+
   it('tut nichts ohne Menüknopf', () => {
     const lage = aufbau(false);
 
@@ -362,6 +373,16 @@ describe('glockeReiterWaehlen (COPI-259)', () => {
     expect(liste.dataset.reiter).toBe('meldungen');
   });
 
+  it('verweist das Tabpanel (die Liste) auf den gewählten Reiter', () => {
+    const reiter = reiterReihe().map((eintrag) => ({ ...eintrag, id: `posteingang-reiter-${eintrag.dataset.reiter}` }));
+    const attribute = new Map<string, string>();
+    const liste = { dataset: {} as { reiter?: string }, setAttribute: (name: string, wert: string) => attribute.set(name, wert) };
+
+    glockeReiterWaehlen(reiter, liste, 'nachrichten');
+
+    expect(attribute.get('aria-labelledby')).toBe('posteingang-reiter-nachrichten');
+  });
+
   it('nimmt mit „alle" den Filter wieder weg', () => {
     const reiter = reiterReihe();
     const liste: { dataset: { reiter?: string } } = { dataset: { reiter: 'nachrichten' } };
@@ -393,5 +414,81 @@ describe('naechsterReiter (COPI-259)', () => {
     [1, 'Enter', undefined],
   ])('von %i mit %s zu %s', (index, taste, erwartet) => {
     expect(naechsterReiter(index, taste, 3)).toBe(erwartet);
+  });
+});
+
+describe('glockeEscape (Punkt 26)', () => {
+  function glocke() {
+    const protokoll: string[] = [];
+    const zusammenfassung = { focus: () => protokoll.push('fokus:summary') };
+    return { open: true, querySelector: () => zusammenfassung, protokoll };
+  }
+  function ereignis(key: string) {
+    return { key, verhindert: 0, preventDefault() { this.verhindert += 1; } };
+  }
+
+  it('schließt die offene Glocke, nimmt den Tastendruck und gibt den Fokus zurück', () => {
+    const offen = glocke();
+    const taste = ereignis('Escape');
+
+    expect(glockeEscape(taste, offen)).toBe(true);
+
+    expect(offen.open).toBe(false);
+    expect(taste.verhindert).toBe(1);
+    expect(offen.protokoll).toEqual(['fokus:summary']);
+  });
+
+  it('lässt andere Tasten und eine geschlossene Glocke in Ruhe', () => {
+    const taste = ereignis('Escape');
+
+    expect(glockeEscape(ereignis('Enter'), glocke())).toBe(false);
+    expect(glockeEscape(taste, null)).toBe(false);
+    expect(taste.verhindert).toBe(0);
+  });
+});
+
+describe('gelesenNachladen (Punkt 30)', () => {
+  function lage(antwort: { ok: boolean; text(): Promise<string> } | Error, offen = true) {
+    const ersetzt: string[] = [];
+    const panel = { replaceWith: (neu: unknown) => ersetzt.push(String(neu)) };
+    const posteingang = { open: offen, dataset: {} as { gelesen?: string }, querySelector: () => panel };
+    const adressen: string[] = [];
+    const holen = (adresse: string) => {
+      adressen.push(adresse);
+      return antwort instanceof Error ? Promise.reject(antwort) : Promise.resolve(antwort);
+    };
+    const verdrahtet: string[] = [];
+    return { posteingang, holen, adressen, ersetzt, verdrahtet, parsen: (html: string) => `panel:${html}`, verdrahten: (neu: unknown) => verdrahtet.push(String(neu)) };
+  }
+
+  it('holt die gelesenen Einträge einmal und setzt das neue Panel ein', async () => {
+    const l = lage({ ok: true, text: () => Promise.resolve('<x>') });
+
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(true);
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
+
+    expect(l.adressen).toEqual(['/posteingang?gelesene=1']);
+    expect(l.ersetzt).toEqual(['panel:<x>']);
+    expect(l.verdrahtet).toEqual(['panel:<x>']);
+  });
+
+  it.each([
+    ['Fehlerstatus', { ok: false, text: () => Promise.resolve('') }],
+    ['Netzfehler', new Error('offline')],
+  ])('lässt bei %s alles stehen und versucht es beim nächsten Öffnen wieder', async (_fall, antwort) => {
+    const l = lage(antwort);
+
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
+
+    expect(l.ersetzt).toEqual([]);
+    expect(l.posteingang.dataset.gelesen).toBeUndefined();
+  });
+
+  it('setzt nichts ein, wenn die Glocke inzwischen zu ist', async () => {
+    const l = lage({ ok: true, text: () => Promise.resolve('<x>') });
+    l.posteingang.open = false;
+
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
+    expect(l.ersetzt).toEqual([]);
   });
 });

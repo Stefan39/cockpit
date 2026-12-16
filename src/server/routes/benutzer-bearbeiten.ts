@@ -53,7 +53,7 @@ import {
 import { eigeneRollenAnsicht } from '../../auth/eigene-rollen-ansicht.js';
 import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
-import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS, type Entsperrung } from '../../auth/entsperrung.js';
+import type { Entsperrung } from '../../auth/entsperrung.js';
 import {
   adresseBelegt,
   EMAIL_AENDERUNG_GUELTIGKEIT_MS,
@@ -65,9 +65,10 @@ import {
 import { emailNormalisieren } from '../../auth/einladung-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { EMAIL_BESTAETIGEN_PFAD } from '../../auth/zwei-faktor-tor.js';
-import { wiederherstellungsLinkSenden } from '../../mail/betriebs-admin-zugang-mail.js';
-import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
-import type { VertretungAktion } from '../../mail/admin-vertretung-mail.js';
+import { LINK_GUELTIG_STUNDEN, LINK_MAIL_FEHLER, wiederherstellungsLinkMailen } from '../../mail/betriebs-admin-zugang-mail.js';
+import { kernEreignisMelden, type MeldeUmgebung } from '../../ereignisse/melden.js';
+import { vertretungAktionMelden } from '../../ereignisse/vertretung-melden.js';
+import type { VertretungAktion } from '../../ereignisse/kern-ereignisse.js';
 import { adressBestaetigungMailBauen, adressHinweisMailBauen } from '../../mail/email-aenderung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { inText } from '../../status/zustand.js';
@@ -122,7 +123,6 @@ export const FEHLER = {
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte später noch einmal versuchen.',
   mail: 'Die Bestätigungsmail an die neue Adresse ließ sich nicht verschicken. Die Adresse bleibt, wie sie ist; bitte später noch einmal versuchen.',
   adresse: 'Bitte eine gültige E-Mail-Adresse angeben.',
-  linkMail: 'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link ließ sich nicht verschicken. Am Server stellt der Befehl entsperren den Zugang wieder her.',
 } as const;
 
 interface Formular {
@@ -198,9 +198,13 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined;
   }
 
+  function umgebung(request: FastifyRequest): MeldeUmgebung {
+    return { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz };
+  }
+
   /** Meldet eine Aktion der Vertretung an die Betriebs-Admins (nur, wenn gerade eine Vertretung handelt). */
   function melden(request: FastifyRequest, zugang: Zugang, aktion: VertretungAktion, konto: string): Promise<void> {
-    return vertretungAktionMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, zugang, aktion, { konto });
+    return vertretungAktionMelden(umgebung(request), zugang, aktion, { konto });
   }
 
   function html(reply: FastifyReply, inhalt: string, status = 200): FastifyReply {
@@ -365,14 +369,11 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       // Nur das Zurücksetzen bringt etwas zurück: den Link, der jetzt einmal gezeigt wird.
       const { token } = ergebnis.wert;
       await melden(request, zugang, 'zuruecksetzen', konto.id);
+      // Das Konto selbst erfährt es wie jede Änderung an seinen Faktoren (Glocke und Mail, Review M3).
+      await kernEreignisMelden(umgebung(request), { schluessel: 'kern.faktor-geaendert', betrifft: konto.id, daten: { art: 'zurueckgesetzt' } });
       const mailen = linkNurPerMail(zugang);
-      if (mailen) {
-        try {
-          await wiederherstellungsLinkSenden(versand as Mailversand, { an: konto.email, url: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}`, gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000 }, jetzt());
-        } catch (fehler) {
-          request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Benutzer bearbeiten: Link nicht verschickt');
-          return hinweis(reply, zugang, 502, FEHLER.linkMail, pfad);
-        }
+      if (mailen && !(await wiederherstellungsLinkMailen(versand as Mailversand, { an: konto.email, basisUrl, token }, jetzt(), request.log))) {
+        return hinweis(reply, zugang, 502, LINK_MAIL_FEHLER, pfad);
       }
       const seite = await app.render('benutzer-zurueckgesetzt.eta', {
         titel: 'Zweiter Faktor zurückgesetzt',
@@ -382,7 +383,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
         // Die Betreuung bekommt den Link nie zu sehen, nur das Konto selbst per Mail.
         ...(mailen ? { gemailt: true } : { link: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}` }),
         // Gerade ausgestellt: die volle Gültigkeit, nicht die abgerundete Restzeit („in 2 Stunden" bei 2:59).
-        gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000,
+        gueltigStunden: LINK_GUELTIG_STUNDEN,
       });
       return html(reply, seite);
     }

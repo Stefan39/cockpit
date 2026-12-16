@@ -35,7 +35,7 @@ export interface UebersichtAbhaengigkeiten {
  * Platzhaltern, die `assets/js/dashboard.js` einzeln füllt (`dashboardBereich` in `dashboard.ts`). Was früher sonst fest
  * auf dieser Seite stand — „Letzte Meldungen", die Bereiche und Kennzahlen-Karten der Module — sind jetzt Widgets
  * (`widgets.ts`) und kommen aus dem Dashboard. Die Kacheln der Wachen bleiben oben, weil die Kundensicht sonst kein Widget
- * für sie hat (`kern.server-zustand` verlangt `technik_sehen`); zeigt das Dashboard dieses Widget, entfallen sie und die
+ * für sie hat (`kern.zustand` und `kern.server-zustand` verlangen `technik_sehen`); zeigt das Dashboard eines dieser Widgets, entfallen sie und die
  * Statuskarte oben, ebenso die Spalte „PR-Freigaben", wenn es „Offene Freigaben" zeigt: nichts steht doppelt.
  *
  * **Zwei Sichten auf dieselben Daten.** Die Statuskarte rechnet für den Betreuer (Recht `rohbefunde_sehen`) über jede
@@ -101,14 +101,14 @@ export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: U
     const bereich = pool && angemeldetMitFaktor(zugang) ? await dashboardBereich(pool, request, zugang, await startDashboardLesen(pool, zugang, () => registryJeAnfrage(request, pool)), '/') : undefined;
     // Zeigt das Dashboard die Wachen schon (Widget „Server-Zustand" mit Statuskarte und Kacheln) oder die PR-Freigaben
     // (Widget „Offene Freigaben"), stehen sie nicht noch einmal oben.
-    const wachenImDashboard = imDashboard(bereich, 'kern.server-zustand');
+    const wachenImDashboard = imDashboard(bereich, 'kern.server-zustand') || imDashboard(bereich, 'kern.zustand');
     const zuTun = pool && zugang ? await zuTunLesen(pool, zugang, jetzt(), request.log, !imDashboard(bereich, 'kern.freigaben-offen')) : [];
 
     // Ein Betreuer mit offener Ersteinrichtung bekommt den Hinweis dorthin (COPI-259, E10); kein Zwang.
     const einrichtungOffen = pool && zugang && betreuerKonto(zugang) !== undefined ? await einrichtungOffenLesen(pool) : false;
 
     const html = await app.render('uebersicht.eta', {
-      titel: 'Übersicht',
+      titel: 'Dashboard',
       einrichtungOffen,
       sicht,
       status: wachenImDashboard ? undefined : status,

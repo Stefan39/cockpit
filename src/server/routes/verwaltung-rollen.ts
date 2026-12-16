@@ -22,6 +22,7 @@ import {
   RECHTE_NAMEN,
   rechteKatalog,
   ROLLEN_NAME_HOECHSTENS,
+  rollenNummer,
   sichtbareModulKennungen,
   type BuendelFehler,
   type EigeneRolle,
@@ -34,6 +35,7 @@ import { registryLesen, type RegistryStand } from '../../module/manifest/registr
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
+import { textListe } from './formular.js';
 
 export const ROLLEN_PFAD = '/verwaltung/system/rollen';
 
@@ -44,7 +46,6 @@ export interface VerwaltungRollenAbhaengigkeiten {
 
 type Formular = Record<string, unknown> | undefined;
 
-const ROLLEN_ID = /^[0-9]{1,15}$/;
 /** Mehr Kontrollkästchen gibt es nicht; ein größeres Formular ist manipuliert. */
 const EINTRAEGE_HOECHSTENS = 500;
 
@@ -59,15 +60,7 @@ const MELDUNGEN: Readonly<Record<BuendelFehler | 'name' | 'viel' | 'nicht-aender
 
 const kontoMitRecht = (zugang: Zugang): string | undefined => (hatRecht(zugang, 'rollen_verwalten') ? zugang.benutzerId : undefined);
 
-/** Ein Feld mit einem oder mehreren Werten als Liste von Text ohne Doppelte. */
-function listeLesen(formular: Formular, feld: string): string[] | undefined {
-  const roh = formular?.[feld];
-  const liste = roh === undefined ? [] : Array.isArray(roh) ? roh : [roh];
-  if (liste.some((eintrag) => typeof eintrag !== 'string')) {
-    return undefined;
-  }
-  return [...new Set(liste as string[])];
-}
+const listeLesen = (formular: Formular, feld: string): string[] | undefined => textListe(formular, feld);
 
 interface Eingabe {
   readonly name: string;
@@ -151,7 +144,8 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
   }
 
   async function rolleLesen(id: string): Promise<EigeneRolle | undefined> {
-    return ROLLEN_ID.test(id) ? (await eigeneRollenLesen(pool)).find((rolle) => rolle.id === Number(id)) : undefined;
+    const nummer = rollenNummer(id);
+    return nummer === undefined ? undefined : (await eigeneRollenLesen(pool)).find((rolle) => rolle.id === nummer);
   }
 
   app.get(ROLLEN_PFAD, async (request, reply) => {

@@ -5,7 +5,7 @@
  * `/module` und jede einzelne Modul- bzw. Detailseite (Kunden sehen es mit der Rolle im Block oder über eine eigene Rolle, COPI-259): eine unbekannte Kennung, ein inaktives Modul, eine
  * fehlende Rolle und eine abgelaufene Sitzung enden alle in derselben neutralen 404 — nicht in vieren.
  */
-import { ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
+import { ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
 import { istBetriebsmodul } from './block.js';
 import type { AktivesModul } from './modul-speicher.js';
 
@@ -15,6 +15,14 @@ export type SichtbaresModul = Pick<AktivesModul, 'kennung' | 'block' | 'betreuer
 /** Sitzung und aktiver zweiter Faktor: die Grundbedingung für alles, was ein Zugang im Cockpit sieht. */
 export function angemeldetMitFaktor(zugang: Zugang | undefined): zugang is Zugang {
   return zugang !== undefined && zugang.angemeldet === true && zugang.zweiterFaktorAktiv === true;
+}
+
+/**
+ * Darf eine eigene Rolle dieses Modul enthalten (Schlussreview N1)? Nur, wenn ein Betriebs-Admin es sehen kann (`block.rollen`
+ * nennt `betriebs_admin`): Betriebsmodule und Module nur für die Betreuung (mit Rohbefunden, `text_intern`) nie, gleich wer bündelt.
+ */
+export function modulBuendelbar(modul: Pick<SichtbaresModul, 'block'>): boolean {
+  return (modul.block.rollen as readonly string[]).includes(ROLLE_ADMIN);
 }
 
 /** Darf dieser Zugang dieses Modul sehen? Ohne Sitzung oder ohne aktiven zweiten Faktor: nie. */
@@ -28,8 +36,9 @@ export function modulZugriffErlaubt(zugang: Zugang | undefined, modul: Sichtbare
   if (zugang.rolle === ROLLE_BETREUER) {
     return istBetriebsmodul(modul.block) || modul.betreuerZugriff !== 'aus';
   }
-  // Eine eigene Rolle (COPI-259, E1) macht ein Modul zusätzlich sichtbar; der Betreuer bekommt nie eine (Trigger), die Regel für ihn steht oben.
-  return zugang.rolle !== undefined && ((modul.block.rollen as readonly string[]).includes(zugang.rolle) || zugang.eigeneModule?.has(modul.kennung) === true);
+  // Eine eigene Rolle (COPI-259, E1) macht ein Modul zusätzlich sichtbar, aber nur ein bündelbares (N1): ein älterer Eintrag für ein
+  // Modul nur der Betreuung gewährt nichts. Der Betreuer bekommt nie eine (Trigger), die Regel für ihn steht oben.
+  return zugang.rolle !== undefined && ((modul.block.rollen as readonly string[]).includes(zugang.rolle) || (zugang.eigeneModule?.has(modul.kennung) === true && modulBuendelbar(modul)));
 }
 
 /**

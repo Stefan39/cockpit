@@ -16,9 +16,6 @@ import type { NavGruppeEingabe } from './navigation-speicher.js';
 export const NAME_HOECHSTENS = 30;
 const KENNUNG_FORM = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** Das Pseudo-Modul der Erweiterungen des privaten Images (siehe `navigation-gruppen.ts`). */
-const MODUL_ERWEITERUNG = 'erweiterung';
-
 export interface VerwaltungModul {
   readonly kennung: string;
   readonly name: string;
@@ -46,8 +43,7 @@ export function verwaltungGruppen(stand: RegistryStand, erweiterungen: readonly 
   return gruppen.map((gruppe) => {
     const module = new Map<string, VerwaltungModul>();
     for (const eintrag of gruppe.eintraege) {
-      const name = eintrag.modul === MODUL_ERWEITERUNG ? 'Erweiterungen' : eintrag.text;
-      module.set(eintrag.modul, { kennung: eintrag.modul, name });
+      module.set(eintrag.modul, { kennung: eintrag.modul, name: eintrag.text });
     }
     return { kennung: gruppe.kennung, name: gruppe.name, offen: gruppe.offen, module: [...module.values()] };
   });

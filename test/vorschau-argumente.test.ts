@@ -3,6 +3,7 @@
  * ohne Datenbank — sie entscheidet nur, ob `--rolle`/`--port` brauchbar sind.
  */
 import { describe, expect, it } from 'vitest';
+import { festeZeit } from '../scripts/dev/feste-zeit.js';
 import { argumenteLesen } from '../scripts/dev/vorschau.js';
 
 describe('argumenteLesen (COPI-80)', () => {
@@ -37,5 +38,19 @@ describe('argumenteLesen (COPI-80)', () => {
     expect(() => argumenteLesen(['--rolle', 'betreuer', '--port', 'null'])).toThrow(/--port/);
     expect(() => argumenteLesen(['--rolle', 'betreuer', '--port', '0'])).toThrow(/--port/);
     expect(() => argumenteLesen(['--rolle', 'betreuer', '--port', '-5'])).toThrow(/--port/);
+  });
+});
+
+describe('festeZeit (Punkt 86)', () => {
+  it('liest VORSCHAU_JETZT als Zeitpunkt, damit die Bilder des Handbuchs nicht bei jedem Lauf anders sind', () => {
+    expect(festeZeit('2026-12-01T09:00:00Z')?.toISOString()).toBe('2026-12-01T09:00:00.000Z');
+  });
+
+  it.each([undefined, ''])('ohne Angabe (%j) gilt die echte Zeit', (wert) => {
+    expect(festeZeit(wert)).toBeUndefined();
+  });
+
+  it.each(['gestern', '2026-13-45T00:00:00Z', '2026-12-01'])('bricht bei %j ab, statt still die echte Zeit zu nehmen', (wert) => {
+    expect(() => festeZeit(wert)).toThrow(/VORSCHAU_JETZT/);
   });
 });

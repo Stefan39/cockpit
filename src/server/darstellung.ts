@@ -3,7 +3,8 @@
  * Content-Security-Policy möglich bleibt.
  *
  *   * `POST /darstellung` (ein Formular mit `darstellung` = `hell` | `dunkel` | `auto` und `zurueck`) merkt sich die Wahl ein
- *     Jahr lang in einem Cookie und kehrt zur Seite zurück. `auto` („Wie System", COPI-117) vergisst das Cookie wieder.
+ *     Jahr lang in einem Cookie und kehrt zur Seite zurück. `auto` („Wie System", COPI-117) vergisst das Cookie wieder, `instanz` („Wie Instanz", Punkt 81) ebenso und nimmt die
+ *     eigene Wahl des Kontos zurück (es gilt der Standard der Instanz).
  *     Mit Anmeldung schreibt es zusätzlich die Wahl des Kontos (`konto_darstellung`, `auto` als `system`): sie gilt auf
  *     jedem Gerät und schlägt den Standard der Instanz. Dazu muss die Anfrage aus dem Cockpit kommen (`herkunftBelegt`).
  *   * Ein `onSend`-Haken setzt die Wahl als `data-theme` auf `<html>` jeder HTML-Seite; die Farben wählt dann das CSS
@@ -84,7 +85,8 @@ const gelesen = new WeakMap<FastifyRequest, DarstellungGelesen | undefined>();
 export function zugangLesenMitDarstellung(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
   return async (request): Promise<Zugang> => {
     const zugang = await basis(request);
-    if (ohneSeitenrahmen(request) || !angemeldetMitFaktor(zugang)) {
+    // Nur eine angezeigte Seite braucht die Wahl: ein POST oder JSON-Aufruf liest sie nicht (Punkt 79).
+    if (ohneSeitenrahmen(request) || (request.method !== 'GET' && request.method !== 'HEAD') || !angemeldetMitFaktor(zugang)) {
       return zugang;
     }
     let abfrage = abfragen.get(request);
@@ -117,9 +119,18 @@ export function registriereDarstellungsHaken(app: FastifyInstance): void {
       reply.header('cache-control', 'private, no-cache');
     }
     const darstellung = darstellungWaehlen(wahl?.konto, wahl?.instanz, darstellungAusCookie(request.headers.cookie));
-    fertig(null, darstellung === undefined ? payload : payload.replace('<html lang="de">', `<html lang="de" data-theme="${darstellung}">`));
+    const attribute = [
+      darstellung === undefined ? '' : ` data-theme="${darstellung}"`,
+      // Dem CSS: die Instanz hat einen festen Standard (dann kein „Wie System“) und das Konto eine eigene Wahl (dann „Wie Instanz“).
+      wahl?.instanz === 'hell' || wahl?.instanz === 'dunkel' ? ` data-standard="${wahl.instanz}"` : '',
+      wahl?.konto !== undefined && wahl.konto !== 'instanz' ? ' data-eigene' : '',
+    ].join('');
+    fertig(null, attribute === '' ? payload : payload.replace('<html lang="de">', `<html lang="de"${attribute}>`));
   });
 }
+
+/** „Wie Instanz“ (Punkt 81): nimmt die eigene Wahl zurück; im Cookie bleibt nichts, wie bei „Wie System“. */
+const WIE_INSTANZ = 'instanz';
 
 interface SchalterFormular {
   readonly darstellung?: unknown;
@@ -140,7 +151,7 @@ export function registriereDarstellungsRoute(app: FastifyInstance, abhaengigkeit
 
   app.post<{ Body: SchalterFormular | undefined }>('/darstellung', async (request, reply) => {
     const darstellung = request.body?.darstellung;
-    const modus = darstellung === WIE_SYSTEM ? 'system' : istDarstellung(darstellung) ? darstellung : undefined;
+    const modus = darstellung === WIE_SYSTEM ? 'system' : darstellung === WIE_INSTANZ ? WIE_INSTANZ : istDarstellung(darstellung) ? darstellung : undefined;
     const zugang = pool !== undefined && zugangLesen !== undefined && modus !== undefined ? await zugangLesen(request) : undefined;
     if (modus !== undefined && pool !== undefined && angemeldetMitFaktor(zugang) && zugang.benutzerId !== undefined) {
       const { origin, referer, host } = request.headers;
@@ -152,7 +163,7 @@ export function registriereDarstellungsRoute(app: FastifyInstance, abhaengigkeit
     }
     if (istDarstellung(darstellung)) {
       reply.header('set-cookie', darstellungsCookie(darstellung, EIN_JAHR_SEKUNDEN));
-    } else if (darstellung === WIE_SYSTEM) {
+    } else if (darstellung === WIE_SYSTEM || darstellung === WIE_INSTANZ) {
       reply.header('set-cookie', darstellungsCookie('', 0));
     }
     return reply.redirect(zurueckPfad(request.body?.zurueck), 303);

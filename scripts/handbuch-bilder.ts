@@ -3,14 +3,15 @@
  * Demo-Instanz auf. Voraussetzung sind die Demodaten (`./dev demo`) in einer lokalen Datenbank (`DATABASE_URL`).
  *
  * Je Rolle startet das Skript `scripts/dev/vorschau.ts` als Kindprozess (Port `3100 + Index`), wartet auf `/gesund`,
- * nimmt die Aufnahmen mit Playwright (Chromium, headless) auf und beendet die Kindprozesse wieder. Es läuft nur lokal:
+ * nimmt die Aufnahmen mit Playwright (Chromium, headless) auf und beendet die Kindprozesse wieder. Ist die Chromium-Revision
+ * zur Playwright-Version nicht installiert, nennt `HANDBUCH_BROWSER_PFAD` einen vorhandenen Browser (Punkt 85); `VORSCHAU_JETZT`
+ * (ISO-Zeitpunkt) wird an die Vorschauen weitergereicht und macht die Uhrzeiten der Bilder wiederholbar (Punkt 86). Es läuft nur lokal:
  * `lokal-schutz` verlangt eine lokale Datenbank, und unter `CI` bricht es ab. Es gehört nicht in `npm test`.
  *
  * Auf den Bildern steht nur, was die Demodaten enthalten (Präfix `demo-`, Adressen unter `.invalid`).
  */
 import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import type { Browser, BrowserContext, Page } from 'playwright';
@@ -124,36 +125,16 @@ function vorschauenBeenden(gestartet: readonly Vorschau[]): void {
   }
 }
 
-/** Findet eine schon installierte Chromium-Headless-Shell (Fallback, wenn die Revision zur Playwright-Version fehlt). */
-function installierteHeadlessShell(): string | undefined {
-  const wurzel = process.env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(homedir(), 'Library/Caches/ms-playwright');
-  if (!existsSync(wurzel)) {
-    return undefined;
-  }
-  const ordner = readdirSync(wurzel).filter((name) => name.startsWith('chromium_headless_shell-')).sort().reverse();
-  for (const name of ordner) {
-    const kandidaten = readdirSync(path.join(wurzel, name)).filter((eintrag) => eintrag.startsWith('chrome-headless-shell-'));
-    for (const kandidat of kandidaten) {
-      const datei = path.join(wurzel, name, kandidat, 'chrome-headless-shell');
-      if (existsSync(datei)) {
-        return datei;
-      }
-    }
-  }
-  return undefined;
+/** Der Browser, den `HANDBUCH_BROWSER_PFAD` nennt (Punkt 85); ohne die Variable gibt es keinen Ausweichpfad, auch nicht unter macOS. */
+export function browserPfadAus(umgebung: Readonly<Record<string, string | undefined>>): string | undefined {
+  const pfad = umgebung.HANDBUCH_BROWSER_PFAD;
+  return pfad === undefined || pfad === '' ? undefined : pfad;
 }
 
 async function browserStarten(): Promise<Browser> {
   const { chromium } = await import('playwright');
-  try {
-    return await chromium.launch({ args: ['--lang=de-DE'] });
-  } catch (fehler) {
-    const pfad = installierteHeadlessShell();
-    if (pfad === undefined) {
-      throw fehler;
-    }
-    return chromium.launch({ executablePath: pfad, args: ['--lang=de-DE'] });
-  }
+  const pfad = browserPfadAus(process.env);
+  return chromium.launch({ args: ['--lang=de-DE'], ...(pfad === undefined ? {} : { executablePath: pfad }) });
 }
 
 async function dashboardIdLesen(pool: pg.Pool, titel: string): Promise<string> {
@@ -180,13 +161,26 @@ async function vorschauBeginnen(kontext: BrowserContext, basis: string): Promise
   }
 }
 
+/**
+ * Das Raster steht unter der Übersicht: bis knapp unter die Kopfzeile blättern. Mobil läuft sie mit (`sticky`) und
+ * verdeckt sonst den Kopf des Dashboards; ab `lg` ist sie nicht fest, ihre Höhe zählt dort nicht mit (Punkt 102).
+ */
+export function dashboardBlaetternSkript(): string {
+  return [
+    'const kopf = document.querySelector(".kopfzeile");',
+    'const fest = kopf !== null && getComputedStyle(kopf).position === "sticky";',
+    'const hoehe = fest ? kopf.getBoundingClientRect().height : 0;',
+    'document.querySelector(".dashboard-kopf").scrollIntoView();',
+    'window.scrollBy(0, -(hoehe + 16));',
+  ].join(' ');
+}
+
 async function vorherAusfuehren(seite: Page, vorher: Aufnahme['vorher']): Promise<void> {
   if (vorher === 'schublade-offen') {
     await seite.locator('[data-schublade-oeffnen]').click();
     await seite.locator('#schublade').waitFor({ state: 'visible' });
   } else if (vorher === 'dashboard') {
-    // Das Raster steht unter der Übersicht: bis knapp über den Kopf des Dashboards blättern.
-    await seite.evaluate('document.querySelector(".dashboard-kopf").scrollIntoView(); window.scrollBy(0, -16);');
+    await seite.evaluate(dashboardBlaetternSkript());
   } else if (vorher === 'glocke-offen') {
     await seite.locator('summary.posteingang-knopf').click();
     await seite.locator('.posteingang-panel').waitFor({ state: 'visible' });
