@@ -15,6 +15,7 @@
 | `TEST_DATABASE_URL` | nur für Tests | Datenbank der Datenbank-Tests; der Name muss auf `_test` enden (siehe „Quality Gates"). Die Anwendung liest sie nicht, die Tests lesen dafür **nie** `DATABASE_URL`. |
 | `BETTER_AUTH_SECRET` | in Produktion | Geheimnis, mit dem Better Auth Sitzungen signiert und TOTP-Schlüssel verschlüsselt, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert startet das Cockpit in Produktion nicht; in der Entwicklung liegt ein Zufallsgeheimnis in `.cockpit-dev-secret` und bleibt über Neustarts gleich (siehe „Auth-Geheimnis"). |
 | `COCKPIT_DOMAIN` | nein | Öffentliche Domain; bestimmt die Basis-URL (`https://…`) |
+| `COCKPIT_BETREIBER_INSTANZ` | nein | `ja` markiert die Instanz des Betreibers (COPI-259): Betreuer und Betriebs-Admin sind dieselbe Person, der Betreuer hat dort alle Rechte, auch `betreuer_zugriff_freigeben` (Verwaltung › Betrieb und Daten › Betreuung), `benutzer_sehen` und `benutzer_bearbeiten`. Nur der Wert `ja` gilt; in der Oberfläche ist das nicht umschaltbar. Ersetzt den entfallenen Befehl `modul-freigabe`. **Vor dem Umstieg auf 2.0 setzen**, sonst fehlt dort „Betrieb und Daten“ |
 | `PORT`, `HOST` | nein | Default `3000` / `0.0.0.0` |
 | `SMTP_HOST` | für Einladungen | Vorhandener mailcow-SMTP |
 | `SMTP_PORT` | nein | Default `587` (STARTTLS erzwungen); `465` spricht TLS von Anfang an |

@@ -8,17 +8,24 @@ Jedes Konto hat genau **eine** Rolle:
 
 | Rolle | Wer | Rechte | Wie sie entsteht |
 | --- | --- | --- | --- |
-| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | vollständig, für das gesamte System; als einziger `rohbefunde_sehen` (Rohbefunde auf der Übersicht), `technik_sehen` (Kennung und Version der Agenten, Digests und Versionen des Cockpits) und `update_beantragen` (Update des Cockpits beantragen und zurückziehen, COPI-40) | nur durch den Erststart und die Übergabe |
-| `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter einladen; `benutzer_sehen` (Seite Benutzer, COPI-45); `benutzer_bearbeiten` an Mitarbeitern (COPI-46); `erscheinungsbild_aendern` (App-Symbol, COPI-101); als einziger `betreuer_zugriff_freigeben` (COPI-134) | Einladung durch den Betreuer oder Rollenwechsel durch ihn |
-| `betrieb_mitarbeiter` | alle weiteren Zugänge | keine besonderen | Einladung durch Betreuer oder Betriebs-Admin |
+| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | alle Rechte **außer** den Fachdaten und der Benutzerverwaltung des Kunden: nicht `betreuer_zugriff_freigeben` (COPI-134), nicht `benutzer_sehen`, nicht `benutzer_bearbeiten` (COPI-259). Dazu als einziger `rohbefunde_sehen`, `technik_sehen`, `update_beantragen` und `betriebs_admins_betreuen`. Einladen darf er nur einen Betriebs-Admin. **Auf der Betreiber-Instanz** (`COCKPIT_BETREIBER_INSTANZ=ja`) hat er alle Rechte | nur durch den Erststart und die Übergabe |
+| `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter einladen; `benutzer_sehen` (Seite Benutzer, COPI-45); `benutzer_bearbeiten` an Mitarbeitern (COPI-46); `erscheinungsbild_aendern` (App-Symbol, COPI-101); `rollen_verwalten` (eigene Rollen, COPI-259); als einziger `betreuer_zugriff_freigeben` (COPI-134) | Einladung durch den Betreuer oder Rollenwechsel durch ihn |
+| `betrieb_mitarbeiter` | alle weiteren Zugänge | keine besonderen | Einladung durch Betriebs-Admin |
+
+Die Betreuung eines Kunden sieht dessen Mitarbeiter nicht. Damit sich kein Betrieb aussperrt, bleibt ihr ein
+Notweg: unter Verwaltung › System › **Betriebs-Admins** (`betriebs_admins_betreuen`) sieht sie die Betriebs-Admins,
+lädt einen neuen ein und stellt den Zugang eines Betriebs-Admins wieder her (zweiten Faktor zurücksetzen). Das
+verlangt frische Anmeldung und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
+löst eine Sicherheitsmail an alle Betriebs-Admins aus (ohne SMTP entfällt die Mail).
 
 Jedes Recht setzt **Sitzung und aktiven zweiten Faktor** voraus, auch beim
 Betreuer: „vollständige Rechte" heißt nicht „ohne Tor". Die Regeln stehen an
 einer Stelle, in reinen Funktionen (`hatRecht`, `einladbareRollen`,
 `darfEinladen` in `src/auth/berechtigung.ts`). Der Betreuer besteht jede
 Rechtsprüfung, auch jede künftige, per Konstruktion — dort gibt es keinen Eintrag
-je Recht, den man vergessen könnte. Einzige Ausnahme: `betreuer_zugriff_freigeben`
-(COPI-134) — ob der Betreuer Fachdaten sieht, entscheidet der Kunde. Die Rolle wird bei jeder Anfrage frisch aus
+je Recht, den man vergessen könnte. Ausnahmen (`NIE_FUER_BETREUER`): `betreuer_zugriff_freigeben`
+(COPI-134) — ob der Betreuer Fachdaten sieht, entscheidet der Kunde — sowie `benutzer_sehen` und `benutzer_bearbeiten`
+(COPI-259). Die Rechte eines Zugangs berechnet `rechteBerechnen` als Menge (`Zugang.rechte`); `hatRecht` liest sie. Die Rolle wird bei jeder Anfrage frisch aus
 der Datenbank gelesen, eine Änderung wirkt also sofort, auch für laufende
 Sitzungen.
 
@@ -26,7 +33,7 @@ Sitzungen.
 
 | Einladender | darf einladen |
 | --- | --- |
-| `betreuer` | `betriebs_admin`, `betrieb_mitarbeiter` |
+| `betreuer` | `betriebs_admin` (auf der Betreiber-Instanz auch `betrieb_mitarbeiter`) |
 | `betriebs_admin` | `betrieb_mitarbeiter` (kleinstes Recht; die ADR schweigt dazu) |
 | `betrieb_mitarbeiter` | niemanden |
 

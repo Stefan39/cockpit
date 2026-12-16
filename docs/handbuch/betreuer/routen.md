@@ -85,6 +85,9 @@ HEAD verhält sich wie GET.
 | `POST /verwaltung/system/erscheinungsbild/darstellung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/updates` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/betrieb/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/betriebs-admins` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/betriebs-admins/:id/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/navigation` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/gruppe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/modul` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

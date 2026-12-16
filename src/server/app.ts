@@ -28,6 +28,7 @@ import { registriereErscheinungsbildRouten } from './routes/erscheinungsbild.js'
 import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navigation.js';
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
+import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-admins.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
 import { registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
@@ -218,7 +219,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -285,6 +286,7 @@ export function buildApp(
   registriereZweiFaktorTor(app, sitzungLesen);
 
   const jetzt = abhaengigkeiten.jetzt ?? (() => new Date());
+  const betreiberInstanz = env.betreiberInstanz === true;
   // Ein Verteiler neuer Nachrichten je Prozess (COPI-55): Chat-Seite und Agenten-API melden, SSE und Push hören zu.
   const chatTageslimit = abhaengigkeiten.chatTageslimit ?? TAGESLIMIT_STANDARD;
   const chatEreignisse =
@@ -298,7 +300,7 @@ export function buildApp(
   const zugangLesenKern =
     abhaengigkeiten.zugangLesen ??
     (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLeserBauen(auth, pool), pool, jetzt), pool, jetzt)
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, jetzt)
       : undefined);
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
@@ -398,6 +400,14 @@ export function buildApp(
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
+    // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
+    registriereBetriebsAdminsRouten(app, {
+      pool,
+      zugangLesen,
+      jetzt,
+      ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
+      ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
+    });
   }
   registerMehrRoute(app, zugangLesen);
   // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
@@ -443,7 +453,7 @@ export function buildApp(
         auth,
         pool,
         jetzt,
-        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool),
+        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
         ...(basisUrl !== undefined ? { basisUrl } : {}),
         ...(versand ? { versand } : {}),
       });
@@ -456,7 +466,7 @@ export function buildApp(
           pool,
           versand,
           basisUrl,
-          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool),
+          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
         });
       }
     }

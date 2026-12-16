@@ -19,9 +19,9 @@ Moduls sieht, legt der Betriebs-Admin fest** — je Modul, Standard „kein Zugr
   eine Kundenrolle nennen, sonst lehnt das Einspielen es ab — `betreuer` in `rollen` gilt für Fachmodule nicht mehr.
 - **Wer setzt:** der Betriebs-Admin unter Verwaltung → Betrieb und Daten → Betreuung (`/verwaltung/betrieb/betreuung`, `POST /einstellungen/betreuer-zugriff`,
   Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer sieht dort nur den Stand: das Recht ist das
-  einzige, das er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`). Für eine Instanz
-  ohne Betriebs-Admin des Kunden (Stefans eigene) setzt das Server-Kommando `modul-freigabe` die Stufe; es steht als
-  `konsole` im Protokoll und ist für einen späteren Betriebs-Admin sichtbar.
+  einzige, das er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`). Auf der
+  Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`, Stefans eigene) hat der Betreuer das Recht und setzt die Stufe selbst;
+  das Server-Kommando `modul-freigabe` ist mit COPI-259 entfallen (frühere Einträge stehen weiter als `konsole` im Protokoll).
 - **Nachweis:** `cockpit.modul_betreuer_zugriff` (Migration 0048), nur anhängen — die jüngste Zeile je Modul gilt —,
   dazu der Protokolleintrag `betreuer_zugriff_geaendert` in derselben Transaktion. Beim Update auf diese Version bekommt
   jedes schon aktive Modul einmal `entscheiden` (Weg `migration`): bis dahin sah der Betreuer alles, so bleibt Stefans

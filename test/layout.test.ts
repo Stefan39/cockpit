@@ -656,6 +656,27 @@ const MODUL_ANHANG = {
 const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'agenten.eta': AGENTEN_KUNDE,
   'agent-detail.eta': AGENT_DETAIL,
+  'verwaltung-system-betriebs-admins.eta': {
+    titel: 'Betriebs-Admins',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/betriebs-admins',
+    frisch: true,
+    einladen: true,
+    konten: [
+      {
+        id: 'konto-3',
+        name: 'Lena',
+        email: 'lena@example.org',
+        rolle: 'Betriebs-Admin',
+        stand: { text: 'aktiv', farbe: 'gruen', hinweis: undefined },
+        faktor: 'Authenticator-App',
+        angelegt: 'vor 3 Wochen',
+        zuletzt: 'gestern',
+        selbst: false,
+        bearbeiten: undefined,
+      },
+    ],
+  },
   'benutzer.eta': BENUTZER,
   'benutzer-bearbeiten.eta': BENUTZER_BEARBEITEN,
   'benutzer-bestaetigen.eta': {
@@ -1492,6 +1513,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
         'verwaltung-navigation.eta',
+        'verwaltung-system-betriebs-admins.eta',
         'verwaltung-system-erscheinungsbild.eta',
         'verwaltung-system-updates.eta',
         'verwaltung.eta',

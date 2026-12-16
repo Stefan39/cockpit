@@ -62,8 +62,8 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
     await pool.query('DELETE FROM cockpit.einladung');
     await kontenLoeschen(pool);
     auth = erzeugeAuth({ databaseUrl: datenbankUrl ?? '', basisUrl: BASIS_URL, secret: 'test-geheimnis-mit-mehr-als-32-zeichen-laenge', pool });
-    app = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
-    einrichtung = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
+    app = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
+    einrichtung = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
     await app.ready();
     const rollen: Record<Wer, Rolle> = { betreuer: 'betreuer', admin: 'betriebs_admin', mitarbeiter: 'betrieb_mitarbeiter' };
     for (const wer of Object.keys(cookies) as Wer[]) {

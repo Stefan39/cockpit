@@ -58,8 +58,7 @@ import {
 } from '../datenbank/migrationen.js';
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../intern/token-speicher.js';
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
-import { BETREUER_ZUGRIFF_TEXT, betreuerZugriffSetzen, istBetreuerZugriff, type BetreuerZugriff } from '../module/betreuer-zugriff.js';
-import { istBetriebsmodul, istModulKennung } from '../module/block.js';
+import { istBetriebsmodul } from '../module/block.js';
 import { manifestPruefen, istManifestDokument, type ModulManifest } from '../module/manifest/schema.js';
 import { aktiveModule, MANIFEST_OHNE_ANSICHT, modulEinspielen } from '../module/modul-speicher.js';
 import { kernVersion } from '../status/instanz.js';
@@ -130,13 +129,6 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Zeigt die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens, dem Zugriff des
       Betreuers (technisches Modul: immer) und dem Format (Block oder Manifest mit Version).
 
-  modul-freigabe --modul <kennung> --stufe <aus|lesen|entscheiden>
-      Setzt, ob der Betreuer die Inhalte eines Fachmoduls sieht: aus (Standard), lesen oder lesen
-      und entscheiden (übernehmen, freigeben, entscheiden). Für eine Instanz ohne Betriebs-Admin des
-      Kunden; sonst entscheidet das der Betriebs-Admin unter Einstellungen. Steht im Protokoll
-      („konsole") und ist für den Betriebs-Admin sichtbar. Ein technisches Modul (art: betrieb)
-      sieht der Betreuer immer; dafür gibt es keine Stufe.
-
   pipeline-repo
       Liest die Einstellungen eines Repos der Entwicklungspipeline (YAML) von der Standardeingabe
       und legt sie an oder ersetzt sie: repo (owner/name), quelle (jira|github), jira_project
@@ -197,7 +189,6 @@ export type Befehl =
   | { readonly befehl: 'vapid-erzeugen' }
   | { readonly befehl: 'modul-einspielen'; readonly herkunft?: string }
   | { readonly befehl: 'module-auflisten' }
-  | { readonly befehl: 'modul-freigabe'; readonly modul: string; readonly stufe: BetreuerZugriff }
   | { readonly befehl: 'pipeline-repo' }
   | { readonly befehl: 'pipeline-repos' }
   | { readonly befehl: 'pipeline-anbieter' }
@@ -218,8 +209,6 @@ const OPTIONEN = {
   'bisheriger-wird': { type: 'string' },
   name: { type: 'string' },
   herkunft: { type: 'string' },
-  modul: { type: 'string' },
-  stufe: { type: 'string' },
   anbieter: { type: 'string' },
   zustand: { type: 'string' },
   // Mehrfach erlaubt bzw. auf genau eine Angabe geprüft: `parseArgs` würde bei einer wiederholten
@@ -234,7 +223,7 @@ const OPTIONEN = {
 } as const;
 
 type Optionen = Readonly<
-  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'modul' | 'stufe' | 'anbieter' | 'zustand', string | undefined>
+  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand', string | undefined>
 >;
 
 /** Die Nummer eines Zugangs: eine positive ganze Zahl ohne führende Nullen, die in eine Datenbank-`int` passt. */
@@ -276,6 +265,9 @@ function unerlaubteOptionen(optionen: Optionen, erlaubt: readonly string[]): Bed
  * Befehl oder einen Bedienfehler.
  */
 export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler {
+  if (argumente[0] === 'modul-freigabe') {
+    return { fehler: 'Den Befehl modul-freigabe gibt es nicht mehr. Der Betreuer-Zugriff steht in der Oberfläche unter Verwaltung → Betrieb und Daten → Betreuung.' };
+  }
   let gelesen;
   try {
     gelesen = parseArgs({
@@ -309,8 +301,6 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     scope: values.scope?.join(','),
     id: values.id?.join(','),
     herkunft: values.herkunft,
-    modul: values.modul,
-    stufe: values.stufe,
     anbieter: values.anbieter,
     zustand: values.zustand,
   };
@@ -392,17 +382,6 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     }
     case 'module-auflisten': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'module-auflisten' };
-    }
-    case 'modul-freigabe': {
-      const fremd = unerlaubteOptionen(optionen, ['modul', 'stufe']);
-      if (fremd) return fremd;
-      if (optionen.modul === undefined || !istModulKennung(optionen.modul)) {
-        return { fehler: '--modul muss die Kennung eines Moduls sein (siehe module-auflisten).' };
-      }
-      if (!istBetreuerZugriff(optionen.stufe)) {
-        return { fehler: '--stufe muss aus, lesen oder entscheiden sein.' };
-      }
-      return { befehl: 'modul-freigabe', modul: optionen.modul, stufe: optionen.stufe };
     }
     case 'verbrauch-kosten-neu': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'verbrauch-kosten-neu' };
@@ -767,21 +746,6 @@ async function moduleAuflistenAusfuehren(umgebung: CliUmgebung): Promise<number>
   return EXIT_ERLEDIGT;
 }
 
-/** Setzt den Betreuer-Zugriff auf ein Fachmodul (COPI-134) — für eine Instanz ohne Betriebs-Admin des Kunden. */
-async function modulFreigabeAusfuehren(umgebung: CliUmgebung, modul: string, stufe: BetreuerZugriff): Promise<number> {
-  const ergebnis = await betreuerZugriffSetzen(umgebung.pool, { kennung: modul, stufe });
-  if (!ergebnis.ok) {
-    umgebung.fehlerausgabe(ergebnis.grund);
-    return EXIT_ABGELEHNT;
-  }
-  umgebung.ausgabe(
-    ergebnis.status === 'gesetzt'
-      ? `Betreuer-Zugriff auf ${modul}: ${BETREUER_ZUGRIFF_TEXT[stufe]}. Steht im Protokoll.`
-      : `Betreuer-Zugriff auf ${modul} war schon ${BETREUER_ZUGRIFF_TEXT[stufe]}; nichts geändert.`,
-  );
-  return EXIT_ERLEDIGT;
-}
-
 /** Rechnet die Kosten des KI-Verbrauchsprotokolls neu (COPI-97) und sagt, wie viele Einträge ohne Preis bleiben. */
 async function verbrauchKostenNeuAusfuehren(umgebung: CliUmgebung): Promise<number> {
   const ergebnis = await kostenNeuBerechnen(umgebung.pool);
@@ -928,8 +892,6 @@ export async function cliAusfuehren(
         return await modulEinspielenAusfuehren(umgebung, gelesen.herkunft);
       case 'module-auflisten':
         return await moduleAuflistenAusfuehren(umgebung);
-      case 'modul-freigabe':
-        return await modulFreigabeAusfuehren(umgebung, gelesen.modul, gelesen.stufe);
       case 'verbrauch-kosten-neu':
         return await verbrauchKostenNeuAusfuehren(umgebung);
       case 'pipeline-repo':

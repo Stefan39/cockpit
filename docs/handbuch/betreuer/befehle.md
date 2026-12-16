@@ -26,7 +26,6 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
-| `modul-freigabe --modul <kennung> --stufe <aus\|lesen\|entscheiden>` | Betreuer-Zugriff auf ein Fachmodul setzen, für Instanzen ohne Betriebs-Admin (COPI-134) |
 | `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis, COPI-97). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
 
 `--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen
@@ -39,6 +38,8 @@ und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
 genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur der
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
 Bedienung (auch ein fehlendes `DATABASE_URL`).
+
+**`modul-freigabe` entfällt (COPI-259).** Den Betreuer-Zugriff auf ein Fachmodul setzt der Betriebs-Admin unter Verwaltung › Betrieb und Daten › Betreuung; auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) tut das der Betreuer dort selbst. Der alte Befehl antwortet mit Exit-Code 2 und einem Hinweis darauf.
 
 **Manifest einspielen.** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
 Schlüssel `manifest: 1`, mit `ansicht`); Einzelheiten und Fehlermeldungen in `docs/modul-vertrag.md`. `module-auflisten`

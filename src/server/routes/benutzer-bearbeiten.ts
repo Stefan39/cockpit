@@ -86,7 +86,7 @@ export interface BenutzerBearbeitenAbhaengigkeiten {
 const ZWECK = 'benutzer-bearbeiten';
 
 /** Eine Konto-ID, wie Better Auth sie vergibt; alles andere ist kein Konto. */
-const KONTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const KONTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Wie die Seite nach einer Änderung zurückmeldet, was geschah. */
 const ERLEDIGT: Readonly<Record<string, string>> = {
@@ -108,7 +108,7 @@ const BELEGT: Readonly<Record<AdresseBelegt, string>> = {
   aenderung: 'Diese Adresse ist bereits für ein anderes Konto beantragt.',
 };
 
-const FEHLER = {
+export const FEHLER = {
   frisch: 'Zum Bearbeiten von Konten bitte neu anmelden: die Anmeldung ist älter als 15 Minuten.',
   herkunft: 'Die Anfrage kam nicht von dieser Seite. Es wurde nichts geändert.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Es wurde nichts geändert; bitte noch einmal von vorn.',

@@ -130,9 +130,9 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       pool,
     });
     const versand = versandMitErfassung();
-    app = buildApp({ nodeEnv: 'test' }, { auth, pool, versand, basisUrl: BASIS_URL });
+    app = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, versand, basisUrl: BASIS_URL });
     appOhneTor = buildApp(
-      { nodeEnv: 'test' },
+      { nodeEnv: 'test', betreiberInstanz: true },
       { auth, pool, versand, basisUrl: BASIS_URL, sitzungLesen: TOR_OFFEN },
     );
 
@@ -534,7 +534,17 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       return ergebnis.rows[0]?.rolle;
     }
 
-    it('bietet dem Betreuer Betriebs-Admin und Mitarbeiter an', async () => {
+    it('bietet dem Betreuer eines Kunden nur den Betriebs-Admin an (COPI-259, F1)', async () => {
+      const kunde = buildApp({ nodeEnv: 'test' }, { auth, pool, versand: versandMitErfassung(), basisUrl: BASIS_URL });
+      const antwort = await kunde.inject({ method: 'GET', url: '/einladung', headers: { cookie: betreuer.cookie } });
+      await kunde.close();
+
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.body).toContain('value="betriebs_admin"');
+      expect(antwort.body).not.toContain('value="betrieb_mitarbeiter"');
+    });
+
+    it('bietet dem Betreuer der Betreiber-Instanz Betriebs-Admin und Mitarbeiter an', async () => {
       const antwort = await app.inject({
         method: 'GET',
         url: '/einladung',

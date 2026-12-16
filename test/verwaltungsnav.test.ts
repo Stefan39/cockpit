@@ -10,7 +10,7 @@ import { buildApp } from '../src/server/app.js';
 
 const MIT_FAKTOR = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
 
-const zugang = (rolle: Rolle): Zugang => ({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1' });
+const zugang = (rolle: Rolle): Zugang => ({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1', betreiberInstanz: true });
 
 function untenListe(html: string): string {
   return /<ul class="hauptnav-liste hauptnav-unten">([^]*?)<\/ul>/.exec(html)?.[1] ?? '';

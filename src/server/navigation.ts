@@ -85,7 +85,7 @@ const GEHOERT_ZU: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Die Rechte, mit denen die Verwaltung etwas anbietet. */
-const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben'];
+const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben', 'betriebs_admins_betreuen'];
 
 /** Ob die Verwaltung dem Konto etwas anbietet (mindestens ein Verwaltungsrecht); sonst gibt es weder Eintrag noch Seite. */
 export function verwaltungSichtbar(zugang: Zugang | undefined): zugang is Zugang {

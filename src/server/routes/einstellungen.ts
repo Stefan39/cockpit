@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, istRolle, ROLLE_BETREUER, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, istRolle, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { BETREUER_ZUGRIFF_STANDARD, BETREUER_ZUGRIFF_STUFEN, BETREUER_ZUGRIFF_TEXT, betreuerZugriffeLesen, type BetreuerZugriffStand } from '../../module/betreuer-zugriff.js';
 import { istBetriebsmodul } from '../../module/block.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
@@ -137,9 +137,12 @@ function zugriffHerkunft(stand: BetreuerZugriffStand, jetzt: Date): string {
   return `${wer}, ${zeitText(stand.am, jetzt)}`;
 }
 
-/** Wer die Seite Betreuung sieht: der Betriebs-Admin (ändert) und der Betreuer (liest) — Link und Seite fragen dasselbe. */
+/**
+ * Wer die Seite Betreuung sieht: wer `betreuer_zugriff_freigeben` hat — der Betriebs-Admin des Kunden und der Betreuer der
+ * Betreiber-Instanz (COPI-259, F1/F2). Der Betreuer eines Kunden sieht „Betrieb und Daten" nicht. Link und Seite fragen dasselbe.
+ */
 export function darfBetreuung(zugang: Zugang | undefined): zugang is Zugang {
-  return zugang !== undefined && (hatRecht(zugang, 'betreuer_zugriff_freigeben') || zugang.rolle === ROLLE_BETREUER);
+  return zugang !== undefined && hatRecht(zugang, 'betreuer_zugriff_freigeben');
 }
 
 /**

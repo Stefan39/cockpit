@@ -20,11 +20,13 @@ const BETRIEB = 'Betrieb und Daten';
 const ERSCHEINUNGSBILD = '/verwaltung/system/erscheinungsbild';
 const UPDATES = '/verwaltung/system/updates';
 const BETREUUNG = '/verwaltung/betrieb/betreuung';
+const BETRIEBS_ADMINS = '/verwaltung/system/betriebs-admins';
 
 describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)', () => {
   let pool: pg.Pool;
   let app: FastifyInstance;
   let rolle: Rolle;
+  let betreiber = false;
 
   const get = (url: string) => app.inject({ method: 'GET', url });
 
@@ -51,7 +53,8 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
     await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     rolle = 'betriebs_admin';
-    const angemeldet = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO });
+    betreiber = false;
+    const angemeldet = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, betreiberInstanz: betreiber });
     app = buildApp(
       { nodeEnv: 'test' },
       {
@@ -70,7 +73,8 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
 
   describe('GET /verwaltung', () => {
     it.each<[Rolle, boolean, boolean]>([
-      ['betreuer', true, true],
+      // Die Betreuung eines Kunden hat „Betrieb und Daten" nicht (COPI-259, F1); der Betriebs-Admin schon.
+      ['betreuer', true, false],
       ['betriebs_admin', true, true],
     ])('zeigt dem %s die Bereiche System (%s) und Betrieb und Daten (%s)', async (r, system, betrieb) => {
       rolle = r;
@@ -98,6 +102,27 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
       for (const href of ['/benutzer', '/einladung', BETREUUNG]) {
         expect(html, href).toContain(`href="${href}"`);
       }
+      expect(html).not.toContain(BETRIEBS_ADMINS);
+    });
+
+    it('zeigt der Betreuung eines Kunden unter System die Betriebs-Admins statt Betrieb und Daten', async () => {
+      rolle = 'betreuer';
+      const html = (await get('/verwaltung')).body;
+
+      expect(html).toContain(`href="${BETRIEBS_ADMINS}"`);
+      for (const href of ['/benutzer', '/einladung', BETREUUNG]) {
+        expect(html, href).not.toContain(`href="${href}"`);
+      }
+    });
+
+    it('zeigt dem Betreuer der Betreiber-Instanz Betrieb und Daten', async () => {
+      rolle = 'betreuer';
+      betreiber = true;
+      const html = (await get('/verwaltung')).body;
+
+      for (const href of ['/benutzer', '/einladung', BETREUUNG, BETRIEBS_ADMINS]) {
+        expect(html, href).toContain(`href="${href}"`);
+      }
     });
 
     it('antwortet dem Mitarbeiter, der nichts verwalten darf, mit der neutralen 404', async () => {
@@ -115,8 +140,11 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
       [UPDATES, 'betreuer', 200],
       [UPDATES, 'betriebs_admin', 200],
       [UPDATES, 'betrieb_mitarbeiter', 404],
-      [BETREUUNG, 'betreuer', 200],
+      [BETREUUNG, 'betreuer', 404],
       [BETREUUNG, 'betriebs_admin', 200],
+      [BETRIEBS_ADMINS, 'betreuer', 200],
+      [BETRIEBS_ADMINS, 'betriebs_admin', 404],
+      [BETRIEBS_ADMINS, 'betrieb_mitarbeiter', 404],
       [BETREUUNG, 'betrieb_mitarbeiter', 404],
       ['/konto', 'betreuer', 200],
       ['/konto', 'betriebs_admin', 200],
@@ -145,16 +173,18 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
       expect((await get(UPDATES)).body).toContain('aria-label="Zurück zu Verwaltung"');
     });
 
-    it('Betreuung: der Betriebs-Admin ändert, der Betreuer sieht nur den Stand', async () => {
+    it('Betreuung: der Betriebs-Admin ändert; der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz schon', async () => {
       await navModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin');
 
       const admin = (await get(BETREUUNG)).body;
       expect(admin).toContain('action="/einstellungen/betreuer-zugriff"');
 
       rolle = 'betreuer';
-      const betreuer = (await get(BETREUUNG)).body;
-      expect(betreuer).toContain('lager');
-      expect(betreuer).not.toContain('action="/einstellungen/betreuer-zugriff"');
+      expect((await get(BETREUUNG)).statusCode).toBe(404);
+      betreiber = true;
+      const betreiberSicht = (await get(BETREUUNG)).body;
+      expect(betreiberSicht).toContain('lager');
+      expect(betreiberSicht).toContain('action="/einstellungen/betreuer-zugriff"');
     });
 
     it('Erscheinungsbild: das App-Symbol mit Zurück-Link in die Verwaltung', async () => {

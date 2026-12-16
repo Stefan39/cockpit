@@ -93,11 +93,11 @@ describe.skipIf(!datenbankUrl)('E-Mail-Adresse ändern mit echten Sitzungen (ech
     await pool.query('DELETE FROM cockpit.einladung');
     await kontenLoeschen(pool);
     auth = erzeugeAuth({ databaseUrl: datenbankUrl ?? '', basisUrl: BASIS_URL, secret: 'test-geheimnis-mit-mehr-als-32-zeichen-laenge', pool });
-    app = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, versand: versandMitErfassung() });
-    ohneVersand = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
-    mitDefektemVersand = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, versand: DEFEKT });
-    ohneHinweis = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, versand: nurErsteMail() });
-    einrichtung = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
+    app = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL, versand: versandMitErfassung() });
+    ohneVersand = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
+    mitDefektemVersand = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL, versand: DEFEKT });
+    ohneHinweis = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL, versand: nurErsteMail() });
+    einrichtung = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
     await app.ready();
     const rollen: Record<Wer, Rolle> = { betreuer: 'betreuer', admin: 'betriebs_admin', mitarbeiter: 'betrieb_mitarbeiter' };
     for (const wer of Object.keys(cookies) as Wer[]) {

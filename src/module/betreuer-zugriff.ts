@@ -9,7 +9,7 @@
  *
  * Module mit `art: betrieb` (Server-Zustand, KI-Verbrauch) betrifft das nicht; der Betreuer sieht sie immer
  * (`sichtbarkeit.ts`). Gesetzt wird über die Einstellungen (nur Recht `betreuer_zugriff_freigeben`, also nie der
- * Betreuer selbst) oder über das Server-Kommando `modul-freigabe` für eine Instanz ohne Kunden-Admin (Stefans eigene).
+ * Betreuer selbst) oder, auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`, COPI-259), durch den Betreuer selbst; das Kommando `modul-freigabe` entfällt.
  * Jede Änderung ist eine neue Zeile (Migration 0048, nur anhängen) und ein Protokolleintrag in derselben Transaktion.
  */
 import type pg from 'pg';
