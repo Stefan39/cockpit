@@ -16,8 +16,18 @@ const LESEND = new Set(['GET', 'HEAD']);
 
 /** Die schreibenden Wege, die in der Vorschau gelten: Beenden, Abmelden und Better Auth. */
 export function vorschauAusnahme(pfad: string): boolean {
+  // Der rohe Pfad, wie der Router ihn sieht: nichts wird normalisiert, und was nach Umweg aussieht (`..`, `%`, `\\`), gilt nicht als Ausnahme.
+  if (/\.\.|%|\\/.test(pfad)) {
+    return false;
+  }
   return pfad === VORSCHAU_BEENDEN_PFAD || pfad === '/abmelden' || pfad.startsWith('/api/auth/');
 }
+
+/** Der Pfad der Anfrage ohne Abfrage, roh. */
+const rohPfad = (url: string): string => url.split('?', 1)[0] ?? '';
+
+/** Abmelden und Better Auth beenden die Ansicht mit: eine neue Sitzung setzt sie nicht fort. */
+const BEENDET_VORSCHAU = (pfad: string): boolean => pfad === '/abmelden' || pfad.startsWith('/api/auth/');
 
 /** `zugangLesen` muss der Leser mit der Schicht der Ansicht sein; sonst gibt es keine Vorschau, die zu sperren wäre. */
 export function registriereVorschauSperre(app: FastifyInstance, zugangLesen: ZugangLesen): void {
@@ -32,8 +42,14 @@ export function registriereVorschauSperre(app: FastifyInstance, zugangLesen: Zug
       }
       return;
     }
-    const pfad = new URL(request.url, 'http://cockpit.invalid').pathname;
-    if (LESEND.has(request.method) || vorschauAusnahme(pfad)) {
+    const pfad = rohPfad(request.url);
+    if (LESEND.has(request.method)) {
+      return;
+    }
+    if (vorschauAusnahme(pfad)) {
+      if (BEENDET_VORSCHAU(pfad)) {
+        reply.header('set-cookie', VORSCHAU_COOKIE_LOESCHEN);
+      }
       return;
     }
     request.log.warn('Vorschau: schreibende Anfrage abgewiesen');

@@ -18,6 +18,7 @@ import {
   zielAlsText,
   type VorschauZiel,
 } from '../src/auth/vorschau.js';
+import { modulZugriffErlaubt } from '../src/module/sichtbarkeit.js';
 import { buildApp } from '../src/server/app.js';
 import { navigationFuerZugang } from '../src/server/navigation.js';
 
@@ -157,6 +158,19 @@ describe('vorschauZugang', () => {
     expect(ansicht.rolle).toBe('betrieb_mitarbeiter');
     expect(ansicht.rechte?.has('einladen')).toBe(true);
     expect(ansicht.rechte?.has('rohbefunde_sehen')).toBe(false);
+  });
+});
+
+describe('Modulgrenze', () => {
+  const nurMitarbeiter = { kennung: 'nurma', block: { rollen: ['betrieb_mitarbeiter'], art: 'fach' }, betreuerZugriff: 'aus' } as unknown as Parameters<typeof modulZugriffErlaubt>[1];
+
+  it('verbirgt in der Ansicht ein Modul, das die Person selbst nicht sieht, auch wenn die Rolle es nennt', () => {
+    const admin = zugangMit('betriebs_admin');
+    const ansicht = vorschauZugang(admin, sichtGrundrolle('betrieb_mitarbeiter'), new Set());
+
+    expect(modulZugriffErlaubt(ansicht, nurMitarbeiter)).toBe(false);
+    expect(modulZugriffErlaubt({ ...ansicht, modulGrenze: new Set(['nurma']) }, nurMitarbeiter)).toBe(true);
+    expect(modulZugriffErlaubt(zugangMit('betrieb_mitarbeiter'), nurMitarbeiter)).toBe(true);
   });
 });
 

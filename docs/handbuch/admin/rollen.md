@@ -96,9 +96,11 @@ und dem Knopf **Beenden** steht dann auf jeder Seite.
   `HttpOnly`, `SameSite=Lax`) hält das Ziel. Ein abgelaufenes, verändertes oder fremdes Cookie gilt nicht und wird gelöscht.
   Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403`, noch bevor ein Handler läuft, auch an Erweiterungen
   und an `/benutzer/:id/…`; es wird nichts geschrieben. Ausgenommen sind nur `POST /vorschau/beenden`, `/abmelden` und Better
-  Auth (`/api/auth/…`).
+  Auth (`/api/auth/…`); Abmelden und Better Auth beenden die Ansicht dabei mit. Geprüft wird der rohe Pfad der Anfrage, ohne
+  Normalisierung: ein Umweg wie `/api/auth/../x` gilt nie als Ausnahme. Auch Lesemarken (Chat, Meldungen, Postfächer) setzt die
+  Ansicht nicht.
 - **Nie mehr als die eigenen Rechte.** Die Ansicht zeigt die Rechte der Rolle, geschnitten mit den eigenen, und Module nur,
-  wenn die Person sie selbst sehen darf. Als Grundrolle wählbar ist höchstens die eigene Stufe; „Betreuer" ist nie ein Ziel.
+  wenn die Person sie selbst sehen darf (Obergrenze `modulGrenze` in `modulZugriffErlaubt`, auch wenn die Rolle ein Modul nennt). Als Grundrolle wählbar ist höchstens die eigene Stufe; „Betreuer" ist nie ein Ziel.
 - **Die Betreuung bleibt Betreuung.** Auch als Rolle mit Fachmodul sieht sie ein Fachmodul nur mit der Freigabe des Kunden
   (`betreuer_zugriff_freigeben`), in Navigation, Widgets, Modulseite und per direkter Adresse.
 - Beginnen und Beenden schreiben keinen Protokolleintrag: die Ansicht ändert nichts und gibt nichts frei.

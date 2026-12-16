@@ -22,6 +22,9 @@ export function modulZugriffErlaubt(zugang: Zugang | undefined, modul: Sichtbare
   if (!angemeldetMitFaktor(zugang)) {
     return false;
   }
+  if (zugang.modulGrenze?.has(modul.kennung) === false) {
+    return false;
+  }
   if (zugang.rolle === ROLLE_BETREUER) {
     return istBetriebsmodul(modul.block) || modul.betreuerZugriff !== 'aus';
   }

@@ -10,6 +10,7 @@
  *     sie nicht höher ist als ihre eigene.
  *   * Gesperrt wird in `server/vorschau-sperre.ts`: jede Anfrage außer GET/HEAD (Review Focus 4).
  */
+import { createHmac, randomBytes } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { registryJeAnfrage } from '../server/registry-je-anfrage.js';
@@ -57,6 +58,11 @@ export function zielAusText(wert: unknown): VorschauZiel | undefined {
   }
   const nummer = ZIEL_EIGENE.exec(wert)?.[1];
   return nummer === undefined ? undefined : { art: 'eigene', rolleId: Number(nummer) };
+}
+
+/** Der Schlüssel der Ansicht, abgeleitet vom Geheimnis der Instanz (Domänentrennung: nie der rohe Wert); ohne Geheimnis einer nur dieses Prozesses. */
+export function vorschauGeheimnisAbleiten(geheimnis: string | undefined): string {
+  return createHmac('sha256', geheimnis || randomBytes(32)).update('cockpit-vorschau').digest('hex');
 }
 
 const schluessel = (geheimnis: string): Uint8Array => Buffer.from(geheimnis, 'utf8');
@@ -158,6 +164,7 @@ export function vorschauZugang(zugang: Zugang, sicht: VorschauSicht, sichtbar: R
     rechte: new Set([...sicht.rechte].filter((recht) => eigeneRechte.has(recht))),
     eigeneModule: new Set(betreuer ? [] : [...sicht.module].filter((kennung) => sichtbar.has(kennung))),
     vorschau: { name: sicht.name },
+    modulGrenze: sichtbar,
   };
 }
 

@@ -150,6 +150,11 @@ export interface Zugang {
    * ist nur lesend (Haken `server/vorschau-sperre.ts`). Ohne Angabe: keine Vorschau.
    */
   readonly vorschau?: { readonly name: string };
+  /**
+   * Nur in der Ansicht als Rolle: die Module, die die Person selbst sehen darf. Obergrenze für `modulZugriffErlaubt`: die Ansicht
+   * zeigt nie ein Modul, das die Person ohne sie nicht sähe, auch wenn die Rolle der Ansicht es nennt.
+   */
+  readonly modulGrenze?: ReadonlySet<string>;
 }
 
 /** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel. */

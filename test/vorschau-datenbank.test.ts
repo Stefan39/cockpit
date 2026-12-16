@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { eigeneRolleAnlegen } from '../src/auth/eigene-rollen-speicher.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
-import { VORSCHAU_COOKIE, vorschauCookieBauen, type VorschauZiel } from '../src/auth/vorschau.js';
+import { VORSCHAU_COOKIE, vorschauCookieBauen, vorschauGeheimnisAbleiten, type VorschauZiel } from '../src/auth/vorschau.js';
 import { buildApp } from '../src/server/app.js';
 import { vorschauAusnahme } from '../src/server/vorschau-sperre.js';
 import { betreuerZugriffeAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, navModulEinfuegen, protokollMarke, protokollSeit } from './hilfen.js';
@@ -21,7 +21,9 @@ const PASSWORT = 'ein-ausreichend-langes-passwort';
 const BASIS_URL = 'http://localhost:3000';
 const HERKUNFT = { host: 'localhost:3000', origin: BASIS_URL };
 const GEHEIMNIS = 'test-geheimnis-mit-mehr-als-32-zeichen-laenge';
+const VORSCHAU_SCHLUESSEL = vorschauGeheimnisAbleiten(GEHEIMNIS);
 const SEITE = '/verwaltung/system/rollen';
+const MODUL_MANIFEST = { widgets: [{ kennung: 'liste', titel: 'Liste', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_nav_test' } }] };
 const MITARBEITER: VorschauZiel = { art: 'grundrolle', rolle: 'betrieb_mitarbeiter' };
 const ADMIN: VorschauZiel = { art: 'grundrolle', rolle: 'betriebs_admin' };
 
@@ -41,7 +43,7 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
     app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...herkunft, ...kopf(wer, vorschau) }, payload: formular(felder) });
   const anzahl = async (tabelle: string) => (await pool.query(`SELECT 1 FROM cockpit.${tabelle}`)).rowCount;
   /** Ein Cookie, wie die Route es ausstellt, für ein Ziel und ein Konto zu einer Zeit. */
-  const cookieFuer = (wer: Wer, ziel: VorschauZiel, zeit = new Date()) => vorschauCookieBauen(ziel, ids[wer], GEHEIMNIS, zeit);
+  const cookieFuer = (wer: Wer, ziel: VorschauZiel, zeit = new Date()) => vorschauCookieBauen(ziel, ids[wer], VORSCHAU_SCHLUESSEL, zeit);
   const loeschtCookie = (antwort: { headers: Record<string, unknown> }) => [antwort.headers['set-cookie']].flat().some((kopfzeile) => typeof kopfzeile === 'string' && kopfzeile.startsWith(`${VORSCHAU_COOKIE}=;`));
 
   beforeAll(async () => {
@@ -75,7 +77,9 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
     await pool.query(
       `INSERT INTO cockpit."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", rolle, aktiviert_am) VALUES ('ziel-mitarbeiter', 'Ziel', 'ziel@example.org', true, now(), now(), 'betrieb_mitarbeiter', now())`,
     );
-    await navModulEinfuegen(pool, 'akquise', 'fach', 'betriebs_admin', 'fachlich', true);
+    await navModulEinfuegen(pool, 'akquise', 'fach', 'betriebs_admin', 'fachlich', true, false, MODUL_MANIFEST);
+    await navModulEinfuegen(pool, 'nurma', 'fach', 'betrieb_mitarbeiter', 'fachlich', true, false, MODUL_MANIFEST);
+    await pool.query('DELETE FROM cockpit.posteingang_stand');
     await pool.query(`UPDATE cockpit.session SET "createdAt" = now()`);
   });
 
@@ -137,7 +141,37 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
 
     it('lässt Beenden, Abmelden und Better Auth als einzige schreibende Wege zu', () => {
       expect(['/vorschau/beenden', '/abmelden', '/api/auth/sign-out'].every(vorschauAusnahme)).toBe(true);
-      expect(['/vorschau', '/dashboard', '/benutzer/x/bestaetigen', '/vorschau/beenden/', '/api/authx', '//abmelden'].some(vorschauAusnahme)).toBe(false);
+      expect(['/vorschau', '/dashboard', '/benutzer/x/bestaetigen', '/vorschau/beenden/', '/api/authx', '//abmelden', '//x/api/auth/y', '/vorschau/beenden/../x', '/api/auth/../dashboard', '/api%2Fauth/x', '/vorschau%2Fbeenden', '/api/auth/%2e%2e/x', '/abmelden\\x'].some(vorschauAusnahme)).toBe(false);
+    });
+
+    it('beendet die Vorschau mit dem Abmelden: das Cookie wird gelöscht, eine neue Sitzung setzt sie nicht fort', async () => {
+      const konto = await kontoEinrichten(einrichtung, auth, { email: 'abmelder@example.org', passwort: PASSWORT, name: 'Abmelder', mitZweitemFaktor: true });
+      await pool.query('UPDATE cockpit."user" SET rolle = $2 WHERE id = $1', [konto.id, 'betriebs_admin']);
+      const vorschau = vorschauCookieBauen(MITARBEITER, konto.id, VORSCHAU_SCHLUESSEL, new Date());
+
+      const antwort = await app.inject({ method: 'POST', url: '/abmelden', headers: { ...FORMULAR_KOPF, ...HERKUNFT, cookie: `${konto.cookie}; ${VORSCHAU_COOKIE}=${vorschau}` } });
+
+      expect(antwort.statusCode).toBe(303);
+      expect(loeschtCookie(antwort)).toBe(true);
+    });
+
+    it('lässt rohe Umweg-Pfade nicht als Ausnahme durch', async () => {
+      for (const url of ['//x/api/auth/y', '/vorschau/beenden/../dashboard', '/api/auth/../dashboard']) {
+        const antwort = await app.inject({ method: 'POST', url, headers: { ...HERKUNFT, ...kopf('admin', cookieFuer('admin', ADMIN)) } });
+        // Das Tor antwortet auf manche dieser Pfade selbst (neutrale 404); entscheidend ist: nie ein Handler, nie eine Ausnahme.
+        expect([403, 404], url).toContain(antwort.statusCode);
+      }
+    });
+
+    it('schreibt beim Ansehen keine Lesemarken unter dem echten Konto', async () => {
+      const alt = new Date('2026-01-01T00:00:00Z');
+      await pool.query(`INSERT INTO cockpit.posteingang_stand (benutzer_id, quelle, gelesen_bis) VALUES ($1, 'meldungen', $2)`, [ids.admin, alt]);
+      const stand = async () => (await pool.query<{ gelesen_bis: Date }>(`SELECT gelesen_bis FROM cockpit.posteingang_stand WHERE benutzer_id = $1 AND quelle = 'meldungen'`, [ids.admin])).rows[0]?.gelesen_bis.getTime();
+
+      await seite('admin', '/meldungen', cookieFuer('admin', ADMIN));
+      expect(await stand()).toBe(alt.getTime());
+      await seite('admin', '/meldungen');
+      expect(await stand()).toBeGreaterThan(alt.getTime());
     });
 
     it('legt nichts im Protokoll ab', async () => {
@@ -222,6 +256,23 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
       expect((await seite('admin', '/module/geheim', cookieFuer('admin', { art: 'eigene', rolleId: fremd }))).statusCode, 'die Rolle zeigt kein Modul, das die Person nicht sieht').toBe(404);
     });
 
+    it('zeigt nie ein Modul, das die Person selbst nicht sieht, auch wenn die Rolle es nennt (Modulgrenze)', async () => {
+      const mitarbeiter = cookieFuer('admin', MITARBEITER);
+      const eigene = await eigeneRolleAnlegen(pool, { name: 'Nur Ma', rechte: [], module: ['nurma'], von: ids.betreuer });
+      const alsRolle = cookieFuer('admin', { art: 'eigene', rolleId: eigene });
+
+      // Kontrolle: ein echter Mitarbeiter sieht das Modul, der Betriebs-Admin ohne Vorschau nicht.
+      expect((await seite('mitarbeiter', '/module/nurma')).statusCode).toBe(200);
+      expect((await seite('mitarbeiter', '/widget/nurma.liste')).statusCode).toBe(200);
+      expect((await seite('admin', '/module/nurma')).statusCode).toBe(404);
+      for (const vorschau of [mitarbeiter, alsRolle]) {
+        expect((await seite('admin', '/module/nurma', vorschau)).statusCode, vorschau).toBe(404);
+        expect((await seite('admin', '/widget/nurma.liste', vorschau)).statusCode, vorschau).toBe(404);
+        expect((await seite('admin', '/', vorschau)).body, vorschau).not.toContain('href="/module/nurma"');
+        expect((await seite('admin', '/module', vorschau)).body, vorschau).not.toContain('nurma');
+      }
+    });
+
     it('lässt einen Betreuer als Rolle mit Fachmodul das Fachmodul ohne Freigabe nicht sehen (Review Focus 2)', async () => {
       const id = await eigeneRolleAnlegen(pool, { name: 'Vertrieb', rechte: [], module: ['akquise'], von: ids.betreuer });
       const faelle = [cookieFuer('betreuer', { art: 'eigene', rolleId: id }), cookieFuer('betreuer', ADMIN), cookieFuer('betreuer', MITARBEITER)];
@@ -231,6 +282,7 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
         expect(antwort.statusCode, vorschau).toBe(404);
         expect((await seite('betreuer', '/', vorschau)).body, vorschau).not.toContain('href="/module/akquise"');
         expect((await seite('betreuer', '/module', vorschau)).body, vorschau).not.toContain('akquise');
+        expect((await seite('betreuer', '/widget/akquise.liste', vorschau)).statusCode, vorschau).toBe(404);
       }
       expect((await seite('betreuer', '/', faelle[0])).body).toContain('/vorschau/beenden');
     });

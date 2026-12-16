@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
@@ -36,7 +35,7 @@ import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-ad
 import { registriereVerwaltungRollenRouten } from './routes/verwaltung-rollen.js';
 import { registriereVorschauRouten } from './routes/vorschau.js';
 import { registriereVorschauSperre } from './vorschau-sperre.js';
-import { zugangLesenMitVorschau } from '../auth/vorschau.js';
+import { vorschauGeheimnisAbleiten, zugangLesenMitVorschau } from '../auth/vorschau.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
 import { registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
@@ -307,8 +306,8 @@ export function buildApp(
   // Nur der selbst gebaute Zugangsleser bekommt `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und den Posteingang
   // (COPI-112) ergänzt: ein von außen gereichter (die meisten Tests) bleibt unverändert.
   // Die Ansicht als Rolle (COPI-259, E6) sitzt hinter der Rollen- und Vertretungsschicht und vor allem, was auf Rechten aufbaut. Ihr HMAC
-  // nutzt `BETTER_AUTH_SECRET`, sonst ein Schlüssel nur dieses Prozesses (dann gilt ein Cookie nach einem Neustart nicht mehr).
-  const vorschauGeheimnis = env.authSecret ?? randomBytes(32).toString('hex');
+  // leitet seinen Schlüssel aus `BETTER_AUTH_SECRET` ab (nie der rohe Wert), sonst gilt ein Schlüssel nur dieses Prozesses (dann gilt ein Cookie nach einem Neustart nicht mehr).
+  const vorschauGeheimnis = vorschauGeheimnisAbleiten(env.authSecret);
   const zugangLesenVorschau =
     !abhaengigkeiten.zugangLesen && auth && pool
       ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, vorschauGeheimnis, jetzt)
