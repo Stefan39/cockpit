@@ -5,7 +5,7 @@
 import type pg from 'pg';
 import { registryLesen } from '../module/manifest/registry.js';
 import { ROLLE_BETREUER, type Zugang } from './berechtigung.js';
-import { sichtbareModulKennungen, vergebenErlaubt } from './eigene-rollen.js';
+import { sichtbareModulKennungen, vergebenErlaubt, wirksameRolle } from './eigene-rollen.js';
 import { eigeneRollenLesen, kontoRollenLesen } from './eigene-rollen-speicher.js';
 
 export interface EigeneRollenAnsicht {
@@ -23,7 +23,7 @@ export async function eigeneRollenAnsicht(pool: pg.Pool, handelnder: Zugang, kon
   const vorhanden = new Set(hat.map((rolle) => rolle.id));
   const ansicht: EigeneRollenAnsicht = {
     zugewiesen: hat.map(({ id, name }) => ({ id, name })),
-    verfuegbar: alle.filter((rolle) => !vorhanden.has(rolle.id) && vergebenErlaubt(rolle, handelnder, sichtbar)).map(({ id, name }) => ({ id, name })),
+    verfuegbar: alle.filter((rolle) => !vorhanden.has(rolle.id) && vergebenErlaubt(wirksameRolle(rolle, stand), handelnder, sichtbar)).map(({ id, name }) => ({ id, name })),
   };
   return ansicht.zugewiesen.length + ansicht.verfuegbar.length === 0 ? undefined : ansicht;
 }

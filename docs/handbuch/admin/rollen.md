@@ -63,10 +63,12 @@ Ein Bündel enthält:
 Rechtemenge, jedes Modul in dem, was er sehen darf). Wer eine Rolle vergibt, darf sie nur vergeben, wenn er alle ihre
 Rechte und Module selbst hat. Verstößt ein Formular dagegen, auch ein manipuliertes, antwortet die Seite mit `422` und
 schreibt nichts. Eine Rolle mit Rechten, die man selbst nicht hat, lässt sich weder ändern noch löschen; das Formular
-erscheint dann gar nicht erst.
+erscheint dann gar nicht erst. Module (und ihre Modulrechte), die nicht mehr aktiv sind, gewähren nichts und blockieren
+nichts: die Rolle bleibt änderbar, löschbar und vergebbar; beim nächsten Speichern fallen sie weg.
 
 **Der Betreuer bekommt nie eine eigene Rolle** (Trigger `konto_eigene_rolle_kein_betreuer` in der Datenbank, zusätzlich im
-Code): er erreicht Fachmodule nur über die Freigabe des Kunden (`betreuer_zugriff_freigeben`), nie über ein Bündel.
+Code). Bei der Betreuer-Übergabe werden die offenen eigenen Rollen des Zielkontos vorher entzogen (Protokoll
+`eigene_rolle_entzogen`); ein Trigger auf `user` verhindert die Beförderung, solange noch eine offen ist: er erreicht Fachmodule nur über die Freigabe des Kunden (`betreuer_zugriff_freigeben`), nie über ein Bündel.
 
 Gespeichert wird nur angehängt (Migration `0065`): `eigene_rolle`, `eigene_rolle_stand` (Name, Rechte, Module; die jüngste
 Zeile gilt) und `konto_eigene_rolle` (Vergabe, einmal entziehbar). Löschen markiert nur; eine gelöschte Rolle und eine

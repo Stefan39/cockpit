@@ -149,6 +149,20 @@ export async function kontoRolleEntziehen(pool: pg.Pool, benutzerId: string, rol
   return entzogen === true;
 }
 
+/**
+ * Entzieht einem Konto alle offenen eigenen Rollen, in der Transaktion der Betreuer-Übergabe (ein Betreuer hat nie eine).
+ * `entzogenVon` muss ein Konto sein (Fremdschlüssel); `akteur` ist der Handelnde der Übergabe (auch `konsole`).
+ */
+export async function eigeneRollenEntziehenFuerUebergabe(client: pg.PoolClient, benutzerId: string, akteur: string, entzogenVon: string): Promise<void> {
+  const entzogen = await client.query<{ rolle_id: string }>(
+    'UPDATE cockpit.konto_eigene_rolle SET entzogen_am = now(), entzogen_von = $2 WHERE benutzer_id = $1 AND entzogen_am IS NULL RETURNING rolle_id',
+    [benutzerId, entzogenVon],
+  );
+  for (const zeile of entzogen.rows) {
+    await protokollieren(client, 'eigene_rolle_entzogen', akteur, { rolle_id: Number(zeile.rolle_id) }, benutzerId);
+  }
+}
+
 /** Je Anfrage höchstens einmal lesen: mehrere Zugangsleser-Aufrufe derselben Anfrage teilen sich die Abfrage. */
 const abfragen = new WeakMap<FastifyRequest, { readonly benutzerId: string; readonly rollen: Promise<readonly EigeneRolle[]> }>();
 
@@ -177,10 +191,12 @@ export function zugangLesenMitEigenenRollen(basis: ZugangLesen, pool: pg.Pool): 
     if (rollen.length === 0) {
       return zugang;
     }
+    // Erweitert, was ankommt (Vereinigung), statt aus der Rolle neu zu rechnen: spätere Schichten (Vertretung, Vorschau) bauen darauf auf.
+    const eigene = rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true, zusatz: kernRechteAus(rollen) });
     return {
       ...zugang,
-      rechte: rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true, zusatz: kernRechteAus(rollen) }),
-      eigeneModule: moduleAus(rollen),
+      rechte: new Set([...(zugang.rechte ?? []), ...eigene]),
+      eigeneModule: new Set([...(zugang.eigeneModule ?? []), ...moduleAus(rollen)]),
     };
   };
 }

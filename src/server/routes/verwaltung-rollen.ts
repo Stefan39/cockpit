@@ -26,6 +26,7 @@ import {
   type BuendelFehler,
   type EigeneRolle,
   type RechteKatalog,
+  wirksameRolle,
 } from '../../auth/eigene-rollen.js';
 import { eigeneRolleAnlegen, eigeneRolleLoeschen, eigeneRolleSpeichern, eigeneRollenLesen } from '../../auth/eigene-rollen-speicher.js';
 import { registryLesen, type RegistryStand } from '../../module/manifest/registry.js';
@@ -133,7 +134,7 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
   ): Promise<FastifyReply> {
     const stand = await registryLesen(pool);
     const katalog = katalogFuer(stand, zugang);
-    const aenderbar = buendelPruefen(rolle, zugang, katalog).ok;
+    const aenderbar = buendelPruefen(wirksameRolle(rolle, stand), zugang, katalog).ok;
     const html = await app.render('verwaltung-system-rolle.eta', {
       titel: rolle.id === undefined ? 'Neue Rolle' : 'Rolle bearbeiten',
       nav: nav(zugang),
@@ -175,9 +176,10 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
     if (typeof eingabe === 'string') {
       return formularSenden(reply, zugang, vorlage, 422, MELDUNGEN[eingabe]);
     }
-    const katalog = katalogFuer(await registryLesen(pool), zugang);
+    const stand = await registryLesen(pool);
+    const katalog = katalogFuer(stand, zugang);
     // Eine bestehende Rolle mit fremden Rechten darf der Handelnde auch dann nicht überschreiben, wenn sein Formular sauber ist.
-    const bisher = vorhandene === undefined ? { ok: true as const } : buendelPruefen(vorhandene, zugang, katalog);
+    const bisher = vorhandene === undefined ? { ok: true as const } : buendelPruefen(wirksameRolle(vorhandene, stand), zugang, katalog);
     const pruefung = bisher.ok ? buendelPruefen(eingabe, zugang, katalog) : { ok: false as const, grund: 'nicht-aenderbar' as const };
     if (!pruefung.ok) {
       return formularSenden(reply, zugang, vorlage, 422, MELDUNGEN[pruefung.grund]);
@@ -217,7 +219,8 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
     if (rolle === undefined) {
       return nichtGefunden(app, reply);
     }
-    if (!buendelPruefen(rolle, zugang, katalogFuer(await registryLesen(pool), zugang)).ok) {
+    const stand = await registryLesen(pool);
+    if (!buendelPruefen(wirksameRolle(rolle, stand), zugang, katalogFuer(stand, zugang)).ok) {
       return formularSenden(reply, zugang, rolle, 422, MELDUNGEN['nicht-aenderbar']);
     }
     await eigeneRolleLoeschen(pool, rolle.id, konto);

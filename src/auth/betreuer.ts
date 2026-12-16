@@ -24,6 +24,7 @@ import {
   ROLLE_DEFAULT,
   type VergebbareRolle,
 } from './berechtigung.js';
+import { eigeneRollenEntziehenFuerUebergabe } from './eigene-rollen-speicher.js';
 import { protokollSchreiben } from './protokoll.js';
 
 /**
@@ -120,6 +121,9 @@ export async function betreuerUebergeben(
         'Das Zielkonto braucht einen aktiven zweiten Faktor, bevor es Betreuer werden kann.',
       );
     }
+
+    // Ein Betreuer hat nie eine eigene Rolle (COPI-259): offene Vergaben des Zielkontos werden vorher entzogen.
+    await eigeneRollenEntziehenFuerUebergabe(client, auftrag.an, auftrag.akteur ?? 'konsole', von ?? auftrag.an);
 
     // Erst herabstufen, dann befördern: der Index prüft sofort.
     if (von !== undefined) {

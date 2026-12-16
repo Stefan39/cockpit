@@ -16,7 +16,7 @@ import { hatRecht, ROLLE_BETREUER, type Zugang, type ZugangLesen } from '../../a
 import { erlaubteAktionen, frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import type { KontoDaten } from '../../auth/benutzer-liste.js';
-import { sichtbareModulKennungen, vergebenErlaubt } from '../../auth/eigene-rollen.js';
+import { sichtbareModulKennungen, vergebenErlaubt, wirksameRolle } from '../../auth/eigene-rollen.js';
 import { eigeneRollenLesen, kontoRolleEntziehen, kontoRolleVergeben } from '../../auth/eigene-rollen-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { registryLesen } from '../../module/manifest/registry.js';
@@ -102,8 +102,8 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
       reply,
       async ({ zugang, konto, pfad }, rolleId, akteur) => {
         const rolle = (await eigeneRollenLesen(pool)).find((kandidat) => kandidat.id === rolleId);
-        const sichtbar = sichtbareModulKennungen(await registryLesen(pool), zugang);
-        if (rolle === undefined || !vergebenErlaubt(rolle, zugang, sichtbar)) {
+        const stand = await registryLesen(pool);
+        if (rolle === undefined || !vergebenErlaubt(wirksameRolle(rolle, stand), zugang, sichtbareModulKennungen(stand, zugang))) {
           return hinweis(reply, zugang, 422, UNGEEIGNET, pfad);
         }
         await kontoRolleVergeben(pool, konto.id, rolleId, akteur);

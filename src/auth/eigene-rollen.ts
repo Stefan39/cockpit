@@ -98,6 +98,19 @@ export function buendelPruefen(eingabe: { readonly rechte: readonly string[]; re
   return eingabe.module.every((kennung) => bekannteModule.has(kennung)) ? { ok: true } : { ok: false, grund: 'unbekannt' };
 }
 
+/**
+ * Was von einer Rolle wirkt: Module und Modulrechte eines Moduls, das nicht (mehr) aktiv ist, gewähren nichts und blockieren
+ * deshalb weder das Ändern, Löschen noch Vergeben der Rolle. Beim Speichern fallen sie weg: das Formular zeigt sie nicht.
+ */
+export function wirksameRolle<T extends { readonly rechte: readonly string[]; readonly module: readonly string[] }>(rolle: T, stand: RegistryStand): T {
+  const aktiv = new Set(stand.module.map((modul) => modul.kennung));
+  return {
+    ...rolle,
+    rechte: rolle.rechte.filter((recht) => istKernRecht(recht) || aktiv.has(modulVon(recht))),
+    module: rolle.module.filter((kennung) => aktiv.has(kennung)),
+  };
+}
+
 /** Das Modul eines Modulrechts `<modul>.<recht>`. */
 function modulVon(recht: string): string {
   return recht.split('.')[0] ?? recht;

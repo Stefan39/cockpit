@@ -10,8 +10,8 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle } from '../src/auth/berechtigung.js';
-import { zugangLesenMitEigenenRollen } from '../src/auth/eigene-rollen-speicher.js';
-import { eigeneRolleAnlegen, kontoRollenLesen } from '../src/auth/eigene-rollen-speicher.js';
+import { betreuerUebergeben } from '../src/auth/betreuer.js';
+import { eigeneRolleAnlegen, kontoRollenLesen, zugangLesenMitEigenenRollen } from '../src/auth/eigene-rollen-speicher.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerZugriffeAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, navModulEinfuegen, protokollMarke, protokollSeit } from './hilfen.js';
@@ -170,6 +170,18 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
       expect((await pool.query('SELECT 1 FROM cockpit.eigene_rolle WHERE geloescht_am IS NOT NULL')).rowCount).toBe(0);
     });
 
+    it('lässt eine Rolle mit einem nicht mehr aktiven Modul änderbar, löschbar und vergebbar; beim Speichern fällt das Modul weg', async () => {
+      const id = await rolleDirekt('Vertrieb', ['einladen', 'akquise.lesen'], ['akquise']);
+      await pool.query(`UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = 'akquise'`);
+
+      expect((await seite('admin', `${SEITE}/${id}`)).body).toContain('<form method="post" action="/verwaltung/system/rollen');
+      expect((await vergebenAn('admin', 'ziel-mitarbeiter', id)).statusCode).toBe(303);
+      expect((await senden('admin', `${SEITE}/${id}`, { name: 'Vertrieb', recht: 'chat_nutzen' })).statusCode).toBe(303);
+      const stand = (await pool.query<{ rechte: string[]; module: string[] }>('SELECT rechte, module FROM cockpit.eigene_rolle_stand ORDER BY id DESC LIMIT 1')).rows[0];
+      expect(stand).toEqual({ rechte: ['chat_nutzen'], module: [] });
+      expect((await senden('admin', `${SEITE}/${id}/loeschen`)).statusCode).toBe(303);
+    });
+
     it('löscht eine Rolle nur als Markierung und nimmt sie damit allen', async () => {
       const id = await rolleDirekt('Vertrieb', ['chat_nutzen']);
       await pool.query(`INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von) VALUES ($1, $2, $3)`, [ids.mitarbeiter, id, ids.admin]);
@@ -181,8 +193,10 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
     });
   });
 
+  const vergebenAn = (wer: Wer, ziel: string, rolle: number | string, kopf: Record<string, string> = HERKUNFT) => senden(wer, `/benutzer/${ziel}/rollen/vergeben`, { rolle: String(rolle) }, kopf);
+
   describe('Vergeben und Entziehen am Konto', () => {
-    const vergeben = (wer: Wer, ziel: string, rolle: number | string, kopf: Record<string, string> = HERKUNFT) => senden(wer, `/benutzer/${ziel}/rollen/vergeben`, { rolle: String(rolle) }, kopf);
+    const vergeben = vergebenAn;
 
     it('vergibt und entzieht eine Rolle, zeigt sie auf der Seite des Kontos und protokolliert beides', async () => {
       const id = await rolleDirekt('Vertrieb', ['chat_nutzen']);
@@ -283,13 +297,67 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
       expect(zugang.eigeneModule?.has('akquise')).toBe(true);
     });
 
-    it('lässt einen Betreuer über eine Rolle mit Modul nie an ein Fachmodul ohne Freigabe (Review Focus 2)', async () => {
+    it('erweitert die ankommenden Rechte, statt sie neu zu rechnen', async () => {
       await rolleMitModul();
-      await expect(pool.query(`INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von) SELECT $1, id, $2 FROM cockpit.eigene_rolle`, [ids.betreuer, ids.admin])).rejects.toThrow('konto_eigene_rolle_kein_betreuer');
+      const schicht = zugangLesenMitEigenenRollen(
+        () => Promise.resolve({ angemeldet: true, rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, benutzerId: ids.mitarbeiter, rechte: new Set(['technik_sehen' as const]), eigeneModule: new Set(['frueher']) }),
+        pool,
+      );
+
+      const zugang = await schicht({} as never);
+
+      expect([...(zugang.rechte ?? [])].sort()).toEqual(['chat_nutzen', 'technik_sehen']);
+      expect([...(zugang.eigeneModule ?? [])].sort()).toEqual(['akquise', 'frueher']);
+    });
+
+    it('bietet im Widget-Katalog des eigenen Dashboards das Widget der Rolle an, ohne Rolle nicht', async () => {
+      const dashboard = (await pool.query<{ id: string }>(`INSERT INTO cockpit.dashboard (titel, besitzer_id, erstellt_von) VALUES ('Mein', $1, $1) RETURNING id`, [ids.mitarbeiter])).rows[0]?.id;
+      const url = `/dashboard/${dashboard}/bearbeiten`;
+
+      expect((await seite('mitarbeiter', url)).body).not.toContain('akquise.liste');
+      await rolleMitModul();
+      const mit = await seite('mitarbeiter', url);
+      expect(mit.statusCode).toBe(200);
+      expect(mit.body).toContain('akquise.liste');
+      await pool.query('DELETE FROM cockpit.dashboard');
+    });
+
+    it('lässt die Datenbank keine Beförderung zum Betreuer zu, solange eine eigene Rolle offen ist', async () => {
+      await rolleMitModul();
+
+      await expect(pool.query(`UPDATE cockpit."user" SET rolle = 'betreuer' WHERE id = $1`, [ids.mitarbeiter])).rejects.toThrow('user_betreuer_ohne_eigene_rolle');
+    });
+
+    it('überspringt den Betreuer in der Schicht, selbst wenn eine Vergabe an ihm läge', async () => {
+      const id = await rolleDirekt('Vertrieb', ['chat_nutzen'], ['akquise']);
+      await pool.query('ALTER TABLE cockpit.konto_eigene_rolle DISABLE TRIGGER konto_eigene_rolle_kein_betreuer');
+      try {
+        await pool.query(`INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von) VALUES ($1, $2, $3)`, [ids.betreuer, id, ids.admin]);
+      } finally {
+        await pool.query('ALTER TABLE cockpit.konto_eigene_rolle ENABLE TRIGGER konto_eigene_rolle_kein_betreuer');
+      }
 
       expect((await seite('betreuer', '/module/akquise')).statusCode).toBe(404);
-      expect((await seite('betreuer', '/widget/akquise.liste')).statusCode).toBe(404);
-      expect((await seite('betreuer', '/')).body).not.toContain('href="/module/akquise"');
+      const schicht = zugangLesenMitEigenenRollen(() => Promise.resolve({ angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: ids.betreuer }), pool);
+      expect((await schicht({} as never)).eigeneModule).toBeUndefined();
+    });
+
+    it('entzieht bei der Übergabe an den Betreuer die Rollen, und das Fachmodul bleibt ohne Freigabe verschlossen (Review Focus 2)', async () => {
+      await rolleMitModul();
+      const marke = await protokollMarke(pool);
+      expect((await seite('mitarbeiter', '/module/akquise')).statusCode).toBe(200);
+
+      await betreuerUebergeben(pool, { an: ids.mitarbeiter, akteur: ids.admin });
+      try {
+        expect(await kontoRollenLesen(pool, ids.mitarbeiter)).toEqual([]);
+        const arten = (await protokollSeit(pool, marke)).map((zeile) => zeile.art);
+        expect(arten).toEqual(['eigene_rolle_entzogen', 'betreuer_uebergeben']);
+        expect((await seite('mitarbeiter', '/module/akquise')).statusCode).toBe(404);
+        expect((await seite('mitarbeiter', '/widget/akquise.liste')).statusCode).toBe(404);
+        expect((await seite('mitarbeiter', '/')).body).not.toContain('href="/module/akquise"');
+      } finally {
+        await betreuerUebergeben(pool, { an: ids.betreuer, akteur: ids.admin });
+      }
     });
   });
 });

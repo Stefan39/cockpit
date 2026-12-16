@@ -1,5 +1,7 @@
 -- Nimmt 0065 zurück: die eigenen Rollen und ihre Vergaben gehen verloren — ein Werkzeug für die Entwicklung, kein Weg im
 -- Betrieb (wie 0050 und 0062). Die Protokollarten nur, soweit kein Eintrag sie nutzt (0019).
+DROP TRIGGER "user_betreuer_ohne_eigene_rolle" ON "cockpit"."user";
+DROP FUNCTION "cockpit"."user_betreuer_ohne_eigene_rolle"();
 DROP TABLE "cockpit"."konto_eigene_rolle";
 DROP TABLE "cockpit"."eigene_rolle_stand";
 DROP TABLE "cockpit"."eigene_rolle";

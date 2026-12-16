@@ -102,6 +102,24 @@ BEGIN
 END;
 $$;
 
+-- Die Gegenrichtung: ein Konto mit offener eigener Rolle wird nicht zum Betreuer befördert. Die Übergabe
+-- (`betreuerUebergeben`) entzieht die Rollen vorher; ein Weg, der das vergisst, scheitert hier laut.
+CREATE FUNCTION "cockpit"."user_betreuer_ohne_eigene_rolle"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.rolle = 'betreuer' AND OLD.rolle IS DISTINCT FROM 'betreuer'
+        AND EXISTS (SELECT 1 FROM "cockpit"."konto_eigene_rolle" WHERE benutzer_id = NEW.id AND entzogen_am IS NULL) THEN
+        RAISE EXCEPTION 'user_betreuer_ohne_eigene_rolle: Ein Konto mit einer eigenen Rolle wird nicht Betreuer; die Rollen werden vorher entzogen';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "user_betreuer_ohne_eigene_rolle" BEFORE UPDATE OF rolle ON "cockpit"."user"
+    FOR EACH ROW EXECUTE FUNCTION "cockpit"."user_betreuer_ohne_eigene_rolle"();
+
 CREATE TRIGGER "eigene_rolle_nur_loeschen" BEFORE UPDATE ON "cockpit"."eigene_rolle"
     FOR EACH ROW EXECUTE FUNCTION "cockpit"."eigene_rolle_nur_loeschen"();
 CREATE TRIGGER "eigene_rolle_nie_loeschen" BEFORE DELETE ON "cockpit"."eigene_rolle"
