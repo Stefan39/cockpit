@@ -209,7 +209,8 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     for (const tabelle of ['konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
       await client.query(`DELETE FROM cockpit.${tabelle}`);
     }
-    // Weitere Betreuer-Personen (COPI-259): ihre Zeilen verweisen auf Konten.
+    // Admin-Vertretungen (COPI-259, E5) und weitere Betreuer-Personen: ihre Zeilen verweisen auf Konten.
+    await client.query('DELETE FROM cockpit.admin_vertretung');
     await client.query('DELETE FROM cockpit.betreuer_person');
     await client.query('DELETE FROM cockpit.konto_darstellung');
     await client.query('DELETE FROM cockpit.darstellung_standard');

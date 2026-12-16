@@ -29,6 +29,7 @@ import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navig
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
 import { registriereBenutzerRollenRouten } from './routes/benutzer-rollen.js';
+import { registriereAdminVertretungRouten } from './routes/admin-vertretung.js';
 import { registriereBetreuungPersonenRouten } from './routes/betreuung-personen.js';
 import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-admins.js';
 import { registriereVerwaltungRollenRouten } from './routes/verwaltung-rollen.js';
@@ -304,7 +305,7 @@ export function buildApp(
   const zugangLesenKern =
     abhaengigkeiten.zugangLesen ??
     (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool), pool, jetzt), pool, jetzt)
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, jetzt), pool, jetzt)
       : undefined);
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
@@ -415,6 +416,8 @@ export function buildApp(
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
+    // Admin-Vertretung auf Zeit (COPI-259, E5): erteilen und beenden unter Betrieb und Daten › Betreuung.
+    registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
     // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
     registriereBetriebsAdminsRouten(app, {
       pool,

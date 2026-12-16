@@ -7,11 +7,12 @@
  * Betreuer eine eigene Rolle bekommt.
  *
  * `zugangLesenMitEigenenRollen` ist die Zugang-Schicht: sie vereinigt die Grundrechte mit den Bündeln der eigenen Rollen und
- * setzt `eigeneModule`. Der Betreuer bekommt davon nichts (Trigger und hier).
+ * setzt `eigeneModule`. Der Betreuer bekommt davon nichts (Trigger und hier); für ihn ergänzt sie stattdessen die Admin-Vertretung.
  */
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { inTransaktion } from '../datenbank/transaktion.js';
+import { VERTRETUNG_RECHTE, vertretungLesen } from './admin-vertretung.js';
 import { rechteBerechnen, ROLLE_BETREUER, type Zugang, type ZugangLesen } from './berechtigung.js';
 import { kernRechteAus, moduleAus, type EigeneRolle } from './eigene-rollen.js';
 import { protokollSchreiben, type Abfrager, type Einzelheiten, type ProtokollArt } from './protokoll.js';
@@ -163,35 +164,54 @@ export async function eigeneRollenEntziehenFuerUebergabe(client: pg.PoolClient, 
   }
 }
 
-/** Je Anfrage höchstens einmal lesen: mehrere Zugangsleser-Aufrufe derselben Anfrage teilen sich die Abfrage. */
-const abfragen = new WeakMap<FastifyRequest, { readonly benutzerId: string; readonly rollen: Promise<readonly EigeneRolle[]> }>();
+/** Was die Schicht je Anfrage ergänzt: bei Betreuern die Vertretung, bei allen anderen die eigenen Rollen. Genau eine Abfrage. */
+interface Ergaenzung {
+  readonly rollen: readonly EigeneRolle[];
+  readonly vertretungBis: Date | undefined;
+}
 
-function rollenJeAnfrage(request: FastifyRequest, pool: pg.Pool, benutzerId: string): Promise<readonly EigeneRolle[]> {
+/** Je Anfrage höchstens einmal lesen: mehrere Zugangsleser-Aufrufe derselben Anfrage teilen sich die Abfrage. */
+const abfragen = new WeakMap<FastifyRequest, { readonly benutzerId: string; readonly ergaenzung: Promise<Ergaenzung> }>();
+
+async function ergaenzungLesen(pool: pg.Pool, benutzerId: string, betreuer: boolean, jetzt: Date): Promise<Ergaenzung> {
+  if (betreuer) {
+    return { rollen: [], vertretungBis: (await vertretungLesen(pool, benutzerId, jetzt))?.bis };
+  }
+  return { rollen: await kontoRollenLesen(pool, benutzerId), vertretungBis: undefined };
+}
+
+function ergaenzungJeAnfrage(request: FastifyRequest, pool: pg.Pool, benutzerId: string, betreuer: boolean, jetzt: Date): Promise<Ergaenzung> {
   const bekannt = abfragen.get(request);
   if (bekannt?.benutzerId === benutzerId) {
-    return bekannt.rollen;
+    return bekannt.ergaenzung;
   }
-  const rollen = kontoRollenLesen(pool, benutzerId);
-  abfragen.set(request, { benutzerId, rollen });
-  return rollen;
+  const ergaenzung = ergaenzungLesen(pool, benutzerId, betreuer, jetzt);
+  abfragen.set(request, { benutzerId, ergaenzung });
+  return ergaenzung;
 }
 
 /**
- * Die Zugang-Schicht für eigene Rollen: ergänzt Rechte und sichtbare Module aus den Bündeln des Kontos. Ohne Sitzung, ohne
- * zweiten Faktor und für den Betreuer bleibt der Zugang, wie er ist. Ein Bündel ist nie größer als das, was sein Ersteller hatte
- * (`buendelPruefen`), und `rohbefunde_sehen` steckt in keinem (`rechteBerechnen` filtert es zusätzlich).
+ * Die Zugang-Schicht für eigene Rollen und die Admin-Vertretung: ergänzt Rechte und sichtbare Module aus den Bündeln des Kontos,
+ * und für einen Betreuer, der gerade vertritt (E5), die Rechte des Betriebs-Admins ohne `betreuer_zugriff_freigeben`
+ * (`VERTRETUNG_RECHTE`). Ohne Sitzung und ohne zweiten Faktor bleibt der Zugang, wie er ist; der Betreuer bekommt nie eine eigene
+ * Rolle und die Vertretung nie `eigeneModule`: Fachmodule bleiben ihm ohne Freigabe zu. Ein Bündel ist nie größer als das, was
+ * sein Ersteller hatte (`buendelPruefen`), und `rohbefunde_sehen` steckt in keinem (`rechteBerechnen` filtert es zusätzlich).
  */
-export function zugangLesenMitEigenenRollen(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
+export function zugangLesenMitEigenenRollen(basis: ZugangLesen, pool: pg.Pool, jetzt: () => Date = () => new Date()): ZugangLesen {
   return async (request): Promise<Zugang> => {
     const zugang = await basis(request);
-    if (!zugang.angemeldet || !zugang.zweiterFaktorAktiv || zugang.benutzerId === undefined || zugang.rolle === undefined || zugang.rolle === ROLLE_BETREUER) {
+    if (!zugang.angemeldet || !zugang.zweiterFaktorAktiv || zugang.benutzerId === undefined || zugang.rolle === undefined) {
       return zugang;
     }
-    const rollen = await rollenJeAnfrage(request, pool, zugang.benutzerId);
+    const betreuer = zugang.rolle === ROLLE_BETREUER;
+    const { rollen, vertretungBis } = await ergaenzungJeAnfrage(request, pool, zugang.benutzerId, betreuer, jetzt());
+    if (vertretungBis !== undefined) {
+      return { ...zugang, rechte: new Set([...(zugang.rechte ?? []), ...VERTRETUNG_RECHTE]), vertretungBis };
+    }
     if (rollen.length === 0) {
       return zugang;
     }
-    // Erweitert, was ankommt (Vereinigung), statt aus der Rolle neu zu rechnen: spätere Schichten (Vertretung, Vorschau) bauen darauf auf.
+    // Erweitert, was ankommt (Vereinigung), statt aus der Rolle neu zu rechnen: spätere Schichten (Vorschau) bauen darauf auf.
     const eigene = rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true, zusatz: kernRechteAus(rollen) });
     return {
       ...zugang,

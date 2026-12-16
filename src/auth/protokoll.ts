@@ -84,6 +84,9 @@ export const PROTOKOLL_ARTEN = [
   // COPI-259, Migration 0066: ein weiterer Betreuer eingeladen oder gesperrt.
   'betreuer_eingeladen',
   'betreuer_gesperrt',
+  // COPI-259, Migration 0067: eine Admin-Vertretung auf Zeit erteilt oder vorzeitig beendet.
+  'admin_vertretung_erteilt',
+  'admin_vertretung_beendet',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];

@@ -1,0 +1,30 @@
+# Vertretung auf Zeit
+
+[Zurück zum Handbuch](../README.md)
+
+Sind Sie im Urlaub oder krank, kann eine Person der Betreuung Sie für kurze Zeit vertreten: Sie bekommt Ihre Rechte als Betriebs-Admin, etwa die Benutzerverwaltung, die eigenen Rollen und die Einladungen. Die Vertretung gilt für **eine** Person und **höchstens 30 Tage**.
+
+## Was die Vertretung nicht gibt
+
+Die Freigabe der Fachdaten für die Betreuung ([Betreuer-Zugriff](betreuer-zugriff.md)) bleibt allein bei Ihnen. Eine Person, die Sie vertritt, sieht Fachmodule weiterhin nur nach Ihrer Freigabe. Aus demselben Grund erreicht sie die Seite nicht, auf der Vertretungen erteilt und beendet werden: eine Vertretung kann sich weder selbst verlängern noch weitergeben.
+
+## Erteilen
+
+1. **Verwaltung → Betrieb und Daten → Betreuung**, Abschnitt „Vertretung auf Zeit“.
+2. Person wählen (nur Betreuer-Personen mit Zugang, die nicht schon vertreten) und den letzten Tag nennen. Am genannten Tag gilt die Vertretung noch den ganzen Tag; das Feld nennt den spätesten möglichen Tag.
+3. **Erteilen.**
+
+Die Person hat die Rechte mit der nächsten Anfrage und sieht in der Kopfzeile „Vertretung bis …“. Sie und alle Betriebs-Admins erhalten eine Sicherheitsmail („Vertretung des Betriebs-Admins erteilt“).
+
+## Ende
+
+- **Von selbst:** Mit Ablauf des Tages. Es gibt keinen Takt; geprüft wird bei jeder Anfrage.
+- **Vorzeitig:** Beim Abschnitt auf **Beenden** klicken. Wieder bekommen die Person und alle Betriebs-Admins eine Mail („Vertretung des Betriebs-Admins beendet“).
+- **Sperre oder Ablauf der Person:** Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
+
+## Protokoll und Technik
+
+- Protokollarten `admin_vertretung_erteilt` (mit dem Ende als Zahl `bis`, Sekunden seit 1970) und `admin_vertretung_beendet`, jeweils mit der vertretenden Person als Ziel.
+- Tabelle `cockpit.admin_vertretung` (Migration 0067), nie gelöscht. Die Datenbank hält die Grenze von 30 Tagen ein und lässt nach dem Erteilen nur noch das Ende einmal setzen.
+- Routen: `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` und `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden`, beide mit Herkunftsprüfung und dem Recht `betreuer_zugriff_freigeben`.
+- Getestet in `test/admin-vertretung.test.ts` und `test/admin-vertretung-datenbank.test.ts`.

@@ -31,6 +31,8 @@ describe('PROTOKOLL_ARTEN', () => {
         'api_zugriff_abgelehnt',
         'betreuer_eingeladen',
         'betreuer_gesperrt',
+        'admin_vertretung_erteilt',
+        'admin_vertretung_beendet',
         'anmeldung_erfolgreich',
         'anmeldung_fehlgeschlagen',
         'betreuer_uebergeben',

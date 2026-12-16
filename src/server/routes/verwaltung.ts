@@ -16,6 +16,7 @@
 import type { FastifyInstance } from 'fastify';
 import { hatRecht, ROLLE_BETREUER, type Zugang } from '../../auth/berechtigung.js';
 import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
+import { VERTRETUNG_HINWEISE } from '../../auth/admin-vertretung-ansicht.js';
 import { festerHinweis, SPERREN_HINWEISE } from '../../auth/betreuer-personen-ansicht.js';
 import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
 import { nichtGefunden } from './neutral.js';
@@ -96,9 +97,9 @@ export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: 
     return reply;
   });
 
-  app.get<{ Querystring: { zugriff?: unknown; person?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
+  app.get<{ Querystring: { zugriff?: unknown; person?: unknown; vertretung?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
     const zugang = await zugangVon(request);
-    const hinweise = { zugriff: zugriffHinweis(request.query.zugriff), person: festerHinweis(SPERREN_HINWEISE, request.query.person) };
+    const hinweise = { zugriff: zugriffHinweis(request.query.zugriff), person: festerHinweis(SPERREN_HINWEISE, request.query.person), vertretung: festerHinweis(VERTRETUNG_HINWEISE, request.query.vertretung) };
     if (!(await betreuungSenden(app, reply, zugang, abhaengigkeiten, hinweise))) {
       return nichtGefunden(app, reply);
     }

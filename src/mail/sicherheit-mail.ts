@@ -42,6 +42,11 @@ export async function sicherheitsMailAnAdmins(
     log?.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Sicherheitsmail: Adressen nicht lesbar');
     return;
   }
+  await sicherheitsMailAnAdressen(versand, adressen, inhalt, log);
+}
+
+/** Sendet `inhalt` an die Adressen; ein Fehler bei einer hält die übrigen nicht auf. Grundlage jeder Sicherheitsmail. */
+export async function sicherheitsMailAnAdressen(versand: Mailversand, adressen: readonly string[], inhalt: MailInhalt, log?: SicherheitsMailLog): Promise<void> {
   for (const email of adressen) {
     try {
       await versand.senden({ an: email, ...inhalt });

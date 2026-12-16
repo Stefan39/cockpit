@@ -586,7 +586,17 @@ const BETREUUNG = {
   titel: 'Betreuung',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betriebs-Admin',
-  betreuerPersonen: { hinweis: { art: 'ok', text: 'Die Person ist gesperrt.' }, personen: BETREUER_PERSONEN },
+  betreuerPersonen: {
+    hinweis: { art: 'ok', text: 'Die Person ist gesperrt.' },
+    personen: BETREUER_PERSONEN,
+    vertretung: {
+      hinweis: { art: 'ok', text: 'Die Vertretung ist erteilt.' },
+      aktive: [{ id: 7, name: 'Wim', gilt: 'bis 10.01.2027' }],
+      kandidaten: [{ wert: 'haupt-1', text: 'Hanna' }],
+      hoechsterTag: '2027-01-14',
+      hoechstensTage: 30,
+    },
+  },
   betreuerZugriff: {
     aendern: true,
     hinweis: { art: 'ok', text: 'Gespeichert. Der Betreuer sieht das Modul ab sofort so.' },

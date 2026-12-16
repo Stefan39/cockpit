@@ -2,7 +2,8 @@
 <%/*
   Verwaltung → Betrieb und Daten → Betreuung (COPI-134; zuvor Abschnitt „Betreuer-Zugriff" der Einstellungen). Angaben:
   `ansicht` (optional), `betreuerZugriff`; die Felder erklärt `partials/einstellungen/betreuer-zugriff`. Dazu (COPI-259)
-  `betreuerPersonen` (`personen` aus `personenZeilen`, `hinweis`): die Personen der Betreuung, weitere lassen sich sperren.
+  `betreuerPersonen` (`personen` aus `personenZeilen`, `hinweis`, `vertretung` aus `vertretungAnsicht`): die Personen der Betreuung, weitere
+  lassen sich sperren, eine Person lässt sich auf Zeit als Betriebs-Admin einsetzen.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
@@ -15,6 +16,7 @@
   <p class="bereich-satz">Wer Ihre Instanz betreut. Eine weitere Person sperren Sie hier; sie hat dann mit der nächsten Anfrage keinen Zugang mehr. Der Hauptbetreuer wechselt nur über die Übergabe am Server.</p>
   <%~ include('partials/betreuer-personen-liste', { personen: it.betreuerPersonen.personen, sperrenPfad: '/verwaltung/betrieb/betreuung/personen' }) %>
 </section>
+<%~ include('partials/admin-vertretung', { vertretung: it.betreuerPersonen.vertretung, pfad: '/verwaltung/betrieb/betreuung/vertretung' }) %>
 <% } %>
 <%~ include('partials/einstellungen/betreuer-zugriff', { betreuerZugriff: it.betreuerZugriff }) %>
 </div>

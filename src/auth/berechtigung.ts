@@ -99,6 +99,11 @@ export interface Zugang {
    * `zugangLesenMitEigenenRollen`; für den Betreuer nie (er bekommt keine eigene Rolle). Ohne Angabe: keine.
    */
   readonly eigeneModule?: ReadonlySet<string>;
+  /**
+   * Bis wann dieser Betreuer den Betriebs-Admin vertritt (COPI-259, E5): nur gesetzt, solange eine Vertretung gilt. Die Rechte
+   * dazu stehen schon in `rechte` (`zugangLesenMitEigenenRollen`); hier nur für den Hinweis in der Kopfzeile.
+   */
+  readonly vertretungBis?: Date;
   /** Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ=ja`): dort hat der Betreuer zugleich die Rechte des Betriebs-Admins. */
   readonly betreiberInstanz?: boolean;
   /**
@@ -218,7 +223,7 @@ export type Recht = (typeof RECHTE)[number];
  * Recht, den man vergessen kann, gäbe es sonst genau bei dem Recht, das er
  * dringend braucht.
  */
-const RECHTE_JE_ROLLE: Readonly<Record<VergebbareRolle, readonly Recht[]>> = {
+export const RECHTE_JE_ROLLE: Readonly<Record<VergebbareRolle, readonly Recht[]>> = {
   betriebs_admin: [
     'einladen',
     'benutzer_sehen',

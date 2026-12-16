@@ -169,6 +169,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/betreuung': 'geschuetzt',
   'POST /verwaltung/system/betreuung/einladen': 'geschuetzt',
   'POST /verwaltung/betrieb/betreuung/personen/:id/sperren': 'geschuetzt',
+  'POST /verwaltung/betrieb/betreuung/vertretung/erteilen': 'geschuetzt',
+  'POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden': 'geschuetzt',
   'GET /verwaltung/system/betriebs-admins': 'geschuetzt',
   'POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen': 'geschuetzt',
   'POST /verwaltung/system/betriebs-admins/:id/bestaetigen': 'geschuetzt',

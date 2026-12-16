@@ -28,6 +28,7 @@ const JEDER = { id: 'handelnder-1', erlaubt: () => true };
 
 /** Jede Tabelle, die nie gelöscht wird — Chat (0024), Bestand (0025) und spätere, etwa die Pipeline-Queue (0051). */
 const NACHWEISTABELLEN = [
+  'admin_vertretung',
   'agent',
   'agent_ereignis',
   'anhang_download',

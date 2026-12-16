@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, istRolle, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { vertretungenAktivLesen } from '../../auth/admin-vertretung.js';
+import { vertretungAnsicht } from '../../auth/admin-vertretung-ansicht.js';
 import { personenZeilen, type Hinweis } from '../../auth/betreuer-personen-ansicht.js';
 import { betreuerPersonenLesen } from '../../auth/betreuer-personen.js';
 import { BETREUER_ZUGRIFF_STANDARD, BETREUER_ZUGRIFF_STUFEN, BETREUER_ZUGRIFF_TEXT, betreuerZugriffeLesen, type BetreuerZugriffStand } from '../../module/betreuer-zugriff.js';
@@ -324,11 +326,13 @@ export async function erscheinungsbildSenden(
  * Die Personen der Betreuung (COPI-259, E4): der Hauptbetreuer und die weiteren Betreuer mit Stand; wer die Seite sieht, darf eine
  * weitere Person sperren. Nur mit Datenbank.
  */
-async function betreuerPersonenAbschnitt(zugang: Zugang | undefined, pool: pg.Pool | undefined, jetzt: Date, hinweis: Hinweis | undefined) {
+async function betreuerPersonenAbschnitt(zugang: Zugang | undefined, pool: pg.Pool | undefined, jetzt: Date, hinweise: { readonly person?: Hinweis | undefined; readonly vertretung?: Hinweis | undefined }) {
   if (pool === undefined || !darfBetreuung(zugang)) {
     return undefined;
   }
-  return { hinweis, personen: personenZeilen(await betreuerPersonenLesen(pool), jetzt, zugang.benutzerId) };
+  const personen = await betreuerPersonenLesen(pool);
+  const vertretung = vertretungAnsicht(personen, await vertretungenAktivLesen(pool, jetzt), { jetzt, selbst: zugang.benutzerId, hinweis: hinweise.vertretung });
+  return { hinweis: hinweise.person, personen: personenZeilen(personen, jetzt, zugang.benutzerId), vertretung };
 }
 
 /** Verwaltung → Betrieb und Daten → Betreuung (COPI-134); `false`, wenn die Seite für dieses Konto nichts zeigt. */
@@ -337,13 +341,13 @@ export async function betreuungSenden(
   reply: FastifyReply,
   zugang: Zugang | undefined,
   abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt'>,
-  hinweise: { readonly zugriff: ZugriffHinweis | undefined; readonly person?: Hinweis | undefined },
+  hinweise: { readonly zugriff: ZugriffHinweis | undefined; readonly person?: Hinweis | undefined; readonly vertretung?: Hinweis | undefined },
 ): Promise<boolean> {
   const betreuerZugriff = await betreuerZugriffAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweise.zugriff);
   if (betreuerZugriff === undefined) {
     return false;
   }
-  const betreuerPersonen = await betreuerPersonenAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweise.person);
+  const betreuerPersonen = await betreuerPersonenAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweise);
   await seiteSenden(app, reply, 'verwaltung-betrieb-betreuung.eta', { titel: 'Betreuung', nav: navigationFuerZugang('verwaltung', zugang, BETREUUNG_PFAD), ansicht: ansichtVon(zugang), betreuerZugriff, betreuerPersonen }, 200);
   return true;
 }
