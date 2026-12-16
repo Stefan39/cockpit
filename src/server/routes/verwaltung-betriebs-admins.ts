@@ -16,7 +16,7 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, ROLLE_ADMIN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { darfEinladen, hatRecht, ROLLE_ADMIN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { faktorZuruecksetzen } from '../../auth/benutzer-bearbeiten-speicher.js';
 import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
@@ -24,7 +24,7 @@ import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS } from '../../auth/entsperrung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
-import { betriebsAdminLinkMailBauen, betriebsAdminZugangMailBauen } from '../../mail/betriebs-admin-zugang-mail.js';
+import { betriebsAdminZugangMailBauen, wiederherstellungsLinkSenden } from '../../mail/betriebs-admin-zugang-mail.js';
 import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -115,7 +115,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       pfad: BETRIEBS_ADMINS_PFAD,
       frisch: frischAngemeldet(zugang, zeitpunkt),
       zuruecksetzenMoeglich,
-      einladen: hatRecht(zugang, 'einladen'),
+      einladen: darfEinladen(zugang, ROLLE_ADMIN),
       konten: konten.map((konto) => ({ id: konto.id, ...benutzerListe({ konten: [konto], einladungen: [], selbstId: zugang.benutzerId }, zeitpunkt).konten[0] })),
     });
     return html(reply, seite);
@@ -179,7 +179,9 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     await adminsBenachrichtigen(request, abh, konto.name);
     // Der Link geht nur an die Adresse des Betriebs-Admins und wird nie angezeigt (S1): die Betreuung könnte ihn sonst selbst einlösen.
     try {
-      await versand?.senden({ an: konto.email, ...betriebsAdminLinkMailBauen({ url: `${basisUrl ?? ''}/zugang-wiederherstellen/${ergebnis.wert.token}`, gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000 }, jetzt()) });
+      if (versand !== undefined) {
+        await wiederherstellungsLinkSenden(versand, { an: konto.email, url: `${basisUrl ?? ''}/zugang-wiederherstellen/${ergebnis.wert.token}`, gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000 }, jetzt());
+      }
     } catch (fehler) {
       request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Betriebs-Admins: Link nicht verschickt');
       return hinweis(reply, zugang, 500, 'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link konnte nicht verschickt werden. Am Server stellt der Befehl entsperren den Zugang wieder her.');

@@ -6,6 +6,7 @@
 import { datumText, zeitText } from '../chat/ansicht.js';
 import type { MailInhalt } from './einladung-mail.js';
 import { mailBauen } from './mail-bauen.js';
+import type { Mailversand } from './versand.js';
 
 export function betriebsAdminZugangMailBauen(daten: { readonly name: string }, zeitpunkt: Date): MailInhalt {
   return mailBauen('Zugang eines Betriebs-Admins wurde wiederhergestellt', [
@@ -24,4 +25,13 @@ export function betriebsAdminLinkMailBauen(daten: { readonly url: string; readon
     { link: daten.url },
     'Haben Sie das nicht erwartet, melden Sie sich bitte nicht an und wenden Sie sich umgehend an Ihre Betreuung.',
   ]);
+}
+
+/** Schickt den Wiederherstellungslink an die Adresse des Kontos (S1); wirft, wenn der Versand scheitert. */
+export async function wiederherstellungsLinkSenden(
+  versand: Mailversand,
+  daten: { readonly an: string; readonly url: string; readonly gueltigStunden: number },
+  zeitpunkt: Date,
+): Promise<void> {
+  await versand.senden({ an: daten.an, ...betriebsAdminLinkMailBauen({ url: daten.url, gueltigStunden: daten.gueltigStunden }, zeitpunkt) });
 }

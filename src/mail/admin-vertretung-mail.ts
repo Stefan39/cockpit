@@ -37,3 +37,25 @@ export function vertretungMailBauen(daten: VertretungMailDaten, zeitpunkt: Date)
   const betreff = daten.art === 'erteilt' ? 'Vertretung des Betriebs-Admins erteilt' : 'Vertretung des Betriebs-Admins beendet';
   return mailBauen(betreff, [...absaetze(daten, zeitpunkt), 'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.']);
 }
+
+export type VertretungAktion = 'einladung' | 'zuruecksetzen' | 'email';
+
+const AKTION_TEXT: Readonly<Record<VertretungAktion, string>> = {
+  einladung: 'eine Einladung verschickt',
+  zuruecksetzen: 'den zweiten Faktor zurückgesetzt',
+  email: 'eine neue E-Mail-Adresse beantragt',
+};
+
+/**
+ * Die Sicherheitsmail an alle Betriebs-Admins, wenn die vertretende Person etwas tut, das einem Konto Zugang gibt (Einladung,
+ * zweiter Faktor zurückgesetzt, Adresse geändert): wer, was, an welchem Konto. Ohne Link, Code und Adresse. `konto` ist bei der
+ * Einladung die Rolle der künftigen Person.
+ */
+export function vertretungAktionMailBauen(daten: { readonly vertretung: string; readonly aktion: VertretungAktion; readonly konto: string }, zeitpunkt: Date): MailInhalt {
+  const ziel = daten.aktion === 'einladung' ? `Rolle: ${daten.konto}` : `Konto: „${daten.konto}“`;
+  return mailBauen('Aktion der Vertretung des Betriebs-Admins', [
+    `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr hat „${daten.vertretung}“ in der Vertretung des Betriebs-Admins ${AKTION_TEXT[daten.aktion]} (${ziel}).`,
+    'Wer so ein Konto bekommt, sieht die Fachmodule, die für seine Rolle freigegeben sind. Unter Verwaltung › Betrieb und Daten › Betreuung können Sie die Vertretung jederzeit beenden.',
+    'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
+  ]);
+}

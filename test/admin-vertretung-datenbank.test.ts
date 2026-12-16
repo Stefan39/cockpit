@@ -459,4 +459,84 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       }
     });
   });
+  describe('keine stille Hintertür (N1)', () => {
+    const AKTION_BETREFF = 'Aktion der Vertretung des Betriebs-Admins';
+    const aktionMails = (): Nachricht[] => gesendet.filter((mail) => mail.betreff === AKTION_BETREFF);
+
+    beforeEach(async () => {
+      await pool.query(`DELETE FROM cockpit."user" WHERE id = 'ziel-m'`);
+      await pool.query(
+        `INSERT INTO cockpit."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", rolle, aktiviert_am)
+         VALUES ('ziel-m', 'Mia Ziel', 'ziel-m@example.org', true, now(), now(), 'betrieb_mitarbeiter', now())`,
+      );
+      await pool.query(`INSERT INTO cockpit.account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt") VALUES ('ziel-m-konto', 'ziel-m', 'credential', 'ziel-m', 'altes-passwort', now(), now())`);
+      await pool.query('UPDATE cockpit.session SET "createdAt" = now()');
+    });
+
+    async function bearbeiten(wer: Wer, felder: Record<string, string>) {
+      const erster = await senden(wer, '/benutzer/ziel-m/aendern', felder);
+      const bis = /name="bis" value="(\d+)"/.exec(erster.body)?.[1] ?? '';
+      const token = /name="token" value="([A-Za-z0-9_-]{43})"/.exec(erster.body)?.[1] ?? '';
+      return senden(wer, '/benutzer/ziel-m/bestaetigen', { ...felder, bis, token });
+    }
+
+    it('schickt den Link zum Zurücksetzen nur an das Konto, zeigt ihn der Vertretung nie und meldet es den Betriebs-Admins', async () => {
+      await erteilen('weitere', inTagen(5));
+
+      const fertig = await bearbeiten('weitere', { aktion: 'zuruecksetzen', wert: '' });
+
+      expect(fertig.statusCode).toBe(200);
+      expect(fertig.body).not.toContain('zugang-wiederherstellen');
+      expect(fertig.body).toContain('per Mail');
+      const link = gesendet.find((mail) => mail.betreff === 'Zugang zu Ihrem Konto wiederherstellen');
+      expect(link?.an).toBe('ziel-m@example.org');
+      const token = /zugang-wiederherstellen\/([A-Za-z0-9_-]+)/.exec(link?.text ?? '')?.[1] ?? '';
+      expect(fertig.body).not.toContain(token);
+      expect(aktionMails().map((mail) => mail.an)).toEqual(['admin@example.org']);
+      expect(aktionMails()[0]?.text).toContain('Mia Ziel');
+      expect(aktionMails()[0]?.text + (aktionMails()[0]?.html ?? '')).not.toContain('http');
+    });
+
+    it('meldet eine beantragte Adresse und eine Einladung den Betriebs-Admins, ohne Link', async () => {
+      await erteilen('weitere', inTagen(5));
+
+      const email = await bearbeiten('weitere', { aktion: 'email', wert: 'neu-m@example.org' });
+      const einladung = await senden('weitere', '/einladung', { email: 'eingeladen@example.org', rolle: 'betrieb_mitarbeiter' });
+
+      expect([email.statusCode, einladung.statusCode]).toEqual([303, 200]);
+      expect(aktionMails()).toHaveLength(2);
+      expect(aktionMails().map((mail) => mail.text).join('\n')).toContain('Rolle: Mitarbeiter');
+      expect(aktionMails().every((mail) => !(mail.text + mail.html).includes('http'))).toBe(true);
+    });
+
+    it('lässt den Betriebs-Admin unverändert: Link auf der Seite, keine Aktionsmail', async () => {
+      const fertig = await bearbeiten('admin', { aktion: 'zuruecksetzen', wert: '' });
+
+      expect(fertig.body).toContain('http://localhost:3000/zugang-wiederherstellen/');
+      expect(aktionMails()).toEqual([]);
+      expect(gesendet.find((mail) => mail.betreff === 'Zugang zu Ihrem Konto wiederherstellen')).toBeUndefined();
+    });
+
+    it('bietet der Betreuung ohne Mailversand kein Zurücksetzen an', async () => {
+      await erteilen('weitere', inTagen(5));
+      const ohne = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
+      await ohne.ready();
+
+      const antwort = await ohne.inject({ method: 'POST', url: '/benutzer/ziel-m/aendern', headers: { ...FORMULAR_KOPF, ...HERKUNFT, cookie: cookies.weitere }, payload: formular({ aktion: 'zuruecksetzen', wert: '' }) });
+      await ohne.close();
+
+      expect(antwort.statusCode).toBe(403);
+      expect((await pool.query<{ password: string }>(`SELECT password FROM cockpit.account WHERE "userId" = 'ziel-m'`)).rows[0]?.password).toBe('altes-passwort');
+    });
+
+    it('zeigt der Vertretung den Link „Betriebs-Admin einladen“ nicht', async () => {
+      const ohne = await seite('weitere', '/verwaltung/system/betriebs-admins');
+      expect(ohne.body).toContain('Betriebs-Admin einladen');
+
+      await erteilen('weitere', inTagen(5));
+      const mit = await seite('weitere', '/verwaltung/system/betriebs-admins');
+
+      expect(mit.body).not.toContain('Betriebs-Admin einladen');
+    });
+  });
 });

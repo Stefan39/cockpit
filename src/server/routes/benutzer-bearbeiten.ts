@@ -32,7 +32,7 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, istVergebbareRolle, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, istVergebbareRolle, ROLLE_BETREUER, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import {
   erlaubteAktionen,
@@ -65,6 +65,9 @@ import {
 import { emailNormalisieren } from '../../auth/einladung-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { EMAIL_BESTAETIGEN_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { wiederherstellungsLinkSenden } from '../../mail/betriebs-admin-zugang-mail.js';
+import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
+import type { VertretungAktion } from '../../mail/admin-vertretung-mail.js';
 import { adressBestaetigungMailBauen, adressHinweisMailBauen } from '../../mail/email-aenderung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { inText } from '../../status/zustand.js';
@@ -119,6 +122,7 @@ export const FEHLER = {
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte später noch einmal versuchen.',
   mail: 'Die Bestätigungsmail an die neue Adresse ließ sich nicht verschicken. Die Adresse bleibt, wie sie ist; bitte später noch einmal versuchen.',
   adresse: 'Bitte eine gültige E-Mail-Adresse angeben.',
+  linkMail: 'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link ließ sich nicht verschicken. Am Server stellt der Befehl entsperren den Zugang wieder her.',
 } as const;
 
 interface Formular {
@@ -183,7 +187,20 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
 
   /** Was dieser Zugang an diesem Konto tun darf, soweit die Instanz es kann. */
   function aktionen(zugang: Zugang, ziel: BearbeitenZiel): readonly BearbeitenAktion[] {
-    return erlaubteAktionen(zugang, ziel).filter((aktion) => aktion !== 'email' || emailMoeglich);
+    return erlaubteAktionen(zugang, ziel).filter((aktion) => (aktion !== 'email' || emailMoeglich) && (aktion !== 'zuruecksetzen' || !linkNurPerMail(zugang) || emailMoeglich));
+  }
+
+  /**
+   * Wer als Betreuung vertritt, sieht den Wiederherstellungslink nie: er geht nur per Mail an das Konto (N1, wie S1). Ein Betreuer
+   * ohne Vertretung hat die Benutzerverwaltung nur auf der Betreiber-Instanz, dem eigenen System; dort bleibt der Link auf der Seite.
+   */
+  function linkNurPerMail(zugang: Zugang): boolean {
+    return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined;
+  }
+
+  /** Meldet eine Aktion der Vertretung an die Betriebs-Admins (nur, wenn gerade eine Vertretung handelt). */
+  function melden(request: FastifyRequest, zugang: Zugang, aktion: VertretungAktion, konto: string): Promise<void> {
+    return vertretungAktionMelden({ pool, versand, jetzt: jetzt(), log: request.log }, zugang, aktion, konto);
   }
 
   function html(reply: FastifyReply, inhalt: string, status = 200): FastifyReply {
@@ -347,12 +364,23 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     if (ergebnis.wert !== undefined) {
       // Nur das Zurücksetzen bringt etwas zurück: den Link, der jetzt einmal gezeigt wird.
       const { token } = ergebnis.wert;
+      await melden(request, zugang, 'zuruecksetzen', konto.name);
+      const mailen = linkNurPerMail(zugang);
+      if (mailen) {
+        try {
+          await wiederherstellungsLinkSenden(versand as Mailversand, { an: konto.email, url: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}`, gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000 }, jetzt());
+        } catch (fehler) {
+          request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Benutzer bearbeiten: Link nicht verschickt');
+          return hinweis(reply, zugang, 502, FEHLER.linkMail, pfad);
+        }
+      }
       const seite = await app.render('benutzer-zurueckgesetzt.eta', {
         titel: 'Zweiter Faktor zurückgesetzt',
         nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
         pfad,
         name: konto.name,
-        link: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}`,
+        // Die Betreuung bekommt den Link nie zu sehen, nur das Konto selbst per Mail.
+        ...(mailen ? { gemailt: true } : { link: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}` }),
         // Gerade ausgestellt: die volle Gültigkeit, nicht die abgerundete Restzeit („in 2 Stunden" bei 2:59).
         gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000,
       });
@@ -439,6 +467,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       erledigt = 'email-ohne-hinweis';
     }
     request.log.info({ aktion: 'email' }, 'Benutzer bearbeiten: ausgeführt');
+    await melden(request, zugang, 'email', konto.name);
     return reply.redirect(`${pfad}?erledigt=${erledigt}`, 303);
   }
 

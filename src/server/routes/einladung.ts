@@ -66,6 +66,7 @@ import {
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
 import { betreuerNeuMailBauen } from '../../mail/betreuer-neu-mail.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
+import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
 import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -256,6 +257,7 @@ export function registriereEinladungRouten(
           502,
         );
       }
+      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log }, zugang, 'einladung', ROLLEN_NAMEN[rolle]);
       return formularZeigen(reply, zugang, rollen, { erfolgFuer: email, erfolgRolle: rolle });
     },
   );

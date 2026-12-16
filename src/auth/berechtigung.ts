@@ -302,13 +302,13 @@ export function hatRecht(zugang: Zugang, recht: Recht): boolean {
  * der gerade vertritt (COPI-259, E5, nicht auf der Betreiber-Instanz); sonst die Rolle selbst. So hat die Vertretung bei Konten
  * dieselbe Reichweite wie der Betriebs-Admin: Mitarbeiter ja, Betriebs-Admins und den Vertretenen nie.
  */
-export function wirksameRolle(zugang: Zugang): Rolle | undefined {
+export function kontoRolle(zugang: Zugang): Rolle | undefined {
   return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined && zugang.betreiberInstanz !== true ? ROLLE_ADMIN : zugang.rolle;
 }
 
 /** Die Rollen, die dieser Zugang einladen darf — leer, wenn er nicht einladen darf. */
 export function einladbareRollen(zugang: Zugang): readonly VergebbareRolle[] {
-  const rolle = wirksameRolle(zugang);
+  const rolle = kontoRolle(zugang);
   if (!hatRecht(zugang, 'einladen') || !istRolle(rolle)) {
     return [];
   }

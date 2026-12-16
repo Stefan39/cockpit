@@ -10,6 +10,8 @@ Die Freigabe der Fachdaten für die Betreuung ([Betreuer-Zugriff](betreuer-zugri
 
 Bei Konten gilt die Reichweite des Betriebs-Admins: Die Person bearbeitet Mitarbeiter und lädt Mitarbeiter ein, aber keine Betriebs-Admins, auch nicht Sie.
 
+**Wichtig:** Während einer Vertretung kann die Person Mitarbeiter einladen, und Mitarbeiter sehen die Fachmodule, die für ihre Rolle freigegeben sind. Damit gibt es einen Weg zu Fachdaten, den die Vertretung nicht selbst hat. Deshalb wird **jede** Einladung, jedes Zurücksetzen eines zweiten Faktors und jede beantragte neue E-Mail-Adresse durch die vertretende Person per Sicherheitsmail an alle Betriebs-Admins gemeldet („Aktion der Vertretung des Betriebs-Admins“: wer, was, welches Konto; ohne Link). Den Link zur Wiederherstellung sieht die vertretende Person nie: er geht nur per Mail an das Konto selbst, und ohne Mailversand lässt sich der zweite Faktor dort nicht zurücksetzen.
+
 ## Erteilen
 
 1. **Verwaltung → Betrieb und Daten → Betreuung**, Abschnitt „Vertretung auf Zeit“.
