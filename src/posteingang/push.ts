@@ -21,6 +21,7 @@ import type pg from 'pg';
 import { hatRecht } from '../auth/berechtigung.js';
 import { kontoZugangLesen } from '../ereignisse/konto-zugang.js';
 import type { Abfrager } from '../auth/protokoll.js';
+import { registryLesen, type RegistryStand } from '../module/manifest/registry.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { anAbosZustellen, type PushKonfiguration, type PushLog, type Versender } from '../chat/push.js';
 import { posteingangTeileLesen } from './lesen.js';
@@ -145,10 +146,12 @@ async function kontoPruefen(
   jetzt: Date,
   melden: boolean,
   module: readonly AktivesModul[] | undefined,
+  stand: RegistryStand | undefined,
 ): Promise<boolean> {
   const { pool } = abhaengigkeiten;
   // Derselbe Zugang wie für Ereignisse (eigene Rollen eingeschlossen): ein Modul aus einer Rolle meldet sich auch per Push.
-  const zugang = await kontoZugangLesen(pool, benutzerId, abhaengigkeiten.betreiberInstanz === true, jetzt);
+  // Die Registry für die Modulrechte (COPI-260) liest der Lauf einmal (`stand`), nicht je Konto.
+  const zugang = await kontoZugangLesen(pool, benutzerId, abhaengigkeiten.betreiberInstanz === true, jetzt, stand);
   if (!hatRecht(zugang, 'chat_nutzen')) {
     return false;
   }
@@ -177,11 +180,11 @@ export async function posteingangPushLauf(abhaengigkeiten: PushAbhaengigkeiten, 
   if (konten.rows.length === 0) {
     return 0;
   }
-  const module = await aktiveModule(pool);
+  const [module, stand] = await Promise.all([aktiveModule(pool), registryLesen(pool)]);
   let gesendet = 0;
   for (const { benutzer_id: benutzerId } of konten.rows) {
     try {
-      if (await kontoPruefen(abhaengigkeiten, benutzerId, jetzt, true, module)) {
+      if (await kontoPruefen(abhaengigkeiten, benutzerId, jetzt, true, module, stand)) {
         gesendet++;
       }
     } catch (fehler) {
@@ -194,7 +197,7 @@ export async function posteingangPushLauf(abhaengigkeiten: PushAbhaengigkeiten, 
 /** Nach einem Sofort-Push: den Stand festhalten, ohne zu melden (siehe Kopf). Wirft nie. */
 export async function posteingangStandFesthalten(abhaengigkeiten: PushAbhaengigkeiten, benutzerId: string, jetzt: Date): Promise<void> {
   try {
-    await kontoPruefen(abhaengigkeiten, benutzerId, jetzt, false, undefined);
+    await kontoPruefen(abhaengigkeiten, benutzerId, jetzt, false, undefined, undefined);
   } catch (fehler) {
     abhaengigkeiten.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang-Push: Stand nicht festgehalten');
   }

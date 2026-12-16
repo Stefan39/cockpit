@@ -129,7 +129,7 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
       const widgets = await pool.query<{ schluessel: string }>('SELECT schluessel FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL', [zeile.id]);
       expect(widgets.rows.length).toBeGreaterThan(1);
       for (const rolle of ziele) {
-        const katalog = new Set(widgetKatalog(stand, zugangFuerRolle(rolle)).map((eintrag) => eintrag.schluessel));
+        const katalog = new Set(widgetKatalog(stand, zugangFuerRolle(rolle, stand)).map((eintrag) => eintrag.schluessel));
         for (const widget of widgets.rows) {
           expect(katalog.has(widget.schluessel), `${zeile.titel}: ${widget.schluessel} für ${rolle}`).toBe(true);
         }

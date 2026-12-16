@@ -92,6 +92,15 @@ describe.skipIf(!datenbankUrl)('Modulrechte (echte Datenbank)', () => {
     return undefined;
   }
 
+  /** Die versteckten Felder des Formulars „Zurücknehmen“, wenn die Seite es zeigt. */
+  function zurueckFelder(html: string): Record<string, string> | undefined {
+    const treffer = new RegExp(`<form method="post" action="${detail()}/entscheidung-zuruecknehmen">([\\s\\S]*?)</form>`).exec(html);
+    if (treffer === null) {
+      return undefined;
+    }
+    return Object.fromEntries([...(treffer[1] ?? '').matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)].map((feld) => [feld[1] ?? '', feld[2] ?? '']));
+  }
+
   async function entscheiden(als: Person, werte: Record<string, string>) {
     wer = als;
     const antwort = await app.inject({ method: 'POST', url: `${detail()}/entscheiden`, headers: { ...FORMULAR_KOPF, ...HERKUNFT }, payload: formular(werte) });
@@ -182,6 +191,24 @@ describe.skipIf(!datenbankUrl)('Modulrechte (echte Datenbank)', () => {
     expect(await entscheiden(MIA, vonCarla)).toBe(403);
     expect(await entscheiden(MIA, { wert: 'interessant', erwartet: 'offen', bis: '0', token: 'x' })).toBe(403);
     expect(await gespeichert()).toBe(0);
+  });
+
+  it('ein Mitarbeiter ohne Recht nimmt mit den Formularfeldern einer anderen Person nicht zurück: 403, die Entscheidung gilt weiter', async () => {
+    await entscheiden(CARLA, felder(await seite(CARLA), 'interessant') ?? {});
+    const zurueck = zurueckFelder(await seite(CARLA));
+
+    expect(zurueck).toBeDefined();
+    expect(zurueckFelder(await seite(MIA))).toBeUndefined();
+    wer = MIA;
+    const antwort = await app.inject({
+      method: 'POST',
+      url: `${detail()}/entscheidung-zuruecknehmen`,
+      headers: { ...FORMULAR_KOPF, ...HERKUNFT },
+      payload: formular(zurueck ?? {}),
+    });
+
+    expect(antwort.statusCode).toBe(403);
+    expect((await pool.query('SELECT wert FROM cockpit.entscheidung WHERE vorgang_id = $1 AND zurueckgenommen_am IS NULL', [vorgang])).rows).toEqual([{ wert: 'interessant' }]);
   });
 
   it('ein Mitarbeiter mit einer eigenen Rolle, die das Recht bündelt, entscheidet', async () => {

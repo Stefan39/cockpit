@@ -12,7 +12,9 @@ import { blockOhneManifestPruefen, modulBlockAusText, modulBlockPruefen } from '
 import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
 import { widgetKatalog, type RegistriertesModul, type RegistryStand } from '../src/module/manifest/registry.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
-import { modulEingriffErlaubt, modulHandelnErlaubt } from '../src/module/sichtbarkeit.js';
+import { freigabenZuErledigen, modulEingriffErlaubt, modulHandelnErlaubt } from '../src/module/sichtbarkeit.js';
+import { bearbeitenKatalog, zugangFuerRolle } from '../src/dashboard/dashboard-rechte.js';
+import type { Dashboard } from '../src/dashboard/dashboard-speicher.js';
 
 type Rolle = 'betriebs_admin' | 'betrieb_mitarbeiter' | 'betreuer';
 
@@ -150,6 +152,40 @@ describe('Widgets und Ereignisse mit Modulrecht', () => {
     expect(ereignisSichtbar(art, mitModulRechten(zugang('betrieb_mitarbeiter')), sichtbar)).toBe(false);
     expect(ereignisSichtbar(art, mitModulRechten(zugang('betrieb_mitarbeiter'), [rolle(['wissen.ideen_entscheiden'])]), sichtbar)).toBe(true);
     expect(ereignisSichtbar(art, mitModulRechten(zugang('betriebs_admin')), sichtbar)).toBe(true);
+  });
+});
+
+describe('Rollen-Dashboards', () => {
+  const rollenDashboard = (rolle: Dashboard['rolle']): Dashboard => ({ id: 1, titel: 'Rolle', art: 'rolle', rolle, besitzerId: undefined, geteiltMit: [], widgets: [] });
+  const katalog = (rolle: Dashboard['rolle']): string[] => bearbeitenKatalog(STAND, zugang('betriebs_admin'), rollenDashboard(rolle)).map((widget) => widget.schluessel);
+
+  it('der Katalog des Betreuer-Dashboards enthält Widgets mit den Modulrechten, die F4 ihm gibt', () => {
+    expect(katalog('betreuer')).toContain('technik.ideen');
+    expect(zugangFuerRolle('betreuer', STAND).modulRechte).toEqual(new Set(['technik.ideen_entscheiden']));
+  });
+
+  it('der Katalog des Mitarbeiter-Dashboards enthält sie nicht, der des Betriebs-Admins schon', () => {
+    expect(katalog('betrieb_mitarbeiter')).toContain('wissen.offen');
+    expect(katalog('betrieb_mitarbeiter')).not.toContain('wissen.ideen');
+    expect(katalog('betriebs_admin')).toContain('wissen.ideen');
+  });
+});
+
+describe('„Zu tun“: Spalte Freigaben', () => {
+  const mitAufgabe = (recht: string | undefined): RegistriertesModul => {
+    const block = { ...WISSEN.block, eingriffe: ['entscheiden' as const], entscheidung: { titel: 'Entscheidung', aufgabe: true, optionen: [{ wert: 'geplant', label: 'Planen', kurz: 'Geplant' }], ...(recht ? { recht } : {}) } };
+    return { ...WISSEN, block };
+  };
+
+  it('zeigt sie bei einer Aufgabe mit Recht nur Konten mit dem Recht', () => {
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betrieb_mitarbeiter')), [mitAufgabe('ideen_entscheiden')])).toBe(false);
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betrieb_mitarbeiter'), [rolle(['wissen.ideen_entscheiden'])]), [mitAufgabe('ideen_entscheiden')])).toBe(true);
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betriebs_admin')), [mitAufgabe('ideen_entscheiden')])).toBe(true);
+  });
+
+  it('ohne Recht an der Aufgabe wie bisher: jedem, der das Modul sieht; ohne Aufgabe niemandem', () => {
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betrieb_mitarbeiter')), [mitAufgabe(undefined)])).toBe(true);
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betriebs_admin')), [WISSEN])).toBe(false);
   });
 });
 

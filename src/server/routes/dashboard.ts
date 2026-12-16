@@ -401,7 +401,8 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
 
 /** Das Dashboard der Rolle als Kopie ihres Kern-Standards (mit den Übersichten der Module, die die Rolle sieht). */
 async function rollenDashboardAnlegen(pool: pg.Pool, rolle: Rolle, von: string, betreiberInstanz: boolean): Promise<number | undefined> {
-  const standard = kernStandardDashboard(rolle, widgetKatalog(await registryLesen(pool), zugangFuerRolle(rolle, betreiberInstanz)));
+  const stand = await registryLesen(pool);
+  const standard = kernStandardDashboard(rolle, widgetKatalog(stand, zugangFuerRolle(rolle, stand, betreiberInstanz)));
   return inTransaktion(pool, (client) =>
     dashboardAnlegen(client, { titel: `Dashboard ${ROLLEN_NAMEN[rolle]}`, rolle, von, widgets: standard.widgets.map(({ schluessel, groesse }) => ({ schluessel, groesse })) }),
   );

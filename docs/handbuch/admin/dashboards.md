@@ -28,6 +28,8 @@ Bearbeitet wird wie ein eigenes Dashboard (Reihenfolge, Größe, Hinzufügen, En
 
 Fachmodule sieht der Betreuer nur mit Ihrer Freigabe ([Betreuer-Zugriff](betreuer-zugriff.md)). Ohne Freigabe stehen sie auch nicht im Katalog für das Dashboard der Rolle Betreuer.
 
+Ein Widget, das ein Modulrecht verlangt, steht im Katalog einer Rolle, wenn die Rolle dieses Recht ohne eigene Rolle hat (Betriebs-Admin immer, Betreuer in Betriebsmodulen und bei „Lesen und entscheiden“, Mitarbeiter nie; siehe [Rollen](rollen.md)). Für Mitarbeiter mit einer eigenen Rolle erscheint es trotzdem auf ihrem eigenen Dashboard.
+
 **Fertig** führt zurück zu **Verwaltung → System → Dashboards**: das Dashboard einer anderen Rolle als Ihrer eigenen können Sie bearbeiten, aber nicht als Ihr Dashboard ansehen.
 
 Rollen-Dashboards werden nicht geteilt: sie gelten schon für die ganze Rolle.

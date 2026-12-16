@@ -6,7 +6,7 @@
  * fehlende Rolle und eine abgelaufene Sitzung enden alle in derselben neutralen 404 — nicht in vieren.
  */
 import { hatModulRecht, ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
-import { istBetriebsmodul } from './block.js';
+import { entscheidungAlsAufgabe, freigabeErlaubt, istBetriebsmodul } from './block.js';
 import type { AktivesModul } from './modul-speicher.js';
 
 /** Was die Regel von einem Modul braucht: Kennung, Block und Betreuer-Zugriff. */
@@ -61,4 +61,19 @@ export function modulEingriffErlaubt(zugang: Zugang | undefined, modul: Sichtbar
     return false;
   }
   return recht === undefined || hatModulRecht(zugang, modul.kennung, recht);
+}
+
+/**
+ * Gibt es in diesen (schon sichtbaren) Modulen Freigaben, die der Zugang erledigen kann — die Spalte „Freigaben" in „Zu tun"?
+ * Ein Modul mit `antwort_freigeben` oder mit Aufgaben (`entscheidung.aufgabe`); verlangt die Entscheidung ein Modulrecht
+ * (COPI-260), nur mit diesem Recht (dieselbe Regel wie die Aufgaben im Posteingang). Ohne Recht wie bisher.
+ */
+export function freigabenZuErledigen(zugang: Zugang, module: readonly SichtbaresModul[]): boolean {
+  return module.some((modul) => {
+    if (freigabeErlaubt(modul.block)) {
+      return true;
+    }
+    const recht = modul.block.entscheidung?.recht;
+    return entscheidungAlsAufgabe(modul.block) && (recht === undefined || modulEingriffErlaubt(zugang, modul, recht));
+  });
 }
