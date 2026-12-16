@@ -92,10 +92,17 @@ export function ereignisSichtbar(art: EreignisArt, zugang: Zugang, sichtbareModu
   return istKernRecht(art.recht) ? hatRecht(zugang, art.recht) : hatModulRecht(zugang, art.modul, art.recht);
 }
 
-/** Gilt ein persönlicher Weg für dieses Ereignis und dieses Konto? Sicherheit: nur Push, nur das eigene; sonst die Sichtbarkeit. */
+/**
+ * Gilt ein persönlicher Weg für dieses Ereignis und dieses Konto? Sicherheit: nur Push, nur das eigene; sonst die Sichtbarkeit.
+ * Ein Modul-Ereignis mit `betrifft` (COPI-260) richtet sich an genau dieses Konto: nur dessen Wege gelten, andere Konten bekommen
+ * es auch dann nicht, wenn sie den Weg eingeschaltet haben und es sehen dürften. Die Ereignisse des Kerns bleiben, wie sie sind.
+ */
 export function wegErlaubt(art: EreignisArt, weg: PersoenlicherWeg, zugang: Zugang, sichtbareModule: ReadonlySet<string>, betrifft: string | undefined): boolean {
   if (art.schwere === 'sicherheit') {
     return weg === 'push' && betrifft !== undefined && angemeldetMitFaktor(zugang) && betrifft === zugang.benutzerId;
+  }
+  if (art.modul !== KERN_KENNUNG && betrifft !== undefined && betrifft !== zugang.benutzerId) {
+    return false;
   }
   return ereignisSichtbar(art, zugang, sichtbareModule, betrifft);
 }

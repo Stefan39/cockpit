@@ -67,6 +67,11 @@ nichts mehr aus. `kern.*` und die Schwere `sicherheit` werden abgelehnt, `betrif
 sein. Danach läuft alles wie bei einem Kern-Ereignis: `ereignisAusloesen` legt die Zustellungen nach Regeln und Wegen an, der
 Takt stellt sie zu. Mail-Zustellungen entstehen nur mit Mailversand.
 
+**Persönliche Wege bei `betrifft`:** ein Modul-Ereignis mit `betrifft` richtet sich an genau dieses Konto. Nur dessen Wege (Mail,
+Push) bekommen eine Zustellung, und nur, wenn es den Weg eingeschaltet hat und das Ereignis sehen darf (`wegErlaubt`, beim
+Anlegen und noch einmal bei der Zustellung). Andere Konten bekommen es nicht, auch wenn sie denselben Weg gewählt haben. Die
+Regeln der Instanz (Kanäle) gelten unverändert. Für die Ereignisse des Kerns ändert sich nichts.
+
 **Glocke (E6):** Modul-Ereignisse der Schwere `achtung` und `stoerung` erscheinen 7 Tage lang in der Glocke (unter den
 Meldungen, Herkunft der Name des Moduls, Link auf die Modulseite) und auf der Übersicht „Benachrichtigungen" (Quelle `modul`,
 Art „Meldung"), beide über `modulGlockeLesen` (`src/ereignisse/glocke.ts`). `info` erscheint nie in der Glocke, nur in Kanälen

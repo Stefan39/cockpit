@@ -21,11 +21,11 @@ import { zustellungLaufen } from '../src/ereignisse/zustellung.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import { ereignisArten, registryLesen } from '../src/module/manifest/registry.js';
 import { benachrichtigungenLesen, benachrichtigungFilterAus } from '../src/posteingang/benachrichtigungen.js';
-import { posteingangTeileLesen } from '../src/posteingang/lesen.js';
+import { posteingangTeileLesen, zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { QUELLE_MELDUNGEN } from '../src/posteingang/posteingang.js';
 import { standSetzen } from '../src/posteingang/posteingang-speicher.js';
 import { buildApp } from '../src/server/app.js';
-import { ereignisseAbraeumen, kanaeleAbraeumen, kontenLoeschen, wissenModulEinspielen } from './hilfen.js';
+import { betreuerDarf, betreuerZugriffeAbraeumen, ereignisseAbraeumen, kanaeleAbraeumen, kontenLoeschen, wissenModulEinspielen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const VIEW = 'v_modul_test_glocke_ereignis';
@@ -41,6 +41,8 @@ interface Person {
 const CARLA: Person = { id: 'konto-carla', rolle: 'betriebs_admin' };
 const MIA: Person = { id: 'konto-mia', rolle: 'betrieb_mitarbeiter' };
 const OLE: Person = { id: 'konto-ole', rolle: 'betrieb_mitarbeiter' };
+/** Betreuer: sieht das Fachmodul erst nach Freigabe durch den Betriebs-Admin (COPI-134). */
+const BEN: Person = { id: 'konto-ben', rolle: 'betreuer' };
 
 describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenbank)', () => {
   let pool: pg.Pool;
@@ -88,19 +90,23 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
       CREATE VIEW cockpit.${VIEW} AS SELECT id, titel, status, aktualisiert_am FROM cockpit.glocke_ereignis_quelle;
     `);
     const basis = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle: wer.rolle, zweiterFaktorAktiv: true, benutzerId: wer.id });
-    app = buildApp({ nodeEnv: 'test' }, { pool, jetzt: () => new Date(), sitzungLesen: MIT_FAKTOR, zugangLesen: basis });
+    // Ein gereichter Zugangsleser bekommt den Posteingang nicht von selbst (app.ts): hier wie im Betrieb dazu.
+    app = buildApp({ nodeEnv: 'test' }, { pool, jetzt: () => new Date(), sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitPosteingang(basis, pool, () => new Date()) });
     await app.ready();
   });
 
   beforeEach(async () => {
     wer = CARLA;
     await kontenLoeschen(pool);
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     for (const person of [CARLA, MIA, OLE]) {
       await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle, "twoFactorEnabled") VALUES ($1, $1, $2, true, $3, true)`, [person.id, `${person.id}@example.org`, person.rolle]);
       // Ein Lesestand vor allen Ereignissen des Tests: sonst legt das erste Lesen ihn auf jetzt, und alles davor gilt als gelesen.
       await standSetzen(pool, person.id, QUELLE_MELDUNGEN, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
     }
+    await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle, betreuer_art, "twoFactorEnabled") VALUES ($1, $1, $2, true, 'betreuer', 'haupt', true)`, [BEN.id, `${BEN.id}@example.org`]);
+    await standSetzen(pool, BEN.id, QUELLE_MELDUNGEN, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
     await wissenModulEinspielen(pool, VIEW);
   });
 
@@ -117,6 +123,22 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
 
     expect(await sichtbarBei(MIA)).toEqual({ glocke: ['Neue Idee: Dark Mode'], uebersicht: ['Neue Idee: Dark Mode'] });
     expect(await sichtbarBei(CARLA)).toEqual({ glocke: [], uebersicht: [] });
+    expect(await sichtbarBei(OLE)).toEqual({ glocke: [], uebersicht: [] });
+  });
+
+  it('ein Ereignis mit betrifft an ein Konto, das das Modul nicht sieht, erscheint nirgends; nach der Freigabe schon', async () => {
+    await ausloesen('idee-neu', { titel: 'Dark Mode' }, BEN.id);
+
+    expect(await sichtbarBei(BEN)).toEqual({ glocke: [], uebersicht: [] });
+    expect(await sichtbarBei(CARLA)).toEqual({ glocke: [], uebersicht: [] });
+    await betreuerDarf(pool, 'wissen', 'lesen');
+    expect(await sichtbarBei(BEN)).toEqual({ glocke: ['Neue Idee: Dark Mode'], uebersicht: ['Neue Idee: Dark Mode'] });
+  });
+
+  it('ein Ereignis mit betrifft erscheint beim Konto auch ohne das Recht der Ereignisart', async () => {
+    await ausloesen('konflikt', { titel: 'ideen/dark-mode.md' }, MIA.id);
+
+    expect(await sichtbarBei(MIA)).toEqual({ glocke: ['Konflikt im Abgleich: ideen/dark-mode.md'], uebersicht: ['Konflikt im Abgleich: ideen/dark-mode.md'] });
     expect(await sichtbarBei(OLE)).toEqual({ glocke: [], uebersicht: [] });
   });
 
@@ -188,11 +210,35 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
     ]);
   });
 
+  it('persönliche Wege: ein Modul-Ereignis mit betrifft geht nur an dieses Konto, auch wenn andere den Weg eingeschaltet haben', async () => {
+    for (const person of [CARLA, MIA, OLE]) {
+      await wegSetzen(pool, person.id, 'wissen.idee-neu', 'push', true);
+    }
+    await ausloesen('idee-neu', { titel: 'Zurück an dich' }, MIA.id);
+
+    expect((await pool.query('SELECT weg, ziel FROM cockpit.ereignis_zustellung ORDER BY ziel')).rows).toEqual([{ weg: 'push', ziel: MIA.id }]);
+  });
+
+  it('persönliche Wege: ein Kern-Ereignis mit betrifft geht weiter an alle, die den Weg eingeschaltet haben und es sehen', async () => {
+    // `kern.freigabe-offen` verlangt `technik_sehen`: das hat der Betreuer.
+    await wegSetzen(pool, BEN.id, 'kern.freigabe-offen', 'push', true);
+    const katalog = ereignisArten(await registryLesen(pool));
+    await ereignisAusloesen(pool, { schluessel: 'kern.freigabe-offen', betrifft: MIA.id, daten: { anzahl: 1 } }, katalog, { mail: false });
+
+    expect((await pool.query('SELECT weg, ziel FROM cockpit.ereignis_zustellung')).rows).toEqual([{ weg: 'push', ziel: BEN.id }]);
+  });
+
   it('maskiert den Titel auf der Übersicht und im Posteingang der Seite', async () => {
     await ausloesen('idee-neu', { titel: HTML_TITEL });
 
-    const html = (await app.inject({ method: 'GET', url: '/benachrichtigungen' })).body;
-    expect(html).toContain('Neue Idee: &lt;script&gt;alert(1)&lt;/script&gt; &amp; Co');
-    expect(html).not.toContain('<script>alert(1)');
+    const maskiert = 'Neue Idee: &lt;script&gt;alert(1)&lt;/script&gt; &amp; Co';
+    const uebersichtSeite = (await app.inject({ method: 'GET', url: '/benachrichtigungen' })).body;
+    // Das Panel, das die Glocke beim Öffnen lädt.
+    const glockenPanel = (await app.inject({ method: 'GET', url: '/posteingang?gelesene=1' })).body;
+
+    for (const html of [uebersichtSeite, glockenPanel]) {
+      expect(html).toContain(maskiert);
+      expect(html).not.toContain('<script>alert(1)');
+    }
   });
 });
