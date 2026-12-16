@@ -13,3 +13,15 @@ export function betriebsAdminZugangMailBauen(daten: { readonly name: string }, z
     'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
   ]);
 }
+
+/**
+ * Die Mail an den Betriebs-Admin selbst mit dem Link zur Wiederherstellung (COPI-259, S1): der Link geht nur an die Adresse des
+ * Kontos, nie auf den Bildschirm der Betreuung. So kann sie ihn nicht selbst einlösen und das Konto übernehmen.
+ */
+export function betriebsAdminLinkMailBauen(daten: { readonly url: string; readonly gueltigStunden: number }, zeitpunkt: Date): MailInhalt {
+  return mailBauen('Zugang zu Ihrem Konto wiederherstellen', [
+    `die Betreuung hat am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr Ihren zweiten Faktor zurückgesetzt. Über diesen Link vergeben Sie ein neues Passwort und richten einen neuen zweiten Faktor ein. Er gilt ${String(daten.gueltigStunden)} Stunden und nur einmal:`,
+    { link: daten.url },
+    'Haben Sie das nicht erwartet, melden Sie sich bitte nicht an und wenden Sie sich umgehend an Ihre Betreuung.',
+  ]);
+}

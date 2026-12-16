@@ -16,7 +16,9 @@ Die Betreuung eines Kunden sieht dessen Mitarbeiter nicht. Damit sich kein Betri
 Notweg: unter Verwaltung › System › **Betriebs-Admins** (`betriebs_admins_betreuen`) sieht sie die Betriebs-Admins,
 lädt einen neuen ein und stellt den Zugang eines Betriebs-Admins wieder her (zweiten Faktor zurücksetzen). Das
 verlangt frische Anmeldung und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
-löst eine Sicherheitsmail an alle Betriebs-Admins aus (ohne SMTP entfällt die Mail).
+löst eine Sicherheitsmail an alle Betriebs-Admins aus. Der Link zur Wiederherstellung geht **nur per Mail an die Adresse des Betriebs-Admins** und wird der Betreuung nie angezeigt, damit sie ihn nicht selbst einlösen und das Konto übernehmen kann. Ohne Mailversand (SMTP) ist das Wiederherstellen dort nicht möglich; am Server bleibt der Befehl `entsperren`.
+
+Eine [Vertretung auf Zeit](vertretung.md) hat bei Konten die Reichweite des Betriebs-Admins: sie bearbeitet und lädt Mitarbeiter ein, nie Betriebs-Admins.
 
 Jedes Recht setzt **Sitzung und aktiven zweiten Faktor** voraus, auch beim
 Betreuer: „vollständige Rechte" heißt nicht „ohne Tor". Die Regeln stehen an

@@ -150,7 +150,10 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
   });
 
   describe('Zugang wiederherstellen', () => {
-    it('setzt den Faktor zurück: Bestätigungsseite, dann Link einmal, Passwort entwertet, Protokoll mit dem Betreuer als Akteur', async () => {
+    const linkMail = (): Nachricht | undefined => gesendet.find((mail) => mail.betreff === 'Zugang zu Ihrem Konto wiederherstellen');
+    const tokenAusMail = (): string => /zugang-wiederherstellen\/([A-Za-z0-9_-]+)/.exec(linkMail()?.text ?? '')?.[1] ?? '';
+
+    it('setzt den Faktor zurück: Bestätigungsseite, dann der Link nur per Mail, Passwort entwertet, Protokoll mit dem Betreuer als Akteur', async () => {
       const marke = await protokollMarke(pool);
       const { antwort, felder } = await vorbereiten('betreuer', 'ziel-admin');
       expect(antwort.statusCode).toBe(200);
@@ -161,7 +164,12 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
 
       expect(fertig.statusCode).toBe(200);
       expect(fertig.headers['cache-control']).toBe('no-store');
-      const token = /http:\/\/localhost:3000\/zugang-wiederherstellen\/([A-Za-z0-9_-]+)/.exec(fertig.body)?.[1] ?? '';
+      const token = tokenAusMail();
+      expect(token).not.toBe('');
+      expect(linkMail()?.an).toBe('ziel-admin@example.org');
+      expect(fertig.body).not.toContain(token);
+      expect(fertig.body).not.toContain('zugang-wiederherstellen');
+      expect(fertig.body).toContain('per Mail');
       expect(await wiederherstellungPruefen(pool, token)).toMatchObject({ gueltig: true, email: 'ziel-admin@example.org' });
       expect(await passwort('ziel-admin')).not.toBe('altes-passwort');
       expect(await protokollSeit(pool, marke)).toEqual([
@@ -170,13 +178,13 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       expect((await seite('betreuer', SEITE)).body).not.toContain(token);
     });
 
-    it('schickt allen Betriebs-Admins eine Sicherheitsmail, ohne Link und ohne Token', async () => {
+    it('schickt allen Betriebs-Admins eine Sicherheitsmail, ohne Link und ohne Token; den Link nur dem Konto selbst', async () => {
       const { felder } = await vorbereiten('betreuer', 'ziel-admin');
-      const fertig = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
-      const token = /zugang-wiederherstellen\/([A-Za-z0-9_-]+)/.exec(fertig.body)?.[1] ?? '';
+      await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
+      const token = tokenAusMail();
 
-      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org']);
-      for (const mail of gesendet) {
+      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org', 'ziel-admin@example.org']);
+      for (const mail of gesendet.filter((eintrag) => eintrag !== linkMail())) {
         expect(mail.betreff).toContain('wiederhergestellt');
         expect(mail.text).toContain('Sie');
         expect(mail.text + mail.html).not.toContain(token);
@@ -191,16 +199,33 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
 
       await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
 
-      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org']);
+      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org', 'ziel-admin@example.org']);
     });
 
-    it('geht auch ohne Mailversand und schickt dann nichts', async () => {
-      const { felder } = await vorbereiten('betreuer', 'ziel-admin', appOhneMail);
+    it('bietet ohne Mailversand nichts an: Hinweis statt Aktion, beide Schritte 403, nichts geändert', async () => {
+      const liste = await seite('betreuer', SEITE, appOhneMail);
+      const erster = await senden('betreuer', `${SEITE}/ziel-admin/zuruecksetzen`, {}, HERKUNFT, appOhneMail);
+      const zweiter = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, { bis: '1', token: 'A'.repeat(43) }, HERKUNFT, appOhneMail);
 
-      const fertig = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder, HERKUNFT, appOhneMail);
-
-      expect(fertig.statusCode).toBe(200);
+      expect(liste.body).toContain('Ohne Mailversand nicht möglich');
+      expect(liste.body).not.toContain('Zugang wiederherstellen</button>');
+      expect([erster.statusCode, zweiter.statusCode]).toEqual([403, 403]);
+      expect(erster.body).toContain('Ohne Mailversand nicht möglich');
+      expect(await passwort('ziel-admin')).toBe('altes-passwort');
       expect(gesendet).toEqual([]);
+    });
+
+    it('meldet, wenn die Mail mit dem Link nicht rausgeht, ohne den Link zu zeigen', async () => {
+      const kaputt = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, versand: { senden: (n) => (n.betreff === 'Zugang zu Ihrem Konto wiederherstellen' ? Promise.reject(new Error('smtp')) : Promise.resolve()) } });
+      await kaputt.ready();
+      const { felder } = await vorbereiten('betreuer', 'ziel-admin', kaputt);
+
+      const fertig = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder, HERKUNFT, kaputt);
+      await kaputt.close();
+
+      expect(fertig.statusCode).toBe(500);
+      expect(fertig.body).toContain('entsperren');
+      expect(fertig.body).not.toContain('zugang-wiederherstellen/');
     });
 
     it.each(['ziel-mitarbeiter', 'betreuer-selbst', 'gibt-es-nicht', '..%2F..%2Fbenutzer'])('antwortet für %s mit der neutralen 404 und ändert nichts', async (zielId) => {

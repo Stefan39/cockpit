@@ -9,6 +9,7 @@
  * Betreuer, nie der Hauptbetreuer und nie man selbst. Der Hauptbetreuer wechselt nur über die Übergabe (`betreuer.ts`).
  */
 import type pg from 'pg';
+import { vertretungenBeendenFuer } from './admin-vertretung.js';
 import { betreuerGueltig, istBetreuerArt, type BetreuerArt } from './betreuer-gueltig.js';
 import { ROLLE_BETREUER } from './berechtigung.js';
 import { einladungAnlegen, emailNormalisieren } from './einladung-speicher.js';
@@ -105,6 +106,7 @@ export async function betreuerSperren(pool: pg.Pool, eingabe: { readonly benutze
       eingabe.von,
     ]);
     await protokollSchreiben(client, { art: 'betreuer_gesperrt', akteur: eingabe.von, ziel: eingabe.benutzerId });
+    await vertretungenBeendenFuer(client, eingabe.benutzerId, eingabe.von, eingabe.von);
     return 'gesperrt';
   });
   return ergebnis ?? 'unbekannt';

@@ -3,11 +3,13 @@
   Verwaltung → System → Betriebs-Admins (COPI-259, F1): die Betriebs-Admins der Instanz, mit dem Notweg „Zugang
   wiederherstellen" (zweiten Faktor zurücksetzen), damit sich kein Betrieb aussperrt. Nur für das Recht
   `betriebs_admins_betreuen`; Mitarbeiter und die übrigen Konten erscheinen nie. Angaben: `konten` (aus `benutzerListe`),
-  `frisch` (frische Anmeldung: sonst keine Formulare), `einladen` (darf einladen: dann der Link dazu), `pfad`.
+  `frisch` (frische Anmeldung: sonst keine Formulare), `zuruecksetzenMoeglich` (Mailversand da: der Link geht nur per Mail), `einladen` (darf einladen: dann der Link dazu), `pfad`.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
-<% if (!it.frisch) { %>
+<% if (!it.zuruecksetzenMoeglich) { %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Ohne Mailversand nicht möglich: der Link zur Wiederherstellung geht nur per Mail an den Betriebs-Admin.' }) %>
+<% } else if (!it.frisch) { %>
 <%~ include('partials/hinweis', { art: 'info', text: 'Zum Wiederherstellen eines Zugangs bitte neu anmelden: die Anmeldung ist älter als 15 Minuten.' }) %>
 <% } %>
 <section class="seiten-abschnitt" aria-labelledby="admins-titel">
@@ -28,7 +30,7 @@
         <div><dt>Zweiter Faktor</dt><dd><%= konto.faktor %></dd></div>
         <div><dt>Zuletzt angemeldet</dt><dd><%= konto.zuletzt %></dd></div>
       </dl>
-      <% if (it.frisch) { %>
+      <% if (it.frisch && it.zuruecksetzenMoeglich) { %>
       <form method="post" action="<%= it.pfad %>/<%= konto.id %>/zuruecksetzen">
         <%~ include('partials/knopf', { text: 'Zugang wiederherstellen', art: 'sekundaer' }) %>
       </form>

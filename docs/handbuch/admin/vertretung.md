@@ -8,6 +8,8 @@ Sind Sie im Urlaub oder krank, kann eine Person der Betreuung Sie für kurze Zei
 
 Die Freigabe der Fachdaten für die Betreuung ([Betreuer-Zugriff](betreuer-zugriff.md)) bleibt allein bei Ihnen. Eine Person, die Sie vertritt, sieht Fachmodule weiterhin nur nach Ihrer Freigabe. Aus demselben Grund erreicht sie die Seite nicht, auf der Vertretungen erteilt und beendet werden: eine Vertretung kann sich weder selbst verlängern noch weitergeben.
 
+Bei Konten gilt die Reichweite des Betriebs-Admins: Die Person bearbeitet Mitarbeiter und lädt Mitarbeiter ein, aber keine Betriebs-Admins, auch nicht Sie.
+
 ## Erteilen
 
 1. **Verwaltung → Betrieb und Daten → Betreuung**, Abschnitt „Vertretung auf Zeit“.
@@ -20,7 +22,7 @@ Die Person hat die Rechte mit der nächsten Anfrage und sieht in der Kopfzeile �
 
 - **Von selbst:** Mit Ablauf des Tages. Es gibt keinen Takt; geprüft wird bei jeder Anfrage.
 - **Vorzeitig:** Beim Abschnitt auf **Beenden** klicken. Wieder bekommen die Person und alle Betriebs-Admins eine Mail („Vertretung des Betriebs-Admins beendet“).
-- **Sperre oder Ablauf der Person:** Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
+- **Sperre, Übergabe oder Ablauf der Person:** Sperre und Übergabe der Betreuung beenden die Vertretung (Protokoll `admin_vertretung_beendet`). Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
 
 ## Protokoll und Technik
 

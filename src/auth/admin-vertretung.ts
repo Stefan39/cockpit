@@ -130,3 +130,18 @@ export async function vertretungBeenden(pool: pg.Pool, eingabe: { readonly id: n
   });
   return beendet === true;
 }
+
+/**
+ * Beendet alle laufenden Vertretungen einer Person in der Transaktion des Aufrufers (Sperre, Übergabe): eine Vertretung
+ * überlebt weder das eine noch das andere und lebt auch nicht wieder auf, wenn die Person später wieder Zugang hat.
+ * `beendetVon` muss ein Konto sein (Fremdschlüssel), `akteur` ist der Handelnde im Protokoll (auch `konsole`).
+ */
+export async function vertretungenBeendenFuer(client: Abfrager, benutzerId: string, akteur: string, beendetVon: string): Promise<void> {
+  const beendet = await client.query(
+    'UPDATE cockpit.admin_vertretung SET beendet_am = now(), beendet_von = $2 WHERE an = $1 AND beendet_am IS NULL AND bis > now()',
+    [benutzerId, beendetVon],
+  );
+  for (let i = 0; i < (beendet.rowCount ?? 0); i += 1) {
+    await protokollSchreiben(client, { art: 'admin_vertretung_beendet', akteur, ziel: benutzerId });
+  }
+}

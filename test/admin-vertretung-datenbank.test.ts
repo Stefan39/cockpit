@@ -9,7 +9,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { VERTRETUNG_RECHTE, vertretungBeenden, vertretungErteilen, vertretungLesen } from '../src/auth/admin-vertretung.js';
-import { hatRecht, type Zugang } from '../src/auth/berechtigung.js';
+import { betreuerUebergeben } from '../src/auth/betreuer.js';
+import { betreuerSperren } from '../src/auth/betreuer-personen.js';
+import { erlaubteAktionen } from '../src/auth/benutzer-bearbeiten.js';
+import { einladbareRollen, hatRecht, rechteBerechnen, type Zugang } from '../src/auth/berechtigung.js';
 import { zugangLesenMitEigenenRollen } from '../src/auth/eigene-rollen-speicher.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { modulZugriffErlaubt, type SichtbaresModul } from '../src/module/sichtbarkeit.js';
@@ -87,14 +90,15 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
 
   /** Der Zugang einer Person, wie ihn die Schicht aus dem Basis-Zugang des Zugangslesers baut. */
   async function zugangVon(wer: Wer, zeitpunkt: Date = jetzt()): Promise<Zugang> {
+    const rolle = wer === 'admin' ? 'betriebs_admin' : 'betreuer';
     const basis = (): Promise<Zugang> =>
       Promise.resolve({
         angemeldet: true,
-        rolle: wer === 'admin' ? 'betriebs_admin' : 'betreuer',
+        rolle,
         betreuerArt: wer === 'haupt' ? 'haupt' : 'weitere',
         zweiterFaktorAktiv: true,
         benutzerId: ids[wer],
-        rechte: new Set(['chat_nutzen']),
+        rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false }),
         betreiberInstanz: false,
       });
     return zugangLesenMitEigenenRollen(basis, pool, () => zeitpunkt)({} as FastifyRequest);
@@ -246,7 +250,7 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       const zugang = await zugangVon('admin');
 
       expect(zugang.vertretungBis).toBeUndefined();
-      expect(hatRecht(zugang, 'betreuer_zugriff_freigeben')).toBe(false);
+      expect(hatRecht(zugang, 'betreuer_zugriff_freigeben')).toBe(true);
     });
 
     it('lässt ein Fachmodul ohne Freigabe auch mit Vertretung zu', async () => {
@@ -376,6 +380,83 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       const antwort = await senden('admin', `${BETRIEB}/vertretung/999999/beenden`);
 
       expect(antwort.headers.location).toContain('vertretung=unbekannt');
+    });
+  });
+  describe('Reichweite bei Konten (wie der Betriebs-Admin)', () => {
+    const ziel = (id: string, rolle: string) => ({ id, rolle });
+
+    it('lässt die vertretende Person Mitarbeiter bearbeiten und einladen, nie Betriebs-Admins', async () => {
+      await erteilen('weitere', inTagen(5));
+      const zugang = await zugangVon('weitere');
+
+      expect(erlaubteAktionen(zugang, ziel('m', 'betrieb_mitarbeiter'))).toEqual(expect.arrayContaining(['name', 'email', 'entfernen', 'zuruecksetzen']));
+      expect(erlaubteAktionen(zugang, ziel(ids.admin, 'betriebs_admin'))).toEqual([]);
+      expect(einladbareRollen(zugang)).toEqual(['betrieb_mitarbeiter']);
+    });
+
+    it('lässt den Betreuer eines Kunden ohne Vertretung weder Mitarbeiter bearbeiten noch Mitarbeiter einladen', async () => {
+      const zugang = await zugangVon('weitere');
+
+      expect(erlaubteAktionen(zugang, ziel('m', 'betrieb_mitarbeiter'))).toEqual([]);
+      expect(einladbareRollen(zugang)).toEqual(['betriebs_admin']);
+    });
+
+    it('zeigt der vertretenden Person die Seite eines Mitarbeiters, nie die eines Betriebs-Admins (auch der Vertretenen)', async () => {
+      await erteilen('weitere', inTagen(5));
+
+      expect((await seite('weitere', `/benutzer/${ids.mitarbeiter}`)).statusCode).toBe(200);
+      expect((await seite('weitere', `/benutzer/${ids.admin}`)).statusCode).toBe(404);
+      const einladung = await seite('weitere', '/einladung');
+      expect(einladung.statusCode).toBe(200);
+      expect(einladung.body).toContain('value="betrieb_mitarbeiter"');
+      expect(einladung.body).not.toContain('value="betriebs_admin"');
+    });
+
+    it('ohne Vertretung sieht der Betreuer eines Kunden keinen Mitarbeiter', async () => {
+      expect((await seite('weitere', `/benutzer/${ids.mitarbeiter}`)).statusCode).toBe(404);
+    });
+  });
+
+  describe('Sperre und Übergabe beenden die Vertretung', () => {
+    async function laufende(): Promise<number> {
+      return (await pool.query('SELECT 1 FROM cockpit.admin_vertretung WHERE beendet_am IS NULL')).rowCount ?? 0;
+    }
+
+    it('beendet beim Sperren, mit Protokoll, und lebt nie wieder auf', async () => {
+      await erteilen('weitere', inTagen(5));
+      const marke = await protokollMarke(pool);
+
+      expect(await betreuerSperren(pool, { benutzerId: ids.weitere, von: ids.admin })).toBe('gesperrt');
+
+      expect(await laufende()).toBe(0);
+      expect((await protokollSeit(pool, marke)).map((eintrag) => eintrag.art)).toEqual(['betreuer_gesperrt', 'admin_vertretung_beendet']);
+      expect(await vertretungLesen(pool, ids.weitere, jetzt())).toBeUndefined();
+    });
+
+    it('beendet bei der Übergabe die Vertretung des Ziels und des bisherigen Hauptbetreuers', async () => {
+      await erteilen('weitere', inTagen(5));
+      await erteilen('haupt', inTagen(5));
+      const marke = await protokollMarke(pool);
+
+      try {
+        await betreuerUebergeben(pool, { an: ids.weitere, bisherigerWirdRolle: 'betriebs_admin', akteur: 'konsole' });
+
+        expect(await laufende()).toBe(0);
+        expect(await vertretungLesen(pool, ids.weitere, jetzt())).toBeUndefined();
+        expect(await vertretungLesen(pool, ids.haupt, jetzt())).toBeUndefined();
+        expect((await protokollSeit(pool, marke)).filter((eintrag) => eintrag.art === 'admin_vertretung_beendet').map((eintrag) => eintrag.ziel).sort()).toEqual([ids.haupt, ids.weitere].sort());
+      } finally {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query("SELECT set_config('cockpit.betreuer_aenderung', 'ja', true)");
+          await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [ids.weitere]);
+          await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'haupt' WHERE id = $1`, [ids.haupt]);
+          await client.query('COMMIT');
+        } finally {
+          client.release();
+        }
+      }
     });
   });
 });

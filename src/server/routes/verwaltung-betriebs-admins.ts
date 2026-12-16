@@ -24,7 +24,7 @@ import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS } from '../../auth/entsperrung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
-import { betriebsAdminZugangMailBauen } from '../../mail/betriebs-admin-zugang-mail.js';
+import { betriebsAdminLinkMailBauen, betriebsAdminZugangMailBauen } from '../../mail/betriebs-admin-zugang-mail.js';
 import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -35,6 +35,7 @@ export const BETRIEBS_ADMINS_PFAD = '/verwaltung/system/betriebs-admins';
 
 const ZWECK = 'betriebs-admin-zuruecksetzen';
 const AKTION = 'zuruecksetzen';
+const OHNE_MAIL = 'Ohne Mailversand nicht möglich: der Link zur Wiederherstellung geht nur per Mail an den Betriebs-Admin. Am Server stellt der Befehl entsperren den Zugang wieder her.';
 const KOPF_ZURUECK = { href: BETRIEBS_ADMINS_PFAD, ziel: 'Betriebs-Admins' } as const;
 
 export interface BetriebsAdminsAbhaengigkeiten {
@@ -43,7 +44,7 @@ export interface BetriebsAdminsAbhaengigkeiten {
   readonly jetzt: () => Date;
   /** Für den Link zur Wiederherstellung; ohne ihn steht nur der Pfad da (Entwicklung). */
   readonly basisUrl?: string;
-  /** Ohne Mailversand (kein SMTP) entfällt die Sicherheitsmail; die Wiederherstellung geht trotzdem. */
+  /** Ohne Mailversand (kein SMTP) gibt es hier keine Wiederherstellung: der Link geht nur per Mail an den Betriebs-Admin (S1). */
   readonly versand?: Mailversand;
 }
 
@@ -53,7 +54,8 @@ async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdmin
 }
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, basisUrl } = abh;
+  const { pool, zugangLesen, jetzt, basisUrl, versand } = abh;
+  const zuruecksetzenMoeglich = versand !== undefined && basisUrl !== undefined;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
@@ -112,6 +114,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       nav: navigationFuerZugang('verwaltung', zugang, request.url),
       pfad: BETRIEBS_ADMINS_PFAD,
       frisch: frischAngemeldet(zugang, zeitpunkt),
+      zuruecksetzenMoeglich,
       einladen: hatRecht(zugang, 'einladen'),
       konten: konten.map((konto) => ({ id: konto.id, ...benutzerListe({ konten: [konto], einladungen: [], selbstId: zugang.benutzerId }, zeitpunkt).konten[0] })),
     });
@@ -124,6 +127,9 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       return reply;
     }
     const { zugang, konto } = ziel;
+    if (!zuruecksetzenMoeglich) {
+      return hinweis(reply, zugang, 403, OHNE_MAIL);
+    }
     const felder = bestaetigungAusstellen(schluessel, ZWECK, [zugang.benutzerId ?? '', konto.id, AKTION, ''], jetzt());
     const seite = await app.render('benutzer-bestaetigen.eta', {
       titel: 'Bitte bestätigen',
@@ -145,6 +151,9 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       return reply;
     }
     const { zugang, konto } = ziel;
+    if (!zuruecksetzenMoeglich) {
+      return hinweis(reply, zugang, 403, OHNE_MAIL);
+    }
     const akteur = zugang.benutzerId;
     if (akteur === undefined || !bestaetigungPruefen(schluessel, request.body ?? {}, ZWECK, [akteur, konto.id, AKTION, ''], jetzt())) {
       request.log.warn('Betriebs-Admins: Bestätigung ungültig oder abgelaufen');
@@ -168,6 +177,13 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     }
     request.log.info({ aktion: AKTION }, 'Betriebs-Admins: Zugang wiederhergestellt');
     await adminsBenachrichtigen(request, abh, konto.name);
+    // Der Link geht nur an die Adresse des Betriebs-Admins und wird nie angezeigt (S1): die Betreuung könnte ihn sonst selbst einlösen.
+    try {
+      await versand?.senden({ an: konto.email, ...betriebsAdminLinkMailBauen({ url: `${basisUrl ?? ''}/zugang-wiederherstellen/${ergebnis.wert.token}`, gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000 }, jetzt()) });
+    } catch (fehler) {
+      request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Betriebs-Admins: Link nicht verschickt');
+      return hinweis(reply, zugang, 500, 'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link konnte nicht verschickt werden. Am Server stellt der Befehl entsperren den Zugang wieder her.');
+    }
     const seite = await app.render('benutzer-zurueckgesetzt.eta', {
       titel: 'Zweiter Faktor zurückgesetzt',
       nav: navigationFuerZugang('verwaltung', zugang, BETRIEBS_ADMINS_PFAD),
@@ -175,7 +191,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       kopfZurueck: KOPF_ZURUECK,
       weiter: { href: BETRIEBS_ADMINS_PFAD, text: 'Zurück zu den Betriebs-Admins' },
       name: konto.name,
-      link: `${basisUrl ?? ''}/zugang-wiederherstellen/${ergebnis.wert.token}`,
+      gemailt: true,
       gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000,
     });
     return html(reply, seite);

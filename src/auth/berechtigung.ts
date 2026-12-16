@@ -297,13 +297,23 @@ export function hatRecht(zugang: Zugang, recht: Recht): boolean {
   return rechte.has(recht);
 }
 
+/**
+ * Die Rolle, nach der Kontoaktionen entschieden werden (Rang beim Bearbeiten, Einladen): `betriebs_admin` für einen Betreuer,
+ * der gerade vertritt (COPI-259, E5, nicht auf der Betreiber-Instanz); sonst die Rolle selbst. So hat die Vertretung bei Konten
+ * dieselbe Reichweite wie der Betriebs-Admin: Mitarbeiter ja, Betriebs-Admins und den Vertretenen nie.
+ */
+export function wirksameRolle(zugang: Zugang): Rolle | undefined {
+  return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined && zugang.betreiberInstanz !== true ? ROLLE_ADMIN : zugang.rolle;
+}
+
 /** Die Rollen, die dieser Zugang einladen darf — leer, wenn er nicht einladen darf. */
 export function einladbareRollen(zugang: Zugang): readonly VergebbareRolle[] {
-  if (!hatRecht(zugang, 'einladen') || !istRolle(zugang.rolle)) {
+  const rolle = wirksameRolle(zugang);
+  if (!hatRecht(zugang, 'einladen') || !istRolle(rolle)) {
     return [];
   }
   // Auf der Betreiber-Instanz ist der Betreuer zugleich Betriebs-Admin des Kunden und lädt auch Mitarbeiter ein.
-  return zugang.rolle === ROLLE_BETREUER && zugang.betreiberInstanz === true ? ['betriebs_admin', 'betrieb_mitarbeiter'] : EINLADBAR_DURCH[zugang.rolle];
+  return rolle === ROLLE_BETREUER && zugang.betreiberInstanz === true ? ['betriebs_admin', 'betrieb_mitarbeiter'] : EINLADBAR_DURCH[rolle];
 }
 
 /** Darf dieser Zugang jemanden mit dieser Rolle einladen? */

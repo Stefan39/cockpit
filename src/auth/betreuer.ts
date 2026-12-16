@@ -25,6 +25,7 @@ import {
   ROLLE_DEFAULT,
   type VergebbareRolle,
 } from './berechtigung.js';
+import { vertretungenBeendenFuer } from './admin-vertretung.js';
 import { eigeneRollenEntziehenFuerUebergabe } from './eigene-rollen-speicher.js';
 import { protokollSchreiben } from './protokoll.js';
 
@@ -154,6 +155,11 @@ export async function betreuerUebergeben(
 
     // Ein Betreuer hat nie eine eigene Rolle (COPI-259): offene Vergaben des Zielkontos werden vorher entzogen.
     await eigeneRollenEntziehenFuerUebergabe(client, auftrag.an, auftrag.akteur ?? 'konsole', von ?? auftrag.an);
+
+    // Eine Vertretung (COPI-259, E5) endet mit der Übergabe, für das Ziel wie für den bisherigen Betreuer.
+    for (const person of [auftrag.an, ...(von === undefined ? [] : [von])]) {
+      await vertretungenBeendenFuer(client, person, auftrag.akteur ?? 'konsole', von ?? auftrag.an);
+    }
 
     // Erst herabstufen, dann befördern: der Index prüft sofort.
     if (von !== undefined) {

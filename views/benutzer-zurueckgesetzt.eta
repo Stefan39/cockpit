@@ -1,11 +1,14 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Nach dem Zurücksetzen des zweiten Faktors (COPI-46): der Link zur Wiederherstellung, **genau hier und nur einmal**
-  (die Seite ist `no-store`, der Link steht nirgends sonst). Angaben: `name`, `link`, `gueltigStunden`, `pfad`. Optional: `kopfZurueck` (`href`, `ziel`) und `weiter` (`href`, `text`) für Aufrufe außerhalb von Benutzer.
+  (die Seite ist `no-store`, der Link steht nirgends sonst). Angaben: `name`, `link`, `gueltigStunden`, `pfad`. Optional: `gemailt` (statt des Links der Satz, dass er per Mail an das Konto ging; `link` entfällt), `kopfZurueck` (`href`, `ziel`) und `weiter` (`href`, `text`) für Aufrufe außerhalb von Benutzer.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: it.kopfZurueck ?? { href: '/benutzer', ziel: 'Benutzer' } }) %>
 <%~ include('partials/hinweis', { art: 'ok', text: `Der zweite Faktor von ${it.name} ist zurückgesetzt.` }) %>
+<% if (it.gemailt) { %>
+<%~ include('partials/hinweis', { art: 'info', text: `Der Link zur Wiederherstellung ging per Mail an die Adresse von ${it.name} und ist ${it.gueltigStunden} Stunden gültig. Hier wird er nicht angezeigt.` }) %>
+<% } else { %>
 <section class="bereich" aria-labelledby="link-titel">
   <h2 id="link-titel" class="bereich-name">Link zur Wiederherstellung</h2>
   <p class="bereich-satz">Übergeben Sie diesen Link persönlich. Damit legt die Person ein neues Passwort und einen neuen zweiten Faktor fest. Er ist <%= it.gueltigStunden %> Stunden gültig und wird nur jetzt angezeigt.</p>
@@ -13,5 +16,6 @@
     <div><dt>Link</dt><dd><code class="digest-voll"><%= it.link %></code></dd></div>
   </dl>
 </section>
+<% } %>
 <p><a href="<%= it.weiter?.href ?? it.pfad %>" class="knopf knopf-sekundaer"><%= it.weiter?.text ?? 'Zurück zum Konto' %></a></p>
 </div>
