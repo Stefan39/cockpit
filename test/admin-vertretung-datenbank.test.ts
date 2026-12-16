@@ -529,14 +529,19 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       expect((await pool.query<{ password: string }>(`SELECT password FROM cockpit.account WHERE "userId" = 'ziel-m'`)).rows[0]?.password).toBe('altes-passwort');
     });
 
-    it('zeigt der Vertretung den Link „Betriebs-Admin einladen“ nicht', async () => {
-      const ohne = await seite('weitere', '/verwaltung/system/betriebs-admins');
-      expect(ohne.body).toContain('Betriebs-Admin einladen');
+    it('zeigt den Link „Betriebs-Admin einladen“ nur ohne aktiven Betriebs-Admin und nie der Vertretung', async () => {
+      const mitAdmin = await seite('weitere', '/verwaltung/system/betriebs-admins');
+      expect(mitAdmin.body).not.toContain('Betriebs-Admin einladen');
+      expect(mitAdmin.body).toContain('solange es keinen aktiven gibt');
 
-      await erteilen('weitere', inTagen(5));
-      const mit = await seite('weitere', '/verwaltung/system/betriebs-admins');
-
-      expect(mit.body).not.toContain('Betriebs-Admin einladen');
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = $1`, [ids.admin]);
+      try {
+        expect((await seite('weitere', '/verwaltung/system/betriebs-admins')).body).toContain('Betriebs-Admin einladen');
+        await erteilen('weitere', inTagen(5));
+        expect((await seite('weitere', '/verwaltung/system/betriebs-admins')).body).not.toContain('Betriebs-Admin einladen');
+      } finally {
+        await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = $1`, [ids.admin]);
+      }
     });
   });
 });

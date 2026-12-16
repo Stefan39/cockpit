@@ -21,6 +21,7 @@ import {
   tokenHashVergleichen,
   tokenHashen,
 } from './einmal-token.js';
+import { ohneAktivenAdminSicherstellen } from './betriebs-admin-einladung.js';
 import { einladungsTokenErzeugen, type EinladungsToken } from './einladung-token.js';
 import { protokollSchreiben } from './protokoll.js';
 
@@ -71,6 +72,8 @@ export interface EinladungsOptionen {
   readonly akteur?: 'system' | 'konsole';
   /** Nur mit der Rolle `betreuer`: bis wann die künftige Person Zugang hat (COPI-259). */
   readonly gueltigBis?: Date;
+  /** Die Betreuung eines Kunden lädt einen Betriebs-Admin ein (F1N): unter Sperre prüfen, dass keiner aktiv ist, sonst `AktiverAdminVorhandenFehler`. */
+  readonly ohneAktivenAdmin?: boolean;
 }
 
 /** Vereinheitlicht E-Mail-Adressen für Speicherung und Vergleich. */
@@ -107,6 +110,9 @@ export async function einladungAnlegen(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (optionen.ohneAktivenAdmin === true) {
+      await ohneAktivenAdminSicherstellen(client);
+    }
     await client.query(
       'UPDATE cockpit.einladung SET verbraucht_am = now() WHERE email = $1 AND verbraucht_am IS NULL',
       [ziel],

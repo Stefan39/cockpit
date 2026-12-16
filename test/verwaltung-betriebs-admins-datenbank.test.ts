@@ -132,7 +132,20 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       expect(antwort.body).not.toContain('>mitarbeiter@example.org<');
       expect(antwort.body).not.toContain('>betreuer@example.org<');
       expect(antwort.body).toContain('action="/verwaltung/system/betriebs-admins/ziel-admin/zuruecksetzen"');
-      expect(antwort.body).toContain('href="/einladung"');
+      expect(antwort.body).not.toContain('href="/einladung"');
+      expect(antwort.body).toContain('solange es keinen aktiven gibt');
+    });
+
+    it('bietet den Link „Betriebs-Admin einladen“ nur an, wenn kein Betriebs-Admin aktiv ist (F1N)', async () => {
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE rolle = 'betriebs_admin'`);
+      try {
+        const antwort = await seite('betreuer', SEITE);
+
+        expect(antwort.body).toContain('href="/einladung"');
+        expect(antwort.body).not.toContain('solange es keinen aktiven gibt');
+      } finally {
+        await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id IN ($1, 'ziel-admin')`, [ids.admin]);
+      }
     });
 
     it.each(['admin', 'mitarbeiter'] as const)('antwortet %s mit der neutralen 404', async (wer) => {

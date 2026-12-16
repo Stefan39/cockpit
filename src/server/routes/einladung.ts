@@ -40,9 +40,8 @@ import { cookiesUebernehmen, htmlSenden } from '../../auth/antwort.js';
 import { mitBenutzerAnlage } from '../../auth/benutzer-anlage.js';
 import { MINDEST_PASSWORTLAENGE, type CockpitAuth } from '../../auth/konfiguration.js';
 import {
-  darfEinladen,
-  einladbareRollen,
   istVergebbareRolle,
+  ROLLE_ADMIN,
   ROLLE_BETREUER,
   ROLLE_DEFAULT,
   ROLLEN_NAMEN,
@@ -64,6 +63,7 @@ import {
   rolleSetzen,
 } from '../../auth/einladung-speicher.js';
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { adminEinladungBeschraenkt, AktiverAdminVorhandenFehler, einladbareRollenFuer, einladungHinfaellig } from '../../auth/betriebs-admin-einladung.js';
 import { betreuerNeuMailBauen } from '../../mail/betreuer-neu-mail.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
 import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
@@ -100,6 +100,8 @@ export interface EinloesenAbhaengigkeiten {
   /** Für die Sicherheitsmail „Neue Person in der Betreuung"; ohne Mailversand entfällt sie. */
   readonly versand?: Mailversand;
   readonly jetzt?: () => Date;
+  /** Auf der Betreiber-Instanz gilt die Einschränkung der Betriebs-Admin-Einladung nicht (F1N). */
+  readonly betreiberInstanz?: boolean;
 }
 
 interface EinladungFormular {
@@ -163,7 +165,7 @@ export function registriereEinladungRouten(
     reply: FastifyReply,
   ): Promise<FastifyReply | undefined> {
     const zugang = await zugangLesen(request);
-    if (einladbareRollen(zugang).length > 0) {
+    if ((await einladbareRollenFuer(pool, zugang)).length > 0) {
       return undefined;
     }
     // Bewusst ohne Kennung im Log: abgewiesen wird hier auch jeder
@@ -175,7 +177,7 @@ export function registriereEinladungRouten(
 
   app.get(EINLADUNG_PFAD, { preHandler: nurEinladende }, async (request, reply) => {
     const zugang = await zugangLesen(request);
-    const rollen = einladbareRollen(zugang);
+    const rollen = await einladbareRollenFuer(pool, zugang);
     if (rollen.length === 0) {
       return nichtGefunden(app, reply);
     }
@@ -190,7 +192,7 @@ export function registriereEinladungRouten(
       // die etwas verändert. Sie kostet eine Abfrage und schließt das Fenster
       // zwischen Haken und Handler (z. B. zwischenzeitlich entzogene Rolle).
       const zugang = await zugangLesen(request);
-      const rollen = einladbareRollen(zugang);
+      const rollen = await einladbareRollenFuer(pool, zugang);
       if (rollen.length === 0) {
         return nichtGefunden(app, reply);
       }
@@ -201,7 +203,7 @@ export function registriereEinladungRouten(
       // er kommt also nur von Hand.
       const gewuenscht = text(request.body.rolle);
       const rolle = gewuenscht === '' ? ROLLE_DEFAULT : gewuenscht;
-      if (!istVergebbareRolle(rolle) || !darfEinladen(zugang, rolle)) {
+      if (!istVergebbareRolle(rolle) || !rollen.includes(rolle)) {
         request.log.warn('Einladung: nicht erlaubte Rolle abgewiesen');
         return nichtGefunden(app, reply);
       }
@@ -226,7 +228,16 @@ export function registriereEinladungRouten(
         );
       }
 
-      const token = await einladungAnlegen(pool, email, zugang.benutzerId, rolle);
+      let token;
+      try {
+        token = await einladungAnlegen(pool, email, zugang.benutzerId, rolle, { ohneAktivenAdmin: rolle === ROLLE_ADMIN && adminEinladungBeschraenkt(zugang) });
+      } catch (fehler) {
+        if (fehler instanceof AktiverAdminVorhandenFehler) {
+          request.log.warn('Einladung: Betriebs-Admin bei aktivem Betriebs-Admin abgewiesen');
+          return nichtGefunden(app, reply);
+        }
+        throw fehler;
+      }
       try {
         // Der Klartext-Token existiert nur in dieser Variablen und in der
         // Mail — er wird weder gespeichert noch protokolliert.
@@ -365,6 +376,15 @@ export function registriereEinladungEinloesenRoute(
             fehler: 'Für diese Adresse gibt es bereits einen Zugang.',
           },
           400,
+        );
+      }
+
+      // Die Betreuung darf einen Betriebs-Admin nur einladen, solange keiner aktiv ist (F1N): inzwischen ist einer da.
+      if (await einladungHinfaellig(pool, pruefung.id, abhaengigkeiten.betreiberInstanz === true)) {
+        return einloesenFormular(
+          reply,
+          { token, email: pruefung.email, name, fehler: 'Diese Einladung gilt nicht mehr: Es gibt inzwischen einen aktiven Betriebs-Admin. Es wurde nichts angelegt.' },
+          403,
         );
       }
 

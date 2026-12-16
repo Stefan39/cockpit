@@ -14,7 +14,7 @@
 import { readFile } from 'node:fs/promises';
 import nodemailer from 'nodemailer';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { betreuerUebergeben } from '../src/auth/betreuer.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
@@ -117,6 +117,16 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
     expect(antwort.statusCode).toBe(200);
     const text = gesendet[0]?.text ?? '';
     return /\/einladung\/([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
+  }
+
+  /** Führt `arbeit` aus, während es keinen aktiven Betriebs-Admin gibt (F1N): ihre Rolle ruht; danach steht alles wieder, wie es war. */
+  async function ohneAktiveAdmins<T>(arbeit: () => Promise<T>): Promise<T> {
+    const vorher = await pool.query<{ id: string }>(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE rolle = 'betriebs_admin' AND aktiviert_am IS NOT NULL RETURNING id`);
+    try {
+      return await arbeit();
+    } finally {
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = ANY($1)`, [vorher.rows.map((zeile) => zeile.id)]);
+    }
   }
 
   beforeAll(async () => {
@@ -503,6 +513,79 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
     });
   });
 
+  describe('Betriebs-Admin-Einladung durch die Betreuung nur ohne aktiven Betriebs-Admin (F1N)', () => {
+    const kundeApp = () => buildApp({ nodeEnv: 'test' }, { auth, pool, versand: versandMitErfassung(), basisUrl: BASIS_URL });
+    const einladungen = async (): Promise<number> => (await pool.query('SELECT 1 FROM cockpit.einladung')).rowCount ?? 0;
+    const posten = (kunde: FastifyInstance, cookie: string, rolle: string) =>
+      kunde.inject({ method: 'POST', url: '/einladung', headers: { ...FORMULAR_KOPF, cookie }, payload: formular({ email: EINGELADEN, rolle }) });
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.einladung');
+      await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [EINGELADEN]);
+    });
+
+    it('lehnt mit aktivem Betriebs-Admin Formular und Einladung ab (404) und speichert nichts', async () => {
+      const kunde = kundeApp();
+      const formularSeite = await kunde.inject({ method: 'GET', url: '/einladung', headers: { cookie: betreuer.cookie } });
+      const antwort = await posten(kunde, betreuer.cookie, 'betriebs_admin');
+      await kunde.close();
+
+      expect([formularSeite.statusCode, antwort.statusCode]).toEqual([404, 404]);
+      expect(await einladungen()).toBe(0);
+    });
+
+    it('lädt ein, wenn kein Betriebs-Admin aktiviert ist, und lehnt ab, sobald einer es ist', async () => {
+      const kunde = kundeApp();
+      const ohne = await ohneAktiveAdmins(() => posten(kunde, betreuer.cookie, 'betriebs_admin'));
+      expect(ohne.statusCode).toBe(200);
+      expect(await einladungen()).toBe(1);
+      await pool.query('DELETE FROM cockpit.einladung');
+
+      const mit = await posten(kunde, betreuer.cookie, 'betriebs_admin');
+      await kunde.close();
+      expect(mit.statusCode).toBe(404);
+    });
+
+    it('lässt die Einlösung scheitern, wenn inzwischen ein Betriebs-Admin aktiv ist: nichts angelegt, Einladung bleibt offen', async () => {
+      const kunde = kundeApp();
+      await ohneAktiveAdmins(() => posten(kunde, betreuer.cookie, 'betriebs_admin'));
+      const token = /\/einladung\/([A-Za-z0-9_-]+)/.exec(gesendet.at(-1)?.text ?? '')?.[1] ?? '';
+      expect(token).not.toBe('');
+
+      const antwort = await kunde.inject({ method: 'POST', url: `/einladung/${token}`, headers: FORMULAR_KOPF, payload: formular({ name: 'Neu', passwort: PASSWORT, passwortWiederholung: PASSWORT }) });
+      await kunde.close();
+
+      expect(antwort.statusCode).toBe(403);
+      expect(antwort.body).toContain('aktiven Betriebs-Admin');
+      expect(await rolleLesenDirekt(EINGELADEN)).toBeUndefined();
+      expect((await pool.query('SELECT 1 FROM cockpit.einladung WHERE verbraucht_am IS NULL')).rowCount).toBe(1);
+    });
+
+    it('löst eine Einladung ein, solange keiner aktiv ist', async () => {
+      const kunde = kundeApp();
+      const token = await ohneAktiveAdmins(async () => {
+        await posten(kunde, betreuer.cookie, 'betriebs_admin');
+        const t = /\/einladung\/([A-Za-z0-9_-]+)/.exec(gesendet.at(-1)?.text ?? '')?.[1] ?? '';
+        const antwort = await kunde.inject({ method: 'POST', url: `/einladung/${t}`, headers: FORMULAR_KOPF, payload: formular({ name: 'Neu', passwort: PASSWORT, passwortWiederholung: PASSWORT }) });
+        expect(antwort.statusCode).toBe(303);
+        return t;
+      });
+      await kunde.close();
+
+      expect(token).not.toBe('');
+      expect(await rolleLesenDirekt(EINGELADEN)).toBe('betriebs_admin');
+    });
+
+    it('lässt den Betriebs-Admin und die Betreiber-Instanz unverändert', async () => {
+      await pool.query('DELETE FROM cockpit.einladung');
+      const betreiber = await app.inject({ method: 'GET', url: '/einladung', headers: { cookie: betreuer.cookie } });
+      const admin1 = await app.inject({ method: 'GET', url: '/einladung', headers: { cookie: admin.cookie } });
+
+      expect(betreiber.body).toContain('value="betriebs_admin"');
+      expect(admin1.body).toContain('value="betrieb_mitarbeiter"');
+    });
+  });
+
   describe('Rolle der Einladung (COPI-22)', () => {
     /** Räumt Einladungen und das Konto der Eingeladenen ab, damit jeder Test bei null beginnt. */
     async function zuruecksetzen(): Promise<void> {
@@ -534,9 +617,9 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       return ergebnis.rows[0]?.rolle;
     }
 
-    it('bietet dem Betreuer eines Kunden nur den Betriebs-Admin an (COPI-259, F1)', async () => {
+    it('bietet dem Betreuer eines Kunden nur den Betriebs-Admin an, wenn keiner aktiv ist (COPI-259, F1, F1N)', async () => {
       const kunde = buildApp({ nodeEnv: 'test' }, { auth, pool, versand: versandMitErfassung(), basisUrl: BASIS_URL });
-      const antwort = await kunde.inject({ method: 'GET', url: '/einladung', headers: { cookie: betreuer.cookie } });
+      const antwort = await ohneAktiveAdmins(() => kunde.inject({ method: 'GET', url: '/einladung', headers: { cookie: betreuer.cookie } }));
       await kunde.close();
 
       expect(antwort.statusCode).toBe(200);

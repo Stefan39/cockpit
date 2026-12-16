@@ -476,7 +476,7 @@ export function buildApp(
         ...(versand ? { versand } : {}),
       });
       registriereErststartRoute(app, { pool, auth });
-      registriereEinladungEinloesenRoute(app, { pool, auth, jetzt, ...(versand ? { versand } : {}) });
+      registriereEinladungEinloesenRoute(app, { pool, auth, jetzt, betreiberInstanz, ...(versand ? { versand } : {}) });
       registriereWiederherstellungRoute(app, { pool, auth, jetzt });
 
       if (versand && basisUrl) {

@@ -16,7 +16,8 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { darfEinladen, hatRecht, ROLLE_ADMIN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, ROLLE_ADMIN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { adminEinladungBeschraenkt, einladbareRollenFuer } from '../../auth/betriebs-admin-einladung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { faktorZuruecksetzen } from '../../auth/benutzer-bearbeiten-speicher.js';
 import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
@@ -108,6 +109,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       return nichtGefunden(app, reply);
     }
     const zeitpunkt = jetzt();
+    const einladen = (await einladbareRollenFuer(pool, zugang)).includes(ROLLE_ADMIN);
     const konten = (await kontenLesen(pool)).filter((konto) => konto.rolle === ROLLE_ADMIN);
     const seite = await app.render('verwaltung-system-betriebs-admins.eta', {
       titel: 'Betriebs-Admins',
@@ -115,7 +117,8 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       pfad: BETRIEBS_ADMINS_PFAD,
       frisch: frischAngemeldet(zugang, zeitpunkt),
       zuruecksetzenMoeglich,
-      einladen: darfEinladen(zugang, ROLLE_ADMIN),
+      einladen,
+      einladenGesperrt: !einladen && adminEinladungBeschraenkt(zugang) && hatRecht(zugang, 'einladen'),
       konten: konten.map((konto) => ({ id: konto.id, ...benutzerListe({ konten: [konto], einladungen: [], selbstId: zugang.benutzerId }, zeitpunkt).konten[0] })),
     });
     return html(reply, seite);

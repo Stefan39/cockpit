@@ -8,17 +8,19 @@ Jedes Konto hat genau **eine** Rolle:
 
 | Rolle | Wer | Rechte | Wie sie entsteht |
 | --- | --- | --- | --- |
-| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | alle Rechte **außer** den Fachdaten und der Benutzerverwaltung des Kunden: nicht `betreuer_zugriff_freigeben` (COPI-134), nicht `benutzer_sehen`, nicht `benutzer_bearbeiten` (COPI-259). Dazu als einziger `rohbefunde_sehen`, `technik_sehen`, `update_beantragen` und `betriebs_admins_betreuen`. Einladen darf er nur einen Betriebs-Admin. **Auf der Betreiber-Instanz** (`COCKPIT_BETREIBER_INSTANZ=ja`) hat er alle Rechte | nur durch den Erststart und die Übergabe |
+| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | alle Rechte **außer** den Fachdaten und der Benutzerverwaltung des Kunden: nicht `betreuer_zugriff_freigeben` (COPI-134), nicht `benutzer_sehen`, nicht `benutzer_bearbeiten` (COPI-259). Dazu als einziger `rohbefunde_sehen`, `technik_sehen`, `update_beantragen` und `betriebs_admins_betreuen`. Einladen darf er nur einen Betriebs-Admin, und nur, solange es keinen aktiven gibt (siehe unten). **Auf der Betreiber-Instanz** (`COCKPIT_BETREIBER_INSTANZ=ja`) hat er alle Rechte | nur durch den Erststart und die Übergabe |
 | `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter einladen; `benutzer_sehen` (Seite Benutzer, COPI-45); `benutzer_bearbeiten` an Mitarbeitern (COPI-46); `erscheinungsbild_aendern` (App-Symbol, COPI-101); `rollen_verwalten` (eigene Rollen, COPI-259); als einziger `betreuer_zugriff_freigeben` (COPI-134) | Einladung durch den Betreuer oder Rollenwechsel durch ihn |
 | `betrieb_mitarbeiter` | alle weiteren Zugänge | keine besonderen | Einladung durch Betriebs-Admin |
 
 Die Betreuung eines Kunden sieht dessen Mitarbeiter nicht. Damit sich kein Betrieb aussperrt, bleibt ihr ein
 Notweg: unter Verwaltung › System › **Betriebs-Admins** (`betriebs_admins_betreuen`) sieht sie die Betriebs-Admins,
-lädt einen neuen ein und stellt den Zugang eines Betriebs-Admins wieder her (zweiten Faktor zurücksetzen). Das
+lädt einen neuen ein (nur, wenn es keinen aktiven Betriebs-Admin gibt) und stellt den Zugang eines Betriebs-Admins wieder her (zweiten Faktor zurücksetzen). Das
 verlangt frische Anmeldung und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
 löst eine Sicherheitsmail an alle Betriebs-Admins aus. Der Link zur Wiederherstellung geht **nur per Mail an die Adresse des Betriebs-Admins** und wird der Betreuung nie angezeigt, damit sie ihn nicht selbst einlösen und das Konto übernehmen kann. Ohne Mailversand (SMTP) ist das Wiederherstellen dort nicht möglich; am Server bleibt der Befehl `entsperren`.
 
 Eine [Vertretung auf Zeit](vertretung.md) hat bei Konten die Reichweite des Betriebs-Admins: sie bearbeitet und lädt Mitarbeiter ein, nie Betriebs-Admins.
+
+**Einladung eines Betriebs-Admins durch die Betreuung (Entscheidung vom 16.12.2026):** Sie ist nur möglich, wenn es keinen **aktiven** Betriebs-Admin gibt, also keinen mit Rolle Betriebs-Admin, der aktiviert und nicht gelöscht ist. Ein Betriebs-Admin, der sich ausgesperrt hat, zählt als aktiv: sein Zugang kommt über „Zugang wiederherstellen“ zurück. Die Seite Betriebs-Admins zeigt den Knopf dann nicht, sondern einen erklärenden Satz; Formular und Einladung antworten mit der neutralen 404, und der Speicher prüft unter einer Sperre noch einmal. Beim Einlösen wird erneut geprüft: ist inzwischen ein Betriebs-Admin aktiv, wird nichts angelegt, die Person sieht eine Meldung, und die Einladung bleibt offen und verfällt nach 3 Stunden. Auf der Betreiber-Instanz und für den Betriebs-Admin ändert sich nichts. Zwei Einladungen, die gleichzeitig offen sind, lassen sich beide einlösen, bis der erste aktiviert ist; danach scheitert die zweite.
 
 Jedes Recht setzt **Sitzung und aktiven zweiten Faktor** voraus, auch beim
 Betreuer: „vollständige Rechte" heißt nicht „ohne Tor". Die Regeln stehen an
