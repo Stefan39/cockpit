@@ -1,0 +1,42 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Das Formular des Eingriffs „erfassen" (COPI-260, E3): ein gewöhnliches Formular ohne Skript, `POST` an dieselbe Adresse,
+  danach `303` auf die Modulseite. Angaben aus `routes/modul-erfassung.ts`: `titel`, `krume`, `zurueck`, `href`, `knopf`,
+  `abbrechen`, `bis`/`token` (signierte Bestätigung), `hinweis` (ein fester Satz) und `felder` (je `id`, `name`, `label`,
+  `typ` text|langtext|auswahl, `pflicht`, `werte`, `hoechstens`, `wert` und `fehler`). Nach einer Ablehnung (`422`) stehen
+  die Eingaben wieder in den Feldern. Alles maskiert: Beschriftungen aus dem Block, Werte vom Menschen.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, krume: it.krume, zurueck: it.zurueck }) %>
+<% if (it.hinweis) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.hinweis }) %>
+<% } %>
+<form method="post" action="<%= it.href %>" class="formular erfassung-formular">
+  <input type="hidden" name="bis" value="<%= it.bis %>">
+  <input type="hidden" name="token" value="<%= it.token %>">
+  <% for (const feld of it.felder) { %>
+  <div class="feld">
+    <label for="<%= feld.id %>"><%= feld.label %><% if (!feld.pflicht) { %> (freiwillig)<% } %></label>
+    <% if (feld.typ === 'langtext') { %>
+    <textarea id="<%= feld.id %>" name="<%= feld.name %>" rows="6" maxlength="<%= feld.hoechstens %>" class="eingabe"<% if (feld.pflicht) { %> required<% } %><% if (feld.fehler) { %> aria-invalid="true" aria-describedby="<%= feld.id %>-fehler"<% } %>>
+<%= feld.wert %></textarea>
+    <% } else if (feld.typ === 'auswahl') { %>
+    <select id="<%= feld.id %>" name="<%= feld.name %>" class="eingabe"<% if (feld.pflicht) { %> required<% } %><% if (feld.fehler) { %> aria-invalid="true" aria-describedby="<%= feld.id %>-fehler"<% } %>>
+      <option value=""<% if (feld.wert === '') { %> selected<% } %>>Bitte wählen</option>
+      <% for (const wert of feld.werte) { %>
+      <option value="<%= wert %>"<% if (feld.wert === wert) { %> selected<% } %>><%= wert %></option>
+      <% } %>
+    </select>
+    <% } else { %>
+    <input class="eingabe" type="text" id="<%= feld.id %>" name="<%= feld.name %>"<% if (feld.pflicht) { %> required<% } %> maxlength="<%= feld.hoechstens %>" value="<%= feld.wert %>"<% if (feld.fehler) { %> aria-invalid="true" aria-describedby="<%= feld.id %>-fehler"<% } %> />
+    <% } %>
+    <% if (feld.fehler) { %><p class="feld-fehler" id="<%= feld.id %>-fehler"><%= feld.fehler %></p><% } %>
+  </div>
+  <% } %>
+  <p class="hilfe">Der Eintrag erscheint in der Liste, sobald der Agent des Moduls ihn übernommen hat. Bis dahin steht er auf der Modulseite unter „Erfasst, wird übernommen“.</p>
+  <div class="knopf-reihe">
+    <button type="submit" class="knopf knopf-primaer"><%= it.knopf %></button>
+    <a href="<%= it.abbrechen %>" class="knopf knopf-sekundaer">Abbrechen</a>
+  </div>
+</form>
+</div>

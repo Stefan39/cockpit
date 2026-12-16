@@ -88,10 +88,10 @@ describe('tokenAusKopf — nur ein wohlgeformtes Token kommt durch', () => {
 
 describe('Scopes', () => {
   it('kennt genau die Berechtigungen der Agenten-API', () => {
-    expect([...API_SCOPES]).toEqual(['befund_schreiben', 'agenten_schreiben', 'eingriff_verwalten', 'chat_antworten', 'zustand_lesen', 'vorgang_lesen', 'verbrauch_schreiben', 'verbrauch_lesen', 'pipeline_verwalten']);
+    expect([...API_SCOPES]).toEqual(['befund_schreiben', 'agenten_schreiben', 'eingriff_verwalten', 'chat_antworten', 'zustand_lesen', 'vorgang_lesen', 'verbrauch_schreiben', 'verbrauch_lesen', 'pipeline_verwalten', 'modul_schreiben']);
   });
 
-  it.each(['befund_schreiben', 'agenten_schreiben', 'eingriff_verwalten', 'chat_antworten', 'zustand_lesen', 'vorgang_lesen', 'verbrauch_schreiben', 'verbrauch_lesen', 'pipeline_verwalten'])('erkennt %s', (scope) => {
+  it.each(['befund_schreiben', 'agenten_schreiben', 'eingriff_verwalten', 'chat_antworten', 'zustand_lesen', 'vorgang_lesen', 'verbrauch_schreiben', 'verbrauch_lesen', 'pipeline_verwalten', 'modul_schreiben'])('erkennt %s', (scope) => {
     expect(istApiScope(scope)).toBe(true);
   });
 

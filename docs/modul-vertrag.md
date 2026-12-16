@@ -55,7 +55,7 @@ ignoriert werden).
 | `spalten[].formatierung` | nur bei `langtext`; nur `einfach` (COPI-131) | Den Langtext mit einfacher Formatierung zeigen, siehe „Langtext“ unten. Ab Cockpit v0.22.0. |
 | `art` | optional; `fach` (Standard) oder `betrieb` (COPI-134) | `fach`: Fachdaten des Kunden — der Betreuer sieht das Modul nur, wenn der Betriebs-Admin es freigibt (Handbuch „Betreuer-Zugriff auf Fachmodule"). `betrieb`: technisches Modul ohne Fachdaten (Server-Zustand, KI-Verbrauch), das der Betreuer immer sieht. Ab Cockpit v0.23.0. |
 | `rollen` | mindestens eine von `betreuer`, `betriebs_admin`, `betrieb_mitarbeiter` | Welche Kundenrollen das Modul sehen. Ein Fachmodul braucht mindestens `betriebs_admin` oder `betrieb_mitarbeiter`, sonst lehnt das Einspielen es ab (ab v0.23.0); `betreuer` gilt nur bei `art: betrieb`. |
-| `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden` | Was ein Mensch auf der Detailseite tun kann (siehe „Übernahme" und „Antwort freigeben" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`. |
+| `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden" und „Erfassen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1). |
 | `darstellung` | optional; `liste` (Standard) oder `kacheln`; nur bei `ansicht: liste-detail` | Wie `GET /module/<kennung>` die Zeilen zeigt (siehe unten). Ohne Angabe genau das bisherige Verhalten. |
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
 | `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (COPI-113, Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
@@ -153,7 +153,7 @@ Spalten mit Label (siehe unten), am Desktop weiterhin mit der kompakten Liste li
 
 | Spalte | Postgres-Typ (genau dieser) | Bedeutung |
 | --- | --- | --- |
-| `id` | `text` | Eindeutig je Zeile, stabil über die Zeit; steht in der Adresse der Detailseite (`/module/<kennung>/<id>`). |
+| `id` | `text` | Eindeutig je Zeile, stabil über die Zeit; steht in der Adresse der Detailseite (`/module/<kennung>/<id>`). Die `id` `erfassen` ist reserviert: `/module/<kennung>/erfassen` ist das Formular des Eingriffs `erfassen`, eine Zeile mit dieser `id` hat keine erreichbare Detailseite (ab Cockpit 2.1). |
 | `titel` | `text` | Zeilentext der Liste und Überschrift der Detailseite. |
 | `status` | `text` | `gruen`, `gelb` oder `rot` — gezeigt als Punkt und Wort („Läuft", „Achtung", „Störung"). |
 | `aktualisiert_am` | `timestamp with time zone` | Stand der Zeile, formatiert wie jeder Zeitpunkt im Cockpit. |
@@ -356,6 +356,53 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
   darf; ein Mitarbeiter nur über eine eigene Rolle, die das Recht bündelt (Handbuch Admin, „Rollen"). Ohne das Recht zeigt
   die Karte den Stand ohne Knöpfe; ein von Hand abgeschicktes Formular bekommt `403`, gespeichert wird nichts.
   **Was der Agent tun muss:** `agenten-api.md`, „Entscheidungen".
+
+## Erfassen: `eingriffe: [erfassen]` und `erfassen:` (COPI-260)
+
+Ein Mensch legt im Cockpit einen neuen Eintrag an (Beispiel „Wissen": eine Idee), der Agent des Moduls holt ihn ab,
+schreibt ihn in sein eigenes Schema und quittiert. Die Modulseite zeigt über der Liste den Knopf zum Formular
+(`/module/<kennung>/erfassen`) und darunter den Kasten „Erfasst, wird übernommen" mit den eigenen Erfassungen, die der
+Agent noch nicht übernommen hat. Ab Cockpit 2.1.
+
+```yaml
+  eingriffe: [erfassen]
+  erfassen:
+    titel: "Neue Idee"
+    knopf: "Idee erfassen"
+    recht: ideen_erfassen                                       # optional, nur mit Manifest
+    felder:
+      - { name: titel, label: "Titel", typ: text }
+      - { name: beschreibung, label: "Beschreibung", typ: langtext, pflicht: false }
+      - { name: bereich, label: "Bereich", typ: auswahl, werte: [technik, vertrieb, betrieb] }
+```
+
+| Feld | Regel | Bedeutung |
+| --- | --- | --- |
+| `titel` / `knopf` | je 1–40 Zeichen | Überschrift des Formulars / Beschriftung des Knopfs auf der Modulseite und im Formular |
+| `felder` | 1–10 Felder, je Name einmal | Die Felder des Formulars, in dieser Reihenfolge |
+| `felder[].name` | `^[a-z_][a-z0-9_]{0,62}$` (wie ein Spaltenname) | Der Schlüssel in `werte`, den der Agent bekommt |
+| `felder[].label` | 1–80 Zeichen | Beschriftung des Felds |
+| `felder[].typ` | `text`, `langtext` oder `auswahl` | `text`: eine Zeile, 1–200 Zeichen. `langtext`: mehrzeilig, 1–10.000 Zeichen. `auswahl`: genau einer der `werte` |
+| `felder[].pflicht` | optional, Standard `true` | Ein freiwilliges Feld darf leer bleiben; es fehlt dann in `werte` |
+| `felder[].werte` | Pflicht bei `auswahl`, sonst verboten; 1–30 Werte, je 1–80 Zeichen, je Wert einmal | Die erlaubten Werte, so gezeigt und so gespeichert |
+| `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix aus `rechte[]` | Erfassen darf nur, wer dieses Modulrecht hat (dieselben Regeln wie `entscheidung.recht`); ohne das Recht kein Knopf, Formular und Absenden `403`. Ein Block ohne Manifest mit `recht` wird abgelehnt |
+
+- Nur bei `ansicht: liste-detail`; der Abschnitt ohne den Eingriff (und umgekehrt) wird abgelehnt.
+- **Gespeichert wird im Cockpit** (`cockpit.erfassung`, Migration 0074), nie in der Fachtabelle: `werte` als JSON-Objekt aus
+  Zeichenketten, nur die deklarierten Felder. Kein Bearbeiten, kein Löschen. Im Protokoll stehen nur die Nummern
+  (`erfassung_angelegt`, `erfassung_uebernommen`, `erfassung_verworfen`), nie ein Feldwert.
+- **Der Server prüft beim Absenden jede Regel erneut:** ein Feld, das der Block nicht kennt, ein leeres Pflichtfeld, eine zu
+  lange Eingabe, ein Wert außerhalb der Auswahl oder ein Zeichen U+0000 lassen die ganze Erfassung scheitern — `422`,
+  dieselbe Seite mit Hinweis und erhaltener Eingabe, gespeichert wird nichts. Das Formular trägt eine signierte
+  Bestätigung (an Konto und Modul gebunden) und braucht eine belegte Herkunft (sonst `403`); es geht ohne Skript.
+- **Übernahme:** Der Agent liest die offenen Erfassungen (`GET /intern/vorgaenge/erfassungen`, Recht `vorgang_lesen`),
+  schreibt den Eintrag in sein Schema und quittiert mit der `id`, unter der die Zeile in der View erscheint
+  (`POST /intern/vorgaenge/erfassungen/:id/uebernommen`, Recht `modul_schreiben`). Danach verschwindet die Erfassung aus
+  dem Kasten. **Was der Agent tun muss:** `agenten-api.md`, „Erfassungen".
+- **Verwerfen:** Ein Betriebs-Admin (auch der vertretende Betreuer und auf der Betreiber-Instanz der Betreuer) sieht im
+  Kasten zusätzlich die offenen Erfassungen der anderen und kann jede offene Erfassung verwerfen — sie wird markiert, nicht
+  gelöscht, und der Agent bekommt sie nicht mehr. Andere Rollen bekommen beim Verwerfen `403`.
+- Die Zeilen-`id` `erfassen` ist reserviert (siehe „Pflichtspalten").
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)
 

@@ -143,3 +143,18 @@ Getestet in `test/vorgang-sperre-datenbank.test.ts` (Tabelle und Speicher: Uniqu
 CHECK, zehn gleichzeitige Übernahmen → genau eine, Rückgaberechte, Protokoll), `test/vorgang-sperre-seiten-datenbank.test.ts`
 (Routen und Oberfläche: Tor, CSRF, Eingriff, Rolle, unbekannte `id`, Escaping), `test/intern-vorgaenge-datenbank.test.ts`
 (Agenten-API) und `test/layout.test.ts` (Band, Knopf und Marke ohne Inline-Stil).
+
+### Erfassen (COPI-260, ab Cockpit 2.1)
+
+Mit `eingriffe: [erfassen]` und dem Abschnitt `erfassen:` (`docs/modul-vertrag.md`, Abschnitt „Erfassen") legen Menschen im
+Cockpit neue Einträge an, etwa Ideen. Das Cockpit hält sie in `cockpit.erfassung` (Migration 0074, nie löschen,
+unveränderlich bis auf Übernahme und Verwerfen); der Agent des Moduls holt sie ab und quittiert die Übernahme.
+
+- **Zugang für den Agenten:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Das Recht
+  `modul_schreiben` ist neu in 2.1 (Migration 0074); vor einem Rückweg unter 0074 müssen Zugänge mit diesem Recht
+  widerrufen und ersetzt sein, sonst scheitert der Rückweg bewusst.
+- **Verwerfen:** Als Betriebs-Admin sehen Sie auf der Modulseite neben Ihren eigenen auch die offenen Einträge der anderen
+  und können jeden offenen Eintrag verwerfen (Protokoll `erfassung_verworfen`). Hängt ein Eintrag lange unter „Erfasst, wird
+  übernommen", läuft meist der Agent nicht — erst dort nachsehen, dann verwerfen.
+- **Wer erfassen darf:** jede Rolle, die das Modul sieht; mit `erfassen.recht` nur, wer das Modulrecht hat (Betriebs-Admin
+  immer, Mitarbeiter über eine eigene Rolle, Abschnitt „Rollen").

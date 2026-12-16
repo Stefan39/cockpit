@@ -66,6 +66,12 @@
  * Optional `recht` (COPI-260): ein Modulrecht ohne Präfix, das nur ein Manifest deklarieren kann (`blockRechte`,
  * `blockOhneManifestPruefen`); dann entscheidet nur, wer es hat (`modulEingriffErlaubt`).
  *
+ * **Erfassen (COPI-260, E3).** Der Eingriff `erfassen` braucht den Abschnitt `erfassen:` und umgekehrt: ein Formular (`titel`,
+ * Knopf `knopf`, höchstens 10 `felder` vom Typ `text`, `langtext` oder `auswahl`), mit dem ein Mensch einen neuen Eintrag
+ * anlegt. Gespeichert wird er im Cockpit (`erfassung.ts`, `cockpit.erfassung`), nie in der Fachtabelle; der Agent holt ihn
+ * ab, schreibt ihn in sein Schema und quittiert mit der Vorgangs-ID. Optional `recht` wie bei `entscheidung`. Nur bei
+ * Liste+Detail. Die Zeilen-`id` `erfassen` ist damit reserviert: `/module/<k>/erfassen` ist immer das Formular.
+ *
  * **Links und Statuswörter (COPI-91).** Das Spaltenformat `link` zeigt eine URL der View als Link nach außen — aber nur,
  * wenn sie `https` ist und ihr Host in `domains` der Spalte steht (genau oder als Subdomain). Das ist die einzige Ausnahme
  * von „Moduldaten nie verlinken" (Entscheidung Stefan, 06.10.2026), deshalb ist die Liste Pflicht. Das optionale Feld
@@ -139,7 +145,7 @@ const SPALTE_SCHEMA = z.strictObject({
 export type ModulSpalte = z.infer<typeof SPALTE_SCHEMA>;
 
 /** Die umgesetzten Eingriffe einer Modulseite (COPI-85). Ein weiterer kommt mit dem Ticket, das ihn umsetzt. */
-export const EINGRIFFE = ['uebernehmen', 'antwort_freigeben', 'entscheiden'] as const;
+export const EINGRIFFE = ['uebernehmen', 'antwort_freigeben', 'entscheiden', 'erfassen'] as const;
 
 /**
  * Wie ein Modul auf dem Dashboard erscheint (COPI-122): `karten` als Kartenraster, das in Zustand, Kennzahlen und Woche
@@ -236,6 +242,36 @@ const ENTSCHEIDUNG_SCHEMA = z.strictObject({
 });
 
 export type ModulEntscheidung = z.infer<typeof ENTSCHEIDUNG_SCHEMA>;
+
+/** Die Feldtypen von `erfassen` (COPI-260, E3): eine Zeile, ein langer Text, ein fester Wert aus `werte`. */
+export const ERFASSEN_FELDTYPEN = ['text', 'langtext', 'auswahl'] as const;
+
+/** Höchstens so viele Felder trägt ein Erfassungsformular (E3). */
+export const ERFASSEN_FELDER_HOECHSTENS = 10;
+
+const ERFASSEN_FELD = z.strictObject({
+  // Wie ein Spaltenname: der Agent schreibt den Wert in eine gleichnamige Spalte seines Schemas.
+  name: z.string().regex(BEZEICHNER),
+  label: z.string().trim().min(1).max(80),
+  typ: z.enum(ERFASSEN_FELDTYPEN),
+  // Ohne Angabe Pflicht.
+  pflicht: z.boolean().optional(),
+  // Nur bei `auswahl`: die erlaubten Werte, so gezeigt und so gespeichert.
+  werte: z.array(z.string().trim().min(1).max(80)).min(1).max(30).optional(),
+});
+
+export type ErfassenFeld = z.infer<typeof ERFASSEN_FELD>;
+
+/** Der Abschnitt `erfassen:` (COPI-260, E3, siehe Kopf). */
+const ERFASSEN_SCHEMA = z.strictObject({
+  titel: z.string().trim().min(1).max(40),
+  knopf: z.string().trim().min(1).max(40),
+  // E4: erfassen darf nur, wer dieses Modulrecht hat (ohne Präfix). Nur mit Manifest, das es unter `rechte` deklariert.
+  recht: z.string().regex(MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT).optional(),
+  felder: z.array(ERFASSEN_FELD).min(1).max(ERFASSEN_FELDER_HOECHSTENS),
+});
+
+export type ModulErfassen = z.infer<typeof ERFASSEN_SCHEMA>;
 
 /** Die Typen, die `registry.ts` für die Entwurfsspalten von `entscheidung:` verlangt. */
 export function entscheidungSpalten(entscheidung: ModulEntscheidung | undefined): Readonly<Record<string, string>> {
@@ -355,6 +391,7 @@ const MODUL_BLOCK_SCHEMA = z
     bildvorschau: z.literal(true).optional(),
     statuswoerter: STATUSWOERTER_SCHEMA.optional(),
     entscheidung: ENTSCHEIDUNG_SCHEMA.optional(),
+    erfassen: ERFASSEN_SCHEMA.optional(),
   })
   .superRefine((block, ctx) => {
     if (!UMGESETZTE_ANSICHTEN.includes(block.ansicht)) {
@@ -378,6 +415,7 @@ const MODUL_BLOCK_SCHEMA = z
     posteingangPruefen(block, ctx);
     freigabePruefen(block, ctx);
     entscheidungPruefen(block, ctx);
+    erfassenPruefen(block, ctx);
     block.spalten.forEach((spalte, stelle) => {
       for (const feld of ['gekuerzt', 'formatierung'] as const) {
         if (spalte[feld] !== undefined && spalte.format !== 'langtext') {
@@ -413,6 +451,7 @@ interface BlockFelder {
   readonly posteingang?: ModulPosteingang | undefined;
   readonly freigabe?: ModulFreigabe | undefined;
   readonly entscheidung?: ModulEntscheidung | undefined;
+  readonly erfassen?: ModulErfassen | undefined;
   readonly aufteilungen?: readonly ModulAufteilung[] | undefined;
   readonly anteile?: readonly ModulAnteil[] | undefined;
   readonly hinweise?: string | undefined;
@@ -622,22 +661,73 @@ function entscheidungPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
   });
 }
 
+/**
+ * Die Regeln von `erfassen:` (COPI-260, E3): nur bei Liste+Detail, genau zusammen mit dem Eingriff `erfassen`, jeder Feldname
+ * einmal, `werte` genau bei `auswahl` und dort jeder Wert einmal.
+ */
+function erfassenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
+  const erfassen = block.erfassen;
+  const melden = (pfad: (string | number)[], message: string): void => {
+    ctx.addIssue({ code: 'custom', path: ['erfassen', ...pfad], message });
+  };
+  if (erfassen === undefined) {
+    if (block.eingriffe.includes('erfassen')) {
+      melden([], 'fehlt: der Eingriff „erfassen" braucht den Abschnitt erfassen.');
+    }
+    return;
+  }
+  if (!block.eingriffe.includes('erfassen')) {
+    melden([], 'nur zusammen mit dem Eingriff „erfassen".');
+  }
+  if (block.ansicht !== ANSICHT_LISTE_DETAIL) {
+    melden([], `nur für den Ansichtstyp „${ANSICHT_LISTE_DETAIL}" möglich.`);
+  }
+  const namen = erfassen.felder.map((feld) => feld.name);
+  const doppelt = namen.find((name, stelle) => namen.indexOf(name) !== stelle);
+  if (doppelt !== undefined) {
+    melden(['felder'], `Das Feld „${doppelt}" ist mehrfach deklariert.`);
+  }
+  erfassen.felder.forEach((feld, stelle) => {
+    if (feld.typ === 'auswahl' && feld.werte === undefined) {
+      melden(['felder', stelle, 'werte'], 'fehlt: eine Auswahl braucht ihre Werte.');
+    }
+    if (feld.typ !== 'auswahl' && feld.werte !== undefined) {
+      melden(['felder', stelle, 'werte'], 'nur beim Typ „auswahl" möglich.');
+    }
+    const werte = feld.werte ?? [];
+    const doppelterWert = werte.find((wert, nummer) => werte.indexOf(wert) !== nummer);
+    if (doppelterWert !== undefined) {
+      melden(['felder', stelle, 'werte'], `Der Wert „${doppelterWert}" ist mehrfach vergeben.`);
+    }
+  });
+}
+
+/** Ob der Block den Eingriff `erfassen` erlaubt (COPI-260) — nur dann zeigt die Modulseite den Knopf und das Formular. */
+export function erfassenErlaubt(block: { readonly eingriffe: readonly string[]; readonly erfassen?: ModulErfassen | undefined }): boolean {
+  return block.erfassen !== undefined && block.eingriffe.includes('erfassen');
+}
+
 /** Ob der Block den Eingriff `entscheiden` erlaubt (COPI-91) — nur dann zeigt die Detailseite die Entscheidungskarte. */
 export function entscheidenErlaubt(block: { readonly eingriffe: readonly string[]; readonly entscheidung?: ModulEntscheidung | undefined }): boolean {
   return block.entscheidung !== undefined && block.eingriffe.includes('entscheiden');
 }
 
 /** Wo ein Block ein Modulrecht verlangt (COPI-260, E4): Pfad im Block und Kennung ohne Präfix. Jeder Eingriff mit `recht` trägt sich hier ein. */
-export function blockRechte(block: { readonly entscheidung?: ModulEntscheidung | undefined }): readonly { readonly pfad: readonly string[]; readonly recht: string }[] {
-  const entscheidung = block.entscheidung?.recht;
-  return entscheidung === undefined ? [] : [{ pfad: ['entscheidung', 'recht'], recht: entscheidung }];
+export function blockRechte(block: BlockMitRechten): readonly { readonly pfad: readonly string[]; readonly recht: string }[] {
+  return (['entscheidung', 'erfassen'] as const).flatMap((abschnitt) => {
+    const recht = block[abschnitt]?.recht;
+    return recht === undefined ? [] : [{ pfad: [abschnitt, 'recht'], recht }];
+  });
 }
+
+/** Die Abschnitte eines Blocks, die ein Modulrecht verlangen können (COPI-260, E4). */
+type BlockMitRechten = { readonly entscheidung?: ModulEntscheidung | undefined; readonly erfassen?: ModulErfassen | undefined };
 
 /**
  * Ein Block ohne Manifest darf kein Recht verlangen (E4): deklariert wird ein Modulrecht nur im Manifest (`rechte`). Liefert den
  * Grund der Ablehnung, sonst `undefined`.
  */
-export function blockOhneManifestPruefen(block: { readonly entscheidung?: ModulEntscheidung | undefined }): string | undefined {
+export function blockOhneManifestPruefen(block: BlockMitRechten): string | undefined {
   const erstes = blockRechte(block)[0];
   return erstes === undefined ? undefined : `Modul-Block ungültig: ${erstes.pfad.join('.')}: nur mit Modul-Manifest möglich, denn das Recht muss dort unter rechte deklariert sein.`;
 }

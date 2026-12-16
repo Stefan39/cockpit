@@ -96,7 +96,7 @@ Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie 
 | `beschreibung` | ja | 1 bis 200 Zeichen | Was das Recht erlaubt |
 
 Wo ein Manifest ein Recht nennt (`menue[].recht`, `widgets[].recht`, `ereignisse[].recht`), muss es ein Kernrecht sein
-oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`) muss hier deklariert sein; ein
+oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`) muss hier deklariert sein; ein
 Kernrecht gilt dort nicht.
 
 **Wer ein Modulrecht hat** (ab Cockpit 2.1, COPI-260; vorher galt jedes Modulrecht mit dem sichtbaren Modul): nur für Module,

@@ -261,6 +261,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
         'GET /intern/pipeline/verbrauch',
         'GET /intern/verbrauch/tickets',
         'GET /intern/vorgaenge/entscheidungen',
+        'GET /intern/vorgaenge/erfassungen',
         'GET /intern/vorgaenge/freigabe',
         'GET /intern/vorgaenge/sperre',
         'GET /intern/zustand',
@@ -275,6 +276,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
         'POST /intern/pipeline/jobs/:id/freigabe-erledigt',
         'POST /intern/pipeline/merkmal',
         'POST /intern/verbrauch',
+        'POST /intern/vorgaenge/erfassungen/:id/uebernommen',
         'POST /intern/wechselkurs',
         'PUT /intern/agenten',
       ]);

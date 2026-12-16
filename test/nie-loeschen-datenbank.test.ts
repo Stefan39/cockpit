@@ -54,6 +54,7 @@ const NACHWEISTABELLEN = [
   'ereignis_kanal',
   'ereignis_regel',
   'ereignis_zustellung',
+  'erfassung',
   'erststart_token',
   'freigabe',
   'instanz',

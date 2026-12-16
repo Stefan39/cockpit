@@ -147,6 +147,9 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /module/:kennung/:id/anhang/:anhang/bild': 'geschuetzt',
   'POST /module/:kennung/:id/entscheiden': 'geschuetzt',
   'POST /module/:kennung/:id/entscheidung-zuruecknehmen': 'geschuetzt',
+  'GET /module/:kennung/erfassen': 'geschuetzt',
+  'POST /module/:kennung/erfassen': 'geschuetzt',
+  'POST /module/:kennung/erfassungen/:id/verwerfen': 'geschuetzt',
   // E6: die Einstellungen sind auf Mein Konto und die Verwaltung verteilt; `GET /einstellungen` leitet nur noch weiter.
   'GET /einstellungen': 'geschuetzt',
   'GET /konto': 'geschuetzt',
@@ -286,6 +289,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /intern/vorgaenge/sperre': 'maschinell',
   'GET /intern/vorgaenge/freigabe': 'maschinell',
   'GET /intern/vorgaenge/entscheidungen': 'maschinell',
+  'GET /intern/vorgaenge/erfassungen': 'maschinell',
+  'POST /intern/vorgaenge/erfassungen/:id/uebernommen': 'maschinell',
   'POST /intern/verbrauch': 'maschinell',
   'GET /intern/verbrauch/tickets': 'maschinell',
   'POST /intern/wechselkurs': 'maschinell',

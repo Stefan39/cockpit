@@ -1076,6 +1076,19 @@
     @apply text-xs text-ink-3;
   }
 
+  /* Erfassen (COPI-260): der Knopf über der Liste, der Kasten „Erfasst, wird übernommen" und der Hinweis an einem Feld. */
+  .erfassung-knopf {
+    @apply mb-4;
+  }
+
+  .erfassung-eintrag form {
+    @apply mt-1;
+  }
+
+  .feld-fehler {
+    @apply text-xs text-danger;
+  }
+
   .freigabe-hinweis {
     @apply text-xs text-ink-3 sm:basis-full;
   }

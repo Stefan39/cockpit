@@ -16,13 +16,13 @@ import { TOKEN_LAENGE_BYTES, tokenHashen } from '../auth/einmal-token.js';
 export const API_TOKEN_PRAEFIX = 'cpk_';
 
 /**
- * Die Rechte eines Zugangs. Muss mit der CHECK-Bedingung `api_token_scopes_bekannt` (Migrationen 0016, 0026, 0030, 0032, 0034, 0051)
+ * Die Rechte eines Zugangs. Muss mit der CHECK-Bedingung `api_token_scopes_bekannt` (Migrationen 0016, 0026, 0030, 0032, 0034, 0051, 0074)
  * übereinstimmen; ein neues Recht kommt mit dem Ticket, das es braucht, samt Migration.
  *
  * Schreibweise mit Unterstrich statt Doppelpunkt: die Rechte stehen im Protokoll, und dort passt nur
  * eine Kennung (Buchstaben, Ziffern, `_`, `-`).
  */
-export const API_SCOPES = ['befund_schreiben', 'agenten_schreiben', 'eingriff_verwalten', 'chat_antworten', 'zustand_lesen', 'vorgang_lesen', 'verbrauch_schreiben', 'verbrauch_lesen', 'pipeline_verwalten'] as const;
+export const API_SCOPES = ['befund_schreiben', 'agenten_schreiben', 'eingriff_verwalten', 'chat_antworten', 'zustand_lesen', 'vorgang_lesen', 'verbrauch_schreiben', 'verbrauch_lesen', 'pipeline_verwalten', 'modul_schreiben'] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
 

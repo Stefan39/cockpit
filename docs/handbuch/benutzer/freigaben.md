@@ -41,6 +41,26 @@ die Karte mit dem geltenden Stand, aber keine Knöpfe, und offene Zeilen erschei
 
 Getestet in `test/entscheidung-begruendung-datenbank.test.ts`, `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts`, `test/betreuer-zugriff-datenbank.test.ts` und `test/modulrechte-datenbank.test.ts`.
 
+## Einträge erfassen (ab Cockpit 2.1, COPI-260)
+
+Module mit dem Eingriff `erfassen` (etwa „Wissen" für Ideen) zeigen auf der Modulseite über der Liste einen Knopf, etwa
+„Idee erfassen". Er führt zu einem Formular mit den Feldern, die das Modul festlegt: einzeiliger Text (höchstens 200
+Zeichen), längerer Text (höchstens 10.000 Zeichen) oder eine Auswahl. Felder mit „(freiwillig)" dürfen leer bleiben.
+
+Nach dem Absenden kehren Sie zur Modulseite zurück. Ihr Eintrag steht dort im Kasten **„Erfasst, wird übernommen"**, bis
+der Agent des Moduls ihn übernommen hat — dann erscheint er als gewöhnliche Zeile in der Liste. Im Kasten sehen Sie nur
+Ihre eigenen Einträge. Ändern oder löschen lässt sich ein erfasster Eintrag im Cockpit nicht.
+
+Fehlt ein Pflichtfeld, ist ein Text zu lang oder passt ein Wert nicht, bleibt das Formular mit einem Hinweis am Feld und
+Ihren Eingaben stehen; gespeichert wird nichts. War die Seite zu lange offen, senden Sie das Formular noch einmal ab.
+
+Ein **Betriebs-Admin** sieht im Kasten zusätzlich die noch nicht übernommenen Einträge der anderen und kann jeden offenen
+Eintrag **verwerfen**: er wird markiert (nicht gelöscht, protokolliert) und vom Agenten nicht mehr übernommen. Verlangt
+das Modul für das Erfassen ein eigenes Recht (`erfassen.recht`), sehen Sie den Knopf nur mit diesem Recht; es gibt Ihnen
+ein Betriebs-Admin über eine eigene Rolle.
+
+Getestet in `test/erfassung.test.ts`, `test/erfassung-datenbank.test.ts` und `test/intern-erfassung-datenbank.test.ts`.
+
 ## Anhänge (COPI-110)
 
 Module mit `anhaenge:` (`docs/modul-vertrag.md`, „Anhänge") zeigen auf der Detailseite unter dem Mailtext die **Anhänge**

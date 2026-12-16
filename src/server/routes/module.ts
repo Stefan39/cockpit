@@ -76,6 +76,7 @@ import { navigationFuerZugang } from '../navigation.js';
 import { rueckwegMitHerkunft, ZURUECK_MODULE } from '../../module/rueckweg.js';
 import { anhangPfad, bildPfad } from './modul-anhaenge.js';
 import { entscheidungenFuer, registerModulEntscheidungRoutes, type BegruendungEingabe } from './modul-entscheidung.js';
+import { registerModulErfassungRoutes } from './modul-erfassung.js';
 import { detailPfad, modulHinweisSenden, modulZielFinder, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 import { mitFrischemPosteingang } from '../../posteingang/lesen.js';
@@ -132,6 +133,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
   const schluessel = randomBytes(32);
 
   const modulZiel = modulZielFinder(app, pool, zugangLesen);
+  // Erfassen (COPI-260): `/module/:kennung/erfassen` ist statisch und gewinnt gegen `/module/:kennung/:id`.
+  const erfassung = registerModulErfassungRoutes(app, jetzt, modulZiel);
 
   app.get('/module', async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
@@ -285,6 +288,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const nav = navigationFuerZugang('modul', zugang, request.url);
     const zurueck = rueckwegMitHerkunft(ZURUECK_MODULE, request.query.von);
     const sperren = gelesen.ok ? await aktiveSperren(db, modul.kennung, zeilenIds(gelesen.wert)) : new Map<string, VorgangSperre>();
+    const kasten = await erfassung.kasten(zugang, modul, db);
 
     if (darstellung === 'kacheln') {
       const alle = gelesen.ok ? await kacheln(db, modul, gelesen.wert, sperren, jetztWert, request.log) : [];
@@ -302,6 +306,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
         chips: kachelChips(modul.kennung, alle, filter),
         kacheln: kachelnGefiltert(alle, filter),
         gefiltert: filter.status !== undefined,
+        kasten,
       });
       return seiteSenden(reply, html);
     }
@@ -314,6 +319,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       verfuegbar: gelesen.ok,
       darstellung,
       zurueck,
+      kasten,
       zeilen: gelesen.ok ? modulListeAnsicht(modul.kennung, gelesen.wert, jetztWert, sperren, modul.block.statuswoerter, entscheidung.marken(modul, await entscheidungenFuer(db, modul, zeilenIds(gelesen.wert)))) : [],
     });
     return seiteSenden(reply, html);
