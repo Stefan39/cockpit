@@ -55,6 +55,24 @@ export async function glockenEreignisseLesen(db: Abfrager, benutzerId: string, h
   return ergebnis.rows.map(ereignisAus);
 }
 
+/**
+ * Die Modul-Ereignisse für die Glocke dieses Kontos (COPI-260, E6), neueste zuerst: Schwere `achtung` oder `stoerung`, ausgelöst
+ * seit `seit`, und entweder an dieses Konto (`betrifft`) oder an niemanden Bestimmten. Ob das Konto sie sehen darf (Modul sichtbar,
+ * Recht der Ereignisart), prüft der Aufrufer mit dem Zugang (`glocke.ts`); hier nur die Vorauswahl, begrenzt auf `hoechstens`
+ * (Teilindex `ereignis_glocke_modul`, Migration 0075; die Bedingung steht darum wörtlich wie dort, nicht als Parameter).
+ * `info` geht nur an Kanäle und Wege.
+ */
+export async function modulGlockenEreignisseLesen(db: Abfrager, benutzerId: string, seit: Date, hoechstens: number): Promise<GespeichertesEreignis[]> {
+  const ergebnis = await db.query<EreignisZeile>(
+    `SELECT ${SPALTEN} FROM cockpit.ereignis e
+      WHERE e.schluessel NOT LIKE 'kern.%' AND e.schwere IN ('achtung', 'stoerung')
+        AND e.ausgeloest_am >= $2 AND (e.betrifft = $1 OR e.betrifft IS NULL)
+      ORDER BY e.ausgeloest_am DESC, e.id DESC LIMIT $3`,
+    [benutzerId, seit, hoechstens],
+  );
+  return ergebnis.rows.map(ereignisAus);
+}
+
 export type ZustellZustand = 'offen' | 'zugestellt' | 'fehlgeschlagen';
 
 export interface Zustellung {

@@ -47,6 +47,7 @@ Abschnitt „Erfassungen" unten), und quittieren die Übernahme:
 | --- | --- | --- |
 | Offene Erfassungen eines Moduls lesen | `GET /intern/vorgaenge/erfassungen` | `vorgang_lesen` |
 | Eine Erfassung als übernommen quittieren (mit der eigenen Vorgangs-ID) | `POST /intern/vorgaenge/erfassungen/:id/uebernommen` | `modul_schreiben` |
+| Ein Ereignis aus dem eigenen Manifest auslösen (Abschnitt „Modul-Ereignisse“) | `POST /intern/ereignis` | `modul_schreiben` |
 
 Seit E6 melden **Werkzeuge** (der Claude-Code-Hook, Cowork, der tägliche LiteLLM-Import in n8n) den KI-Verbrauch
 (Abschnitt „KI-Verbrauch" unten), jedes mit einem eigenen Zugang:
@@ -119,6 +120,7 @@ Jede Antwort trägt `Cache-Control: no-store`. Fehler sind JSON der Form `{"fehl
 | `400` | `ungueltige_anfrage` | kein gültiges JSON oder ungültige Eingabe; `felder` nennt die fehlerhaften Felder — nur Namen, nie Werte (`["agenten.2.zeitplan.0.name"]`) | nicht wiederholen; Eingabe korrigieren |
 | `404` | `nicht_gefunden` | Pfad (nur mit gültigem Token) oder Eingriff gibt es nicht | nicht wiederholen |
 | `409` | siehe Eingriffe; bei Erfassungen `schon_uebernommen` oder `verworfen` | Zustand passt nicht | siehe Eingriffe und Erfassungen |
+| `422` | bei Modul-Ereignissen ein fester Code (`schluessel_unbekannt`, `daten_ungueltig` …) | die Eingabe ist wohlgeformt, aber nicht erlaubt | nicht wiederholen; siehe Modul-Ereignisse |
 | `413` | `zu_gross` | Rumpf größer als die Grenze der Route | nicht wiederholen; kleiner melden |
 | `415` | `inhaltstyp_nicht_unterstuetzt` | nicht `application/json` | Kopfzeile setzen |
 | `429` | `zu_viele_anfragen` | Begrenzung erreicht; `Retry-After` nennt die Sekunden | nach `Retry-After` wiederholen |
@@ -727,6 +729,43 @@ curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/js
   - `404 nicht_gefunden`: kein aktives Modul mit dieser Kennung, eines ohne den Eingriff `erfassen`, oder die Nummer gehört zu
     keiner Erfassung **dieses** Moduls.
 - Ein Zugang ist nicht an ein Modul gebunden: geprüft wird nur, dass das Modul aktiv ist und den Eingriff trägt.
+
+## Modul-Ereignisse: `POST /intern/ereignis` (COPI-260)
+
+Der Agent eines Moduls löst ein Ereignis aus, das das Manifest seines Moduls unter `ereignisse[]` deklariert
+([Modul-Manifest](modul-manifest.md)), etwa `wissen.idee-neu`. Das Cockpit stellt es zu wie jedes Ereignis: an die Kanäle der
+Regeln (Mail, Slack, Telegram) und auf den persönlichen Wegen der Konten, die es sehen dürfen. Ereignisse der Schwere `achtung`
+und `stoerung` erscheinen außerdem 7 Tage in der Glocke, `info` nicht. Recht `modul_schreiben` (derselbe Zugang wie das
+Quittieren von Erfassungen).
+
+```bash
+curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"schluessel": "wissen.idee-neu", "betrifft": "<konto-id>", "daten": {"titel": "Wissensbasis durchsuchbar", "idee": "i-42"}}' \
+  "https://<kuerzel>.example.com/intern/ereignis"
+# 201 {"id": "318"}
+```
+
+| Feld | Pflicht | Regel |
+| --- | --- | --- |
+| `schluessel` | ja | `<modul>.<kennung>` einer Ereignisart im Manifest eines **aktiven** Moduls; nie `kern.*` |
+| `betrifft` | nein | ID eines bestehenden, nicht gelöschten Kontos (etwa `von.id` einer Erfassung). Dann zeigt die Glocke das Ereignis nur diesem Konto, sonst jedem, der das Modul sieht und das Recht der Ereignisart hat |
+| `daten` | nein | höchstens 20 Felder, Namen `[a-z][a-z0-9_]{0,30}`, Werte Kennungen (bis 40 Zeichen, ohne Leerzeichen), Zahlen oder Wahrheitswerte |
+| `daten.titel` | nein | der **einzige Freitext**: 1–120 Zeichen (Leerraum am Rand wird entfernt), ohne U+0000. Die Glocke zeigt „Name der Ereignisart: Titel“, immer maskiert. Kanäle und Push nennen ihn nie. Keine Geheimnisse, keine Rohdaten von Kunden |
+
+Abgelehnt wird mit `422` und einem festen Code; gespeichert ist dann nichts, eine Wiederholung mit derselben Eingabe hilft nicht:
+
+| `fehler` | Wann |
+| --- | --- |
+| `schluessel_kern` | `kern.*`: die Ereignisse des Kerns löst nur der Kern aus |
+| `schluessel_unbekannt` | die Ereignisart steht in keinem Manifest eines aktiven Moduls (Tippfehler, Modul deaktiviert, Manifest ohne die Art) |
+| `schwere_nicht_erlaubt` | die Ereignisart hat die Schwere `sicherheit` (das Manifest verbietet sie schon) |
+| `konto_unbekannt` | `betrifft` ist kein bestehendes Konto oder ein gelöschtes |
+| `daten_ungueltig` | Freitext außer `titel`, ein ungültiger `titel`, zu viele Felder oder ein ungültiger Feldname |
+
+Ein Rumpf in falscher Form (unbekanntes Feld, fehlender `schluessel`, verschachtelte Werte) ist `400 ungueltige_anfrage`,
+größer als 8 KB `413`. **Begrenzung:** es gilt die des Zugangs (300 Anfragen in der Minute); melden, was ein Mensch wissen soll
+(eine neue Idee, ein Konflikt im Abgleich), beim Wechsel und nicht in jedem Lauf. Ein Ereignis ist unveränderlich und wird nie
+gelöscht. Ein Zugang ist nicht an ein Modul gebunden: geprüft wird, dass Modul und Ereignisart aktiv sind.
 
 ## KI-Verbrauch: `POST /intern/verbrauch`
 

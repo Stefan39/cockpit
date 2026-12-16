@@ -40,7 +40,7 @@ Eine Eingabe, die nicht passt (keine Adresse, ein Slack-Link von einer anderen S
 
 Die Tabelle zeigt jedes Ereignis mit einem Kontrollkästchen je Kanal. **Regeln speichern** übernimmt die Auswahl; gespeichert wird nur, was sich ändert, und das Protokoll hält jede Änderung fest. Ohne Kanal steht dort „Legen Sie zuerst einen Kanal an“.
 
-Jede Nachricht an einen Kanal nennt das Ereignis, einen Satz je nach Schwere und einen Link ins Cockpit, **nie Fachdaten**.
+Jede Nachricht an einen Kanal nennt das Ereignis, einen Satz je nach Schwere und einen Link ins Cockpit, **nie Fachdaten**. Das gilt auch für die Ereignisse der Module (seit Cockpit 2.1, etwa „Neue Idee“): sie stehen mit ihrem Namen in der Tabelle der Regeln, der Kanal bekommt nur diesen Namen, nie den Titel, den das Modul mitschickt (etwa den Titel der Idee); den zeigt nur die Glocke.
 
 ## Wenn eine Zustellung scheitert
 

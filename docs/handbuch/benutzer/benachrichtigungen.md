@@ -50,13 +50,20 @@ Dieselben Regeln wie auf den Seiten dahinter, keine zweiten:
 - **Meldungen:** der Betreuer sieht jeden Wechsel mit Rohbefund; alle anderen nur kundensichtbare im Klartext.
 - **Postfächer:** nur Module, die Sie öffnen dürfen. Ein Betreuer sieht ein Fachmodul erst, wenn der Betriebs-Admin es
   freigegeben hat.
+- **Meldungen der Module** (seit Cockpit 2.1): ein Modul meldet etwas, das Aufmerksamkeit braucht, etwa „Neue Idee:
+  Dark Mode" oder eine Störung im Abgleich. Sie stehen 7 Tage unter den Meldungen der Glocke und auf dieser Seite (Art
+  „Meldung", Herkunft der Name des Moduls) und führen auf die Seite des Moduls. Eine Meldung an Sie persönlich sehen nur
+  Sie; eine allgemeine sieht jeder, der das Modul öffnen darf und, wenn die Meldung es verlangt, das passende Recht hat.
+  Gelesen werden sie mit den Meldungen. Reine Informationen eines Moduls erscheinen hier nicht, nur in den Kanälen und
+  auf den Wegen, die Sie unter „Mein Konto" gewählt haben.
 
 Alles wird als Text angezeigt, nichts darin wird zum Link.
 
 ## Grenzen
 
-Die Meldungen werden aus den jüngsten 200 Wechseln gefiltert, jedes Postfach aus seinen jüngsten 200 Zeilen. Wer weiter
+Die Meldungen werden aus den jüngsten 200 Wechseln gefiltert, jedes Postfach aus seinen jüngsten 200 Zeilen, die Meldungen
+der Module aus den jüngsten 200 der letzten 7 Tage. Wer weiter
 zurück sucht, findet es auf der Seite der Quelle. Die Tage von „Von" und „Bis" gelten in UTC.
 
 Getestet in `test/benachrichtigungen.test.ts` (Filter), `test/benachrichtigungen-datenbank.test.ts` (Liste, Filter,
-Lesestand, Sichten, Seite) und `test/posteingang.test.ts` (Glocke, Reiter).
+Lesestand, Sichten, Seite) und `test/posteingang.test.ts` (Glocke, Reiter), Meldungen der Module in `test/glocke-modulereignis-datenbank.test.ts`.

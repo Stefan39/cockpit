@@ -281,6 +281,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /intern/eingriffe': 'maschinell',
   'GET /intern/eingriffe/:id': 'maschinell',
   'POST /intern/eingriffe/:id/status': 'maschinell',
+  'POST /intern/ereignis': 'maschinell',
   'POST /intern/chat/antwort': 'maschinell',
   'POST /intern/chat/agenten': 'maschinell',
   'POST /intern/agenten/ereignis': 'maschinell',

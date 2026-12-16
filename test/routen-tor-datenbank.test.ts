@@ -270,6 +270,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
         'POST /intern/chat/agenten',
         'POST /intern/chat/antwort',
         'POST /intern/eingriffe/:id/status',
+        'POST /intern/ereignis',
         'POST /intern/pipeline/aufraeumen',
         'POST /intern/pipeline/aufwand',
         'POST /intern/pipeline/jobs',

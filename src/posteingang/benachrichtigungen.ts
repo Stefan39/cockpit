@@ -2,7 +2,7 @@
  * Die Übersicht „Benachrichtigungen" (COPI-259): alles, was die Glocke kennt — gelesen wie ungelesen — in einer Liste,
  * neueste zuerst, filterbar. Die Glocke zeigt nur die jüngsten Einträge; hier steht der Rest.
  *
- * **Drei Quellen, dieselben Rechte wie die Seiten dahinter:** Chat-Nachrichten (`quelle: 'agent'`, nur mit `chat_nutzen`),
+ * **Drei Quellen (dazu die Modul-Ereignisse der Glocke, COPI-260), dieselben Rechte wie die Seiten dahinter:** Chat-Nachrichten (`quelle: 'agent'`, nur mit `chat_nutzen`),
  * Meldungen aus den Befunden (`'kern'`, Betreuer mit Rohbefund, alle anderen nur kundensichtbar im Klartext) und die
  * Zeilen der Postfächer (`'modul'`, nur Module, die `modulZugriffErlaubt` zeigt — ein Fachmodul also nur mit Freigabe des
  * Betriebs-Admins). Das Lesen setzt keinen Lesestand; gelesen markiert nur „Alle als gelesen".
@@ -22,6 +22,7 @@ import { hatRecht, type Zugang } from '../auth/berechtigung.js';
 import { absenderText, zeitText } from '../chat/ansicht.js';
 import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
 import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
+import { modulGlockeLesen } from '../ereignisse/glocke.js';
 import { nachrichtenMitStand } from '../chat/nachricht-speicher.js';
 import { inHauptnavigation } from '../module/block.js';
 import type { Meldung } from '../module/liste-detail.js';
@@ -164,6 +165,23 @@ async function meldungenLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string,
   return [...sicherheit, ...meldungen];
 }
 
+/**
+ * Die Modul-Ereignisse der Glocke (COPI-260, E6, `modulGlockeLesen`): Quelle `modul`, Art `meldung`, ungelesen nach dem Lesestand
+ * der Meldungen (wie in der Glocke). Nur die letzten 7 Tage — wie die Glocke.
+ */
+async function modulEreignisseLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string, jetzt: Date): Promise<Benachrichtigung[]> {
+  const bis = await standSichern(pool, benutzerId, QUELLE_MELDUNGEN, jetzt);
+  return (await modulGlockeLesen(pool, zugang, jetzt, MELDUNGEN_FENSTER)).map((eintrag) => ({
+    art: 'meldung',
+    quelle: 'modul',
+    modul: eintrag.modul,
+    titel: anrissKuerzen(eintrag.titel, TITEL_ZEICHEN),
+    zeit: eintrag.ereignis.ausgeloestAm,
+    ungelesen: eintrag.ereignis.ausgeloestAm.getTime() > bis.getTime(),
+    href: eintrag.href,
+  }));
+}
+
 async function postfaecherLesen(
   pool: pg.Pool,
   zugang: Zugang,
@@ -216,12 +234,14 @@ export async function benachrichtigungenLesen(
   const mitNachrichten = quelleGesucht('agent') && filter.modul === undefined && filter.art !== 'meldung' && hatRecht(zugang, 'chat_nutzen');
   const mitMeldungen = quelleGesucht('kern') && filter.modul === undefined && filter.art !== 'nachricht';
   const mitPostfaechern = quelleGesucht('modul') && filter.art !== 'meldung';
-  const [nachrichten, meldungen, postfaecher] = await Promise.all([
+  const mitModulEreignissen = quelleGesucht('modul') && filter.art !== 'nachricht';
+  const [nachrichten, meldungen, postfaecher, modulEreignisse] = await Promise.all([
     mitNachrichten ? nachrichtenLesen(pool, benutzerId, filter, hoechstens) : [],
     mitMeldungen ? meldungenLesen(pool, zugang, benutzerId, jetzt) : [],
     mitPostfaechern ? postfaecherLesen(pool, zugang, benutzerId, optionen.module ?? (await aktiveModule(pool)), filter, jetzt, optionen.log) : [],
+    mitModulEreignissen ? modulEreignisseLesen(pool, zugang, benutzerId, jetzt) : [],
   ]);
-  return [...nachrichten, ...meldungen, ...postfaecher]
+  return [...nachrichten, ...meldungen, ...postfaecher, ...modulEreignisse]
     .filter((eintrag) => passt(eintrag, filter))
     .sort((a, b) => b.zeit.getTime() - a.zeit.getTime())
     .slice(0, hoechstens);

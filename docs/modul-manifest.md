@@ -128,7 +128,7 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `schwere` | ja | `info`, `achtung` oder `stoerung`; `sicherheit` ist dem Kern vorbehalten | Schwere der Meldung |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
 
-Ereignisse eines Moduls sind **ab Etappe 3 auslösbar**: der Kern hat dafür noch keine API für Module, löst bisher nur seine eigenen sechs aus und speichert sie (`ereignis`, Migration 0068). Wie das geht, steht in [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
+Der Agent eines Moduls löst diese Ereignisse über die Agenten-API aus (`POST /intern/ereignis`, Recht `modul_schreiben`, [Agenten-API](agenten-api.md)), solange das Modul aktiv ist; andere Schlüssel nimmt der Kern nicht an. Ein Ereignis der Schwere `achtung` oder `stoerung` steht 7 Tage in der Glocke, `info` geht nur an Kanäle und persönliche Wege. `daten.titel` (bis 120 Zeichen) ist der einzige Freitext. Einzelheiten: [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
 
 ## Der Kern als Manifest
 

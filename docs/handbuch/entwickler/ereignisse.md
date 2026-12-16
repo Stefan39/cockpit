@@ -3,9 +3,9 @@
 [Zurück zum Handbuch](../README.md) · [Modul-Manifest](../../modul-manifest.md)
 
 Der Kern speichert jedes Ereignis, das er auslöst, und stellt es zu: Sicherheitsereignisse per Mail (fest), dazu über die
-**Regeln** der Instanz an Kanäle (Mail, Slack, Telegram) und über die **persönlichen Wege** der Konten per Mail oder Push. Dieser
-Stand (Etappe 2b) löst nur die sechs Ereignisse des Kerns aus; Module lösen Ereignisse **ab Etappe 3** aus, sobald es eine
-Kern-API dafür gibt. Die Seiten dazu: [Kanäle und Regeln](../admin/kanaele.md), [Mein Konto](../benutzer/mein-konto.md).
+**Regeln** der Instanz an Kanäle (Mail, Slack, Telegram) und über die **persönlichen Wege** der Konten per Mail oder Push. Der
+Kern löst seine sechs Ereignisse selbst aus; Module lösen die Ereignisse ihres Manifests über die Agenten-API aus
+(`POST /intern/ereignis`, seit Cockpit 2.1, Abschnitt „Modul-Ereignisse" unten). Die Seiten dazu: [Kanäle und Regeln](../admin/kanaele.md), [Mein Konto](../benutzer/mein-konto.md).
 
 ## Die sechs Ereignisse des Kerns
 
@@ -46,7 +46,9 @@ const id = await ereignisAusloesen(pool, { schluessel: 'kern.faktor-geaendert', 
 - Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde: unbekannter Schlüssel (nicht im Katalog), ungültige
   Daten oder ein Fehler der Datenbank (steht im Log). Die Funktion wirft nie.
 - `daten` hält nur Kennungen (Buchstaben, Ziffern, `_`, `-`, höchstens 40 Zeichen), Zahlen und Wahrheitswerte, nie Freitext,
-  Adressen oder Geheimnisse; Zeitpunkte als Epoch-Sekunden. Es ist dieselbe Regel wie im Protokoll (`istKennung`).
+  Adressen oder Geheimnisse; Zeitpunkte als Epoch-Sekunden. Es ist dieselbe Regel wie im Protokoll (`istKennung`). Einzige
+  Ausnahme: `titel` eines **Modul**-Ereignisses (`datenGueltig(daten, true)`, `titelGueltig`): Text, 1–120 Zeichen, ohne
+  Leerraum am Rand, ohne U+0000. Ein Kern-Ereignis mit `titel` wird abgelehnt.
 - Ereignis und Zustellungen entstehen in **einer** Anweisung, also ganz oder gar nicht.
 - Zustellungen entstehen beim Auslösen aus den Regeln und Wegen, nicht später: je Regel (jüngste Zeile je Ereignisart und Kanal,
   Kanal nicht entfernt) eine Zeile `kanal`; je eingeschaltetem Weg eines Kontos, das das Ereignis sehen darf (`recht`, Modul sichtbar,
@@ -55,6 +57,30 @@ const id = await ereignisAusloesen(pool, { schluessel: 'kern.faktor-geaendert', 
 - Im Kern lösen die Stellen über `kernEreignisMelden` aus (`src/ereignisse/melden.ts`): speichern, Zustellungen anlegen und die
   Mail eines Sicherheitsereignisses sofort versuchen; alles andere stellt der Takt zu. Wiederherstellungslinks und Token-Mails der
   Adressänderung bleiben direkte Mails und tauchen in keiner dieser Tabellen auf.
+
+## Modul-Ereignisse (`POST /intern/ereignis`, COPI-260)
+
+Der Agent eines Moduls löst eine Ereignisart aus, die das Manifest seines **aktiven** Moduls unter `ereignisse[]` deklariert
+(Route `src/intern/ereignis.ts`, Recht `modul_schreiben`; Beschreibung für Agenten in [Agenten-API](../../agenten-api.md)).
+Der Katalog kommt bei jeder Anfrage frisch aus der Registry (`ereignisArten(registryLesen(…))`): ein deaktiviertes Modul löst
+nichts mehr aus. `kern.*` und die Schwere `sicherheit` werden abgelehnt, `betrifft` muss ein bestehendes, nicht gelöschtes Konto
+sein. Danach läuft alles wie bei einem Kern-Ereignis: `ereignisAusloesen` legt die Zustellungen nach Regeln und Wegen an, der
+Takt stellt sie zu. Mail-Zustellungen entstehen nur mit Mailversand.
+
+**Glocke (E6):** Modul-Ereignisse der Schwere `achtung` und `stoerung` erscheinen 7 Tage lang in der Glocke (unter den
+Meldungen, Herkunft der Name des Moduls, Link auf die Modulseite) und auf der Übersicht „Benachrichtigungen" (Quelle `modul`,
+Art „Meldung"), beide über `modulGlockeLesen` (`src/ereignisse/glocke.ts`). `info` erscheint nie in der Glocke, nur in Kanälen
+und auf persönlichen Wegen. Wer was sieht, prüft der Code mit dem Zugang des Kontos, nicht die Abfrage:
+
+- mit `betrifft`: nur dieses Konto, und nur solange es das Modul sieht (das Recht der Ereignisart gilt hier nicht: das Ereignis
+  richtet sich ausdrücklich an die Person);
+- ohne `betrifft`: jedes Konto, für das `ereignisSichtbar` gilt (Modul sichtbar, und das Recht, wenn die Ereignisart eines nennt).
+
+Die Abfrage (`modulGlockenEreignisseLesen`) liest höchstens 50 (Glocke) bzw. 200 (Übersicht) Kandidaten über den Teilindex
+`ereignis_glocke_modul` (Migration 0075). Ungelesen heißt wie bei den Sicherheitsereignissen: neuer als der Lesestand der
+Meldungen. Der Text ist `name` der Ereignisart, mit `daten.titel` als „Neue Idee: Dark Mode"; die Vorlagen maskieren ihn.
+**Kanäle, Mails der Wege und Push nennen den Titel nie** — sie tragen wie bisher nur Name, eine feste Zeile und einen Link
+(keine Fachdaten nach außen, E8).
 
 ## Zustellung (`src/ereignisse/zustellung.ts`)
 
@@ -88,4 +114,5 @@ geprüft (`nicht-sichtbar`).
 Sicherheitsereignisse des **eigenen** Kontos (`betrifft`) stehen in der Glocke unter den Meldungen (Quelle `kern`, Herkunft
 „Sicherheit"): neue Anmeldung, geänderter Faktor, Vertretung erteilt oder beendet. Ungelesen heißt neuer als der Lesestand der
 Meldungen (`posteingang_stand`, Quelle `meldungen`); „Alle als gelesen" und die Seite Meldungen rücken ihn vor. In der Ansicht
-als Rolle wird nichts geschrieben. `update-verfuegbar` und `freigabe-offen` stehen nicht in der Glocke.
+als Rolle wird nichts geschrieben. `update-verfuegbar` und `freigabe-offen` stehen nicht in der Glocke. Modul-Ereignisse der
+Schwere `achtung` und `stoerung` stehen 7 Tage dort (Abschnitt „Modul-Ereignisse").

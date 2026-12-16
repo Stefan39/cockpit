@@ -20,6 +20,7 @@ import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../au
 import { absenderText } from '../chat/ansicht.js';
 import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
 import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
+import { modulGlockeLesen } from '../ereignisse/glocke.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
@@ -177,10 +178,15 @@ async function meldungTeil(pool: pg.Pool, zugang: Zugang, benutzerId: string, je
   const sicherheitEintraege = sicherheit.map(
     (ereignis): PosteingangEintrag => ({ quelle: 'meldung', herkunft: 'Sicherheit', titel: glockenTitel(ereignis.schluessel, ereignis.daten), anriss: '', zeit: ereignis.ausgeloestAm, href: GLOCKE_ZIEL }),
   );
+  // Die Modul-Ereignisse (COPI-260, E6): dieselbe Sicht wie die Übersicht, derselbe Lesestand wie die Meldungen.
+  const modulEintraege = (await modulGlockeLesen(pool, zugang, jetzt, MELDUNGEN_HOECHSTENS))
+    .filter(({ ereignis }) => ereignis.ausgeloestAm.getTime() > bis.getTime())
+    .map((eintrag): PosteingangEintrag => ({ quelle: 'meldung', herkunft: eintrag.herkunft, titel: eintrag.titel, anriss: '', zeit: eintrag.ereignis.ausgeloestAm, href: eintrag.href, rot: eintrag.rot }));
   return {
-    anzahl: zeilen.length + sicherheit.length,
+    anzahl: zeilen.length + sicherheit.length + modulEintraege.length,
     eintraege: [
       ...sicherheitEintraege,
+      ...modulEintraege,
       ...zeilen.map((zeile): PosteingangEintrag => ({
         quelle: 'meldung',
         herkunft: zeile.status === 'rot' ? 'Meldung · Rot' : 'Meldung · Gelb',

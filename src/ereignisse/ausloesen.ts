@@ -7,12 +7,13 @@
  * Daten oder ein Fehler der Datenbank, den das Log nennt).
  *
  * **Daten:** nur Kennungen, Zahlen und Wahrheitswerte, nie Freitext und nie ein Geheimnis (dieselbe Regel wie im Protokoll,
- * `istKennung`). Zeitpunkte sind Epoch-Sekunden, Versionen und Digests werden als Kennung gekürzt abgelegt.
+ * `istKennung`). Einzige Ausnahme: `daten.titel` eines Modul-Ereignisses (COPI-260, E6, `titelGueltig`). Zeitpunkte sind Epoch-Sekunden, Versionen und Digests werden als Kennung gekürzt abgelegt.
  */
 import { istKennung, type Abfrager } from '../auth/protokoll.js';
 import { ROLLE_ADMIN, type Zugang } from '../auth/berechtigung.js';
 import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
 import { registryLesen, type EreignisArt } from '../module/manifest/registry.js';
+import { KERN_KENNUNG } from '../module/manifest/kern.js';
 import { mailEmpfaenger, type KernEreignis } from './kern-ereignisse.js';
 import { kontoZugangLesen } from './konto-zugang.js';
 import { regelnLesen, wegeLesen } from './kanal-speicher.js';
@@ -39,14 +40,37 @@ export interface AusloeseOptionen {
 
 const DATEN_SCHLUESSEL = /^[a-z][a-z0-9_]{0,30}$/;
 
-/** Ob `daten` nur Kennungen, Zahlen und Wahrheitswerte enthält (höchstens 20 Felder). */
-export function datenGueltig(daten: EreignisDaten): boolean {
+/** Das einzige Freitextfeld (COPI-260, E6): `daten.titel` eines Modul-Ereignisses. */
+export const TITEL_FELD = 'titel';
+/** Zeichen (Unicode-Codepunkte) eines Titels höchstens. */
+export const TITEL_HOECHSTENS = 120;
+
+/**
+ * Ob `wert` ein gültiger Titel ist: Text ohne Leerraum am Rand, 1–120 Zeichen, ohne U+0000 (Postgres nimmt es in jsonb nicht an).
+ * Gespeichert wird er unverändert; jede Ansicht maskiert ihn (Glocke, Übersicht), Kanäle und Push nennen ihn nie.
+ */
+export function titelGueltig(wert: unknown): boolean {
+  if (typeof wert !== 'string' || wert !== wert.trim() || wert.includes('\u0000')) {
+    return false;
+  }
+  const zeichen = [...wert].length;
+  return zeichen >= 1 && zeichen <= TITEL_HOECHSTENS;
+}
+
+/**
+ * Ob `daten` nur Kennungen, Zahlen und Wahrheitswerte enthält (höchstens 20 Felder). Mit `mitTitel` (nur Modul-Ereignisse, COPI-260)
+ * darf zusätzlich `titel` Freitext sein (`titelGueltig`); die Ereignisse des Kerns senden nie einen.
+ */
+export function datenGueltig(daten: EreignisDaten, mitTitel = false): boolean {
   const eintraege = Object.entries(daten);
   return (
     eintraege.length <= 20 &&
     eintraege.every(([schluessel, wert]) => {
       if (!DATEN_SCHLUESSEL.test(schluessel)) {
         return false;
+      }
+      if (mitTitel && schluessel === TITEL_FELD) {
+        return titelGueltig(wert);
       }
       return typeof wert === 'string' ? istKennung(wert) : typeof wert === 'boolean' || (typeof wert === 'number' && Number.isFinite(wert));
     })
@@ -149,7 +173,7 @@ const SCHLUESSEL_FORM = /^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}$/;
 export async function ereignisAusloesen(db: Abfrager, ereignis: NeuesEreignis, katalog: readonly EreignisArt[], optionen: AusloeseOptionen = {}): Promise<number | undefined> {
   const art = katalog.find((kandidat) => kandidat.schluessel === ereignis.schluessel);
   const daten = ereignis.daten ?? {};
-  const abgelehnt = art === undefined ? 'schluessel-unbekannt' : !datenGueltig(daten) ? 'daten-ungueltig' : ereignis.betrifft !== undefined && !istKennung(ereignis.betrifft) ? 'betrifft-ungueltig' : undefined;
+  const abgelehnt = art === undefined ? 'schluessel-unbekannt' : !datenGueltig(daten, art.modul !== KERN_KENNUNG) ? 'daten-ungueltig' : ereignis.betrifft !== undefined && !istKennung(ereignis.betrifft) ? 'betrifft-ungueltig' : undefined;
   if (art === undefined || abgelehnt !== undefined) {
     // Nur Schlüssel (wenn er wie einer aussieht) und Grundcode: weder Daten noch Konto, sie könnten fremd sein.
     optionen.log?.warn?.({ schluessel: SCHLUESSEL_FORM.test(ereignis.schluessel) ? ereignis.schluessel : 'ungueltig', grund: abgelehnt ?? 'unbekannt' }, 'Ereignis abgelehnt');
