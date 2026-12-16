@@ -28,7 +28,9 @@ import { registriereErscheinungsbildRouten } from './routes/erscheinungsbild.js'
 import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navigation.js';
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
+import { registriereBenutzerRollenRouten } from './routes/benutzer-rollen.js';
 import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-admins.js';
+import { registriereVerwaltungRollenRouten } from './routes/verwaltung-rollen.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
 import { registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
@@ -64,6 +66,7 @@ import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
 import { zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
+import { zugangLesenMitEigenenRollen } from '../auth/eigene-rollen-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
 import type { Mailversand } from '../mail/versand.js';
@@ -300,7 +303,7 @@ export function buildApp(
   const zugangLesenKern =
     abhaengigkeiten.zugangLesen ??
     (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, jetzt)
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool), pool, jetzt), pool, jetzt)
       : undefined);
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
@@ -400,6 +403,9 @@ export function buildApp(
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
+    // Eigene Rollen (COPI-259): vergeben am Konto und anlegen unter Verwaltung › System › Rollen.
+    registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt });
+    registriereVerwaltungRollenRouten(app, { pool, zugangLesen });
     // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
     registriereBetriebsAdminsRouten(app, {
       pool,

@@ -1,0 +1,186 @@
+/**
+ * Eigene Rollen in der Datenbank (COPI-259, Migration 0065): Lesen, Speichern, Vergeben und Entziehen. Jede Änderung und ihr
+ * Protokolleintrag laufen in einer Transaktion (`inTransaktion`): beides gilt oder keins von beidem.
+ *
+ * Der Stand einer Rolle ist angehängt; die jüngste Zeile gilt. Eine gelöschte Rolle und eine entzogene Vergabe zählen für
+ * niemanden. Wer hier schreibt, hat vorher geprüft, was er darf (`eigene-rollen.ts`); die Datenbank sperrt nur, dass ein
+ * Betreuer eine eigene Rolle bekommt.
+ *
+ * `zugangLesenMitEigenenRollen` ist die Zugang-Schicht: sie vereinigt die Grundrechte mit den Bündeln der eigenen Rollen und
+ * setzt `eigeneModule`. Der Betreuer bekommt davon nichts (Trigger und hier).
+ */
+import type { FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { inTransaktion } from '../datenbank/transaktion.js';
+import { rechteBerechnen, ROLLE_BETREUER, type Zugang, type ZugangLesen } from './berechtigung.js';
+import { kernRechteAus, moduleAus, type EigeneRolle } from './eigene-rollen.js';
+import { protokollSchreiben, type Abfrager, type Einzelheiten, type ProtokollArt } from './protokoll.js';
+
+interface StandZeile {
+  id: string;
+  name: string;
+  rechte: string[];
+  module: string[];
+}
+
+const alsRolle = (zeile: StandZeile): EigeneRolle => ({ id: Number(zeile.id), name: zeile.name, rechte: zeile.rechte, module: zeile.module });
+
+/** Der jüngste Stand je nicht gelöschter Rolle, als Teilabfrage (Spalten `id`, `name`, `rechte`, `module`). */
+const JUENGSTE_STAENDE = `
+  SELECT DISTINCT ON (s.rolle_id) s.rolle_id AS id, s.name, s.rechte, s.module
+    FROM cockpit.eigene_rolle_stand s
+    JOIN cockpit.eigene_rolle r ON r.id = s.rolle_id
+   WHERE r.geloescht_am IS NULL
+   ORDER BY s.rolle_id, s.id DESC`;
+
+/** Alle eigenen Rollen mit ihrem jüngsten Stand, nach Name. */
+export async function eigeneRollenLesen(db: Abfrager): Promise<readonly EigeneRolle[]> {
+  const ergebnis = await db.query<StandZeile>(`SELECT id, name, rechte, module FROM (${JUENGSTE_STAENDE}) AS stand ORDER BY lower(name), id`);
+  return ergebnis.rows.map(alsRolle);
+}
+
+/** Die eigenen Rollen eines Kontos: offene Vergaben, nicht gelöschte Rollen. */
+export async function kontoRollenLesen(db: Abfrager, benutzerId: string): Promise<readonly EigeneRolle[]> {
+  const ergebnis = await db.query<StandZeile>(
+    `SELECT stand.id, stand.name, stand.rechte, stand.module
+       FROM cockpit.konto_eigene_rolle k
+       JOIN (${JUENGSTE_STAENDE}) AS stand ON stand.id = k.rolle_id
+      WHERE k.benutzer_id = $1 AND k.entzogen_am IS NULL
+      ORDER BY lower(stand.name), stand.id`,
+    [benutzerId],
+  );
+  return ergebnis.rows.map(alsRolle);
+}
+
+async function protokollieren(client: Abfrager, art: ProtokollArt, von: string, einzelheiten: Einzelheiten, ziel?: string): Promise<void> {
+  await protokollSchreiben(client, { art, akteur: von, ...(ziel === undefined ? {} : { ziel }), einzelheiten });
+}
+
+export interface RollenEingabe {
+  readonly name: string;
+  readonly rechte: readonly string[];
+  readonly module: readonly string[];
+  readonly von: string;
+}
+
+async function standAnhaengen(client: pg.PoolClient, rolleId: number, eingabe: RollenEingabe): Promise<void> {
+  await client.query('INSERT INTO cockpit.eigene_rolle_stand (rolle_id, name, rechte, module, gesetzt_von) VALUES ($1, $2, $3, $4, $5)', [
+    rolleId,
+    eingabe.name,
+    eingabe.rechte,
+    eingabe.module,
+    eingabe.von,
+  ]);
+}
+
+/** Legt eine Rolle an. Gibt ihre Nummer zurück. */
+export async function eigeneRolleAnlegen(pool: pg.Pool, eingabe: RollenEingabe): Promise<number> {
+  const id = await inTransaktion(pool, async (client) => {
+    const rolle = await client.query<{ id: string }>('INSERT INTO cockpit.eigene_rolle (angelegt_von) VALUES ($1) RETURNING id', [eingabe.von]);
+    const rolleId = Number(rolle.rows[0]?.id);
+    await standAnhaengen(client, rolleId, eingabe);
+    await protokollieren(client, 'eigene_rolle_geaendert', eingabe.von, { rolle_id: rolleId, weg: 'angelegt' });
+    return rolleId;
+  });
+  return id ?? 0;
+}
+
+/** Hängt einen neuen Stand an eine bestehende Rolle. `false`: die Rolle gibt es nicht (mehr). */
+export async function eigeneRolleSpeichern(pool: pg.Pool, rolleId: number, eingabe: RollenEingabe): Promise<boolean> {
+  const gespeichert = await inTransaktion(pool, async (client) => {
+    const da = await client.query('SELECT 1 FROM cockpit.eigene_rolle WHERE id = $1 AND geloescht_am IS NULL FOR UPDATE', [rolleId]);
+    if (da.rowCount === 0) {
+      return undefined;
+    }
+    await standAnhaengen(client, rolleId, eingabe);
+    await protokollieren(client, 'eigene_rolle_geaendert', eingabe.von, { rolle_id: rolleId, weg: 'geaendert' });
+    return true;
+  });
+  return gespeichert === true;
+}
+
+/** Markiert eine Rolle als gelöscht; alle Vergaben zählen damit nicht mehr. `false`: die Rolle gibt es nicht (mehr). */
+export async function eigeneRolleLoeschen(pool: pg.Pool, rolleId: number, von: string): Promise<boolean> {
+  const erledigt = await inTransaktion(pool, async (client) => {
+    const ergebnis = await client.query('UPDATE cockpit.eigene_rolle SET geloescht_am = now(), geloescht_von = $2 WHERE id = $1 AND geloescht_am IS NULL', [rolleId, von]);
+    if (ergebnis.rowCount === 0) {
+      return undefined;
+    }
+    await protokollieren(client, 'eigene_rolle_geaendert', von, { rolle_id: rolleId, weg: 'geloescht' });
+    return true;
+  });
+  return erledigt === true;
+}
+
+/**
+ * Gibt einem Konto eine Rolle. `false`: die Rolle gibt es nicht (mehr) oder das Konto hat sie schon. Bei einem Betreuer wirft
+ * die Datenbank (Trigger).
+ */
+export async function kontoRolleVergeben(pool: pg.Pool, benutzerId: string, rolleId: number, von: string): Promise<boolean> {
+  const vergeben = await inTransaktion(pool, async (client) => {
+    const ergebnis = await client.query(
+      `INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von)
+       SELECT $1, r.id, $3 FROM cockpit.eigene_rolle r WHERE r.id = $2 AND r.geloescht_am IS NULL
+       ON CONFLICT (benutzer_id, rolle_id) WHERE entzogen_am IS NULL DO NOTHING`,
+      [benutzerId, rolleId, von],
+    );
+    if (ergebnis.rowCount === 0) {
+      return undefined;
+    }
+    await protokollieren(client, 'eigene_rolle_vergeben', von, { rolle_id: rolleId }, benutzerId);
+    return true;
+  });
+  return vergeben === true;
+}
+
+/** Nimmt einem Konto eine Rolle. `false`: das Konto hatte sie nicht. */
+export async function kontoRolleEntziehen(pool: pg.Pool, benutzerId: string, rolleId: number, von: string): Promise<boolean> {
+  const entzogen = await inTransaktion(pool, async (client) => {
+    const ergebnis = await client.query(
+      'UPDATE cockpit.konto_eigene_rolle SET entzogen_am = now(), entzogen_von = $3 WHERE benutzer_id = $1 AND rolle_id = $2 AND entzogen_am IS NULL',
+      [benutzerId, rolleId, von],
+    );
+    if (ergebnis.rowCount === 0) {
+      return undefined;
+    }
+    await protokollieren(client, 'eigene_rolle_entzogen', von, { rolle_id: rolleId }, benutzerId);
+    return true;
+  });
+  return entzogen === true;
+}
+
+/** Je Anfrage höchstens einmal lesen: mehrere Zugangsleser-Aufrufe derselben Anfrage teilen sich die Abfrage. */
+const abfragen = new WeakMap<FastifyRequest, { readonly benutzerId: string; readonly rollen: Promise<readonly EigeneRolle[]> }>();
+
+function rollenJeAnfrage(request: FastifyRequest, pool: pg.Pool, benutzerId: string): Promise<readonly EigeneRolle[]> {
+  const bekannt = abfragen.get(request);
+  if (bekannt?.benutzerId === benutzerId) {
+    return bekannt.rollen;
+  }
+  const rollen = kontoRollenLesen(pool, benutzerId);
+  abfragen.set(request, { benutzerId, rollen });
+  return rollen;
+}
+
+/**
+ * Die Zugang-Schicht für eigene Rollen: ergänzt Rechte und sichtbare Module aus den Bündeln des Kontos. Ohne Sitzung, ohne
+ * zweiten Faktor und für den Betreuer bleibt der Zugang, wie er ist. Ein Bündel ist nie größer als das, was sein Ersteller hatte
+ * (`buendelPruefen`), und `rohbefunde_sehen` steckt in keinem (`rechteBerechnen` filtert es zusätzlich).
+ */
+export function zugangLesenMitEigenenRollen(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
+  return async (request): Promise<Zugang> => {
+    const zugang = await basis(request);
+    if (!zugang.angemeldet || !zugang.zweiterFaktorAktiv || zugang.benutzerId === undefined || zugang.rolle === undefined || zugang.rolle === ROLLE_BETREUER) {
+      return zugang;
+    }
+    const rollen = await rollenJeAnfrage(request, pool, zugang.benutzerId);
+    if (rollen.length === 0) {
+      return zugang;
+    }
+    return {
+      ...zugang,
+      rechte: rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true, zusatz: kernRechteAus(rollen) }),
+      eigeneModule: moduleAus(rollen),
+    };
+  };
+}

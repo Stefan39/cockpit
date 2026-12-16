@@ -2,7 +2,7 @@
  * Verwaltung (COPI-259, E5/E6): die Übersicht und die Unterseiten, die aus den Einstellungen hervorgegangen sind.
  *
  *   * `GET /verwaltung` — zwei Bereiche. **System** (Recht `erscheinungsbild_aendern` oder `update_beantragen`):
- *     Erscheinungsbild, Navigation, Dashboards, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen` oder
+ *     Erscheinungsbild, Navigation, Dashboards, Rollen, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen` oder
  *     `betreuer_zugriff_freigeben`): Benutzer, Einladen, Betreuung. Die Betreuung hat dort nur auf der Betreiber-Instanz etwas
  *     (COPI-259, F1/F2); sonst hat sie unter System „Betriebs-Admins" (Recht `betriebs_admins_betreuen`).
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).
@@ -44,6 +44,7 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/erscheinungsbild', 'Erscheinungsbild', 'stift', aenderer),
     ...eintrag('/verwaltung/system/navigation', 'Navigation', 'menue', aenderer),
     ...eintrag('/verwaltung/system/dashboards', 'Dashboards', 'haus', aenderer),
+    ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
     ...eintrag('/module', 'Module', 'module', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/betriebs-admins', 'Betriebs-Admins', 'personen', zugang !== undefined && hatRecht(zugang, 'betriebs_admins_betreuen')),

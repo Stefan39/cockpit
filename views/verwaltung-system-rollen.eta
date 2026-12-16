@@ -1,0 +1,32 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Rollen (COPI-259): die eigenen Rollen der Instanz. Angaben: `rollen` (`id`, `name`, `rechte` und
+  `module` als Zahlen). Eine eigene Rolle ergänzt die Rolle eines Kontos um Rechte und Module; vergeben wird sie auf der Seite
+  des Kontos unter Benutzer.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<section class="seiten-abschnitt" aria-labelledby="rollen-titel">
+  <h2 id="rollen-titel">Eigene Rollen</h2>
+  <p class="bereich-satz">Eine eigene Rolle bündelt Rechte und Module. Sie ergänzt die Rolle eines Kontos, ersetzt sie aber nicht. Sie können nur bündeln, was Sie selbst haben.</p>
+  <% if (it.rollen.length === 0) { %>
+  <p class="agent-leer">Noch keine eigene Rolle angelegt.</p>
+  <% } else { %>
+  <ul class="konten">
+    <% for (const rolle of it.rollen) { %>
+    <li class="konto" id="rolle-<%= rolle.id %>">
+      <div class="konto-kopf">
+        <h3 class="agent-name"><%= rolle.name %></h3>
+      </div>
+      <dl class="werte">
+        <div><dt>Rechte</dt><dd><%= rolle.rechte %></dd></div>
+        <div><dt>Module</dt><dd><%= rolle.module %></dd></div>
+      </dl>
+      <p><a href="/verwaltung/system/rollen/<%= rolle.id %>" class="knopf knopf-sekundaer">Bearbeiten<span class="sr-only">: <%= rolle.name %></span></a></p>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+  <p><a href="/verwaltung/system/rollen/neu" class="knopf knopf-primaer">Neue Rolle</a></p>
+</section>
+</div>

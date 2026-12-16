@@ -131,6 +131,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /benutzer/:id': 'geschuetzt',
   'POST /benutzer/:id/aendern': 'geschuetzt',
   'POST /benutzer/:id/bestaetigen': 'geschuetzt',
+  'POST /benutzer/:id/rollen/vergeben': 'geschuetzt',
+  'POST /benutzer/:id/rollen/entziehen': 'geschuetzt',
   'GET /zeitplan': 'geschuetzt',
   'GET /module': 'geschuetzt',
   'GET /module/:kennung': 'geschuetzt',
@@ -171,6 +173,13 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/navigation': 'geschuetzt',
   'POST /verwaltung/system/navigation/gruppe': 'geschuetzt',
   'POST /verwaltung/system/navigation/modul': 'geschuetzt',
+  // Verwaltung → Rollen (COPI-259).
+  'GET /verwaltung/system/rollen': 'geschuetzt',
+  'GET /verwaltung/system/rollen/neu': 'geschuetzt',
+  'POST /verwaltung/system/rollen/neu': 'geschuetzt',
+  'GET /verwaltung/system/rollen/:id': 'geschuetzt',
+  'POST /verwaltung/system/rollen/:id': 'geschuetzt',
+  'POST /verwaltung/system/rollen/:id/loeschen': 'geschuetzt',
   // Anmeldung & Sicherheit (COPI-94): hinter dem Tor wie alle Seiten; jede Änderung verlangt zusätzlich die frische
   // Bestätigung durch einen vorhandenen Faktor (das prüft die Route, nicht das Tor).
   'GET /sicherheit': 'geschuetzt',

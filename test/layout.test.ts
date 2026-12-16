@@ -448,6 +448,7 @@ const BENUTZER_BEARBEITEN = {
   frisch: true,
   erledigt: 'Der Name ist geändert.',
   offeneAdresse: { email: 'lena.neu@example.org', ablauf: 'läuft ab in 23 Stunden' },
+  eigeneRollen: { zugewiesen: [{ id: 3, name: 'Vertrieb' }], verfuegbar: [{ id: 4, name: 'Einkauf' }] },
 };
 
 /** Es gibt ein Inventar, aber keinen einzigen Takt. */
@@ -676,6 +677,21 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
         bearbeiten: undefined,
       },
     ],
+  },
+  'verwaltung-system-rollen.eta': {
+    titel: 'Rollen',
+    nav: navBeispiel('verwaltung'),
+    rollen: [{ id: 3, name: 'Vertrieb', rechte: 2, module: 1 }],
+  },
+  'verwaltung-system-rolle.eta': {
+    titel: 'Rolle bearbeiten',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/rollen/3',
+    rolle: { id: 3, name: 'Vertrieb' },
+    aenderbar: true,
+    meldung: 'Die Rolle enthält ein Recht, das Sie selbst nicht haben. Es wurde nichts gespeichert.',
+    kern: [{ wert: 'einladen', name: 'Mitarbeiter einladen', gewaehlt: true }],
+    module: [{ kennung: 'akquise', name: 'Akquise', gewaehlt: true, rechte: [{ wert: 'akquise.lesen', name: 'Lesen', gewaehlt: false }] }],
   },
   'benutzer.eta': BENUTZER,
   'benutzer-bearbeiten.eta': BENUTZER_BEARBEITEN,
@@ -1515,6 +1531,8 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-navigation.eta',
         'verwaltung-system-betriebs-admins.eta',
         'verwaltung-system-erscheinungsbild.eta',
+        'verwaltung-system-rolle.eta',
+        'verwaltung-system-rollen.eta',
         'verwaltung-system-updates.eta',
         'verwaltung.eta',
         'zeitplan.eta',

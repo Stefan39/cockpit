@@ -43,6 +43,36 @@ befördern. Das Einladungsformular bietet nur an, was der Einladende vergeben
 darf; ein anderer Wert, auch ein von Hand manipulierter, wird wie fehlende
 Berechtigung mit der neutralen 404 beantwortet.
 
+### Eigene Rollen
+
+Jedes Konto hat genau eine **Grundrolle** (die Spalte `rolle`) und beliebig viele **eigene Rollen**. Eine eigene Rolle ist
+ein Bündel aus Rechten und Modulen, das die Grundrolle ergänzt, nie ersetzt. Sie entsteht unter Verwaltung › System ›
+**Rollen** (Recht `rollen_verwalten`: Betriebs-Admin und Betreuung) und wird auf der Seite eines Kontos unter Benutzer im
+Abschnitt „Eigene Rollen" vergeben und entzogen (Recht `benutzer_bearbeiten`, nur an Konten mit niedrigerer Rolle, frische
+Anmeldung wie bei jeder Kontoänderung).
+
+Ein Bündel enthält:
+
+- **Kernrechte**, außer `rohbefunde_sehen`: Rohbefunde gehen nur über den Koordinator an Kunden.
+- **Modul sehen** je Modul: wer die Rolle hat, sieht das Modul auch ohne die Grundrolle im Block des Moduls (Navigation,
+  Widget-Katalog, Modulseite).
+- **Modulrechte** (`<modul>.<recht>`), die das Manifest deklariert. Sie werden gespeichert und angezeigt; geprüft werden sie
+  erst von Modulen, die sie auswerten.
+
+**Keine Ausweitung der Rechte:** Wer ein Bündel schnürt, kann nur bündeln, was er selbst hat (jedes Kernrecht in seiner
+Rechtemenge, jedes Modul in dem, was er sehen darf). Wer eine Rolle vergibt, darf sie nur vergeben, wenn er alle ihre
+Rechte und Module selbst hat. Verstößt ein Formular dagegen, auch ein manipuliertes, antwortet die Seite mit `422` und
+schreibt nichts. Eine Rolle mit Rechten, die man selbst nicht hat, lässt sich weder ändern noch löschen; das Formular
+erscheint dann gar nicht erst.
+
+**Der Betreuer bekommt nie eine eigene Rolle** (Trigger `konto_eigene_rolle_kein_betreuer` in der Datenbank, zusätzlich im
+Code): er erreicht Fachmodule nur über die Freigabe des Kunden (`betreuer_zugriff_freigeben`), nie über ein Bündel.
+
+Gespeichert wird nur angehängt (Migration `0065`): `eigene_rolle`, `eigene_rolle_stand` (Name, Rechte, Module; die jüngste
+Zeile gilt) und `konto_eigene_rolle` (Vergabe, einmal entziehbar). Löschen markiert nur; eine gelöschte Rolle und eine
+entzogene Vergabe zählen für niemanden. Das Protokoll kennt `eigene_rolle_geaendert` (angelegt, geändert, gelöscht),
+`eigene_rolle_vergeben` und `eigene_rolle_entzogen`, jeweils mit der Nummer der Rolle.
+
 ### Höchstens ein Betreuer, und er bleibt bestehen
 
 Diese Regeln stehen in der Datenbank (Migration `0008_betreuer`), nicht nur im

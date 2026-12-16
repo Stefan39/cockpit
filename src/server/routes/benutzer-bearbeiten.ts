@@ -50,6 +50,7 @@ import {
   type BearbeitenErgebnis,
   type Handelnder,
 } from '../../auth/benutzer-bearbeiten-speicher.js';
+import { eigeneRollenAnsicht } from '../../auth/eigene-rollen-ansicht.js';
 import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS, type Entsperrung } from '../../auth/entsperrung.js';
@@ -92,6 +93,8 @@ export const KONTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ERLEDIGT: Readonly<Record<string, string>> = {
   name: 'Der Name ist geändert.',
   rolle: 'Die Rolle ist geändert.',
+  'rolle-vergeben': 'Die eigene Rolle ist vergeben.',
+  'rolle-entzogen': 'Die eigene Rolle ist entzogen.',
   email: 'Die Bestätigungsmail an die neue Adresse ist verschickt. Die Adresse gilt, sobald sie dort bestätigt ist.',
   'email-ohne-hinweis':
     'Die Bestätigungsmail an die neue Adresse ist verschickt. Der Hinweis an die bisherige Adresse ließ sich nicht verschicken.',
@@ -255,6 +258,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       konto: zeile,
       aktionen: aktionen(zugang, konto),
       rollen: vergebbareRollenFuer(zugang, konto).map((rolle) => ({ wert: rolle, name: ROLLEN_NAMEN[rolle] })),
+      eigeneRollen: await eigeneRollenAnsicht(pool, zugang, konto),
       frisch: frischAngemeldet(zugang, zeitpunkt),
       // Eine beantragte, noch nicht bestätigte Adresse (COPI-47).
       offeneAdresse:

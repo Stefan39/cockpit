@@ -91,6 +91,11 @@ export interface Zugang {
    * `hatRecht` sie aus Rolle und `betreiberInstanz`, damit handgebaute Zugänge (Tests) weiterlaufen.
    */
   readonly rechte?: ReadonlySet<Recht>;
+  /**
+   * Die Module, die dem Konto seine eigenen Rollen (COPI-259, E1) zusätzlich zeigen: Kennungen. Gesetzt von
+   * `zugangLesenMitEigenenRollen`; für den Betreuer nie (er bekommt keine eigene Rolle). Ohne Angabe: keine.
+   */
+  readonly eigeneModule?: ReadonlySet<string>;
   /** Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ=ja`): dort hat der Betreuer zugleich die Rechte des Betriebs-Admins. */
   readonly betreiberInstanz?: boolean;
   /**
