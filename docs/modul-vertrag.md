@@ -60,7 +60,7 @@ ignoriert werden).
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
 | `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (COPI-113, Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
 | `posteingang` | optional; `{ anriss, zeit }`; nur bei `ansicht: liste-detail` | Meldet die Zeilen für den Posteingang im Kopf und als Postfach unter „Nachrichten" an (siehe „Posteingang" unten). Ab Cockpit v0.12.0. |
-| `navigation` | optional; nur `haupt` | Ein eigener Eintrag in der Hauptnavigation statt nur unter „Module" (siehe „Hauptnavigation" unten). Ab Cockpit v0.19.0. |
+| `navigation` | optional; nur `haupt` | Führt Einträge des Posteingangs auf die Detailseite des Moduls statt ins Postfach (siehe „Hauptnavigation" unten); in der Seitennavigation steht jedes Modul ohnehin in seiner Gruppe. Ab Cockpit v0.19.0. |
 | `statuswoerter` | optional; `{ rot, gelb, gruen }`, je 1–30 Zeichen | Eigene Wörter für die Statusfarben (siehe „Statuswörter" unten). Ab Cockpit v0.17.0. |
 | `anhaenge` | optional; wie `view`, aber eine **eigene** View; nur bei `ansicht: liste-detail` | Die Anhänge der Zeilen, auf der Detailseite mit Warnseite vor dem Download (siehe „Anhänge" unten). Ab Cockpit v0.16.0. |
 | `bildvorschau` | optional; nur `true`; nur mit `anhaenge` | Bild-Anhänge (PNG, JPEG, WebP) direkt auf der Detailseite zeigen (siehe „Anhänge" unten). Ab Cockpit v0.20.0. |
@@ -569,7 +569,7 @@ docker compose exec cockpit node dist/cli/index.js module-auflisten
 `-T` ist nötig, damit `docker compose exec` die Standardeingabe durchreicht. Läuft das über `ssh host 'bash -s'`,
 `</dev/null` an jedes andere `exec` hängen, sonst liest es das restliche Skript mit. `--herkunft` ist frei, aber empfohlen:
 es steht in der Registry und beantwortet später „woher kam diese Version?". In der Form
-`agent-blueprints@<commit>:<pfad>` lässt sich das Modul außerdem in den Einstellungen per Antrag aktualisieren (COPI-106),
+`agent-blueprints@<commit>:<pfad>` lässt sich das Modul außerdem unter Verwaltung → Updates per Antrag aktualisieren (COPI-106),
 und ein laufender Modul-Antrag auf diesen Commit ist mit dem Einspielen erledigt. Der Admin-Agent spielt per Antrag nur
 Module ein, deren **aktive** Herkunft unter `module/<kennung>.cockpit.yaml` liegt, denn `einspielen` in agent-blueprints
 (COPI-127) kennt nur diesen Pfad. Zieht ein Block dorthin um, läuft der erste Wechsel einmal von Hand auf dem Host
@@ -589,7 +589,7 @@ Was `modul-einspielen` tut, in **einer** Transaktion:
 Scheitert ein Schritt, bleibt die bisher aktive Version aktiv. Exit-Codes: `0` eingespielt oder unverändert, `1`
 abgelehnt (Grund auf stderr), `2` falsche Bedienung.
 
-**Manifest statt Block (COPI-258, ab Cockpit 1.9).** Trägt die Eingabe den obersten Schlüssel `manifest: 1`, liest
+**Manifest statt Block (ab Cockpit 1.9; die Felder stehen in [Modul-Manifest](modul-manifest.md#einspielen)).** Trägt die Eingabe den obersten Schlüssel `manifest: 1`, liest
 `modul-einspielen` sie als Modul-Manifest: Schema prüfen, dann `kern` (SemVer-Bereich) gegen die Version dieses Cockpits
 halten (`COCKPIT_VERSION`, sonst `package.json`) — passt sie nicht, lautet die Meldung „Das Modul <kennung> braucht
 Cockpit <bereich>, installiert ist <version>." Ein Manifest braucht in 1.9 eine `ansicht` (Module ohne Seite kommen mit
@@ -627,15 +627,14 @@ sehen darf (`rollen`), sieht seine Zeilen weder im Badge noch in der Zahl, und d
 ## Hauptnavigation: `navigation: haupt` (optional, COPI-121)
 
 Ein Modul, das man täglich braucht (etwa die Akquise), steht mit `navigation: haupt` als **eigener Eintrag** in der
-Hauptnavigation: am Desktop in der Sidebar direkt unter „Nachrichten", mobil in der Tab-Leiste anstelle von
-„Meldungen" (die Tab-Leiste behält fünf Plätze; „Meldungen" steht dann unter „Mehr"). Unter „Module" bleibt es
-trotzdem erreichbar. Sichtbar ist der Eintrag nur für Rollen, die das Modul sehen dürfen (`rollen`).
+Hauptnavigation: seit der Seitennavigation (COPI-259) steht jedes Modul mit seinen Menüeinträgen in seiner Gruppe; das Feld
+beeinflusst dort nichts mehr und bestimmt nur noch den Zielpfad der Posteingang-Einträge (Detailseite statt Postfach).
+Sichtbar ist der Eintrag nur für Rollen, die das Modul sehen dürfen (`rollen`).
 
 Trägt das Modul zusätzlich `posteingang:`, steht am Eintrag die Zahl seiner ungelesenen Zeilen. Diese Zeilen zählen dann
 **nicht mehr** an „Nachrichten", und das Modul steht dort nicht als Postfach; Einträge im Posteingang im Kopf führen
 direkt auf die Detailseite des Moduls. Das Badge im Kopf zählt weiter alles.
 
-Mobil zeigt die Tab-Leiste nur das erste angeheftete Modul (nach Menüname), weitere stehen nur in der Sidebar.
 
 ## Rückweg
 
@@ -644,7 +643,7 @@ Befehl „Version zurücksetzen" gibt es deshalb nicht — zurück geht es nach 
 
 - **Auf eine frühere Fassung zurück:** den früheren Block (z. B. aus dem vorherigen Commit von `agent-blueprints`)
   erneut einspielen. Das wird eine neue Version mit dem alten Inhalt; die fehlerhafte bleibt als Nachweis stehen.
-- **Modul vor dem Betreuer verbergen:** Das entscheidet der Betriebs-Admin unter Einstellungen („Betreuer-Zugriff"),
+- **Modul vor dem Betreuer verbergen:** Das entscheidet der Betriebs-Admin unter Verwaltung → Betreuung („Betreuer-Zugriff"),
   ohne neue Version. Ein Fachmodul nur für den Betreuer gibt es seit COPI-134 nicht mehr.
 - **View kaputt oder falsch:** View korrigieren (`CREATE OR REPLACE VIEW`). Bis dahin zeigt die Seite den neutralen
   Hinweis, nie falsche Daten.

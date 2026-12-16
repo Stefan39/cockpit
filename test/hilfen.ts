@@ -12,6 +12,9 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mitBenutzerAnlage } from '../src/auth/benutzer-anlage.js';
 import type { CockpitAuth } from '../src/auth/konfiguration.js';
+import { modulBlockAusText } from '../src/module/block.js';
+import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
+import { pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { betreuerZugriffSetzen, type BetreuerZugriff } from '../src/module/betreuer-zugriff.js';
 import { geheimnisAusUri } from '../src/server/routes/zwei-faktor.js';
 import type { EingriffStatus } from '../src/status/eingriff.js';
@@ -20,8 +23,15 @@ import { SoftwareAuthenticator } from './webauthn-authenticator.js';
 
 export const FORMULAR_KOPF = { 'content-type': 'application/x-www-form-urlencoded' };
 
-export function formular(daten: Record<string, string>): string {
-  return new URLSearchParams(daten).toString();
+/** Ein Formularkörper; eine Liste als Wert wird zu einem wiederholten Feld (Kontrollkästchen mit demselben Namen). */
+export function formular(daten: Record<string, string | readonly string[]>): string {
+  const parameter = new URLSearchParams();
+  for (const [name, wert] of Object.entries(daten)) {
+    for (const eintrag of typeof wert === 'string' ? [wert] : wert) {
+      parameter.append(name, eintrag);
+    }
+  }
+  return parameter.toString();
 }
 
 export function cookieKopf(setCookie: string | string[] | undefined): string {
@@ -192,6 +202,23 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     await client.query('DELETE FROM cockpit.modul_betreuer_zugriff WHERE gesetzt_von IS NOT NULL');
     // Und der Freigabemodus für Updates (COPI-141): ihn setzt immer ein Konto.
     await client.query('DELETE FROM cockpit.update_freigabemodus');
+    // Und die Einstellungen der Navigation (COPI-259).
+    await client.query('DELETE FROM cockpit.nav_gruppe');
+    await client.query('DELETE FROM cockpit.nav_modul_gruppe');
+    // Eigene Rollen (COPI-259): erst die Vergaben, dann Stände und Rollen, die alle auf Konten verweisen.
+    for (const tabelle of ['konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
+      await client.query(`DELETE FROM cockpit.${tabelle}`);
+    }
+    // Admin-Vertretungen (COPI-259, E5) und weitere Betreuer-Personen: ihre Zeilen verweisen auf Konten.
+    await ereignisseAbraeumen(client);
+    await kanaeleAbraeumen(client);
+    // Erledigte Schritte der Ersteinrichtung (COPI-259, Migration 0070) verweisen auf das Konto.
+    await client.query('DELETE FROM cockpit.einrichtung_schritt');
+    await client.query('DELETE FROM cockpit.admin_vertretung');
+    await client.query('DELETE FROM cockpit.betreuer_person');
+    await client.query('DELETE FROM cockpit.konto_darstellung');
+    await client.query('DELETE FROM cockpit.darstellung_standard');
+    await dashboardsAbraeumen(client);
     await client.query('DELETE FROM cockpit."user"');
     await client.query('COMMIT');
   } catch (fehler) {
@@ -407,5 +434,108 @@ export async function betreuerDarf(pool: pg.Pool, kennung: string, stufe: Betreu
   const ergebnis = await betreuerZugriffSetzen(pool, { kennung, stufe });
   if (!ergebnis.ok) {
     throw new Error(`Betreuer-Zugriff für ${kennung} nicht gesetzt: ${ergebnis.grund}`);
+  }
+}
+
+function navBlockText(kennung: string, art: string, rollen: string): string {
+  return ['kennung: ' + kennung, `art: ${art}`, `menuename: "${kennung}"`, 'ansicht: liste-detail', 'view: v_modul_nav_test', 'spalten:', '  - { name: titel, label: "Titel" }', `rollen: [${rollen}]`, 'eingriffe: []', ''].join('\n');
+}
+
+/** Ein Modul mit Manifest in einer Gruppe für die Navigationstests (die View `v_modul_nav_test` legt der Test an). */
+export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true, ohneMenue = false, manifestZusatz: Record<string, unknown> = {}): Promise<void> {
+  const text = navBlockText(kennung, art, rollen);
+  const geprueft = modulBlockAusText(text);
+  if (!geprueft.ok) {
+    throw new Error(geprueft.grund);
+  }
+  const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe }, ...(ohneMenue ? { menue: [] } : {}), ...manifestZusatz };
+  await pool.query(
+    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+     VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,
+    [kennung, JSON.stringify(geprueft.block), JSON.stringify(manifest), text, pruefsummeBerechnen(text), aktiv],
+  );
+}
+
+/** Die View der Dashboard-Tests (COPI-259): genug für Liste, Übersicht und Katalogprüfung. */
+export const DASHBOARD_TEST_VIEW = `CREATE OR REPLACE VIEW cockpit.v_modul_dash_test AS
+  SELECT '1'::text AS id, 'Kühlhaus'::text AS titel, 'gelb'::text AS status, now() AS aktualisiert_am, 'Temperatur steigt'::text AS text`;
+
+/**
+ * Ein Modul mit `uebersicht:` für die Dashboard-Tests (COPI-259), direkt in die Registry geschrieben. Ohne `manifestView`
+ * eine Bestandszeile (Widget `<kennung>.uebersicht`), mit ihr ein Manifest mit dem einen Widget `<kennung>.zahlen` über
+ * diese View. Die Views legt der Test an (`DASHBOARD_TEST_VIEW`).
+ */
+export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string, angeheftet = false): Promise<void> {
+  const text = [
+    `kennung: ${kennung}`,
+    `art: ${art}`,
+    `menuename: "Modul ${kennung}"`,
+    'ansicht: liste-detail',
+    'view: v_modul_dash_test',
+    'spalten:',
+    '  - { name: titel, label: "Titel" }',
+    '  - { name: text, label: "Text" }',
+    `rollen: [${rollen}]`,
+    'eingriffe: []',
+    ...(angeheftet ? ['navigation: haupt'] : []),
+    'uebersicht:',
+    `  titel: "Übersicht ${kennung}"`,
+    '  kurztext: text',
+    '',
+  ].join('\n');
+  const geprueft = modulBlockAusText(text);
+  if (!geprueft.ok) {
+    throw new Error(geprueft.grund);
+  }
+  const manifest =
+    manifestView === undefined
+      ? null
+      : JSON.stringify({ ...manifestAusBlock(geprueft.block), version: '1.0.0', widgets: [{ kennung: 'zahlen', titel: `Zahlen ${kennung}`, groessen: { min: '1x1', standard: '1x1' }, quelle: { view: manifestView } }] });
+  await pool.query(
+    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+     VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', true, now())`,
+    [kennung, JSON.stringify(geprueft.block), manifest, text, pruefsummeBerechnen(text)],
+  );
+}
+
+/** Räumt die Ereignisse ab (COPI-259, Migration 0068): erst die Zustellungen, dann die Ereignisse, die auf Konten verweisen. */
+export async function ereignisseAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<void> {
+  await db.query('DELETE FROM cockpit.ereignis_zustellung');
+  await db.query('DELETE FROM cockpit.ereignis');
+}
+
+/** Räumt die Kanäle der Instanz ab (COPI-259, Migration 0069): erst Wege und Regeln, dann die Kanäle, die auf Konten verweisen. */
+export async function kanaeleAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<void> {
+  for (const tabelle of ['konto_weg', 'ereignis_regel', 'ereignis_kanal']) {
+    await db.query(`DELETE FROM cockpit.${tabelle}`);
+  }
+}
+
+/** Räumt die Dashboards ab (COPI-259, Migration 0063): Startwahlen, Widgets, Freigaben, dann die Dashboards selbst. */
+export async function dashboardsAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<void> {
+  for (const tabelle of ['start_dashboard', 'dashboard_widget', 'dashboard_teilen', 'dashboard']) {
+    await db.query(`DELETE FROM cockpit.${tabelle}`);
+  }
+}
+
+/** Räumt alle Betreuer-Zugriffe ab, auch die per Server-Kommando gesetzten (ohne `gesetzt_von`), die `kontenLoeschen` stehen lässt. */
+export async function betreuerZugriffeAbraeumen(pool: pg.Pool): Promise<void> {
+  await pool.query('DELETE FROM cockpit.modul_betreuer_zugriff');
+}
+
+/**
+ * Stellt nach einer Übergabe im Test die Betreuung wieder her: `weitere` wieder weitere Betreuer-Person, `haupt` wieder
+ * Hauptbetreuer (mit der Übergabe-Ausnahme `cockpit.betreuer_aenderung`, wie die Übergabe selbst; erst herab, dann hinauf).
+ */
+export async function betreuungZuruecksetzen(pool: pg.Pool, haupt: string, weitere: string): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('cockpit.betreuer_aenderung', 'ja', true)");
+    await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [weitere]);
+    await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'haupt' WHERE id = $1`, [haupt]);
+    await client.query('COMMIT');
+  } finally {
+    client.release();
   }
 }

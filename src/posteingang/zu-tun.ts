@@ -83,12 +83,13 @@ function pipelineHref(freigabe: OffeneFreigabe): string {
     : `https://github.com/${freigabe.repo}/pulls`;
 }
 
-function pipelineSpalte(freigaben: readonly OffeneFreigabe[], jetzt: Date): ZuTunSpalte {
+/** Die Spalte „PR-Freigaben" (auch das Kern-Widget „Offene Freigaben", COPI-259). */
+export function pipelineSpalte(freigaben: readonly OffeneFreigabe[], jetzt: Date): ZuTunSpalte {
   return {
     art: 'pipeline',
     titel: 'PR-Freigaben',
     symbol: 'haken',
-    zahl: String(freigaben.length),
+    zahl: freigaben.length > 0 ? String(freigaben.length) : undefined,
     zeilen: freigaben.slice(0, ZU_TUN_HOECHSTENS).map((freigabe) => {
       const runden = freigabe.runden === null ? 'Review-Runden unbekannt' : `${String(freigabe.runden)} Review-Runden`;
       return {
@@ -158,7 +159,7 @@ export function zuTunAnsicht(eingabe: ZuTunEingabe): ZuTunSpalte[] {
         .filter((eintrag) => eintrag.quelle === 'freigabe')
         .slice(0, ZU_TUN_HOECHSTENS)
         .map((eintrag) => ({ titel: eintrag.titel, meta: eintrag.herkunft, zeit: eintrag.zeit, href: eintrag.href, neu: false })),
-      leer: 'Nichts wartet auf deine Freigabe.',
+      leer: 'Nichts wartet auf Ihre Freigabe.',
       fuss: undefined,
     });
   }

@@ -9,6 +9,8 @@
  * Rolle, ohne jedes Mal Erststart/Anmeldung durchzuspielen. Kein Ersatz für den echten Auth-Flow —
  * Sitzung und zweiter Faktor sind hier immer „vorhanden und aktiv", unabhängig von der Datenbank.
  *
+ * `VORSCHAU_JETZT` (ISO-Zeitpunkt) hält die Uhr der Vorschau an (`feste-zeit.ts`); so sind die Handbuch-Bilder wiederholbar.
+ *
  * Standard-Port 3100 (nie 3000 — dort läuft ggf. der normale Dev-Server, `npm run dev`).
  *
  * **Ein Konto je Vorschau-Rolle (COPI-85).** Die Übernahme-Sperre schreibt, wer übernommen hat, per Fremdschlüssel auf
@@ -18,18 +20,23 @@
  * einen Betreuer geben darf und die Dev-Datenbank ihren echten vielleicht schon hat.
  */
 import pg from 'pg';
-import { ALLE_ROLLEN, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
+import { ALLE_ROLLEN, rechteBerechnen, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
-import { zugangLesenMitModulen } from '../../src/module/sichtbarkeit.js';
+import { zugangLesenMitVorschau } from '../../src/auth/vorschau.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
 import { buildApp } from '../../src/server/app.js';
+import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
 import { paketVersionLesen } from '../../src/status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../../src/status/update-hinweis.js';
 import type { SitzungLesen } from '../../src/auth/zwei-faktor-tor.js';
 import { direktStarten } from './direkt-starten.js';
+import { festeZeit } from './feste-zeit.js';
 import { sicherstellenLokaleDatenbankUrl } from './lokal-schutz.js';
 
 const STANDARD_PORT = 3100;
+
+/** Signiert nur das Cookie der Ansicht als Rolle (COPI-259) dieser lokalen Vorschau; kein Geheimnis einer Instanz. */
+const VORSCHAU_GEHEIMNIS = 'lokale-vorschau-ohne-geheimnis-nur-fuer-die-entwicklung';
 
 /** Immer angemeldet, immer mit aktivem zweiten Faktor — die Rolle selbst kommt aus `zugangLesen`. */
 const MIT_ZWEITEM_FAKTOR: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
@@ -89,6 +96,8 @@ async function main(): Promise<void> {
     databaseUrl: process.env.DATABASE_URL,
   });
   const { rolle, port } = argumenteLesen(process.argv.slice(2));
+  const fest = festeZeit(process.env.VORSCHAU_JETZT);
+  const jetzt = (): Date => fest ?? new Date();
 
   // Frisch gebaut, wie `./dev up` es mit `npm run assets` tut — ohne gebaute Assets liest
   // `buildApp` kein Manifest und startet nicht (`src/assets/manifest.ts`).
@@ -103,20 +112,23 @@ async function main(): Promise<void> {
     zweiterFaktorAktiv: true,
     benutzerId,
     angemeldetSeit: new Date(),
+    rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false }),
   };
   const basisZugangLesen: ZugangLesen = () => Promise.resolve(zugang);
 
   const app = buildApp(
     // Die Versionszeile (COPI-84) zeigt sonst nur eine im Image gebackene Version; hier die aus `package.json`.
-    { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen() },
+    { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen(), authSecret: VORSCHAU_GEHEIMNIS, ...(process.env.COCKPIT_DOMAIN ? { cockpitDomain: process.env.COCKPIT_DOMAIN } : {}) },
     {
       pool,
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
-      // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `moduleSichtbar` kommt aus der
-      // echten Modul-Registry, `updateVerfuegbar` (COPI-84) aus dem echten Befund der Versions-Wache.
-      // Ebenso der Posteingang im Kopf (COPI-112).
-      zugangLesen: zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitModulen(basisZugangLesen, pool), pool), pool, () => new Date()),
+      // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `updateVerfuegbar` (COPI-84) kommt aus dem
+      // echten Befund der Versions-Wache.
+      // Ebenso der Posteingang im Kopf (COPI-112) und die Navigationsgruppen (COPI-259): `buildApp` hängt sie nur an den
+      // Zugangsleser, den es selbst baut, nicht an einen übergebenen.
+      zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitVorschau(basisZugangLesen, pool, VORSCHAU_GEHEIMNIS), pool), pool, jetzt), pool),
       instanzName: `Vorschau (${rolle})`,
+      jetzt,
     },
   );
 

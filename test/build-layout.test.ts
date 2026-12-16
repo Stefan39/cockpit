@@ -45,7 +45,8 @@ describe('Build-Layout', () => {
   });
 
   it('nennt im Handbuch das Server-Kommando dort, wo es im Image liegt', () => {
-    const readme = readFileSync('docs/handbuch.md', 'utf8');
+    const kapitel = ['docs/handbuch/betreuer/befehle.md', 'docs/handbuch/betreuer/schema-migrationen.md'];
+    const readme = kapitel.map((datei) => readFileSync(datei, 'utf8')).join('\n');
     const genannt = [...readme.matchAll(/node (dist\/[\w/]+\.js)/g)].map((treffer) => treffer[1] ?? '');
 
     expect(genannt).toContain('dist/cli/index.js');

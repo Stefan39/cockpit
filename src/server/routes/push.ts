@@ -1,14 +1,14 @@
 /**
  * Push für dieses Gerät an- und abmelden (COPI-59). Das Skript der Einstellungen (`pwa.js`) meldet das Abo des
- * Browsers an; die Liste der Geräte in den Einstellungen entfernt eines ohne Skript.
+ * Browsers an; die Liste der Geräte unter Mein Konto entfernt eines ohne Skript.
  *
  *   * `POST /push/abo` — JSON, wie `PushSubscription.toJSON()` es liefert: `endpoint` (https), `keys.p256dh`,
  *     `keys.auth`. Legt das Abo für das angemeldete Konto an (`201`).
  *   * `POST /push/abmelden` — JSON `{ endpoint }`: meldet das eigene Abo dieses Geräts ab (`204`).
- *   * `POST /push/geraete/:id/entfernen` — Formular der Geräteliste: meldet ein eigenes Abo ab, zurück zu den
- *     Einstellungen (`303`). Ein fremdes oder unbekanntes: dieselbe neutrale 404.
- *   * `POST /push/test` — Formular der Einstellungen (COPI-116): ein Test-Push an alle eigenen Geräte, zurück zu den
- *     Einstellungen mit dem Ergebnis (`?push=test` oder `?push=test-fehler`). Höchstens einer je Konto und 30 Sekunden.
+ *   * `POST /push/geraete/:id/entfernen` — Formular der Geräteliste: meldet ein eigenes Abo ab, zurück zu „Mein
+ *     Konto" (`303`). Ein fremdes oder unbekanntes: dieselbe neutrale 404.
+ *   * `POST /push/test` — Formular unter „Mein Konto" (COPI-116): ein Test-Push an alle eigenen Geräte, zurück zu „Mein
+ *     Konto" mit dem Ergebnis (`?push=test` oder `?push=test-fehler`). Höchstens einer je Konto und 30 Sekunden.
  *
  * **Wer:** Recht `chat_nutzen` (Push gibt es für den Chat) und Push auf der Instanz eingerichtet; sonst die neutrale 404.
  * **CSRF:** Herkunft Pflicht (`herkunftBelegt`). Die JSON-Routen nehmen dazu nur `application/json` an — das schickt
@@ -20,7 +20,7 @@ import * as z from 'zod';
 import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { anAbosZustellen, type ZustellAbhaengigkeiten } from '../../chat/push.js';
 import { aboAbmelden, aboSpeichern } from '../../chat/push-speicher.js';
-import { EINSTELLUNGEN_PFAD } from './einstellungen.js';
+import { KONTO_PFAD } from './einstellungen.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -119,7 +119,7 @@ export function registrierePushRouten(app: FastifyInstance, abhaengigkeiten: Pus
     if (!NUMMER.test(request.params.id) || !(await aboAbmelden(pool, konto, { id: Number(request.params.id) }))) {
       return nichtGefunden(app, reply);
     }
-    return reply.code(303).header('location', `${EINSTELLUNGEN_PFAD}?push=entfernt`).header('cache-control', 'no-store').send();
+    return reply.code(303).header('location', `${KONTO_PFAD}?push=entfernt`).header('cache-control', 'no-store').send();
   });
 
   app.post('/push/test', async (request, reply) => {
@@ -138,6 +138,6 @@ export function registrierePushRouten(app: FastifyInstance, abhaengigkeiten: Pus
       angenommen = await anAbosZustellen(zustellung, konto, TEST_RUMPF, 'normal');
     }
     const ergebnis = angenommen > 0 ? 'test' : 'test-fehler';
-    return reply.code(303).header('location', `${EINSTELLUNGEN_PFAD}?push=${ergebnis}`).header('cache-control', 'no-store').send();
+    return reply.code(303).header('location', `${KONTO_PFAD}?push=${ergebnis}`).header('cache-control', 'no-store').send();
   });
 }

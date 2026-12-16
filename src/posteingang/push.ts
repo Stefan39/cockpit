@@ -18,7 +18,8 @@
  */
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
-import { hatRecht, zugangsZustandLesen, type Zugang } from '../auth/berechtigung.js';
+import { hatRecht } from '../auth/berechtigung.js';
+import { kontoZugangLesen } from '../ereignisse/konto-zugang.js';
 import type { Abfrager } from '../auth/protokoll.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { anAbosZustellen, type PushKonfiguration, type PushLog, type Versender } from '../chat/push.js';
@@ -58,7 +59,7 @@ export interface PushAuswertung {
 
 /** Ein Satz je Quelle, wenn genau ein Eintrag neu ist — ohne Inhalt. */
 const EINZELN: Readonly<Record<PosteingangQuelle, string>> = {
-  freigabe: 'Freigabe nötig: eine Antwort wartet auf dich.',
+  freigabe: 'Freigabe nötig: eine Antwort wartet auf Sie.',
   chat: 'Neue Nachricht im Chat.',
   postfach: 'Neuer Eintrag im Posteingang.',
   meldung: 'Neue Meldung: ein Dienst braucht Aufmerksamkeit.',
@@ -119,12 +120,6 @@ async function standSchreiben(db: Abfrager, benutzerId: string, stand: PushStand
   );
 }
 
-/** Der Zugang eines Kontos ohne Anfrage: Rolle und zweiter Faktor frisch aus der Datenbank, wie beim Lesen einer Seite. */
-async function kontoZugang(pool: pg.Pool, benutzerId: string): Promise<Zugang> {
-  const zustand = await zugangsZustandLesen(pool, benutzerId);
-  return { angemeldet: true, rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, benutzerId };
-}
-
 /** Der Rumpf: nur Hinweis, Zahl und ein Ziel aus der Liste des Service Workers. */
 export function posteingangPushRumpf(text: string, gesamt: number): string {
   return JSON.stringify({ titel: 'Cockpit', text, ziel: 'posteingang', anzahl: gesamt });
@@ -135,6 +130,8 @@ export interface PushAbhaengigkeiten {
   readonly konfiguration: PushKonfiguration;
   readonly versender: Versender;
   readonly log: PushLog;
+  /** Die Instanz des Betreibers (COPI-259): wie im Zugangsleser, damit die Rechte dieselben sind. */
+  readonly betreiberInstanz?: boolean;
 }
 
 /**
@@ -150,7 +147,8 @@ async function kontoPruefen(
   module: readonly AktivesModul[] | undefined,
 ): Promise<boolean> {
   const { pool } = abhaengigkeiten;
-  const zugang = await kontoZugang(pool, benutzerId);
+  // Derselbe Zugang wie für Ereignisse (eigene Rollen eingeschlossen): ein Modul aus einer Rolle meldet sich auch per Push.
+  const zugang = await kontoZugangLesen(pool, benutzerId, abhaengigkeiten.betreiberInstanz === true, jetzt);
   if (!hatRecht(zugang, 'chat_nutzen')) {
     return false;
   }

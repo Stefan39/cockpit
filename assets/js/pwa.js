@@ -19,7 +19,8 @@
  *    Fehlerseite statt des alten Stands da) oder ein Formular bearbeitet wird.
  *
  * 5. Der Posteingang im Kopf (COPI-112): blendet die Filter ein (Alle, Chat, Mails, Meldungen), schließt das Panel mit
- *    Escape, einem Klick daneben oder dem Schließen-Knopf, und holt den Posteingang jede Minute neu (`GET /posteingang`,
+ *    Escape (nur sie, nicht zugleich die Schublade), einem Klick daneben oder dem Schließen-Knopf, lädt die gelesenen
+ *    Einträge erst beim ersten Öffnen nach (`GET /posteingang?gelesene=1`) und holt den Posteingang jede Minute neu (`GET /posteingang`,
  *    ein fertig escaptes HTML-Stück vom Server) — nur, solange er zugeklappt und die Seite sichtbar ist. Eine Seite mit
  *    offenem Posteingang lädt sich nicht von selbst neu (4.).
  *
@@ -30,11 +31,16 @@
  *    Zwischenablage, werden sie sichtbar und legen den Text des Elements mit dieser `id` hinein. Ohne Skript bleibt der
  *    Text markierbar.
  *
- * 8. Aufklappbare Bereiche der Übersicht (COPI-122): `<details data-merken="<schluessel>">` merkt sich auf/zu in diesem
- *    Browser (`localStorage`, `cockpit-bereich:<schluessel>`). Ein Bereich mit offenen Punkten trägt das Attribut nicht
- *    und bleibt immer offen. Ohne Speicher (privates Fenster, gesperrt) bleibt es beim Stand des Servers.
+ * 8. Aufklappbare Bereiche der Übersicht (COPI-122) und Gruppen der Navigation (COPI-259): `<details data-merken="<schluessel>">`
+ *    merkt sich auf/zu in diesem Browser (`localStorage`, `cockpit-bereich:<schluessel>`). Ein Bereich mit offenen Punkten
+ *    trägt das Attribut nicht und bleibt immer offen; eine Gruppe mit der aktuellen Seite (`aria-current`) ebenso. Ohne Speicher (privates Fenster, gesperrt) bleibt es beim Stand des Servers.
  *
- * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl` und `bereichOffen` stehen einzeln bereit, damit
+ * 9. Die Schublade der Seitennavigation (COPI-259): unter `lg` liegt die Navigation links neben der Seite und ist zu. Der
+ *    Menüknopf (`data-schublade-oeffnen`) öffnet sie (`aria-expanded`, Klasse `schublade-offen` am `body`); Esc, ein Klick
+ *    auf den Hintergrund oder den Schließen-Knopf (`data-schublade-schliessen`) schließen sie, und der Fokus kehrt zum
+ *    Menüknopf zurück; ohne Skript öffnet der Link `#schublade` sie per CSS `:target`, ein Wechsel über `lg` schließt sie. Steht `#schublade` beim Laden in der Adresse, startet sie offen; jedes Schließen entfernt den Anker. Am Desktop ist die Navigation immer da, der Knopf ausgeblendet.
+ *
+ * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl`, `bereichOffen` und `schubladeVerdrahten` stehen einzeln bereit, damit
  * `test/pwa-skript.test.ts` sie ohne Browser prüfen kann.
  */
 
@@ -244,30 +250,124 @@ function symbolZahlSetzen(posteingang) {
 /** So oft holt der zugeklappte Posteingang seinen Stand neu. */
 const POSTEINGANG_ALLE_MS = 60_000;
 
-/** Filter und Schließen eines (neu eingesetzten) Posteingangs. */
-function posteingangVerdrahten(posteingang) {
-  const filter = posteingang.querySelector('[data-posteingang-filter]');
-  const liste = posteingang.querySelector('[data-posteingang-liste]');
-  if (filter && liste) {
-    filter.hidden = false;
-    for (const chip of filter.querySelectorAll('[data-filter]')) {
-      chip.addEventListener('click', () => {
-        for (const anderer of filter.querySelectorAll('[data-filter]')) {
-          anderer.setAttribute('aria-pressed', String(anderer === chip));
-        }
-        if (chip.dataset.filter) {
-          liste.dataset.filter = chip.dataset.filter;
-        } else {
-          delete liste.dataset.filter;
+/**
+ * Wählt einen Reiter der Glocke (COPI-259): nur er trägt `aria-selected="true"` und ist per Tab erreichbar (`tabindex`),
+ * die Liste blendet über `data-reiter` die Einträge der anderen Gruppen aus. „alle" nimmt den Filter weg. Gibt den
+ * gewählten Reiter zurück (`undefined` bei einer unbekannten Wahl; dann bleibt alles, wie es ist).
+ */
+export function glockeReiterWaehlen(reiter, liste, wahl) {
+  const gewaehlt = reiter.find((eintrag) => eintrag.dataset.reiter === wahl);
+  if (!gewaehlt) {
+    return undefined;
+  }
+  for (const eintrag of reiter) {
+    eintrag.setAttribute('aria-selected', String(eintrag === gewaehlt));
+    eintrag.setAttribute('tabindex', eintrag === gewaehlt ? '0' : '-1');
+  }
+  // Die Liste ist das Tabpanel aller Reiter (Punkt 34): sie nennt den gewählten als Beschriftung.
+  if (gewaehlt.id) {
+    liste.setAttribute?.('aria-labelledby', gewaehlt.id);
+  }
+  if (wahl === 'alle') {
+    delete liste.dataset.reiter;
+  } else {
+    liste.dataset.reiter = wahl;
+  }
+  return gewaehlt;
+}
+
+/** Welcher Reiter nach einer Pfeil-, Pos1- oder Ende-Taste dran ist (Reihe mit Umbruch); `undefined` bei jeder anderen Taste. */
+export function naechsterReiter(index, taste, anzahl) {
+  switch (taste) {
+    case 'ArrowRight':
+      return (index + 1) % anzahl;
+    case 'ArrowLeft':
+      return (index - 1 + anzahl) % anzahl;
+    case 'Home':
+      return 0;
+    case 'End':
+      return anzahl - 1;
+    default:
+      return undefined;
+  }
+}
+
+/** Die Reiter und der Schließen-Knopf im Panel eines Posteingangs (neu eingesetzt oder nachgeladen). */
+function panelVerdrahten(panel) {
+  const leiste = panel.querySelector('[data-posteingang-reiter]');
+  const liste = panel.querySelector('[data-posteingang-liste]');
+  if (leiste && liste) {
+    leiste.hidden = false;
+    const reiter = [...leiste.querySelectorAll('[data-reiter]')];
+    for (const [index, eintrag] of reiter.entries()) {
+      eintrag.addEventListener('click', () => {
+        glockeReiterWaehlen(reiter, liste, eintrag.dataset.reiter);
+      });
+      eintrag.addEventListener('keydown', (ereignis) => {
+        const ziel = naechsterReiter(index, ereignis.key, reiter.length);
+        if (ziel !== undefined) {
+          ereignis.preventDefault();
+          glockeReiterWaehlen(reiter, liste, reiter[ziel].dataset.reiter)?.focus();
         }
       });
     }
   }
-  for (const knopf of posteingang.querySelectorAll('[data-posteingang-schliessen]')) {
+  for (const knopf of panel.querySelectorAll('[data-posteingang-schliessen]')) {
     knopf.addEventListener('click', () => {
-      posteingang.open = false;
+      const posteingang = knopf.closest('[data-posteingang]');
+      if (posteingang) {
+        posteingang.open = false;
+      }
     });
   }
+}
+
+/** Die Adresse des Panels samt den gelesenen Einträgen (Punkt 30); der Takt holt sie ohne. */
+const GELESEN_ADRESSE = '/posteingang?gelesene=1';
+
+/**
+ * Die gelesenen Einträge der Glocke (Punkt 30): erst beim ersten Öffnen holt das Skript das Panel samt ihnen und setzt es
+ * anstelle des alten ein (`parsen` macht aus dem HTML das neue Panel, `verdrahten` hängt seine Reiter an). Schlägt das fehl
+ * oder ist die Glocke inzwischen zu, bleibt alles, wie es war, und das nächste Öffnen versucht es noch einmal. Gibt zurück,
+ * ob das Panel ersetzt wurde.
+ */
+export async function gelesenNachladen(posteingang, holen, parsen, verdrahten) {
+  if (posteingang.dataset.gelesen === 'geladen') {
+    return false;
+  }
+  posteingang.dataset.gelesen = 'geladen';
+  try {
+    const antwort = await holen(GELESEN_ADRESSE, { credentials: 'same-origin', headers: { accept: 'text/html' } });
+    if (!antwort.ok) {
+      throw new Error('status');
+    }
+    const neu = parsen(await antwort.text());
+    const alt = posteingang.querySelector('.posteingang-panel');
+    if (!neu || !alt || !posteingang.open) {
+      throw new Error('verworfen');
+    }
+    alt.replaceWith(neu);
+    verdrahten(neu);
+    return true;
+  } catch {
+    delete posteingang.dataset.gelesen;
+    return false;
+  }
+}
+
+/**
+ * Escape für die Glocke (Punkt 26): schließt sie, wenn sie offen ist, nimmt den Tastendruck (`preventDefault`) und gibt den
+ * Fokus an den Knopf zurück. Die Schublade schließt bei einem genommenen Tastendruck nicht mit: Escape schließt nur das
+ * oberste Element. Gibt zurück, ob die Glocke geschlossen wurde.
+ */
+export function glockeEscape(ereignis, offen) {
+  if (ereignis.key !== 'Escape' || !offen) {
+    return false;
+  }
+  ereignis.preventDefault();
+  offen.open = false;
+  offen.querySelector('summary')?.focus();
+  return true;
 }
 
 function posteingangEinrichten() {
@@ -275,20 +375,30 @@ function posteingangEinrichten() {
   if (!erster) {
     return;
   }
-  posteingangVerdrahten(erster);
+  panelVerdrahten(erster);
   symbolZahlSetzen(erster);
   // Ziel eines Push (COPI-116): den Posteingang aufklappen, die Marke aus der Adresse nehmen.
   if (window.location.hash === '#posteingang') {
     erster.open = true;
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
-  document.addEventListener('keydown', (ereignis) => {
-    const offen = document.querySelector('[data-posteingang][open]');
-    if (ereignis.key === 'Escape' && offen) {
-      offen.open = false;
-      offen.querySelector('summary')?.focus();
-    }
-  });
+  // In der Erfassungsphase, damit die Glocke den Tastendruck vor der Schublade nimmt (Punkt 26).
+  document.addEventListener('keydown', (ereignis) => glockeEscape(ereignis, document.querySelector('[data-posteingang][open]')), true);
+  const panelParsen = (html) => {
+    const vorlage = document.createElement('template');
+    vorlage.innerHTML = html.trim();
+    return vorlage.content.querySelector('.posteingang-panel');
+  };
+  document.addEventListener(
+    'toggle',
+    (ereignis) => {
+      const glocke = ereignis.target;
+      if (glocke?.matches?.('details[data-posteingang]') && glocke.open) {
+        gelesenNachladen(glocke, (adresse, optionen) => fetch(adresse, optionen), panelParsen, panelVerdrahten).catch(() => undefined);
+      }
+    },
+    true,
+  );
   document.addEventListener('click', (ereignis) => {
     const offen = document.querySelector('[data-posteingang][open]');
     if (offen && ereignis.target && !offen.contains(ereignis.target)) {
@@ -310,7 +420,7 @@ function posteingangEinrichten() {
       const neu = vorlage.content.querySelector('[data-posteingang]');
       if (neu) {
         aktuell.replaceWith(neu);
-        posteingangVerdrahten(neu);
+        panelVerdrahten(neu);
         symbolZahlSetzen(neu);
       }
     } catch {
@@ -358,7 +468,8 @@ function bereicheEinrichten() {
   for (const bereich of document.querySelectorAll('details[data-merken]')) {
     const schluessel = `cockpit-bereich:${bereich.dataset.merken ?? ''}`;
     try {
-      bereich.open = bereichOffen(window.localStorage.getItem(schluessel), bereich.open);
+      // Die Gruppe mit der Seite, auf der man ist, bleibt offen, auch wenn sie zuletzt zugeklappt wurde.
+      bereich.open = bereich.querySelector('[aria-current="page"]') !== null || bereichOffen(window.localStorage.getItem(schluessel), bereich.open);
     } catch {
       // Ohne Speicher bleibt der Stand des Servers.
     }
@@ -372,7 +483,83 @@ function bereicheEinrichten() {
   }
 }
 
+/** Die Schublade der Seitennavigation (9.): Knopf, Hintergrund, Escape und Fokus. */
+export function schubladeVerdrahten(dokument) {
+  const knopf = dokument.querySelector('[data-schublade-oeffnen]');
+  if (!knopf) {
+    return;
+  }
+  let offen = false;
+  const schublade = dokument.querySelector('#schublade');
+  // Offen ist die Schublade ein modaler Dialog: Seite und Sprunglink sind `inert`, der Fokus bleibt in ihr.
+  const hinterGrund = ['.app-spalte', 'a.ueberspringen'].map((auswahl) => dokument.querySelector(auswahl));
+  const modalSetzen = (neu) => {
+    for (const element of hinterGrund) {
+      if (neu) {
+        element?.setAttribute('inert', '');
+      } else {
+        element?.removeAttribute('inert');
+      }
+    }
+    if (neu) {
+      schublade?.setAttribute('role', 'dialog');
+      schublade?.setAttribute('aria-modal', 'true');
+    } else {
+      schublade?.removeAttribute('role');
+      schublade?.removeAttribute('aria-modal');
+    }
+  };
+  const setzen = (neu, mitFokus = true) => {
+    offen = neu;
+    knopf.setAttribute('aria-expanded', String(neu));
+    modalSetzen(neu);
+    if (neu) {
+      dokument.body.classList.add('schublade-offen');
+      dokument.querySelector('#schublade a[href]')?.focus();
+    } else {
+      dokument.body.classList.remove('schublade-offen');
+      // Steht `#schublade` in der Adresse, hielte `:target` sie offen: den Anker entfernen, ohne neuen Verlaufseintrag.
+      const fenster = dokument.defaultView;
+      if (fenster?.location.hash === '#schublade') {
+        fenster.history.replaceState(null, '', fenster.location.pathname + fenster.location.search);
+      }
+      if (mitFokus) {
+        knopf.focus();
+      }
+    }
+  };
+  // Ab hier steuert das Skript die Schublade; der `:target`-Rückfall in input.css gilt nur ohne diese Klasse.
+  dokument.documentElement.classList.add('schublade-js');
+  // Steht `#schublade` schon in der Adresse (Link vor dem Laden des Skripts, Neuladen, Zurück), ist sie offen: den Zustand angleichen.
+  if (dokument.defaultView?.location.hash === '#schublade') {
+    setzen(true);
+  }
+  // Die Elemente sind ohne Skript Links auf `#schublade` bzw. `#` (CSS `:target`); mit Skript ersetzt `setzen` den Sprung.
+  knopf.addEventListener('click', (ereignis) => {
+    ereignis.preventDefault();
+    setzen(true);
+  });
+  for (const zu of dokument.querySelectorAll('[data-schublade-schliessen]')) {
+    zu.addEventListener('click', (ereignis) => {
+      ereignis.preventDefault();
+      setzen(false);
+    });
+  }
+  // Ab `lg` (wie in input.css) ist die Schublade die feste Seitenleiste: ein offener Zustand würde die Seite dahinter sperren.
+  dokument.defaultView?.matchMedia('(min-width: 1024px)').addEventListener('change', (ereignis) => {
+    if (ereignis.matches && offen) {
+      setzen(false, false);
+    }
+  });
+  dokument.addEventListener('keydown', (ereignis) => {
+    if (ereignis.key === 'Escape' && offen && !ereignis.defaultPrevented) {
+      setzen(false);
+    }
+  });
+}
+
 if (typeof document !== 'undefined') {
+  schubladeVerdrahten(document);
   bereicheEinrichten();
   posteingangEinrichten();
   kopierenEinrichten();

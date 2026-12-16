@@ -38,7 +38,7 @@ Beim Start schreibt das Cockpit Version und Digest nach `cockpit.instanz` (eine 
 - Wer das Compose-Fragment beim Server-Setup ausfüllt, ersetzt `<DIGEST>` an zwei Stellen. Ein statischer Test
   (`test/image-version.test.ts`) prüft, dass beide Zeilen denselben Platzhalter tragen; der Smoke-Test des Images
   (`docker/smoke-schema.sh`, Gate 6) prüft, dass das gestartete Image Version und Digest meldet.
-- Die Anzeige („Versionen" in den Einstellungen) liest den laufenden Digest aus `cockpit.instanz`, den Soll-Digest
+- Die Anzeige („Versionen" unter Verwaltung → Updates, früher in den Einstellungen) liest den laufenden Digest aus `cockpit.instanz`, den Soll-Digest
   aus einem offenen Antrag (`cockpit.eingriff`) und die verfügbare Version aus dem Befund der Versions-Wache
   (`version-cockpit`). Das Cockpit fragt GHCR nie selbst (ADR 4).
 

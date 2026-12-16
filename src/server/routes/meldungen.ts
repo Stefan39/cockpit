@@ -41,7 +41,7 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
     const abfrage = { art: filter.art, suche: filter.suche, anzahl: MELDUNGEN_JE_SEITE };
     const zeilen = pool ? await (betreuer ? betreuerMeldungenLesen : kundenMeldungenLesen)(pool, abfrage) : [];
     let navZugang = zugang;
-    if (pool && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined) {
+    if (pool && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined && zugang.vorschau === undefined) {
       try {
         await standSetzen(pool, zugang.benutzerId, QUELLE_MELDUNGEN, jetzt());
         navZugang = await mitFrischemPosteingang(pool, zugang, jetzt(), request.log);
@@ -52,7 +52,7 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
 
     const html = await app.render('meldungen.eta', {
       titel: 'Meldungen',
-      nav: navigationFuerZugang('meldungen', navZugang),
+      nav: navigationFuerZugang('meldungen', navZugang, request.url),
       filter,
       chips: filterChips(filter),
       gefiltert: filter.art !== undefined || filter.suche !== undefined,
@@ -60,6 +60,6 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
       // Sichtbarer Stand der Seite, die sich selbst neu lädt (COPI-105).
       stand: standText(jetzt()),
     });
-    reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });
 }

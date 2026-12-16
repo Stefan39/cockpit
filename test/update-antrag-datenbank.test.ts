@@ -119,7 +119,7 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
     return senden(BESTAETIGEN, await bestaetigungHolen(ziel));
   }
 
-  async function einstellungen(url = '/einstellungen'): Promise<string> {
+  async function einstellungen(url = '/verwaltung/system/updates'): Promise<string> {
     return (await app.inject({ method: 'GET', url })).body;
   }
 
@@ -243,7 +243,7 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
       expect(antwort.body).toContain(`<code class="digest-voll">${ZIEL}</code>`);
       expect(antwort.body).toContain(`<form method="post" action="${BESTAETIGEN}"`);
       expect(antwort.body).toContain('Antrag stellen');
-      expect(antwort.body).toContain('href="/einstellungen"');
+      expect(antwort.body).toContain('href="/verwaltung/system/updates"');
       expect(bestaetigungAus(antwort.body)).toMatchObject({ ziel: ZIEL, bis: String(JETZT.getTime() + 10 * 60_000) });
       expect(await eingriffe(pool)).toEqual([]);
       expect(await protokollSeit(pool, marke)).toEqual([]);
@@ -255,7 +255,7 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
       const antwort = await antragStellen();
 
       expect(antwort.statusCode).toBe(303);
-      expect(antwort.headers.location).toBe('/einstellungen?antrag=gestellt');
+      expect(antwort.headers.location).toBe('/verwaltung/system/updates?antrag=gestellt');
       const zeilen = await eingriffe(pool);
       expect(zeilen).toEqual([
         {
@@ -276,7 +276,7 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
       await antragStellen();
       const [zeile] = await eingriffe(pool);
 
-      const html = await einstellungen('/einstellungen?antrag=gestellt');
+      const html = await einstellungen('/verwaltung/system/updates?antrag=gestellt');
 
       expect(html).toContain('Antrag gestellt. Die Freigabe erfolgt außerhalb des Cockpits.');
       expect(html).toContain(`<code class="digest">${ZIEL}</code>`);
@@ -290,7 +290,7 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
       await antragStellen();
       rolle = 'betriebs_admin';
 
-      const html = await einstellungen('/einstellungen?antrag=gestellt');
+      const html = await einstellungen('/verwaltung/system/updates?antrag=gestellt');
 
       expect(html).toContain('<p class="bereich-satz">Update angefragt.</p>');
       expect(html).not.toContain('sha256');
@@ -298,7 +298,7 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
     });
 
     it('nimmt nur bekannte Hinweise aus der Adresse: alles andere zeigt nichts', async () => {
-      const html = await einstellungen('/einstellungen?antrag=%3Cb%3Ehallo%3C%2Fb%3E');
+      const html = await einstellungen('/verwaltung/system/updates?antrag=%3Cb%3Ehallo%3C%2Fb%3E');
 
       expect(html).not.toContain('hallo');
       expect(html).not.toContain('role="status"');
@@ -537,12 +537,12 @@ describe.skipIf(!datenbankUrl)('Update-Antrag (echte Datenbank)', () => {
       const antwort = await senden(ZURUECKZIEHEN, { id: String(zeile?.id) });
 
       expect(antwort.statusCode).toBe(303);
-      expect(antwort.headers.location).toBe('/einstellungen?antrag=zurueckgezogen');
+      expect(antwort.headers.location).toBe('/verwaltung/system/updates?antrag=zurueckgezogen');
       expect((await eingriffe(pool))[0]?.status).toBe('zurueckgezogen');
       expect(await protokollSeit(pool, vorher)).toEqual([
         { art: 'update_zurueckgezogen', akteur: KONTO.betreuer, ziel: null, einzelheiten: { eingriff_id: zeile?.id } },
       ]);
-      expect(await einstellungen('/einstellungen?antrag=zurueckgezogen')).toContain('Antrag zurückgezogen.');
+      expect(await einstellungen('/verwaltung/system/updates?antrag=zurueckgezogen')).toContain('Antrag zurückgezogen.');
       expect((await antragStellen(ANDERES_ZIEL)).statusCode).toBe(303);
     });
 

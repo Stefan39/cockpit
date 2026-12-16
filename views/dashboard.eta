@@ -1,0 +1,12 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Ein Dashboard (COPI-259): `GET /dashboard/:id`. Angaben: `titel`, `bereich` (aus `dashboardBereich`), optional
+  `meldung` (ein Eingabefehler, etwa ein leerer Titel beim Anlegen).
+*/%>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad }) %>
+<div class="dashboard">
+  <% if (it.meldung) { %>
+  <%~ include('partials/hinweis', { art: 'fehler', text: it.meldung }) %>
+  <% } %>
+  <%~ include('partials/dashboard-widgets', { bereich: it.bereich }) %>
+</div>

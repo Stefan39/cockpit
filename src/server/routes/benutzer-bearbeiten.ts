@@ -32,7 +32,7 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, istVergebbareRolle, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, istVergebbareRolle, ROLLE_BETREUER, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import {
   erlaubteAktionen,
@@ -50,9 +50,10 @@ import {
   type BearbeitenErgebnis,
   type Handelnder,
 } from '../../auth/benutzer-bearbeiten-speicher.js';
+import { eigeneRollenAnsicht } from '../../auth/eigene-rollen-ansicht.js';
 import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
-import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS, type Entsperrung } from '../../auth/entsperrung.js';
+import type { Entsperrung } from '../../auth/entsperrung.js';
 import {
   adresseBelegt,
   EMAIL_AENDERUNG_GUELTIGKEIT_MS,
@@ -64,6 +65,10 @@ import {
 import { emailNormalisieren } from '../../auth/einladung-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { EMAIL_BESTAETIGEN_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { LINK_GUELTIG_STUNDEN, LINK_MAIL_FEHLER, wiederherstellungsLinkMailen } from '../../mail/betriebs-admin-zugang-mail.js';
+import { kernEreignisMelden, type MeldeUmgebung } from '../../ereignisse/melden.js';
+import { vertretungAktionMelden } from '../../ereignisse/vertretung-melden.js';
+import type { VertretungAktion } from '../../ereignisse/kern-ereignisse.js';
 import { adressBestaetigungMailBauen, adressHinweisMailBauen } from '../../mail/email-aenderung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { inText } from '../../status/zustand.js';
@@ -86,12 +91,14 @@ export interface BenutzerBearbeitenAbhaengigkeiten {
 const ZWECK = 'benutzer-bearbeiten';
 
 /** Eine Konto-ID, wie Better Auth sie vergibt; alles andere ist kein Konto. */
-const KONTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const KONTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Wie die Seite nach einer Änderung zurückmeldet, was geschah. */
 const ERLEDIGT: Readonly<Record<string, string>> = {
   name: 'Der Name ist geändert.',
   rolle: 'Die Rolle ist geändert.',
+  'rolle-vergeben': 'Die eigene Rolle ist vergeben.',
+  'rolle-entzogen': 'Die eigene Rolle ist entzogen.',
   email: 'Die Bestätigungsmail an die neue Adresse ist verschickt. Die Adresse gilt, sobald sie dort bestätigt ist.',
   'email-ohne-hinweis':
     'Die Bestätigungsmail an die neue Adresse ist verschickt. Der Hinweis an die bisherige Adresse ließ sich nicht verschicken.',
@@ -108,7 +115,7 @@ const BELEGT: Readonly<Record<AdresseBelegt, string>> = {
   aenderung: 'Diese Adresse ist bereits für ein anderes Konto beantragt.',
 };
 
-const FEHLER = {
+export const FEHLER = {
   frisch: 'Zum Bearbeiten von Konten bitte neu anmelden: die Anmeldung ist älter als 15 Minuten.',
   herkunft: 'Die Anfrage kam nicht von dieser Seite. Es wurde nichts geändert.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Es wurde nichts geändert; bitte noch einmal von vorn.',
@@ -180,7 +187,24 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
 
   /** Was dieser Zugang an diesem Konto tun darf, soweit die Instanz es kann. */
   function aktionen(zugang: Zugang, ziel: BearbeitenZiel): readonly BearbeitenAktion[] {
-    return erlaubteAktionen(zugang, ziel).filter((aktion) => aktion !== 'email' || emailMoeglich);
+    return erlaubteAktionen(zugang, ziel).filter((aktion) => (aktion !== 'email' || emailMoeglich) && (aktion !== 'zuruecksetzen' || !linkNurPerMail(zugang) || emailMoeglich));
+  }
+
+  /**
+   * Wer als Betreuung vertritt, sieht den Wiederherstellungslink nie: er geht nur per Mail an das Konto (N1, wie S1). Ein Betreuer
+   * ohne Vertretung hat die Benutzerverwaltung nur auf der Betreiber-Instanz, dem eigenen System; dort bleibt der Link auf der Seite.
+   */
+  function linkNurPerMail(zugang: Zugang): boolean {
+    return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined;
+  }
+
+  function umgebung(request: FastifyRequest): MeldeUmgebung {
+    return { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz };
+  }
+
+  /** Meldet eine Aktion der Vertretung an die Betriebs-Admins (nur, wenn gerade eine Vertretung handelt). */
+  function melden(request: FastifyRequest, zugang: Zugang, aktion: VertretungAktion, konto: string): Promise<void> {
+    return vertretungAktionMelden(umgebung(request), zugang, aktion, { konto });
   }
 
   function html(reply: FastifyReply, inhalt: string, status = 200): FastifyReply {
@@ -190,7 +214,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
   async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 500 | 502, text: string, zurueck: string): Promise<FastifyReply> {
     const seite = await app.render('benutzer-hinweis.eta', {
       titel: status === 403 ? 'Nicht geändert' : 'Nicht gespeichert',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       text,
       zurueck,
     });
@@ -250,11 +274,12 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     const offen = await offeneAenderungLesen(pool, konto.id, zeitpunkt);
     const seite = await app.render('benutzer-bearbeiten.eta', {
       titel: 'Konto bearbeiten',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       pfad: `${BENUTZER_PFAD}/${konto.id}`,
       konto: zeile,
       aktionen: aktionen(zugang, konto),
       rollen: vergebbareRollenFuer(zugang, konto).map((rolle) => ({ wert: rolle, name: ROLLEN_NAMEN[rolle] })),
+      eigeneRollen: await eigeneRollenAnsicht(pool, zugang, konto),
       frisch: frischAngemeldet(zugang, zeitpunkt),
       // Eine beantragte, noch nicht bestätigte Adresse (COPI-47).
       offeneAdresse:
@@ -298,7 +323,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     const felder = bestaetigungAusstellen(schluessel, ZWECK, [zugang.benutzerId ?? '', konto.id, vorhaben.aktion, vorhaben.wert], jetzt());
     const seite = await app.render('benutzer-bestaetigen.eta', {
       titel: 'Bitte bestätigen',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       pfad,
       aktion: vorhaben.aktion,
       wert: vorhaben.wert,
@@ -343,14 +368,22 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     if (ergebnis.wert !== undefined) {
       // Nur das Zurücksetzen bringt etwas zurück: den Link, der jetzt einmal gezeigt wird.
       const { token } = ergebnis.wert;
+      await melden(request, zugang, 'zuruecksetzen', konto.id);
+      // Das Konto selbst erfährt es wie jede Änderung an seinen Faktoren (Glocke und Mail, Review M3).
+      await kernEreignisMelden(umgebung(request), { schluessel: 'kern.faktor-geaendert', betrifft: konto.id, daten: { art: 'zurueckgesetzt' } });
+      const mailen = linkNurPerMail(zugang);
+      if (mailen && !(await wiederherstellungsLinkMailen(versand as Mailversand, { an: konto.email, basisUrl, token }, jetzt(), request.log))) {
+        return hinweis(reply, zugang, 502, LINK_MAIL_FEHLER, pfad);
+      }
       const seite = await app.render('benutzer-zurueckgesetzt.eta', {
         titel: 'Zweiter Faktor zurückgesetzt',
-        nav: navigationFuerZugang('benutzer', zugang),
+        nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
         pfad,
         name: konto.name,
-        link: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}`,
+        // Die Betreuung bekommt den Link nie zu sehen, nur das Konto selbst per Mail.
+        ...(mailen ? { gemailt: true } : { link: `${basisUrl ?? ''}/zugang-wiederherstellen/${token}` }),
         // Gerade ausgestellt: die volle Gültigkeit, nicht die abgerundete Restzeit („in 2 Stunden" bei 2:59).
-        gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000,
+        gueltigStunden: LINK_GUELTIG_STUNDEN,
       });
       return html(reply, seite);
     }
@@ -435,6 +468,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       erledigt = 'email-ohne-hinweis';
     }
     request.log.info({ aktion: 'email' }, 'Benutzer bearbeiten: ausgeführt');
+    await melden(request, zugang, 'email', konto.id);
     return reply.redirect(`${pfad}?erledigt=${erledigt}`, 303);
   }
 

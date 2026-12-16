@@ -403,12 +403,13 @@ describe.skipIf(!datenbankUrl)('E2-Abnahme: vom Konsolen-Token bis zum aktiven K
   describe('5. Der Betriebs-Admin lädt einen Mitarbeiter ein', () => {
     let token = '';
 
-    it('darf nur Mitarbeiter einladen: einen Betriebs-Admin nicht (neutrale 404, nichts verschickt)', async () => {
-      gesendet.length = 0;
-      const abgelehnt = await post('/einladung', { email: 'noch-ein-admin@example.org', rolle: 'betriebs_admin' }, admin.cookie);
+    it('bekommt Mitarbeiter und Betriebs-Admins angeboten, nie den Betreuer (Entscheidung vom 16.12.2026)', async () => {
+      const formularSeite = await get('/einladung', admin.cookie);
 
-      expect(abgelehnt.statusCode).toBe(404);
-      expect(gesendet).toHaveLength(0);
+      expect(formularSeite.statusCode).toBe(200);
+      expect(formularSeite.body).toContain('value="betrieb_mitarbeiter"');
+      expect(formularSeite.body).toContain('value="betriebs_admin"');
+      expect(formularSeite.body).not.toContain('value="betreuer"');
       expect(await offeneEinladungen()).toBe(0);
     });
 

@@ -1,0 +1,31 @@
+<%/*
+  Die Betreuer-Personen (COPI-259, E4): der Hauptbetreuer und die weiteren Betreuer mit Stand und Ablauf. Angaben:
+  `personen` (aus `personenZeilen`), `sperrenPfad` (nur gesetzt, wenn die Seite „Sperren" anbietet; je Person kommt
+  `/<id>/sperren` dazu).
+*/%>
+<% if (it.personen.length === 0) { %>
+<p class="agent-leer">Es gibt noch keine Betreuer-Person.</p>
+<% } else { %>
+<ul class="konten">
+  <% for (const person of it.personen) { %>
+  <li class="konto">
+    <div class="konto-kopf">
+      <h3 class="agent-name"><%= person.name %><% if (person.selbst) { %> (Sie)<% } %></h3>
+      <span class="plakette plakette-<%= person.stand.farbe %>"><%= person.stand.text %></span>
+    </div>
+    <p class="konto-adresse"><%= person.email %></p>
+    <dl class="werte">
+      <div><dt>Rolle</dt><dd><%= person.art %></dd></div>
+      <% if (person.gilt) { %>
+      <div><dt>Zugang</dt><dd><%= person.gilt %></dd></div>
+      <% } %>
+    </dl>
+    <% if (it.sperrenPfad && person.sperrbar) { %>
+    <form method="post" action="<%= it.sperrenPfad %>/<%= person.id %>/sperren">
+      <%~ include('knopf', { text: 'Sperren', art: 'sekundaer' }) %>
+    </form>
+    <% } %>
+  </li>
+  <% } %>
+</ul>
+<% } %>

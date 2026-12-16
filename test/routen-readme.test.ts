@@ -14,7 +14,7 @@ const START = '<!-- e2-routen:start -->';
 const ENDE = '<!-- e2-routen:ende -->';
 
 function readmeTabelle(): string {
-  const readme = readFileSync('docs/handbuch.md', 'utf8');
+  const readme = readFileSync('docs/handbuch/betreuer/routen.md', 'utf8');
   const von = readme.indexOf(START);
   const bis = readme.indexOf(ENDE);
   if (von < 0 || bis < von) {

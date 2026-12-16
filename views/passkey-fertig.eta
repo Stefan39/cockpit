@@ -15,4 +15,4 @@
   </ul>
 </section>
 
-<a href="/" class="knopf knopf-primaer">Weiter zum Cockpit</a>
+<a href="<%= it.weiter ?? '/' %>" class="knopf knopf-primaer"><%= it.weiter === '/einrichtung' ? 'Weiter zur Einrichtung' : 'Weiter zum Cockpit' %></a>

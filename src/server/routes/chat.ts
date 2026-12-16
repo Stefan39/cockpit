@@ -66,7 +66,6 @@ import {
   nachrichtenSeit,
   SEITE_HOECHSTENS,
   teamKanal,
-  ungeleseneGesamt,
   verlaufLesen,
   type Kanal,
   type Nachricht,
@@ -77,7 +76,7 @@ import { inHauptnavigation, istModulKennung } from '../../module/block.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
 import { mitFrischemPosteingang, sichtbarePostfaecher, type Postfach } from '../../posteingang/lesen.js';
 import { modulQuelle, postfachAnsicht, postfachPfad } from '../../posteingang/posteingang.js';
-import { postfachLesen, standSichern } from '../../posteingang/posteingang-speicher.js';
+import { postfachLesen, standLesen, standSichern } from '../../posteingang/posteingang-speicher.js';
 import { skriptAusliefern, skriptLesen } from './passkey-skript.js';
 import { nichtGefunden } from './neutral.js';
 import { SICHERHEITS_KOPF } from '../sicherheit.js';
@@ -182,16 +181,16 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
     const assistent = wahl === 'assistent';
     // Der alte Lesestand für den Trenner „Neu" (COPI-69): gelesen, bevor die Seite ihn neu setzt.
     const alterLesestand = assistent ? await lesestandLesen(pool, benutzerId, aktuell.kanal.id) : 0;
-    if (angaben.vor === undefined && juengste !== undefined) {
+    // In der Ansicht als Rolle (COPI-259) schreibt die Seite keinen Lesestand unter dem echten Konto.
+    if (angaben.vor === undefined && juengste !== undefined && zugang.vorschau === undefined) {
       await lesestandSetzen(pool, benutzerId, aktuell.kanal.id, juengste.id);
     }
     // Erst nach dem Lesestand: sonst zählte die Navigation, was gerade gelesen wurde.
-    const [staende, ungelesen, module] = await Promise.all([
+    const [staende, module] = await Promise.all([
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
-      ungeleseneGesamt(pool, benutzerId),
       aktiveModule(pool),
     ]);
-    const frisch = await mitFrischemPosteingang(pool, { ...zugang, chatUngelesen: ungelesen }, zeitpunkt, app.log);
+    const frisch = await mitFrischemPosteingang(pool, zugang, zeitpunkt, app.log);
     // Häkchen und Trenner gibt es nur im Assistenten-Kanal (COPI-69).
     const haken = assistent
       ? eigeneStaende(verlauf, benutzerId, juengste !== undefined && angaben.vor !== undefined && (await agentAntwortNach(pool, aktuell.kanal.id, juengste.id)))
@@ -388,7 +387,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
     }
     const zeitpunkt = jetzt();
     const { modul, posteingang } = postfach;
-    const bis = await standSichern(pool, benutzerId, modulQuelle(modul.kennung), zeitpunkt);
+    const bis = await (zugang.vorschau === undefined ? standSichern : standLesen)(pool, benutzerId, modulQuelle(modul.kennung), zeitpunkt);
     const kanaele = await Promise.all(KANAELE.map(async (eintrag) => ({ ...eintrag, kanal: await kanalFuer(eintrag.wahl, benutzerId) })));
     const [staende, gelesen] = await Promise.all([
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),

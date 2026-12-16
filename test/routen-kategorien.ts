@@ -119,6 +119,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /icons/:datei': 'immer',
   'GET /favicon.ico': 'immer',
   'GET /pwa.js': 'geschuetzt',
+  'GET /dashboard.js': 'geschuetzt',
   'POST /push/abo': 'geschuetzt',
   'POST /push/abmelden': 'geschuetzt',
   'POST /push/geraete/:id/entfernen': 'geschuetzt',
@@ -130,6 +131,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /benutzer/:id': 'geschuetzt',
   'POST /benutzer/:id/aendern': 'geschuetzt',
   'POST /benutzer/:id/bestaetigen': 'geschuetzt',
+  'POST /benutzer/:id/rollen/vergeben': 'geschuetzt',
+  'POST /benutzer/:id/rollen/entziehen': 'geschuetzt',
   'GET /zeitplan': 'geschuetzt',
   'GET /module': 'geschuetzt',
   'GET /module/:kennung': 'geschuetzt',
@@ -144,7 +147,9 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /module/:kennung/:id/anhang/:anhang/bild': 'geschuetzt',
   'POST /module/:kennung/:id/entscheiden': 'geschuetzt',
   'POST /module/:kennung/:id/entscheidung-zuruecknehmen': 'geschuetzt',
+  // E6: die Einstellungen sind auf Mein Konto und die Verwaltung verteilt; `GET /einstellungen` leitet nur noch weiter.
   'GET /einstellungen': 'geschuetzt',
+  'GET /konto': 'geschuetzt',
   'POST /einstellungen/update': 'geschuetzt',
   'POST /einstellungen/update/bestaetigen': 'geschuetzt',
   'POST /einstellungen/update/zurueckziehen': 'geschuetzt',
@@ -155,6 +160,47 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /einstellungen/app-symbol/zuruecksetzen': 'geschuetzt',
   'POST /einstellungen/betreuer-zugriff': 'geschuetzt',
   'POST /einstellungen/freigabe': 'geschuetzt',
+  // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
+  'GET /verwaltung': 'geschuetzt',
+  'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',
+  'POST /verwaltung/system/erscheinungsbild/darstellung': 'geschuetzt',
+  'GET /verwaltung/system/updates': 'geschuetzt',
+  'GET /verwaltung/betrieb/betreuung': 'geschuetzt',
+  'GET /verwaltung/system/betreuung': 'geschuetzt',
+  'POST /verwaltung/system/betreuung/einladen': 'geschuetzt',
+  'POST /verwaltung/system/betreuung/personen/:id/sperren': 'geschuetzt',
+  'POST /verwaltung/betrieb/betreuung/personen/:id/sperren': 'geschuetzt',
+  'POST /verwaltung/betrieb/betreuung/vertretung/erteilen': 'geschuetzt',
+  'POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden': 'geschuetzt',
+  'GET /verwaltung/system/betriebs-admins': 'geschuetzt',
+  'POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen': 'geschuetzt',
+  'POST /verwaltung/system/betriebs-admins/:id/bestaetigen': 'geschuetzt',
+  // Verwaltung → Navigation (COPI-259).
+  'GET /verwaltung/system/navigation': 'geschuetzt',
+  'POST /verwaltung/system/navigation/gruppe': 'geschuetzt',
+  'POST /verwaltung/system/navigation/modul': 'geschuetzt',
+  // Verwaltung → Rollen (COPI-259).
+  'GET /verwaltung/system/rollen': 'geschuetzt',
+  'GET /verwaltung/system/rollen/neu': 'geschuetzt',
+  'POST /verwaltung/system/rollen/neu': 'geschuetzt',
+  'GET /verwaltung/system/rollen/:id': 'geschuetzt',
+  'POST /verwaltung/system/rollen/:id': 'geschuetzt',
+  'POST /verwaltung/system/rollen/:id/loeschen': 'geschuetzt',
+  // Verwaltung → Kanäle und Regeln, Mein Konto → Meldungen an Sie (COPI-259, E7–E9).
+  'GET /verwaltung/system/kanaele': 'geschuetzt',
+  'POST /verwaltung/system/kanaele': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/testmail': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/:id/test': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/:id/entfernen': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/regeln': 'geschuetzt',
+  'POST /konto/wege': 'geschuetzt',
+  // Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10): die Rolle prüft der Handler (neutrale 404).
+  'GET /einrichtung': 'geschuetzt',
+  'POST /einrichtung/smtp/test': 'geschuetzt',
+  'POST /einrichtung/:schritt': 'geschuetzt',
+  // Ansicht als Rolle (COPI-259, E6): die Rechte prüft der Handler, die Sperre der Vorschau steht davor (Haken, nicht Route).
+  'POST /vorschau': 'geschuetzt',
+  'POST /vorschau/beenden': 'geschuetzt',
   // Anmeldung & Sicherheit (COPI-94): hinter dem Tor wie alle Seiten; jede Änderung verlangt zusätzlich die frische
   // Bestätigung durch einen vorhandenen Faktor (das prüft die Route, nicht das Tor).
   'GET /sicherheit': 'geschuetzt',
@@ -178,6 +224,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /darstellung': 'geschuetzt',
   'GET /mehr': 'geschuetzt',
   'GET /meldungen': 'geschuetzt',
+  'GET /benachrichtigungen': 'geschuetzt',
   'GET /chat': 'geschuetzt',
   'POST /chat': 'geschuetzt',
   'GET /chat/team': 'geschuetzt',
@@ -188,6 +235,19 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /chat/postfach/:kennung': 'geschuetzt',
   'GET /posteingang': 'geschuetzt',
   'POST /posteingang/gelesen': 'geschuetzt',
+  // Ein Widget der Dashboards als Fragment (COPI-259); Katalog und Dashboard prüft der Handler.
+  'GET /widget/:schluessel': 'geschuetzt',
+  // Die Dashboards (COPI-259): Sichtbarkeit und Recht am Dashboard prüft der Handler (neutrale 404).
+  'GET /dashboard/:id': 'geschuetzt',
+  'GET /dashboard/:id/bearbeiten': 'geschuetzt',
+  'POST /dashboard': 'geschuetzt',
+  'POST /dashboard/start': 'geschuetzt',
+  'POST /dashboard/:id/widget': 'geschuetzt',
+  'POST /dashboard/:id/widget/:wid': 'geschuetzt',
+  'POST /dashboard/:id/teilen': 'geschuetzt',
+  'POST /dashboard/:id/entfernen': 'geschuetzt',
+  'GET /verwaltung/system/dashboards': 'geschuetzt',
+  'POST /verwaltung/system/dashboards': 'geschuetzt',
   'GET /anmelden': 'oeffentlich',
   'POST /anmelden': 'oeffentlich',
   'GET /anmelden/code': 'oeffentlich',
@@ -299,6 +359,8 @@ export function beispielPfad(muster: string): string {
     .replace(':token', 'beispiel-token')
     .replace(':datei', 'beispiel.css')
     .replace(':kennung', 'beispiel-kennung')
+    .replace(':schluessel', 'kern.meldungen-letzte')
+    .replace(':wid', 'beispiel-wid')
     .replace(':id', 'beispiel-id')
     .replace('*', 'beispiel');
 }

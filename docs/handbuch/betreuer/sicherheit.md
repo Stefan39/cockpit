@@ -1,0 +1,125 @@
+# Sicherheit der Anmeldung
+
+[Zurück zum Handbuch](../README.md)
+
+### Rohe Better-Auth-Endpunkte (`/api/auth/*`)
+
+Das serverseitig gerenderte Cockpit braucht sie im Browser nicht; die Seiten
+arbeiten mit `auth.api.*` im Serverprozess. Erreichbar wären sie eine zweite
+Tür an den Seiten vorbei — etwa `/two-factor/disable` mit gestohlener Sitzung
+und Passwort oder `/sign-in/email` an der eigenen Ratenbegrenzung vorbei.
+Deshalb gilt *deny by default*, auch für angemeldete Konten:
+
+| Zustand | erreichbar |
+| --- | --- |
+| ohne Sitzung | nichts |
+| Sitzung ohne zweiten Faktor | `/api/auth/get-session`, `/api/auth/sign-out` |
+| Sitzung mit zweitem Faktor | `/api/auth/get-session`, `/api/auth/sign-out` |
+
+Alles andere unter `/api/auth` — auch `/api/auth/two-factor/*` — antwortet mit
+derselben neutralen 404 wie für Anonyme, ohne ablesbaren Unterschied. Freigegeben
+sind **exakte Pfade**, keine Präfixe: `/api/auth/get-session/x`, der Pfad mit
+abschließendem Schrägstrich, abweichende Groß-/Kleinschreibung und
+Prozent-Kodierung bleiben zu.
+
+**Einen weiteren Endpunkt freigeben** (etwa für die PWA; die Passkey-Einrichtung braucht keinen, sie läuft über eigene Routen) ist
+eine bewusste, einzelne Entscheidung:
+
+1. Im Ticket begründen und beantworten, was der Endpunkt mit einer gestohlenen
+   Sitzung anrichten kann.
+2. Den Pfad in `AUTH_ERLAUBT` (`src/auth/zwei-faktor-tor.ts`) eintragen.
+3. Die Erwartung in den Tests nachziehen: `AUTH_FREIGEGEBEN` in
+   `test/zwei-faktor-tor.test.ts` und `ERREICHBAR_MIT_SITZUNG` in
+   `test/auth-endpunkte-datenbank.test.ts`.
+
+Eine Profil- oder Passwortseite im Cockpit bekommt dagegen eine eigene
+serverseitige Route mit `auth.api.*`, nicht den rohen Endpunkt.
+
+`test/auth-endpunkte-datenbank.test.ts` misst gegen die **installierte**
+better-auth-Version: die Kandidaten stammen aus `auth.api`, ein Versionssprung
+mit neuen Endpunkten wird also mitgemessen. Nach einem Update dieses Pakets
+lohnt der Blick, ob ein neuer Endpunkt dazugekommen ist, der Zustand ändert.
+
+Angemeldet wird in **zwei Schritten**:
+
+1. `/anmelden` — E-Mail-Adresse und Passwort. Hat das Konto einen zweiten
+   Faktor, entsteht hier **keine** Sitzung.
+2. `/anmelden/code` — sechsstelliger TOTP-Code **oder** ein Ersatzcode aus der
+   Einrichtung. Ein Ersatzcode gilt genau einmal. Erst dieser Schritt legt die
+   Sitzung an.
+
+Es gibt keinen Rücksprung-Parameter: nach der Anmeldung geht es immer auf `/`
+(kein Ziel aus der Anfrage, also keine offene Weiterleitung). Falsches
+Passwort, unbekannte Adresse und laufende Sperre liefern denselben Text mit
+demselben Status — die Antwort verrät nicht, ob es ein Konto gibt.
+
+### Ratenbegrenzung
+
+Die Anmeldung zählt Fehlversuche **selbst**, in der Tabelle
+`cockpit.anmeldeversuch` (Migration `0005_anmeldeversuch`):
+
+| Schritt | Kennung | Grenze | Folge |
+| --- | --- | --- | --- |
+| Passwort | normalisierte E-Mail-Adresse, auch unbekannte | 5 in 15 min | 15 min Sperre |
+| Passwort | Client-IP | 20 in 15 min | 15 min Sperre |
+| Code | Konto | 5 in 15 min | 15 min Sperre |
+
+Gespeichert wird nur der SHA-256-Hash der Kennung; die Tabelle sammelt also
+keine Adressen. Gezählt wird ausdrücklich auch für Adressen ohne Konto — eine
+Sperre, die nur bei existierenden Konten greift, wäre selbst die Auskunft
+„dieses Konto gibt es". **Bewusst akzeptierter Preis:** wer eine Adresse kennt,
+kann das zugehörige Konto 15 Minuten aussperren; laufende Sitzungen bleiben
+davon unberührt.
+
+**Reservieren, dann prüfen:** Ein Versuch wird in einer einzelnen atomaren
+Anweisung gezählt, **bevor** Passwort oder Code geprüft werden, und die Prüfung
+läuft nur innerhalb der Grenze. Andersherum — lesen, prüfen, dann zählen —
+liefen gleichzeitige Anfragen gemeinsam durch, weil alle denselben Stand lesen,
+bevor der erste Fehlversuch gezählt ist (gemessen: 40 von 40 Passwortprüfungen
+statt 5). Eine erfolgreiche Anmeldung löscht den Zähler je Adresse bzw. Konto
+und schreibt die Reservierung je IP wieder gut, damit rechtmäßige Anmeldungen
+das IP-Budget des Büros nicht verbrauchen.
+
+Warum nicht die Ratenbegrenzung von Better Auth: sie hängt im Router-Haken und
+greift damit nur für Anfragen über `auth.handler`, nicht für die direkten
+`auth.api.*`-Aufrufe der Anmeldeseite; sie ist von sich aus nur in Produktion
+aktiv; sie hält ihre Zähler im Arbeitsspeicher und verliert sie bei jedem
+Neustart; und sie kennt nur Burst-Regeln über wenige Sekunden. Gemessen in
+`test/better-auth-ratenbegrenzung.test.ts`.
+
+### Client-IP hinter dem Proxy
+
+Der Cockpit-Dienst hat in `docker/compose.fragment.yaml` **keinen**
+`ports`-Eintrag und ist nur über Caddy erreichbar. Caddy setzt
+`X-Forwarded-For` selbst. Gemessen mit Caddy 2.11.4 und einem einfachen
+`reverse_proxy` (wie im Fragment): ein vom Client mitgeschickter Wert wird
+**ersetzt**, beim Cockpit kommt nur die Adresse der Gegenstelle an. Würde Caddy
+einmal mit `trusted_proxies` betrieben, hängte es die Adresse **rechts** an.
+Vertrauenswürdig ist deshalb in beiden Fällen genau der rechte Eintrag, alles
+links davon hätte der Client geschrieben. Genau das wertet
+`src/auth/client-ip.ts` aus; Fastifys `trustProxy` bleibt bewusst aus (es würde
+den linken, also gewählten Wert liefern). Dieselbe Adresse bekommt Better Auth
+über `advanced.ipAddress.ipAddressHeaders`, damit auch `session.ipAddress`
+stimmt.
+
+Ohne Proxy davor (direkt exponiert, kein vorgesehener Betriebszustand) kann ein
+Client sich mit selbst gesetztem `X-Forwarded-For` beliebige IP-Kennungen
+verschaffen; der Zähler je Adresse greift davon unabhängig weiter.
+
+Formulare der Anmeldung prüfen zusätzlich die **Herkunft** (`Origin`/`Referer`
+gegen `Host`). `SameSite=Lax` schützt nur Anfragen, die einen vorhandenen
+Cookie brauchen — die Anmeldung braucht keinen, eine fremde Seite könnte sonst
+jemanden unbemerkt in ein fremdes Konto setzen.
+
+### Token stehen nicht im Log
+
+`/erststart/<token>`, `/einladung/<token>` und `/zugang-wiederherstellen/<token>` tragen ein
+Einmal-Token im Pfad, und Fastify schreibt die Adresse jeder Anfrage in den Log. Wer ihn liest —
+auf dem Server, in einem Log-Sammler, in einem Support-Ausschnitt —, hätte sonst ein gültiges
+Token (Erststart 24 Stunden, sonst 3). Deshalb geht die Adresse nur maskiert hinein
+(`src/server/logging.ts`): nach dem Präfix steht `<token>`, auch bei anderer Schreibweise (Groß-/
+Kleinschreibung, Prozent-Kodierung, doppelte Schrägstriche, `..`) und samt Abfrage. Das galt bis
+COPI-28 für Erststart und Einladung **nicht**; es wurde beim Bau der Wiederherstellung gefunden und
+für alle drei behoben. Passwörter stehen nie im Log: Fastify loggt keine Rümpfe, die Routen loggen nur
+Meldungen. Tests prüfen den aufgefangenen Log der echten Anwendung (`test/logging.test.ts`,
+`test/entsperrung-datenbank.test.ts`).

@@ -15,10 +15,10 @@ Code: `src/server/erweiterungen.ts`, Test: `test/erweiterungen.test.ts`.
 const erweiterung: Erweiterung = {
   kennung: 'beispiel',                 // eindeutig; markiert den Eintrag in der Navigation
   recht: 'update_beantragen',          // jede Route und der Eintrag verlangen dieses Recht (hatRecht)
-  navigation: { text: 'Beispiel', href: '/beispiel' },   // höchstens ein Eintrag, optional
+  navigation: { text: 'Beispiel', href: '/beispiel' },   // höchstens ein Eintrag, optional; optional `gruppe: { kennung, name }`
   plugin: async (kapsel, { zugangLesen }) => {
     kapsel.get('/beispiel', async (request, reply) => {
-      const nav = navigationFuerZugang('erweiterung', await zugangLesen(request), 'beispiel');
+      const nav = navigationFuerZugang('modul', await zugangLesen(request), request.url);
       return reply.type('text/html; charset=utf-8').send(await kapsel.render('seite.eta', { titel: 'Beispiel', nav }));
     });
   },
@@ -26,7 +26,8 @@ const erweiterung: Erweiterung = {
 ```
 
 Das Plugin bekommt eine gekapselte Fastify-Instanz und als Optionen den Zugangsleser des Kerns. Dessen Zugang trägt die
-Einträge der Erweiterungen, `navigationFuerZugang('erweiterung', zugang, '<kennung>')` markiert den eigenen Eintrag.
+Einträge der Erweiterungen; `navigationFuerZugang('modul', zugang, request.url)` markiert den eigenen Eintrag (der Eintrag mit
+dem längsten passenden Pfad-Präfix).
 
 ## Was der Kern erzwingt
 
@@ -40,11 +41,16 @@ Einträge der Erweiterungen, `navigationFuerZugang('erweiterung', zugang, '<kenn
 
 ## Navigation
 
-- Am Desktop steht der Eintrag an Position 2, direkt hinter „Übersicht" und vor den angehefteten Modulen (`nurDesktop`).
-- Mobil steht er unter „Mehr" (ganz oben in `nav.mehr`, `nurMobil`). Die Tab-Leiste behält ihre fünf festen Plätze.
-- Symbol: das vorhandene `agenten`.
-- Ohne Erweiterung liefert `navigation()` für jede Rolle genau die Einträge von vorher in derselben Reihenfolge; der Nachweis
-  ist ein Test (`test/erweiterungen.test.ts`), kein unveränderter Dateiinhalt.
+- Der Eintrag steht in der Gruppe „Erweiterungen" der Seitennavigation (Kennung `erweiterungen`). Mit `navigation.gruppe: { kennung, name }`
+  bringt die Erweiterung eine eigene Gruppe mit (das private Image: `{ kennung: 'pipeline', name: 'Pipeline' }`). Name, Reihenfolge und
+  Standard (offen oder zu) einer Gruppe stellt die Verwaltung ein.
+- Jede Erweiterung ist ein eigenes Modul der Navigation mit der Kennung `erweiterung.<kennung>`; die Verwaltung kann sie einzeln in
+  eine andere Gruppe verschieben. Deshalb darf die Kennung nur aus `a-z`, `0-9` und `-` bestehen (höchstens 40 Zeichen); der Start scheitert sonst.
+- Ein von außen gereichter Zugangsleser (Tests, `AppAbhaengigkeiten.zugangLesen`) ersetzt nur den innersten Leser: Rollen, Vertretung,
+  Ansicht als Rolle und die Navigationsgruppen legt `buildApp` auch um ihn (Gruppen und Rollen brauchen `pool`).
+- Mobil liegt dieselbe Navigation in der Schublade, die der Menüknopf in der Kopfzeile öffnet.
+- Symbol: keins; Einträge der Gruppen sind reiner Text mit optionaler Zahl.
+- Ohne Erweiterung gibt es die Gruppe nicht; der Nachweis ist ein Test (`test/erweiterungen.test.ts`).
 
 ## Der Kern als Abhängigkeit (COPI-250)
 

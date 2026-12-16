@@ -144,13 +144,14 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
     ]);
   }
 
-  async function seite(rolle: Rolle | undefined): Promise<{ html: string; status: number }> {
+  /** `/` oder (seit COPI-259) das Widget der Modulübersicht, wie das Dashboard es nachlädt. */
+  async function seite(rolle: Rolle | undefined, url = '/'): Promise<{ html: string; status: number }> {
     const app: FastifyInstance = buildApp(
       { nodeEnv: 'test' },
       { pool, jetzt: () => JETZT, sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(zugangMit(rolle)) },
     );
     try {
-      const antwort = await app.inject({ method: 'GET', url: '/' });
+      const antwort = await app.inject({ method: 'GET', url });
       return { html: antwort.body, status: antwort.statusCode };
     } finally {
       await app.close();
@@ -207,8 +208,10 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
     });
   });
 
-  describe('GET / mit Modul-Karten', () => {
-    it('zeigt dem Betriebs-Admin Zustandsband, Kennzahlen, Karten und Bänder — ohne jeden text_intern', async () => {
+  const WIDGET = '/widget/dienste.uebersicht';
+
+  describe('Modul-Karten: auf / als Widget (seit COPI-259), GET /widget/dienste.uebersicht', () => {
+    it('zeigt dem Betriebs-Admin Karten und Bänder als Widget — ohne jeden text_intern; / trägt den Platzhalter', async () => {
       await einspielen('dienste');
       await zeile('web', 'Webserver', 'rot', 'Antwortet nicht.');
       await zeile('mail', 'Mail', 'gruen');
@@ -217,59 +220,56 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
       await verlauf('mail', 30, 'gruen');
       await befundMelden(pool, { wache: 'wache-x', status: 'rot', textIntern: GEHEIM, kundensichtbar: false, taktSekunden: 300, quelle: 'test', jetzt: JETZT });
 
-      const { html, status } = await seite('betriebs_admin');
+      const start = await seite('betriebs_admin');
+      expect(start.status).toBe(200);
+      expect(start.html).toContain(`data-widget-src="${WIDGET}"`);
+      expect(start.html).toContain('Stand: heute, 10:02');
+      expect(start.html).not.toContain(GEHEIM);
+
+      const { html, status } = await seite('betriebs_admin', WIDGET);
 
       expect(status).toBe(200);
-      expect(html).toContain('Stand: heute, 10:02');
-      // Den Stand trägt nur der Seitenkopf (COPI-109): je eine Zeile für mobil und Desktop, keine zweite im Dashboard.
-      expect(html.match(/Stand: heute, 10:02/g)).toHaveLength(2);
-      expect(html).toContain('seiten-stand-zeile-mobil">Stand: heute, 10:02');
-      expect(html).toContain('seiten-stand-zeile-desktop">Stand: heute, 10:02');
-      expect(html).toContain('class="statuszeile statuszeile-rot"');
-      expect(html).toContain('1 Störung');
-      expect(html).toContain('Webserver: Antwortet nicht.');
       expect(html).toContain('href="/module/dienste/web?von=uebersicht"');
-      expect(html).toContain('Dienste in Ordnung');
-      expect(html).toContain('1 von 2');
       expect(html).toContain('Kacheln dienste');
       expect(html).toContain('href="/module/dienste?von=uebersicht"');
       expect(html).toContain('class="band-rot"');
       expect(html).toContain('class="band-gruen"');
-      expect(html).toContain('Zustand der letzten 7 Tage');
       expect(html).not.toContain(GEHEIM);
-      expect(html).not.toContain('Alle Wachen · nur Betreuer');
       expect(html).not.toContain('wache-x');
     });
 
-    it('zeigt einem Mitarbeiter ohne Rolle im Modul den Abschnitt nicht — die Übersicht bleibt wie bisher', async () => {
+    it('zeigt einem Mitarbeiter ohne Rolle im Modul das Widget nicht: kein Platzhalter auf /, das Fragment gibt 404', async () => {
       await einspielen('dienste');
       await zeile('web', 'Webserver', 'rot');
 
-      const { html } = await seite('betrieb_mitarbeiter');
+      const start = await seite('betrieb_mitarbeiter');
+      const fragment = await seite('betrieb_mitarbeiter', WIDGET);
 
-      expect(html).not.toContain('Webserver');
-      expect(html).not.toContain('Dienste in Ordnung');
-      expect(html).not.toContain('class="statuszeile');
-      expect(html).toContain('class="status status-leer"');
+      expect(start.status).toBe(200);
+      expect(start.html).not.toContain(WIDGET);
+      expect(start.html).not.toContain('Kacheln dienste');
+      expect(start.html).toContain('class="status status-leer"');
+      expect(fragment.status).toBe(404);
+      expect(fragment.html).not.toContain('Webserver');
+      // Gegenprobe: der Betriebs-Admin hat die Rolle im Modul und bekommt beides.
+      expect((await seite('betriebs_admin')).html).toContain(`data-widget-src="${WIDGET}"`);
+      expect((await seite('betriebs_admin', WIDGET)).html).toContain('Webserver');
     });
 
-    it('zeigt dem Betreuer zusätzlich „Alle Wachen · nur Betreuer" mit den Rohbefunden', async () => {
+    it('zeigt dem Betreuer die Karten, die Rohbefunde der Wachen im Widget „Server-Zustand"', async () => {
       await einspielen('dienste');
       await zeile('web', 'Webserver', 'gruen');
       await befundMelden(pool, { wache: 'wache-x', status: 'rot', textIntern: GEHEIM, kundensichtbar: false, taktSekunden: 300, quelle: 'test', jetzt: JETZT });
 
-      const { html } = await seite('betreuer');
-
-      expect(html).toContain('Webserver');
-      expect(html).toContain('Alle Wachen · nur Betreuer');
-      expect(html).toContain(GEHEIM);
+      expect((await seite('betreuer', WIDGET)).html).toContain('Webserver');
+      expect((await seite('betreuer', '/widget/kern.server-zustand')).html).toContain(GEHEIM);
     });
 
     it('escaped Titel und Kurztext aus der Fach-View und verlinkt nichts daraus', async () => {
       await einspielen('dienste');
       await zeile('boese', '<script>alert(1)</script>', 'rot', '<a href="https://boese.example">Link</a>');
 
-      const { html } = await seite('betriebs_admin');
+      const { html } = await seite('betriebs_admin', WIDGET);
 
       expect(html).not.toContain('<script>alert(1)</script>');
       expect(html).toContain('&lt;script&gt;');
@@ -277,12 +277,13 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
       expect(html).toContain('&lt;a href=');
     });
 
-    it('bleibt ohne Modul mit uebersicht: genau wie bisher', async () => {
+    it('zeigt ohne Modul mit uebersicht kein Modul-Widget: kein Platzhalter auf /, das Fragment gibt 404', async () => {
       const { html } = await seite('betriebs_admin');
 
-      expect(html).not.toContain('class="statuszeile');
-      expect(html).not.toContain('Dienste in Ordnung');
+      expect(html).not.toMatch(/data-widget-src="\/widget\/[^"]*\.uebersicht"/);
+      expect(html).toContain('data-widget-src="/widget/kern.meldungen-letzte"');
       expect(html).toContain('Noch keine Meldungen');
+      expect((await seite('betriebs_admin', WIDGET)).status).toBe(404);
     });
 
     it('zeigt bei einer kaputten Verlaufs-View die Karten trotzdem, nur die Bänder bleiben neutral', async () => {
@@ -294,7 +295,7 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
         CREATE OR REPLACE VIEW cockpit.v_modul_test_ueb_verlauf AS
           SELECT id, zeitpunkt, status FROM cockpit.uebersicht_test_verlauf WHERE text_intern IS NOT NULL`);
 
-      const { html, status } = await seite('betriebs_admin');
+      const { html, status } = await seite('betriebs_admin', WIDGET);
 
       expect(status).toBe(200);
       expect(html).toContain('Webserver');
@@ -305,13 +306,14 @@ describe.skipIf(!datenbankUrl)('Dashboard der Übersicht (echte Datenbank)', () 
       expect(html).not.toContain(GEHEIM);
     });
 
-    it('zeigt ein Modul mit nicht lesbarer Modul-View als „nicht verfügbar", ohne die Seite scheitern zu lassen', async () => {
+    it('zeigt ein Modul mit nicht lesbarer Modul-View im Fehlerzustand des Widgets, ohne die Seite scheitern zu lassen', async () => {
       await einspielen('dienste');
       await pool.query(`ALTER VIEW cockpit.v_modul_test_ueb RENAME TO v_modul_test_ueb_weg`);
       try {
-        const { html, status } = await seite('betriebs_admin');
+        expect((await seite('betriebs_admin')).status).toBe(200);
+        const { html, status } = await seite('betriebs_admin', WIDGET);
         expect(status).toBe(200);
-        expect(html).toContain('Dieses Modul ist gerade nicht verfügbar.');
+        expect(html).toContain('data-widget-fehler');
       } finally {
         await pool.query(`ALTER VIEW cockpit.v_modul_test_ueb_weg RENAME TO v_modul_test_ueb`);
       }

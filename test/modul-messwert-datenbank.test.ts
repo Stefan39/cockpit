@@ -191,7 +191,8 @@ describe.skipIf(!datenbankUrl)('Messwerte im Modul-Vertrag (COPI-83, echte Daten
         [0, 86],
       ]);
 
-      const html = await seite('/', 'betriebs_admin');
+      // Die Dashboard-Karte steht seit COPI-259 im Widget der Modulübersicht.
+      const html = await seite('/widget/platte.uebersicht', 'betriebs_admin');
 
       expect(html).toMatch(/class="messwert-wert messwert-wert-gelb">86<\/span> <span class="messwert-einheit">%<\/span>/);
       expect(html).toContain('von 100 %');
@@ -209,7 +210,7 @@ describe.skipIf(!datenbankUrl)('Messwerte im Modul-Vertrag (COPI-83, echte Daten
       await zeile({ id: 'd', titel: 'Datensicherung', status: 'gelb' });
       await verlauf('d', [[2, null]]);
 
-      const html = await seite('/', 'betriebs_admin');
+      const html = await seite('/widget/ohne-wert.uebersicht', 'betriebs_admin');
 
       expect(html).toContain('class="band band-karte"');
       expect(html).not.toContain('class="messwert');
@@ -257,7 +258,7 @@ describe.skipIf(!datenbankUrl)('Messwerte im Modul-Vertrag (COPI-83, echte Daten
         [0, 1],
       ]);
 
-      for (const url of ['/', '/module/fremd']) {
+      for (const url of ['/widget/fremd.uebersicht', '/module/fremd']) {
         const html = await seite(url, 'betreuer');
         expect(html).not.toContain('<b>"x"</b>');
         expect(html).toContain('&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
@@ -270,14 +271,14 @@ describe.skipIf(!datenbankUrl)('Messwerte im Modul-Vertrag (COPI-83, echte Daten
       try {
         await einspielen({ kennung: 'wechsel', view: 'v_modul_test_mw_wechsel' });
         await zeile({ id: 'p', titel: 'Plattenplatz', status: 'gelb', wert: 50 });
-        expect(await seite('/', 'betreuer')).toContain('messwert-wert');
+        expect(await seite('/widget/wechsel.uebersicht', 'betreuer')).toContain('messwert-wert');
 
         await pool.query(`DROP VIEW cockpit.v_modul_test_mw_wechsel`);
         await pool.query(`CREATE VIEW cockpit.v_modul_test_mw_wechsel AS
           SELECT id, titel, status, aktualisiert_am, text, wert::text AS wert FROM cockpit.modul_mw_test_quelle`);
 
-        const html = await seite('/', 'betreuer');
-        expect(html).toContain('Dieses Modul ist gerade nicht verfügbar.');
+        const html = await seite('/widget/wechsel.uebersicht', 'betreuer');
+        expect(html).toContain('data-widget-fehler');
         expect(html).not.toContain('messwert-wert');
       } finally {
         await pool.query('DELETE FROM cockpit.modul');

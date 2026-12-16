@@ -10,10 +10,11 @@ import { describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import type { BetreuerZugriff } from '../src/module/betreuer-zugriff.js';
 import type { ModulBlock } from '../src/module/block.js';
-import { modulHandelnErlaubt, modulZugriffErlaubt, type SichtbaresModul } from '../src/module/sichtbarkeit.js';
+import { modulBuendelbar, modulHandelnErlaubt, modulZugriffErlaubt, type SichtbaresModul } from '../src/module/sichtbarkeit.js';
 
 function modul(rollen: ModulBlock['rollen'], betreuerZugriff: BetreuerZugriff = 'aus', art?: ModulBlock['art']): SichtbaresModul {
   return {
+    kennung: 'probe',
     betreuerZugriff,
     block: {
       kennung: 'probe',
@@ -41,6 +42,23 @@ describe('modulZugriffErlaubt', () => {
 
   it('weist eine Rolle ab, die nicht im Block steht', () => {
     expect(modulZugriffErlaubt(zugang({ rolle: 'betrieb_mitarbeiter' }), modul(['betreuer', 'betriebs_admin']))).toBe(false);
+  });
+
+  it('zeigt einem Mitarbeiter ein Modul, das seine eigene Rolle nennt, auch ohne Rolle im Block', () => {
+    const mitRolle = zugang({ rolle: 'betrieb_mitarbeiter', eigeneModule: new Set(['probe']) });
+    expect(modulZugriffErlaubt(mitRolle, modul(['betriebs_admin']))).toBe(true);
+    expect(modulZugriffErlaubt(zugang({ rolle: 'betrieb_mitarbeiter', eigeneModule: new Set(['anderes']) }), modul(['betriebs_admin']))).toBe(false);
+  });
+
+  it('gewährt über eine eigene Rolle nie ein Modul nur der Betreuung (N1)', () => {
+    const mitRolle = zugang({ rolle: 'betrieb_mitarbeiter', eigeneModule: new Set(['probe']) });
+    expect(modulZugriffErlaubt(mitRolle, modul(['betreuer'], 'aus', 'betrieb'))).toBe(false);
+    expect(modulBuendelbar(modul(['betreuer'], 'aus', 'betrieb'))).toBe(false);
+    expect(modulBuendelbar(modul(['betriebs_admin']))).toBe(true);
+  });
+
+  it('lässt eigeneModule den Betreuer nie an ein Fachmodul ohne Freigabe', () => {
+    expect(modulZugriffErlaubt(zugang({ rolle: 'betreuer', eigeneModule: new Set(['probe']) }), modul(['betriebs_admin'], 'aus', 'fach'))).toBe(false);
   });
 
   it('weist eine unbekannte Rolle ab: im Zweifel sieht das Konto weniger', () => {

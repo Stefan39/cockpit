@@ -1,6 +1,6 @@
 /**
- * Die Einstellungen mit dem Abschnitt „Versionen" (COPI-39), mit echten Anfragen gegen die echte Datenbank.
- * Vorbild ist der Bildschirm „Einstellungen" des Prototyps: der Abschnitt trägt beim Betreuer die Marke „Nur
+ * Verwaltung → System → Updates (früher der Abschnitt „Versionen" der Einstellungen, COPI-39, COPI-259), mit echten
+ * Anfragen gegen die echte Datenbank. Vorbild ist der Bildschirm „Einstellungen" des Prototyps: der Abschnitt trägt beim Betreuer die Marke „Nur
  * Betreuer", der Betriebs-Admin liest dort nur „Aktuell.".
  *
  * Sichtbarkeit je Rolle (ADR 13.1): der Betreuer sieht laufenden Digest, Soll-Digest, verfügbare Version und den
@@ -33,6 +33,8 @@ const LAUFEND = `sha256:${'9f'.repeat(32)}`;
 const ZIEL = `sha256:${'e7'.repeat(32)}`;
 const VERSION = '1.4.0+0123456';
 const WACHEN_TEXT = 'verfügbar: 1.5.0 (sha256:e77b40)';
+
+const SEITE = '/verwaltung/system/updates';
 
 const MIT_FAKTOR: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
 
@@ -87,22 +89,19 @@ describe.skipIf(!datenbankUrl)('Einstellungen: Versionen (echte Datenbank)', () 
       { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(zugangMit(rolle)) },
     );
     try {
-      const antwort = await app.inject({ method: 'GET', url: '/einstellungen' });
+      const antwort = await app.inject({ method: 'GET', url: SEITE });
       return { html: antwort.body, status: antwort.statusCode, kopf: antwort.headers };
     } finally {
       await app.close();
     }
   }
 
-  describe.each<[Rolle, string]>([
-    ['betriebs_admin', 'Betriebs-Admin'],
-    ['betrieb_mitarbeiter', 'Mitarbeiter'],
-  ])('Kundensicht: %s', (rolle, rollenName) => {
+  describe.each<[Rolle, string]>([['betriebs_admin', 'Betriebs-Admin']])('Kundensicht: %s', (rolle, rollenName) => {
     it('zeigt den Abschnitt Versionen mit einem Satz für das Cockpit und nennt die Ansicht', async () => {
       const { html, status } = await seite(rolle);
 
       expect(status).toBe(200);
-      expect(html).toContain('<h1>Einstellungen</h1>');
+      expect(html).toContain('<h1>Updates</h1>');
       expect(html).toContain(`Ansicht: ${rollenName}`);
       expect(html).toContain('Versionen');
       expect(html).toContain('<p class="bereich-satz">Aktuell.</p>');
@@ -167,15 +166,18 @@ describe.skipIf(!datenbankUrl)('Einstellungen: Versionen (echte Datenbank)', () 
     });
   });
 
-  describe('ein Konto mit unbekannter Rolle', () => {
-    it('bekommt die Kundensicht und keine Angabe zur Ansicht', async () => {
+  describe('Konten ohne Recht im Bereich System', () => {
+    it.each<[string, Rolle | undefined]>([
+      ['der Mitarbeiter', 'betrieb_mitarbeiter'],
+      ['ein Konto mit unbekannter Rolle', undefined],
+    ])('%s bekommt die neutrale 404 und keinen Digest', async (_name, rolle) => {
       await technikAnlegen(pool);
 
-      const { html } = await seite(undefined);
+      const { html, status } = await seite(rolle);
 
-      expect(html).toContain('<p class="bereich-satz">Aktuell.</p>');
+      expect(status).toBe(404);
       expect(html).not.toContain('sha256');
-      expect(html).not.toContain('Ansicht:');
+      expect(html).not.toContain('Versionen');
     });
   });
 
@@ -275,10 +277,10 @@ describe.skipIf(!datenbankUrl)('Einstellungen: Versionen (echte Datenbank)', () 
     it('zeigt die Seite statt zu scheitern (Tests und Entwicklung ohne Datenbank)', async () => {
       const app = buildApp({ nodeEnv: 'test' }, { sitzungLesen: MIT_FAKTOR });
       try {
-        const antwort = await app.inject({ method: 'GET', url: '/einstellungen' });
+        const antwort = await app.inject({ method: 'GET', url: '/konto' });
 
         expect(antwort.statusCode).toBe(200);
-        expect(antwort.body).toContain('Versionen');
+        expect(antwort.body).toContain('Benachrichtigungen');
       } finally {
         await app.close();
       }
@@ -322,8 +324,8 @@ describe.skipIf(!datenbankUrl)('Einstellungen mit echten Sitzungen je Rolle (ech
     await pool.end();
   });
 
-  it.each(['mitarbeiter', 'admin'] as const)('gibt dem Konto %s die Kundensicht: kein Digest, keine Version', async (name) => {
-    const antwort = await app.inject({ method: 'GET', url: '/einstellungen', headers: { cookie: cookies[name] } });
+  it('gibt dem Konto admin die Kundensicht: kein Digest, keine Version', async () => {
+    const antwort = await app.inject({ method: 'GET', url: SEITE, headers: { cookie: cookies.admin } });
 
     expect(antwort.statusCode).toBe(200);
     expect(antwort.body).toContain('Aktuell.');
@@ -331,8 +333,15 @@ describe.skipIf(!datenbankUrl)('Einstellungen mit echten Sitzungen je Rolle (ech
     expect(antwort.body).not.toContain(VERSION);
   });
 
+  it('gibt dem Mitarbeiter keine Seite: neutrale 404, kein Digest', async () => {
+    const antwort = await app.inject({ method: 'GET', url: SEITE, headers: { cookie: cookies.mitarbeiter } });
+
+    expect(antwort.statusCode).toBe(404);
+    expect(antwort.body).not.toContain(VERSION);
+  });
+
   it('gibt dem Betreuer Digest und Version', async () => {
-    const antwort = await app.inject({ method: 'GET', url: '/einstellungen', headers: { cookie: cookies.betreuer } });
+    const antwort = await app.inject({ method: 'GET', url: SEITE, headers: { cookie: cookies.betreuer } });
 
     expect(antwort.statusCode).toBe(200);
     expect(antwort.body).toContain(LAUFEND);
@@ -340,16 +349,16 @@ describe.skipIf(!datenbankUrl)('Einstellungen mit echten Sitzungen je Rolle (ech
   });
 
   it('schickt ein Konto ohne Sitzung zur Anmeldung und zeigt ihm nichts', async () => {
-    const antwort = await app.inject({ method: 'GET', url: '/einstellungen' });
+    const antwort = await app.inject({ method: 'GET', url: SEITE });
 
     expect(antwort.statusCode).toBe(303);
     expect(antwort.headers.location).toBe('/anmelden');
     expect(antwort.body).not.toContain('Versionen');
   });
 
-  it('liegt im App-Rahmen unter „Mehr": der Eintrag „Mehr" ist markiert (COPI-43)', async () => {
-    const antwort = await app.inject({ method: 'GET', url: '/einstellungen', headers: { cookie: cookies.mitarbeiter } });
+  it('liegt im App-Rahmen: „Mein Konto" ist markiert (COPI-43, COPI-259)', async () => {
+    const antwort = await app.inject({ method: 'GET', url: '/konto', headers: { cookie: cookies.mitarbeiter } });
 
-    expect(antwort.body).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+    expect(antwort.body).toContain('<a href="/konto" class="hauptnav-eintrag" aria-current="page">');
   });
 });

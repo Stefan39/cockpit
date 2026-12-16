@@ -80,6 +80,7 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_WARTUNGSFENSTER` | optional, `di 07-09` (Standard: Kundeninstanzen behalten den Dienstag 07:00–09:00) oder `jederzeit` (automatische Image-Updates ohne Fenster und ohne Tagesgrenze, nur wo Stefan es für die Instanz entschieden hat, COPI-235). Jeder andere Wert verhindert den Start, auch einer mit Leerzeichen am Rand. Der Dienstblock in `docker/compose.fragment.yaml` reicht die Variable nicht von selbst an den Container weiter: Wer `jederzeit` will, ergänzt `COCKPIT_WARTUNGSFENSTER: "${COCKPIT_WARTUNGSFENSTER}"` im `environment`-Block der lokalen `compose.yaml`, sonst gilt weiter der Dienstag |
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | Web Push: `docker compose run --rm cockpit node dist/cli/index.js vapid-erzeugen`, je Instanz eigen, ins Zugangsdatenblatt. Beide oder keins. Ein neues Paar entwertet alle Abos |
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
+| `COCKPIT_SCHLUESSEL` | optional, 32 Byte base64 (`openssl rand -base64 32`): Schlüssel für die Geheimnisse der Kanäle (Slack, Telegram); ohne ihn sind beide nicht wählbar |
 
 Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit zwar, registriert die Einladungsroute aber nicht — der
 Betriebs-Admin käme dann nicht an seinen Zugang.
@@ -159,6 +160,7 @@ und gibt ein neues Token aus. Gespeichert wird nur sein Hash — ein fertiges Pa
 Der Zugang, der so entsteht, ist der **Betreuer** (Stefan), nicht der des Betriebs-Admins. Direkt danach verlangt
 das Cockpit einen zweiten Faktor (Passkey oder TOTP). Das Token gehört wie das Datenbankpasswort ins
 Zugangsdatenblatt. Der Betriebs-Admin bekommt seinen Zugang später per Einladung, die drei Stunden gilt.
+Nach dem zweiten Faktor öffnet sich der [Ersteinrichtungs-Assistent](handbuch/betreuer/ersteinrichtung.md): Er bestätigt die Domain und prüft den Mailversand mit einer Testmail.
 
 ## 7. Prüfungen
 
@@ -168,7 +170,7 @@ Zugangsdatenblatt. Der Betriebs-Admin bekommt seinen Zugang später per Einladun
 | `https://<domain>/` im Browser | Anmeldeseite, ohne Hinweis auf den Erststart |
 | `curl -i https://<domain>/webhook/<pfad>` | Antwort von n8n, **nicht** die Anmeldeseite des Cockpits |
 | `sudo reboot`, danach `docker compose ps` und `/gesund` | alle Dienste laufen wieder, das Cockpit antwortet |
-| Einstellungen als Betreuer | zeigt Version und laufenden Digest, beide wie im Release |
+| Verwaltung → Updates als Betreuer | zeigt Version und laufenden Digest, beide wie im Release |
 
 Die letzte Zeile ist die Selbstmeldung: Beim Start schreibt das Cockpit Version (aus dem Image) und Digest (aus
 der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt eine der beiden Stellen
@@ -196,7 +198,7 @@ Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt [`koordina
 | --- | --- |
 | Im Chat eine Frage an den Assistenten schicken | Antwort erscheint ohne Neuladen; im Log keine Warnung „Koordinator nicht erreicht" |
 | Webhook ohne Signatur aufrufen: `curl -i -X POST <COCKPIT_KOORDINATOR_URL>` | `401` vom Workflow, kein Agentenlauf |
-| Einstellungen → Benachrichtigungen, auf Android und iPhone (dort erst nach „Zum Home-Bildschirm") einschalten, dann eine Frage stellen | Push „Neue Antwort des Assistenten", ohne Text; der Klick öffnet den Chat |
+| Mein Konto → Benachrichtigungen, auf Android und iPhone (dort erst nach „Zum Home-Bildschirm") einschalten, dann eine Frage stellen | Push „Neue Antwort des Assistenten", ohne Text; der Klick öffnet den Chat |
 | Eine dringende Antwort ungelesen lassen | nach `COCKPIT_CHAT_MAIL_NACH_MINUTEN` (Standard 15) eine E-Mail ohne Inhalt, höchstens eine je Stunde |
 | `curl -H "Authorization: Bearer <budget-wache>" https://<domain>/intern/chat/verbrauch` | Summen je Tag, keine Kennungen |
 
@@ -206,7 +208,7 @@ Den Nachweis auf echten Geräten für die erste Instanz führt FEWOTEST-69.
 
 Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
 
-1. Der Betreuer stellt den Antrag im Cockpit (Einstellungen, „Update beantragen“, mit dem neuen Ziel-Digest).
+1. Der Betreuer stellt den Antrag im Cockpit (Verwaltung → Updates, „Update beantragen“, mit dem neuen Ziel-Digest).
 2. Stefan gibt außerhalb des Cockpits frei.
 3. Am Server: den neuen Digest an **beiden** Stellen eintragen, dann
 
@@ -219,7 +221,7 @@ Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
 4. Die Versions-Wache des Admin-Agenten einmal anstoßen (`version-cockpit`, siehe
    [Agenten-API](agenten-api.md#die-versions-wache)). Ohne diesen Schritt zeigt „Verfügbar" bis zum nächsten
    Tageslauf den Befund von vor dem Update.
-5. Prüfen, dass die Einstellungen die neue Version und den neuen Digest zeigen und „Verfügbar" den Stand als aktuell
+5. Prüfen, dass Verwaltung → Updates die neue Version und den neuen Digest zeigen und „Verfügbar" den Stand als aktuell
    meldet.
 
 Solange der Admin-Agent die Statuskette nicht bedient, bleibt der Antrag im Cockpit offen stehen: Erst der Agent

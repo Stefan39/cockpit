@@ -3,16 +3,17 @@
  * in einer Form, egal ob ein Modul als `cockpit:`-Block (Bestand vor 1.9.0) oder mit Manifest eingespielt wurde.
  *
  * `registryLesen` liest bei jedem Aufruf frisch (nie zwischengespeichert, wie `aktiveModule`) und prüft jede Zeile für
- * sich: eine Zeile mit kaputtem Block oder Manifest landet in `fehlerhafte`, die übrigen Module bleiben. Es wirft nie
- * wegen einer einzelnen Zeile — anders als `aktiveModule`, das für die Bestandsaufrufer weiter wirft.
+ * sich: eine Zeile mit kaputtem Block oder Manifest oder mit der Kennung des Kerns landet in `fehlerhafte`, die übrigen
+ * Module bleiben. Es wirft nie wegen einer einzelnen Zeile — anders als `aktiveModule`, das bei einem kaputten Block für
+ * die Bestandsaufrufer weiter wirft und die Zeile `kern` auslässt. Beide lesen mit derselben Abfrage
+ * (`AKTIVE_MODULE_MIT_ZUGRIFF_SQL`).
  *
  * Die Lesefunktionen sind rein. **Sichtbarkeit** gilt nach der bestehenden Regel `modulZugriffErlaubt`
  * (`../sichtbarkeit.ts`), keiner zweiten: ein Modul, das der Zugang nicht sehen darf, steuert nichts bei. Ein Eintrag mit
- * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt in Etappe 1 mit dem
- * sichtbaren Modul (Rollen kommen in Etappe 2).
+ * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt mit dem sichtbaren Modul.
  *
  * Der Kern steuert Widgets (`kern.<kennung>`) für jeden Zugang mit Sitzung und zweitem Faktor und seine Ereignisse
- * bei; Menüeinträge hat er in Etappe 1 keine.
+ * bei; sein Menü (Betrieb: Agenten, Zeitplan, Freigaben, E9) steht vor dem der Module.
  */
 import { hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
@@ -21,7 +22,11 @@ import { modulBlockPruefen, type ModulBlock } from '../block.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
-import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './schema.js';
+import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest, type WIDGET_GROESSEN } from './schema.js';
+
+/** Eine Größe im Raster der Übersicht (`1x1` … `3x2`). */
+export type WidgetGroesse = (typeof WIDGET_GROESSEN)[number];
+type ModulArt = ModulManifest['art'];
 
 export interface RegistriertesModul {
   readonly kennung: string;
@@ -113,8 +118,25 @@ export interface MenueEintrag {
   readonly badge: boolean;
 }
 
+/** Das Menü des Kerns (E9): nur mit Sitzung und zweitem Faktor, Freigaben nur mit konfigurierter Repo-Wache. */
+function kernMenue(zugang: Zugang): MenueEintrag[] {
+  if (!angemeldetMitFaktor(zugang)) {
+    return [];
+  }
+  return KERN_MANIFEST.menue
+    .filter((eintrag) => (eintrag.recht === undefined || hatRecht(zugang, eintrag.recht)) && (eintrag.nurMitRepoWache !== true || zugang.freigaben !== undefined))
+    .map((eintrag) => ({
+      schluessel: schluessel(KERN_KENNUNG, eintrag.kennung),
+      modul: KERN_KENNUNG,
+      gruppe: { kennung: KERN_MANIFEST.gruppe.kennung, name: KERN_MANIFEST.gruppe.name },
+      text: eintrag.text,
+      pfad: eintrag.pfad,
+      badge: false,
+    }));
+}
+
 export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintrag[] {
-  return sichtbareModule(stand, zugang).flatMap((modul) =>
+  const module = sichtbareModule(stand, zugang).flatMap((modul) =>
     modul.manifest.menue
       .filter((eintrag) => rechtErfuellt(zugang, eintrag.recht))
       .map((eintrag) => ({
@@ -126,13 +148,29 @@ export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintr
         badge: eintrag.badge ?? false,
       })),
   );
+  return [...kernMenue(zugang), ...module];
 }
 
+/**
+ * Ein Widget im Katalog eines Zugangs (COPI-258/259). `quelle` sagt, woher seine Daten kommen: `kern` (die Leser des
+ * Kerns), `bestand` (die Übersicht eines Bestandsmoduls, gerechnet wie das Dashboard der Übersicht) oder `modul` (die
+ * View aus dem Manifest, `view`). `modulArt` ist die Art des Moduls (`fach`/`betrieb`), beim Kern `undefined`.
+ */
 export interface WidgetEintrag {
   readonly schluessel: string;
   readonly modul: string;
   readonly titel: string;
-  readonly groessen: { readonly min: string; readonly standard: string };
+  readonly groessen: { readonly min: WidgetGroesse; readonly standard: WidgetGroesse };
+  readonly quelle: 'kern' | 'bestand' | 'modul';
+  readonly modulArt: ModulArt | undefined;
+  /** Nur bei `quelle: 'modul'`: die vom Schema geprüfte View (`v_modul_…`). */
+  readonly view?: string;
+}
+
+/** Die Quelle eines Modul-Widgets: ein aus dem Block abgeleitetes Manifest trägt nur die Übersicht des Bestands. */
+function modulWidget(modul: RegistriertesModul, widget: ModulManifest['widgets'][number]): WidgetEintrag {
+  const gemeinsam = { schluessel: schluessel(modul.kennung, widget.kennung), modul: modul.kennung, titel: widget.titel, groessen: widget.groessen, modulArt: modul.manifest.art };
+  return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, quelle: 'modul', view: widget.quelle.view };
 }
 
 export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintrag[] {
@@ -141,11 +179,9 @@ export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintr
   }
   const kern = KERN_MANIFEST.widgets
     .filter((widget) => widget.recht === undefined || hatRecht(zugang, widget.recht))
-    .map((widget) => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen }));
+    .map((widget): WidgetEintrag => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen, quelle: 'kern', modulArt: undefined }));
   const module = sichtbareModule(stand, zugang).flatMap((modul) =>
-    modul.manifest.widgets
-      .filter((widget) => rechtErfuellt(zugang, widget.recht))
-      .map((widget) => ({ schluessel: schluessel(modul.kennung, widget.kennung), modul: modul.kennung, titel: widget.titel, groessen: widget.groessen })),
+    modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, widget.recht)).map((widget) => modulWidget(modul, widget)),
   );
   return [...kern, ...module];
 }
@@ -155,13 +191,15 @@ export interface EreignisArt {
   readonly modul: string;
   readonly name: string;
   readonly schwere: string;
+  /** Wer das Ereignis sehen darf (ein Kernrecht oder ein Modulrecht); ohne Angabe jeder, der das Modul sieht. */
+  readonly recht?: string;
 }
 
 /** Alle Ereignisarten, die der Kern und die aktiven Module melden können — unabhängig vom Zugang. */
 export function ereignisArten(stand: RegistryStand): EreignisArt[] {
-  const kern = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: schluessel(KERN_KENNUNG, e.kennung), modul: KERN_KENNUNG, name: e.name, schwere: e.schwere }));
+  const kern = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: schluessel(KERN_KENNUNG, e.kennung), modul: KERN_KENNUNG, name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) }));
   const module = stand.module.flatMap((modul) =>
-    modul.manifest.ereignisse.map((e) => ({ schluessel: schluessel(modul.kennung, e.kennung), modul: modul.kennung, name: e.name, schwere: e.schwere })),
+    modul.manifest.ereignisse.map((e) => ({ schluessel: schluessel(modul.kennung, e.kennung), modul: modul.kennung, name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) })),
   );
   return [...kern, ...module];
 }

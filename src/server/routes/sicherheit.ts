@@ -66,7 +66,8 @@ import { protokollNotieren, type Ereignis } from '../../auth/protokoll.js';
 import { qrCodeSvg } from '../../auth/qr.js';
 import { sperrePruefen, versuchReservieren, zaehlerZuruecksetzen } from '../../auth/ratenbegrenzung.js';
 import { datumText, zeitText } from '../../chat/ansicht.js';
-import { faktorMailBauen, type FaktorAenderung } from '../../mail/faktor-mail.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
+import type { FaktorAenderung } from '../../mail/faktor-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { text } from './formular.js';
@@ -181,7 +182,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
 
   async function seite(request: FastifyRequest, reply: FastifyReply, datei: string, titel: string, daten: object, status = 200): Promise<void> {
     const zugang = await zugangLesen(request);
-    const html = await app.render(datei, { titel, nav: navigationFuerZugang('sicherheit', zugang), ...daten });
+    const html = await app.render(datei, { titel, nav: navigationFuerZugang('konto', zugang, request.method === 'GET' ? request.url : '/sicherheit'), ...daten });
     reply.header('cache-control', 'no-store');
     await htmlSenden(reply, html, status);
   }
@@ -231,16 +232,12 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
     await protokollNotieren(pool, request.log, ereignis);
   }
 
-  /** Die Hinweis-Mail an die eigene Adresse. Scheitert sie, gilt die Änderung trotzdem; das Log sagt es laut. */
+  /**
+   * Das Ereignis „Faktor geändert" (E9): gespeichert, in der Glocke und per Mail an die eigene Adresse. Scheitert die Mail, gilt
+   * die Änderung trotzdem; das Log sagt es laut. Der Gerätename eines Passkeys gehört nicht in die Daten des Ereignisses.
+   */
   async function hinweisMail(request: FastifyRequest, kontext: Kontext, aenderung: FaktorAenderung): Promise<void> {
-    if (versand === undefined) {
-      return;
-    }
-    try {
-      await versand.senden({ an: kontext.sitzung.user.email, ...faktorMailBauen(aenderung, jetzt()) });
-    } catch (fehler) {
-      request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Sicherheit: Hinweis-Mail nicht verschickt');
-    }
+    await kernEreignisMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: kontext.benutzerId, daten: { art: aenderung.art } });
   }
 
   function weiterLesen(wert: unknown): string {

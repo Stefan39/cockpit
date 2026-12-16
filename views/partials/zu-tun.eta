@@ -2,15 +2,16 @@
   Die Reihe „Zu tun" (COPI-122): je Spalte eine Karte mit Symbol, Titel, Zahl, den jüngsten Einträgen und einem Fuß-Link
   (aus `zuTunAnsicht`, `src/posteingang/zu-tun.ts`). Ungelesenes trägt einen Punkt mit Klartext für Screenreader; ein
   Status steht als Pille mit Wort. Titel und Anriss sind Fremdtexte: escaped, nie verlinkt außer über das eigene Ziel.
-  Angabe: `spalten`; ohne Spalten entsteht nichts.
+  Angabe: `spalten`; ohne Spalten entsteht nichts. Optional `idPraefix` für eindeutige `id`s, wenn die Reihe mehrfach im
+  Dokument steht (oben auf `/` und im Widget „Offene Freigaben", COPI-259).
 */%>
-<% if (it.spalten.length > 0) { %>
+<% if (it.spalten.length > 0) { const praefix = `${it.idPraefix ?? ''}zu-tun-`; %>
 <div class="zu-tun">
   <% for (const [stelle, spalte] of it.spalten.entries()) { %>
-  <section class="aufgaben" aria-labelledby="zu-tun-<%= stelle %>">
+  <section class="aufgaben" aria-labelledby="<%= praefix %><%= stelle %>">
     <div class="aufgaben-kopf">
       <%~ include('./symbol', { name: spalte.symbol }) %>
-      <h2 id="zu-tun-<%= stelle %>"><%= spalte.titel %></h2>
+      <h2 id="<%= praefix %><%= stelle %>"><%= spalte.titel %></h2>
       <% if (spalte.zahl) { %><span class="aufgaben-zahl"><%= spalte.zahl %></span><% } %>
     </div>
     <% if (spalte.zeilen.length === 0) { %>

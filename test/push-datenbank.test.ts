@@ -156,9 +156,9 @@ describe.skipIf(!datenbankUrl)('Web Push (echte Datenbank, Fake-Push-Dienst)', (
 
       const eigen = await app.inject({ method: 'POST', url: `/push/geraete/${String(annasId)}/entfernen`, headers: { ...FORMULAR_KOPF, ...HERKUNFT }, payload: '' });
       expect(eigen.statusCode).toBe(303);
-      expect(eigen.headers.location).toBe('/einstellungen?push=entfernt');
+      expect(eigen.headers.location).toBe('/konto?push=entfernt');
       expect((await abos()).map((a) => a.aktiv)).toEqual([false, true]);
-      expect((await app.inject({ method: 'GET', url: '/einstellungen?push=entfernt' })).body).toContain('Das Gerät bekommt keine Benachrichtigungen mehr.');
+      expect((await app.inject({ method: 'GET', url: '/konto?push=entfernt' })).body).toContain('Das Gerät bekommt keine Benachrichtigungen mehr.');
     });
   });
 
@@ -167,7 +167,7 @@ describe.skipIf(!datenbankUrl)('Web Push (echte Datenbank, Fake-Push-Dienst)', (
       await aboSpeichern(pool, 'anna', { endpoint: ENDPOINT, p256dh: 'BNcR', auth: 'auth' });
       await aboSpeichern(pool, 'bert', { endpoint: 'https://web.push.apple.com/bert', p256dh: 'BNcR', auth: 'auth' });
 
-      const html = (await app.inject({ method: 'GET', url: '/einstellungen' })).body;
+      const html = (await app.inject({ method: 'GET', url: '/konto' })).body;
 
       expect(html).toContain(`data-push-schluessel="${PAAR.oeffentlich}"`);
       expect(html).not.toContain(PAAR.privat);
@@ -181,7 +181,7 @@ describe.skipIf(!datenbankUrl)('Web Push (echte Datenbank, Fake-Push-Dienst)', (
       const ohne = buildApp({ nodeEnv: 'test' }, { pool, sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(angemeldet) });
       await ohne.ready();
       try {
-        const html = (await ohne.inject({ method: 'GET', url: '/einstellungen' })).body;
+        const html = (await ohne.inject({ method: 'GET', url: '/konto' })).body;
         expect(html).toContain('Push-Benachrichtigungen sind auf dieser Instanz nicht eingerichtet.');
         expect(html).not.toContain('data-push-schluessel');
         expect((await ohne.inject({ method: 'POST', url: '/push/abo', headers: { 'content-type': 'application/json', ...HERKUNFT }, payload: JSON.stringify(aboJson()) })).statusCode).toBe(404);

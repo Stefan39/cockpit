@@ -1,0 +1,35 @@
+<%/*
+  Die Admin-Vertretung auf Zeit (COPI-259, E5), Abschnitt der Seite Betreuung. Angaben: `vertretung` (aus `vertretungAnsicht`) und
+  `pfad` (Grundpfad der Routen: `<pfad>/erteilen`, `<pfad>/<id>/beenden`).
+*/%>
+<section class="seiten-abschnitt" aria-labelledby="vertretung-titel">
+  <h2 id="vertretung-titel">Vertretung auf Zeit</h2>
+  <% if (it.vertretung.hinweis) { %>
+  <%~ include('hinweis', { art: it.vertretung.hinweis.art, text: it.vertretung.hinweis.text }) %>
+  <% } %>
+  <p class="bereich-satz">Eine Person der Betreuung vertritt Sie für höchstens <%= it.vertretung.hoechstensTage %> Tage mit Ihren Rechten, etwa der Benutzerverwaltung. Fachdaten gibt sie sich damit nicht frei: das bleibt allein Ihre Entscheidung. Am genannten Tag gilt die Vertretung noch den ganzen Tag.</p>
+  <% if (it.vertretung.aktive.length > 0) { %>
+  <ul class="konten">
+    <% for (const vertretung of it.vertretung.aktive) { %>
+    <li class="konto">
+      <div class="konto-kopf">
+        <h3 class="agent-name"><%= vertretung.name %></h3>
+        <span class="plakette plakette-gelb"><%= vertretung.gilt %></span>
+      </div>
+      <form method="post" action="<%= it.pfad %>/<%= vertretung.id %>/beenden">
+        <%~ include('knopf', { text: 'Beenden', art: 'sekundaer' }) %>
+      </form>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+  <% if (it.vertretung.kandidaten.length > 0) { %>
+  <form method="post" action="<%= it.pfad %>/erteilen" class="formular">
+    <%~ include('auswahl', { id: 'vertretung-an', name: 'an', label: 'Person', werte: it.vertretung.kandidaten, aktuell: '', alle: 'Bitte wählen' }) %>
+    <%~ include('feld', { id: 'vertretung-bis', name: 'bis', typ: 'date', label: 'Vertretung bis', hilfe: 'Spätestens am ' + it.vertretung.hoechsterTag + '.' }) %>
+    <%~ include('knopf', { text: 'Erteilen' }) %>
+  </form>
+  <% } else { %>
+  <p class="agent-leer">Es gibt zurzeit keine Person, der Sie eine Vertretung erteilen können.</p>
+  <% } %>
+</section>

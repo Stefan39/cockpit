@@ -1,0 +1,5 @@
+<%/*
+  Kern-Widget „KI-Verbrauch" (COPI-259): die Kosten in Euro und die Einsätze heute und in den letzten sieben Tagen
+  (`cockpit.verbrauch_tag`), in derselben Form wie ein Manifest-Widget. Angabe: `zeilen`.
+*/%>
+<%~ include('./widget-modul', { zeilen: it.zeilen }) %>

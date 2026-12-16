@@ -26,7 +26,8 @@ import { zuTunAnsicht } from '../src/posteingang/zu-tun.js';
 import { dashboardAnsicht } from '../src/module/uebersicht-karten.js';
 import type { VerlaufPunkt } from '../src/module/zeitraster.js';
 import { buildApp } from '../src/server/app.js';
-import { navigation, type NavSeite } from '../src/server/navigation.js';
+import type { Zugang } from '../src/auth/berechtigung.js';
+import { navigationFuerZugang, type NavSeite } from '../src/server/navigation.js';
 
 const wurzel = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWS = path.join(wurzel, 'views');
@@ -52,13 +53,27 @@ const POSTEINGANG_BEISPIEL: PosteingangAnsicht = {
   ],
 };
 
-const navBeispiel = (aktuell: NavSeite, abmelden = true) =>
-  navigation(aktuell, { angemeldet: abmelden, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0, ...(abmelden ? { posteingang: POSTEINGANG_BEISPIEL } : {}) });
+const navBeispiel = (aktuell: NavSeite, abmelden = true) => {
+  const zugang: Zugang = {
+    angemeldet: abmelden,
+    rolle: 'betreuer',
+    zweiterFaktorAktiv: true,
+    benutzerId: 'konto-1',
+    navigation: {
+      gruppen: [
+        { kennung: 'betrieb', name: 'Betrieb', offen: true, eintraege: [{ schluessel: 'kern.agenten', modul: 'kern', gruppe: { kennung: 'betrieb', name: 'Betrieb' }, text: 'Agenten', pfad: '/agenten', badge: false }] },
+        { kennung: 'module', name: 'Fachmodule', offen: false, eintraege: [{ schluessel: 'kommunikation.posteingang', modul: 'kommunikation', gruppe: { kennung: 'module', name: 'Fachmodule' }, text: 'Kommunikation', pfad: '/module/kommunikation', badge: true }] },
+      ],
+    },
+    ...(abmelden ? { posteingang: POSTEINGANG_BEISPIEL } : {}),
+  };
+  return navigationFuerZugang(aktuell, zugang);
+};
 
 /** Die Detailseite eines Agenten (COPI-113), Steckbrief in der Betreuersicht: Kennzahlen, Grenzen, Zeitplan, Module, Zuletzt. */
 const AGENT_DETAIL = {
   titel: 'Assistent – Akquise',
-  nav: navBeispiel('agenten'),
+  nav: navBeispiel('betrieb'),
   kennung: 'assistent',
   technik: true,
   initiale: 'S',
@@ -122,60 +137,60 @@ const KENNZAHLEN_KARTE = kennzahlenKarte(
   20,
 );
 
+/** Ein Dashboard-Bereich (COPI-259): Auswahl, „Bearbeiten", „Als Start" und Platzhalter in drei Größen. */
+const DASHBOARD_BEREICH = {
+  titel: 'Mein <Dashboard>',
+  id: 7,
+  widgets: [
+    { src: '/widget/kern.meldungen-letzte?w=1', titel: 'Letzte Meldungen', groesse: '2x1' },
+    { src: '/widget/kern.agenten-status', titel: 'Agenten-Status', groesse: '1x1' },
+    { src: '/widget/lager.uebersicht?w=3', titel: 'Übersicht Lager', groesse: '3x2' },
+  ],
+  auswahl: [
+    { titel: 'Start', href: '/', aktuell: false },
+    { titel: 'Mein <Dashboard>', href: '/dashboard/7', aktuell: true },
+  ],
+  bearbeitenHref: '/dashboard/7/bearbeiten',
+  istStart: false,
+};
+
 const UEBERSICHT_KUNDE = {
   titel: 'Übersicht',
+  stand: 'heute, 16:10',
+  nav: navBeispiel('dashboard'),
+  status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'Die Buchungen sind gerade nicht erreichbar.' },
   sicht: 'kunde',
-  kennzahlenKarten: [KENNZAHLEN_KARTE],
-  kennzahlenStand: 'heute, 16:10',
-  letzteMeldungen: [
-    { titel: 'Die Buchungen sind gerade nicht erreichbar.', farbe: 'rot', zeit: 'vor 1 Min.', meta: 'vor 1 Min. · Buchungs-Agent', intern: false },
-    { titel: 'Reinigungsplan bestätigt.', farbe: 'gruen', zeit: 'vor 3 Std.', meta: 'vor 3 Std. · Reinigung', intern: false },
+  kacheln: [
+    { name: 'Buchungs-Agent', farbe: 'rot', statusWort: 'Störung', text: 'Die Buchungen sind gerade nicht erreichbar.', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false },
+    { name: 'Reinigung', farbe: 'gelb', statusWort: 'Achtung', text: 'Alles läuft.', geprueft: 'vor 3 Tagen geprüft', ueberfaellig: true },
   ],
-  nav: navBeispiel('uebersicht'),
-  uebersicht: {
-    status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'Die Buchungen sind gerade nicht erreichbar.' },
-    kacheln: [
-      { name: 'Buchungs-Agent', farbe: 'rot', statusWort: 'Störung', text: 'Die Buchungen sind gerade nicht erreichbar.', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false },
-      { name: 'Reinigung', farbe: 'gelb', statusWort: 'Achtung', text: 'Alles läuft.', geprueft: 'vor 3 Tagen geprüft', ueberfaellig: true },
-      { name: 'Bereich', farbe: 'gruen', statusWort: 'Läuft', text: 'Alles läuft.', geprueft: 'gerade eben geprüft', ueberfaellig: false },
-    ],
-  },
+  zuTun: [],
+  bereich: DASHBOARD_BEREICH,
 };
 
-/** Dieselbe Übersicht in der Betreuersicht: mit Kennung, Rohbefund und der Angabe, ob der Kunde ihn sieht. */
+/** Die Übersicht des Betreuers: das Start-Dashboard ist der Kern-Standard (keine ID, also kein „Als Start"). */
 const UEBERSICHT_BETREUER = {
   titel: 'Übersicht',
-  sicht: 'betreuer',
-  letzteMeldungen: [{ titel: 'postgres beendet (Exit 137)', farbe: 'rot', zeit: 'vor 1 Min.', meta: 'vor 1 Min. · container', intern: true }],
-  nav: navBeispiel('uebersicht'),
-  uebersicht: {
-    status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'postgres beendet (Exit 137)' },
-    kacheln: [
-      { name: 'container', kennung: 'container', farbe: 'rot', statusWort: 'Störung', text: 'postgres beendet (Exit 137)', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false, kundensichtbar: false, kundenText: undefined },
-      { name: 'Buchungs-Agent', kennung: 'buchung', farbe: 'gruen', statusWort: 'Läuft', text: 'roh', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false, kundensichtbar: true, kundenText: 'Alles läuft.' },
-      { name: 'backup', kennung: 'backup', farbe: 'gelb', statusWort: 'Achtung', text: 'Noch kein Befund gemeldet.', geprueft: 'noch nie geprüft', ueberfaellig: true, kundensichtbar: undefined, kundenText: undefined },
-    ],
-  },
+  nav: navBeispiel('dashboard'),
+  status: { farbe: 'rot', satz: '1 Sache braucht Ihre Aufmerksamkeit', detail: 'postgres beendet (Exit 137)' },
+  bereich: { ...DASHBOARD_BEREICH, titel: 'Übersicht', id: undefined, bearbeitenHref: undefined, istStart: true, auswahl: [{ titel: 'Start', href: '/', aktuell: true }] },
 };
 
-/** Der Leerzustand der Übersicht. */
+/** Der Leerzustand der Übersicht: ohne Datenbank oder ohne Sitzung samt zweitem Faktor gibt es kein Dashboard. */
 const UEBERSICHT_LEER = {
   titel: 'Übersicht',
-  sicht: 'kunde',
-  letzteMeldungen: [],
-  nav: navBeispiel('uebersicht'),
-  uebersicht: { status: { farbe: 'leer', satz: 'Noch keine Meldungen', detail: 'Sobald der Betrieb meldet, erscheint hier der Stand.' }, kacheln: [] },
+  nav: navBeispiel('dashboard'),
+  status: { farbe: 'leer', satz: 'Noch keine Meldungen', detail: 'Sobald der Betrieb meldet, erscheint hier der Stand.' },
 };
 
-/** Das Dashboard der Übersicht (COPI-81), aus der echten reinen Funktion: eine Störung, ein Hinweis, ein grüner Dienst. */
+/**
+ * Die Übersichten der Module (COPI-81, seit COPI-259 Widgets), aus der echten reinen Funktion: eine Störung, ein Hinweis,
+ * ein grüner Dienst; dazu „Zu tun" auf der Übersicht.
+ */
 const DASHBOARD_JETZT = new Date('2026-09-28T08:02:00.000Z');
 const UEBERSICHT_DASHBOARD = {
+  ...UEBERSICHT_BETREUER,
   kennzahlenKarten: [KENNZAHLEN_KARTE, { ...KENNZAHLEN_KARTE, kennung: 'zweites', verfuegbar: false }],
-  titel: 'Übersicht',
-  sicht: 'betreuer',
-  letzteMeldungen: [],
-  nav: navBeispiel('uebersicht'),
-  uebersicht: UEBERSICHT_BETREUER.uebersicht,
   dashboard: dashboardAnsicht(
     [
       {
@@ -287,7 +302,7 @@ const KACHELN_ALLE = kachelnAnsicht('server-zustand', KACHELN_BLOCK, KACHELN_ZEI
 const KACHELN_FILTER = kachelFilterAus({});
 const MODUL_KACHELN = {
   titel: 'Server & Dienste',
-  nav: navBeispiel('module'),
+  nav: navBeispiel('modul'),
   kennung: 'server-zustand',
   versionText: 'Version 1 · eingespielt am 01.09.2026',
   verfuegbar: true,
@@ -308,7 +323,7 @@ const SPERRE_FORMULAR = { bis: '1790000000000', token: 'a'.repeat(43) };
 /** Detailseite mit übernommenem Vorgang (COPI-85): Band mit „Zurückgeben", Marke in der Liste, Hinweis nach der Aktion. */
 const MODUL_DETAIL_GESPERRT = {
   titel: 'Familie Brandt – Buchungsanfrage',
-  nav: navBeispiel('module'),
+  nav: navBeispiel('modul'),
   kennung: 'anfragen',
   id: 'brandt',
   verfuegbar: true,
@@ -336,7 +351,7 @@ const MODUL_DETAIL_FREI = {
 const AGENTEN_KUNDE = {
   titel: 'Agenten',
   sicht: 'kunde',
-  nav: navBeispiel('agenten'),
+  nav: navBeispiel('betrieb'),
   agenten: {
     stand: 'gemeldet vor 5 Minuten',
     karten: [
@@ -350,7 +365,7 @@ const AGENTEN_KUNDE = {
 const AGENTEN_BETREUER = {
   titel: 'Agenten',
   sicht: 'betreuer',
-  nav: navBeispiel('agenten'),
+  nav: navBeispiel('betrieb'),
   agenten: {
     stand: 'gemeldet vor 5 Minuten',
     karten: [
@@ -361,12 +376,12 @@ const AGENTEN_BETREUER = {
 };
 
 /** Kein Inventar gemeldet. */
-const AGENTEN_LEER = { titel: 'Agenten', sicht: 'kunde', nav: navBeispiel('agenten'), agenten: { stand: undefined, karten: [] } };
+const AGENTEN_LEER = { titel: 'Agenten', sicht: 'kunde', nav: navBeispiel('betrieb'), agenten: { stand: undefined, karten: [] } };
 
 /** Die Seite Zeitplan (COPI-38): alle Takte, je Agent unter seiner Rolle. */
 const ZEITPLAN = {
   titel: 'Zeitplan',
-  nav: navBeispiel('zeitplan'),
+  nav: navBeispiel('betrieb'),
   zeitplan: {
     stand: 'gemeldet vor 5 Minuten',
     gruppen: [
@@ -376,10 +391,21 @@ const ZEITPLAN = {
   },
 };
 
+/** Verwaltung → Navigation (COPI-259): zwei Gruppen mit je einem Modul, dazu ein Eingabefehler. */
+const VERWALTUNG_NAVIGATION = {
+  titel: 'Navigation',
+  nav: navBeispiel('verwaltung'),
+  meldung: 'Der Name darf höchstens 30 Zeichen haben.',
+  gruppen: [
+    { kennung: 'betrieb', name: 'Betrieb', offen: true, module: [{ kennung: 'kern', name: 'Kern' }] },
+    { kennung: 'fachlich', name: 'Fachmodule', offen: false, module: [{ kennung: 'lager', name: 'Lager' }] },
+  ],
+};
+
 /** Die Seite Benutzer (COPI-45): ein aktives eigenes Konto, eines mit offener Einrichtung, eine offene Einladung. */
 const BENUTZER = {
   titel: 'Benutzer',
-  nav: navBeispiel('benutzer'),
+  nav: navBeispiel('verwaltung'),
   einladen: true,
   liste: {
     konten: [
@@ -409,12 +435,12 @@ const BENUTZER = {
 };
 
 /** Noch niemand außer … niemandem, keine Einladung, und wer ansieht, darf nicht einladen. */
-const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('benutzer'), einladen: false, liste: { konten: [], einladungen: [] } };
+const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('verwaltung'), einladen: false, liste: { konten: [], einladungen: [] } };
 
 /** Ein Konto bearbeiten (COPI-46): frisch angemeldet, alle vier Aktionen. */
 const BENUTZER_BEARBEITEN = {
   titel: 'Konto bearbeiten',
-  nav: navBeispiel('benutzer'),
+  nav: navBeispiel('verwaltung'),
   pfad: '/benutzer/konto-7',
   konto: BENUTZER.liste.konten[1],
   aktionen: ['name', 'email', 'rolle', 'entfernen', 'zuruecksetzen'],
@@ -422,18 +448,19 @@ const BENUTZER_BEARBEITEN = {
   frisch: true,
   erledigt: 'Der Name ist geändert.',
   offeneAdresse: { email: 'lena.neu@example.org', ablauf: 'läuft ab in 23 Stunden' },
+  eigeneRollen: { zugewiesen: [{ id: 3, name: 'Vertrieb' }], verfuegbar: [{ id: 4, name: 'Einkauf' }] },
 };
 
 /** Es gibt ein Inventar, aber keinen einzigen Takt. */
-const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('zeitplan'), zeitplan: { stand: 'gemeldet vor 5 Minuten', gruppen: [] } };
+const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: 'gemeldet vor 5 Minuten', gruppen: [] } };
 
 /** Kein Inventar gemeldet. */
-const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('zeitplan'), zeitplan: { stand: undefined, gruppen: [] } };
+const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: undefined, gruppen: [] } };
 
-/** Einstellungen (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
-const EINSTELLUNGEN_BETREUER = {
-  titel: 'Einstellungen',
-  nav: navBeispiel('einstellungen'),
+/** Verwaltung → Updates (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
+const UPDATES_BETREUER = {
+  titel: 'Updates',
+  nav: navBeispiel('verwaltung'),
   ansicht: 'Betreuer',
   versionen: {
     sicht: 'betreuer',
@@ -511,30 +538,105 @@ const EINSTELLUNGEN_BETREUER = {
       { bereich: 'module', name: 'Module', modus: 'rueckfrage', text: 'Rückfrage in Slack', herkunft: undefined },
     ],
   },
-  // Web Push eingerichtet, ein Gerät (COPI-59).
+};
+
+/** Verwaltung → Updates, Kundensicht: ein Satz je Bereich. */
+const UPDATES_KUNDE = {
+  titel: 'Updates',
+  nav: navBeispiel('verwaltung'),
+  ansicht: 'Betriebs-Admin',
+  versionen: { sicht: 'kunde', bereiche: [{ name: 'Cockpit', satz: 'Aktuell.' }] },
+  antrag: { moeglich: false },
+};
+
+/** Mein Konto: Push eingerichtet mit einem Gerät (COPI-59) und die Zusammenfassung der zweiten Faktoren (COPI-94). */
+const KONTO = {
+  titel: 'Mein Konto',
+  nav: navBeispiel('konto'),
+  ansicht: 'Betreuer',
   push: {
     eingerichtet: true,
     oeffentlich: 'B'.repeat(87),
     geraete: [{ id: 3, name: 'Chrome, Edge oder Android', seit: '10:15', erreicht: 'noch nie erreicht' }],
     hinweis: undefined,
   },
+  sicherheit: { plakette: '2 Passkeys', passkeys: 'iPhone, Mac', totp: 'eingerichtet', ersatzcodes: 8 },
+  wege: {
+    zeilen: [
+      { schluessel: 'kern.update-verfuegbar', name: 'Update verfügbar', mail: 'waehlbar', mailAn: true, pushAn: false },
+      { schluessel: 'kern.anmeldung-neu', name: 'Neue Anmeldung', mail: 'fest', mailAn: false, pushAn: true },
+    ],
+    mailMoeglich: true,
+    pushMoeglich: true,
+    hinweis: 'Ihre Auswahl ist gespeichert.',
+    fehler: undefined,
+  },
 };
 
-/** Einstellungen, Kundensicht: ein Satz je Bereich. */
-const EINSTELLUNGEN_KUNDE = {
-  titel: 'Einstellungen',
-  nav: navBeispiel('einstellungen'),
+/** Mein Konto ohne VAPID-Paar (COPI-59) und ohne Anmeldung (keine Zusammenfassung). */
+const KONTO_OHNE_PUSH = { titel: 'Mein Konto', nav: navBeispiel('konto'), push: { eingerichtet: false, oeffentlich: undefined, geraete: [], hinweis: undefined } };
+
+/** Verwaltung → Erscheinungsbild (COPI-101) mit einem eigenen Symbol. */
+const ERSCHEINUNGSBILD = {
+  titel: 'Erscheinungsbild',
+  nav: navBeispiel('verwaltung'),
+  ansicht: 'Betreuer',
+  erscheinungsbild: { hash: 'abcdef123456', eigenes: { seit: 'heute 10:15', von: 'Stefan' }, hinweis: 'Das neue Symbol ist gespeichert.' },
+};
+
+/** Verwaltung → Betreuung (COPI-134): ein Modul je Stufe, mit Formular. */
+/** Zwei Zeilen der Betreuer-Personen (COPI-259): der Hauptbetreuer und eine weitere Person mit Ablauf. */
+const BETREUER_PERSONEN = [
+  { id: 'haupt-1', name: 'Hanna', email: 'hanna@example.org', art: 'Hauptbetreuer', stand: { text: 'aktiv', farbe: 'gruen' }, gilt: '', selbst: true, sperrbar: false },
+  { id: 'weitere-1', name: 'Wim', email: 'wim@example.org', art: 'Weitere Betreuer-Person', stand: { text: 'aktiv', farbe: 'gruen' }, gilt: 'bis 31.12.2026', selbst: false, sperrbar: true },
+  { id: 'weitere-2', name: 'Willa', email: 'willa@example.org', art: 'Weitere Betreuer-Person', stand: { text: 'gesperrt', farbe: 'rot' }, gilt: 'unbefristet', selbst: false, sperrbar: false },
+];
+
+const BETREUUNG = {
+  titel: 'Betreuung',
+  nav: navBeispiel('verwaltung'),
   ansicht: 'Betriebs-Admin',
-  versionen: { sicht: 'kunde', bereiche: [{ name: 'Cockpit', satz: 'Aktuell.' }] },
-  antrag: { moeglich: false },
-  // Ohne VAPID-Paar auf der Instanz (COPI-59).
-  push: { eingerichtet: false, oeffentlich: undefined, geraete: [], hinweis: undefined },
+  betreuerPersonen: {
+    hinweis: { art: 'ok', text: 'Die Person ist gesperrt.' },
+    personen: BETREUER_PERSONEN,
+    vertretung: {
+      hinweis: { art: 'ok', text: 'Die Vertretung ist erteilt.' },
+      aktive: [{ id: 7, name: 'Wim', gilt: 'bis 10.01.2027' }],
+      kandidaten: [{ wert: 'haupt-1', text: 'Hanna' }],
+      hoechsterTag: '2027-01-14',
+      hoechstensTage: 30,
+    },
+  },
+  betreuerZugriff: {
+    aendern: true,
+    hinweis: { art: 'ok', text: 'Gespeichert. Der Betreuer sieht das Modul ab sofort so.' },
+    stufen: [
+      { wert: 'aus', text: 'Aus' },
+      { wert: 'lesen', text: 'Lesen' },
+      { wert: 'entscheiden', text: 'Entscheiden' },
+    ],
+    module: [
+      { kennung: 'lager', name: 'Lager', stufe: 'aus', text: 'Aus', herkunft: undefined },
+      { kennung: 'buero', name: 'Büro', stufe: 'lesen', text: 'Lesen', herkunft: 'von Anna, heute 18:10' },
+      { kennung: 'werkstatt', name: 'Werkstatt', stufe: 'entscheiden', text: 'Entscheiden', herkunft: 'per Server-Kommando, heute 09:00' },
+    ],
+  },
+};
+
+/** Verwaltung (Übersicht): beide Bereiche. */
+const VERWALTUNG = {
+  titel: 'Verwaltung',
+  nav: navBeispiel('verwaltung'),
+  bereiche: [
+    { kennung: 'system', name: 'System', eintraege: [{ href: '/verwaltung/system/updates', text: 'Updates', symbol: 'update' }] },
+    { kennung: 'betrieb', name: 'Betrieb und Daten', eintraege: [{ href: '/benutzer', text: 'Benutzer', symbol: 'personen' }] },
+  ],
 };
 
 /** Die Bestätigung des Update-Antrags (COPI-40): beide Digests vollständig, dazu die signierte Bestätigung. */
 const UPDATE_BESTAETIGEN = {
   titel: 'Update beantragen',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   vorher: `sha256:${'9f'.repeat(32)}`,
   ziel: `sha256:${'e7'.repeat(32)}`,
   bis: '1790000000000',
@@ -544,7 +646,7 @@ const UPDATE_BESTAETIGEN = {
 /** Die Bestätigung vor „Direkt installieren" (COPI-141). */
 const FREIGABE_BESTAETIGEN = {
   titel: 'Direkt installieren',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   bereich: 'module',
   name: 'Module',
 };
@@ -552,7 +654,7 @@ const FREIGABE_BESTAETIGEN = {
 /** Die Bestätigung eines Modul-Antrags (COPI-106): Herkunft davor und Ziel-Commit, dazu die signierte Bestätigung. */
 const MODUL_UPDATE_BESTAETIGEN = {
   titel: 'Modul-Update beantragen',
-  nav: navBeispiel('einstellungen'),
+  nav: navBeispiel('konto'),
   modul: { kennung: 'kommunikation', name: 'Kommunikation', version: 4 },
   vorher: 'bibliothek@3f2a9c1:agents/assistent.yaml',
   ziel: '8d41e07',
@@ -563,7 +665,7 @@ const MODUL_UPDATE_BESTAETIGEN = {
 /** Die Warnseite vor einem Anhang (COPI-110), im Zweig mit starker Warnung, Pflicht-Haken und Hinweis. */
 const MODUL_ANHANG = {
   titel: 'Anhang herunterladen',
-  nav: navBeispiel('module'),
+  nav: navBeispiel('modul'),
   unterzeile: 'Kommunikation · Relaunch unserer Website',
   zurueck: { href: '/module/kommunikation/1', ziel: 'Vorgang' },
   hinweis: 'Die Bestätigung war abgelaufen.',
@@ -583,11 +685,85 @@ const MODUL_ANHANG = {
 const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'agenten.eta': AGENTEN_KUNDE,
   'agent-detail.eta': AGENT_DETAIL,
+  'verwaltung-system-betriebs-admins.eta': {
+    titel: 'Betriebs-Admins',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/betriebs-admins',
+    frisch: true,
+    einladen: true,
+    konten: [
+      {
+        id: 'konto-3',
+        name: 'Lena',
+        email: 'lena@example.org',
+        rolle: 'Betriebs-Admin',
+        stand: { text: 'aktiv', farbe: 'gruen', hinweis: undefined },
+        faktor: 'Authenticator-App',
+        angelegt: 'vor 3 Wochen',
+        zuletzt: 'gestern',
+        selbst: false,
+        bearbeiten: undefined,
+      },
+    ],
+  },
+  'verwaltung-system-rollen.eta': {
+    titel: 'Rollen',
+    nav: navBeispiel('verwaltung'),
+    rollen: [{ id: 3, name: 'Vertrieb', rechte: 2, module: 1 }],
+    grundrollen: [
+      { wert: 'grundrolle:betriebs_admin', name: 'Betriebs-Admin' },
+      { wert: 'grundrolle:betrieb_mitarbeiter', name: 'Mitarbeiter' },
+    ],
+  },
+  'verwaltung-system-rolle.eta': {
+    titel: 'Rolle bearbeiten',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/rollen/3',
+    rolle: { id: 3, name: 'Vertrieb' },
+    aenderbar: true,
+    meldung: 'Die Rolle enthält ein Recht, das Sie selbst nicht haben. Es wurde nichts gespeichert.',
+    kern: [{ wert: 'einladen', name: 'Mitarbeiter einladen', gewaehlt: true }],
+    module: [{ kennung: 'akquise', name: 'Akquise', gewaehlt: true, rechte: [{ wert: 'akquise.lesen', name: 'Lesen', gewaehlt: false }] }],
+  },
+  'einrichtung.eta': {
+    titel: 'Ersteinrichtung',
+    nav: navBeispiel('dashboard'),
+    pfad: '/einrichtung',
+    pflichtZahl: 2,
+    pflichtErledigt: 1,
+    offen: true,
+    meldung: { art: 'ok', text: 'Die Testmail ist abgeschickt.' },
+    schritte: [
+      { schritt: 'domain', titel: 'Domain bestätigen', pflicht: true, zustand: 'offen', zustandText: 'Offen', text: 'Die Instanz ist auf cockpit.example.org festgelegt.', warnung: 'Die Adresse in der Adressleiste ist nicht die der Instanz.', testmail: false, bestaetigen: true, ueberspringen: false },
+      { schritt: 'passkey', titel: 'Passkey einrichten', pflicht: false, zustand: 'offen', zustandText: 'Offen', text: 'Ein Passkey ersetzt den Code.', link: { href: '/konto', text: 'Mein Konto öffnen' }, testmail: false, bestaetigen: false, ueberspringen: true },
+      { schritt: 'smtp', titel: 'SMTP-Testmail senden', pflicht: true, zustand: 'offen', zustandText: 'Offen', text: 'Das Cockpit schickt eine Testmail.', testmail: true, bestaetigen: false, ueberspringen: false },
+      { schritt: 'ki-system', titel: 'KI-System prüfen', pflicht: false, zustand: 'erledigt', zustandText: 'Erledigt', text: 'Der Koordinator-Agent ist angebunden.', testmail: false, bestaetigen: false, ueberspringen: false },
+      { schritt: 'kanaele', titel: 'Kanäle einrichten', pflicht: false, zustand: 'nicht-moeglich', zustandText: 'Nicht möglich', text: 'Kanäle sind Ziele.', testmail: false, bestaetigen: false, ueberspringen: false },
+    ],
+  },
+  'verwaltung-system-kanaele.eta': {
+    titel: 'Kanäle',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/kanaele',
+    mail: { eingerichtet: true },
+    tresorDa: false,
+    arten: [
+      { wert: 'mail', name: 'Mail', gesperrt: false },
+      { wert: 'slack', name: 'Slack', gesperrt: true },
+    ],
+    kanaele: [{ id: 3, art: 'mail', artName: 'Mail', name: 'Postfach', ziel: 'team@example.org', zielName: 'Adresse', geheimnisHinterlegt: false }],
+    regeln: {
+      kanaele: [{ id: 3, name: 'Postfach' }],
+      zeilen: [{ schluessel: 'kern.update-verfuegbar', name: 'Update verfügbar', zellen: [{ kanalId: 3, kanalName: 'Postfach', an: true }] }],
+    },
+    meldung: { art: 'ok', text: 'Der Kanal ist angelegt.' },
+    eingabe: { art: 'mail', name: 'Postfach', ziel: 'team@example.org' },
+  },
   'benutzer.eta': BENUTZER,
   'benutzer-bearbeiten.eta': BENUTZER_BEARBEITEN,
   'benutzer-bestaetigen.eta': {
     titel: 'Bitte bestätigen',
-    nav: navBeispiel('benutzer'),
+    nav: navBeispiel('verwaltung'),
     pfad: '/benutzer/konto-7',
     aktion: 'rolle',
     wert: 'betriebs_admin',
@@ -598,7 +774,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'benutzer-zurueckgesetzt.eta': {
     titel: 'Zweiter Faktor zurückgesetzt',
-    nav: navBeispiel('benutzer'),
+    nav: navBeispiel('verwaltung'),
     pfad: '/benutzer/konto-7',
     name: 'Lena',
     link: `https://fewotest.example.com/zugang-wiederherstellen/${'B'.repeat(43)}`,
@@ -606,12 +782,12 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'email-bestaetigen.eta': { titel: 'E-Mail-Adresse bestätigen', token: 'A'.repeat(43), email: 'lena.neu@example.org', fehler: 'Diese Adresse gehört inzwischen zu einem anderen Konto.' },
   'email-bestaetigt.eta': { titel: 'E-Mail-Adresse bestätigen', email: 'lena.neu@example.org' },
-  'benutzer-hinweis.eta': { titel: 'Nicht geändert', nav: navBeispiel('benutzer'), text: 'Es wurde nichts geändert.', zurueck: '/benutzer/konto-7' },
+  'benutzer-hinweis.eta': { titel: 'Nicht geändert', nav: navBeispiel('verwaltung'), text: 'Es wurde nichts geändert.', zurueck: '/benutzer/konto-7' },
   'anmelden.eta': { titel: 'Anmelden', fehler: 'Anmeldung nicht möglich.' },
   'anmelden-code.eta': { titel: 'Zweiter Faktor', fehler: 'Code falsch.', passkeyAngeboten: true },
   'einladung.eta': {
     titel: 'Nutzer einladen',
-    nav: navBeispiel('einladung'),
+    nav: navBeispiel('verwaltung'),
     fehler: 'Adresse ungültig.',
     erfolgFuer: 'kunde@example.org',
     erfolgRolle: 'Betriebs-Admin',
@@ -630,7 +806,21 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     token: 'beispiel-token',
   },
   'einladung-fehler.eta': { titel: 'Einrichtung fehlgeschlagen' },
-  'einstellungen.eta': EINSTELLUNGEN_BETREUER,
+  'konto.eta': KONTO,
+  'verwaltung.eta': VERWALTUNG,
+  'verwaltung-betrieb-betreuung.eta': BETREUUNG,
+  'verwaltung-system-betreuung.eta': {
+    titel: 'Betreuer-Personen',
+    nav: navBeispiel('verwaltung'),
+    personen: BETREUER_PERSONEN,
+    einladen: true,
+    hinweis: { art: 'ok', text: 'Die Einladung ist verschickt.' },
+    pfad: '/verwaltung/system/betreuung',
+    gueltigStunden: 3,
+  },
+  'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
+  'verwaltung-system-updates.eta': UPDATES_BETREUER,
+  'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
   'erststart.eta': {
     titel: 'Cockpit einrichten',
     fehler: 'Passwort zu kurz.',
@@ -652,11 +842,26 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
       { titel: 'postgres beendet', farbe: 'rot', zeit: 'vor 3 Min.', meta: 'vor 3 Min. · container', intern: true },
     ],
   },
-  'mehr.eta': { titel: 'Mehr', nav: navBeispiel('mehr') },
+  // Benachrichtigungen (COPI-259)
+  'benachrichtigungen.eta': {
+    titel: 'Benachrichtigungen',
+    nav: navBeispiel('benachrichtigungen'),
+    filter: { art: 'meldung', quelle: '', modul: 'kommunikation', status: 'ungelesen', von: '2026-12-01', bis: '' },
+    arten: [{ wert: 'nachricht', text: 'Nachrichten' }, { wert: 'meldung', text: 'Meldungen' }],
+    quellen: [{ wert: 'agent', text: 'Chat' }, { wert: 'kern', text: 'Meldungen' }, { wert: 'modul', text: 'Postfächer der Module' }],
+    status: [{ wert: 'gelesen', text: 'Gelesen' }, { wert: 'ungelesen', text: 'Ungelesen' }],
+    module: [{ wert: 'kommunikation', text: 'Kommunikation' }],
+    gefiltert: true,
+    eintraege: [
+      { titel: 'Zertifikate: Läuft ab.', herkunft: 'Meldung', art: 'Meldung', zeit: 'vor 3 Min.', ungelesen: true, href: '/meldungen' },
+      { titel: 'Kommunikation: Anfrage', herkunft: 'Kommunikation', art: 'Nachricht', zeit: 'gestern, 09:12', ungelesen: false, href: '/module/kommunikation/m1?von=nachrichten' },
+    ],
+    stand: 'heute, 09:50',
+  },
   // Freigabe-Inbox (COPI-139)
   'freigaben.eta': {
     titel: 'Freigaben',
-    nav: navBeispiel('freigaben'),
+    nav: navBeispiel('betrieb'),
     stand: 'heute, 09:50',
     hinweis: undefined,
     kennzahlen: [
@@ -668,7 +873,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'freigabe-detail.eta': {
     titel: 'Freigabe',
-    nav: navBeispiel('freigaben'),
+    nav: navBeispiel('betrieb'),
     zurueck: { href: '/freigaben', ziel: 'Freigaben' },
     hinweis: undefined,
     detail: {
@@ -680,7 +885,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'module.eta': {
     titel: 'Module',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     module: [
       { kennung: 'buchungen', menuename: 'Buchungen', version: 2 },
       { kennung: 'server-zustand', menuename: 'Server & Dienste', version: 1 },
@@ -688,7 +893,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'modul.eta': {
     titel: 'Buchungen',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     kennung: 'buchungen',
     verfuegbar: true,
     zeilen: [
@@ -698,7 +903,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'modul-kennzahlen.eta': {
     titel: 'KI-Verbrauch',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     versionText: 'Version 1 · eingespielt am 30.09.2026',
     stand: 'heute, 16:10',
     krume: [{ text: 'Module', href: '/module' }],
@@ -729,7 +934,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'modul-detail.eta': {
     titel: 'Familie Brandt',
-    nav: navBeispiel('module'),
+    nav: navBeispiel('modul'),
     kennung: 'buchungen',
     id: '1',
     verfuegbar: true,
@@ -790,12 +995,12 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'modul-update-bestaetigen.eta': MODUL_UPDATE_BESTAETIGEN,
   'freigabe-bestaetigen.eta': FREIGABE_BESTAETIGEN,
   'modul-anhang.eta': MODUL_ANHANG,
-  'update-hinweis.eta': { titel: 'Nicht erlaubt', nav: navBeispiel('einstellungen'), text: 'Diese Aktion ist für dieses Konto nicht erlaubt.' },
+  'update-hinweis.eta': { titel: 'Nicht erlaubt', nav: navBeispiel('konto'), text: 'Diese Aktion ist für dieses Konto nicht erlaubt.' },
   'passkey-fertig.eta': { titel: 'Passkey eingerichtet', ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
   // Anmeldung & Sicherheit (COPI-94).
   'sicherheit.eta': {
     titel: 'Anmeldung & Sicherheit',
-    nav: navBeispiel('sicherheit'),
+    nav: navBeispiel('konto'),
     bestaetigt: 'Bestätigt mit einem Ersatzcode. Änderungen sind bis 14:42 Uhr möglich, danach fragt das Cockpit erneut.',
     hinweis: 'Passkey hinzugefügt. An Ihre E-Mail-Adresse ging ein Hinweis.',
     passkeys: [
@@ -810,16 +1015,16 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'sicherheit-bestaetigen.eta': {
     titel: 'Bestätigen',
-    nav: navBeispiel('sicherheit'),
+    nav: navBeispiel('konto'),
     weiter: '/sicherheit/passkey',
     anlass: 'Sie möchten einen Passkey hinzufügen.',
     passkeyMoeglich: true,
     fehler: 'Die Bestätigung ist nicht gelungen.',
   },
-  'sicherheit-passkey.eta': { titel: 'Passkey hinzufügen', nav: navBeispiel('sicherheit'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Der Passkey konnte nicht angelegt werden.' },
+  'sicherheit-passkey.eta': { titel: 'Passkey hinzufügen', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Der Passkey konnte nicht angelegt werden.' },
   'sicherheit-frage.eta': {
     titel: 'Entfernen',
-    nav: navBeispiel('sicherheit'),
+    nav: navBeispiel('konto'),
     bestaetigt: 'Bestätigt mit einem Passkey.',
     frage: 'Passkey „iMac“ entfernen?',
     saetze: ['Danach meldet sich dieses Gerät nicht mehr mit diesem Passkey an.'],
@@ -827,9 +1032,40 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     knopf: 'Entfernen',
     gefahr: true,
   },
-  'sicherheit-codes.eta': { titel: 'Neue Ersatzcodes', nav: navBeispiel('sicherheit'), ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
-  'sicherheit-totp.eta': { titel: 'Authenticator-App einrichten', nav: navBeispiel('sicherheit'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Das Passwort ist nicht korrekt.' },
+  'sicherheit-codes.eta': { titel: 'Neue Ersatzcodes', nav: navBeispiel('konto'), ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
+  'sicherheit-totp.eta': { titel: 'Authenticator-App einrichten', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Das Passwort ist nicht korrekt.' },
   'uebersicht.eta': UEBERSICHT_KUNDE,
+  // Dashboards (COPI-259)
+  'dashboard.eta': { titel: 'Mein Dashboard', nav: navBeispiel('dashboard'), bereich: DASHBOARD_BEREICH, meldung: 'Der Titel braucht 1 bis 60 Zeichen.' },
+  'dashboard-bearbeiten.eta': {
+    titel: 'Dashboard bearbeiten',
+    nav: navBeispiel('dashboard'),
+    dashboard: { id: 7, titel: 'Mein <Dashboard>', art: 'eigenes', rolle: undefined, geteiltMit: ['betrieb_mitarbeiter'] },
+    zurueck: { href: '/dashboard/7', ziel: 'Mein <Dashboard>' },
+    widgets: [
+      { id: 1, titel: 'Letzte Meldungen', groesse: '2x1', position: 0, groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'] },
+      { id: 2, titel: 'Agenten-Status', groesse: '1x1', position: 1, groessen: ['1x1', '2x1'] },
+    ],
+    katalog: [
+      { titel: 'Kern', eintraege: [{ schluessel: 'kern.meldungen-letzte', titel: 'Letzte Meldungen' }] },
+      { titel: 'Module', eintraege: [{ schluessel: 'lager.uebersicht', titel: 'Übersicht <Lager>' }] },
+    ],
+    groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'],
+    rollen: [
+      { wert: 'betreuer', name: 'Betreuer' },
+      { wert: 'betrieb_mitarbeiter', name: 'Mitarbeiter' },
+    ],
+    meldung: 'Diese Größe gibt es für das Widget nicht.',
+  },
+  'verwaltung-dashboards.eta': {
+    titel: 'Dashboards',
+    nav: navBeispiel('verwaltung'),
+    rollen: [
+      { wert: 'betreuer', name: 'Betreuer', dashboard: undefined },
+      { wert: 'betrieb_mitarbeiter', name: 'Mitarbeiter', dashboard: { titel: 'Dashboard <Mitarbeiter>', href: '/dashboard/3/bearbeiten', widgets: 2 } },
+    ],
+    meldung: 'Für die Rolle „Mitarbeiter“ gibt es schon ein Dashboard.',
+  },
   'zeitplan.eta': ZEITPLAN,
   'zugang-wiederherstellen.eta': {
     titel: 'Zugang wiederherstellen',
@@ -926,10 +1162,18 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
   });
 
+  it('zeichnet den Hinweispunkt an „Verwaltung" nur bei installierbarem Update', async () => {
+    const mit = navigationFuerZugang('dashboard', { angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: 'konto-1', updateInstallierbar: true });
+    const ohne = navigationFuerZugang('dashboard', { angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: 'konto-1' });
+
+    expect(await app.render('uebersicht.eta', { ...UEBERSICHT_LEER, nav: mit })).toContain('<span class="nav-punkt"><span class="sr-only">, Update verfügbar</span></span>');
+    expect(await app.render('uebersicht.eta', { ...UEBERSICHT_LEER, nav: ohne })).not.toContain('nav-punkt');
+  });
+
   it.each([
     ['Betreuersicht', UEBERSICHT_BETREUER],
     ['Leerzustand', UEBERSICHT_LEER],
-    ['Dashboard (COPI-81)', UEBERSICHT_DASHBOARD],
+    ['mit „Zu tun" (COPI-122)', UEBERSICHT_DASHBOARD],
   ])('uebersicht.eta rendert auch als %s mit dem Layout, ohne Inline-Stil und ohne Skript', async (_name, daten) => {
     const html = await app.render('uebersicht.eta', daten);
 
@@ -979,8 +1223,40 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     expect(html).not.toContain('Buchungs-Agent');
   });
 
-  it('uebersicht.eta zeigt die Marke auf der übernommenen Dashboard-Karte, nur dort (COPI-85)', async () => {
-    const html = await app.render('uebersicht.eta', UEBERSICHT_DASHBOARD);
+  /** Ein Widget-Fragment (COPI-259) im Rahmen `partials/widget.eta`, wie `GET /widget/:schluessel` es rendert. */
+  const widgetFragment = (vorlage: string, daten: Record<string, unknown>) =>
+    app.render('partials/widget.eta', { schluessel: 'modul.uebersicht', titel: 'Modul', id: undefined, groesse: '2x1', fehler: false, vorlage, daten });
+
+  it.each([
+    ['dashboard-bereich', { abschnitt: UEBERSICHT_DASHBOARD.dashboard.abschnitte[0], eigenerKopf: true }],
+    ['team-liste', { liste: UEBERSICHT_DASHBOARD.dashboard.listen[0], eigenerKopf: true }],
+    ['kennzahlen-karte', { karte: KENNZAHLEN_KARTE, stand: 'heute, 16:10', eigenerKopf: true }],
+  ])('die Übersicht eines Moduls rendert als Widget %s ohne Inline-Stil und ohne Skript (COPI-81/98)', async (vorlage, daten) => {
+    const html = await widgetFragment(vorlage, daten);
+
+    expect(html).toContain('data-widget="modul.uebersicht"');
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+    expect(html).not.toMatch(/<script/i);
+  });
+
+  it('Zustand und Woche rendern als Widget ohne Inline-Stil und ohne Skript, jede id mit dem Präfix des Rahmens (Punkt 48)', async () => {
+    const dashboard = UEBERSICHT_DASHBOARD.dashboard;
+    const kacheln = [{ name: 'Server', farbe: 'gelb', statusWort: 'Achtung', text: 'Platte zu 85 % voll', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false, kennung: 'server', kundensichtbar: false, kundenText: undefined }];
+    const zustand = await widgetFragment('widget-zustand', { zustand: dashboard.zustand, verfuegbarkeit: dashboard.kennzahlen, status: UEBERSICHT_BETREUER.status, sicht: 'betreuer', kacheln });
+    const woche = await widgetFragment('widget-woche', { woche: dashboard.woche, eigenerKopf: true });
+
+    for (const html of [zustand, woche]) {
+      expect(html).not.toMatch(/\sstyle\s*=/i);
+      expect(html).not.toMatch(/<script/i);
+    }
+    expect(zustand).toContain('id="widget-modul.uebersicht-status-satz"');
+    expect(zustand).toContain('Platte zu 85 % voll');
+    expect(zustand).toContain('aria-label="Alle Dienste, letzte 24 Stunden');
+    expect(woche).toContain('aria-labelledby="widget-modul.uebersicht-woche-titel"');
+  });
+
+  it('das Widget der Modulübersicht zeigt die Marke auf der übernommenen Karte, nur dort (COPI-85)', async () => {
+    const html = await widgetFragment('dashboard-bereich', { abschnitt: UEBERSICHT_DASHBOARD.dashboard.abschnitte[0], eigenerKopf: true });
 
     expect((html.match(/class="sperr-marke"/g) ?? []).length).toBe(1);
     expect(html).toMatch(/<\/svg>\s*übernommen · Stefan<\/span>/);
@@ -1031,7 +1307,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       const angemeldet = 'nav' in (DATEN[datei] ?? {});
 
       expect(html, datei).toContain(`<main id="inhalt" class="${angemeldet ? 'app-inhalt' : 'karte'}">`);
-      expect(html.includes('<aside class="rahmen">'), datei).toBe(angemeldet);
+      expect(html.includes('<aside id="schublade" class="schublade" aria-label="Navigation">'), datei).toBe(angemeldet);
+      expect(/<a href="#schublade" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade"/.test(html), `${datei}: Menüknopf`).toBe(angemeldet);
+      expect(html.includes('<details class="posteingang" data-posteingang>'), `${datei}: Glocke`).toBe(angemeldet);
     }
   });
 
@@ -1156,9 +1434,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
   });
 
-  describe('Einstellungen (COPI-39)', () => {
+  describe('Verwaltung → Updates (COPI-39)', () => {
     it('zeigt in der Kundensicht nur den Satz: kein Digest, keine Version, keine Marke „Nur Betreuer"', async () => {
-      const html = await app.render('einstellungen.eta', EINSTELLUNGEN_KUNDE);
+      const html = await app.render('verwaltung-system-updates.eta', UPDATES_KUNDE);
 
       expect(html).toContain('<p class="bereich-satz">Aktuell.</p>');
       expect(html).toContain('Ansicht: Betriebs-Admin');
@@ -1168,7 +1446,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('zeigt in der Betreuersicht Marke, Werte und eine ausbleibende Wache in Warnfarbe', async () => {
-      const html = await app.render('einstellungen.eta', EINSTELLUNGEN_BETREUER);
+      const html = await app.render('verwaltung-system-updates.eta', UPDATES_BETREUER);
 
       expect(html).toContain('<span class="nur-betreuer">Nur Betreuer</span>');
       expect(html).toContain('<span class="plakette plakette-gelb">Update verfügbar</span>');
@@ -1178,8 +1456,8 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('bietet dem Betreuer den Antrag an: Feld mit der falschen Eingabe (maskiert), Fehler, Knopf wie im Prototyp', async () => {
-      const html = await app.render('einstellungen.eta', {
-        ...EINSTELLUNGEN_BETREUER,
+      const html = await app.render('verwaltung-system-updates.eta', {
+        ...UPDATES_BETREUER,
         antrag: { moeglich: true, fehler: 'Bitte den vollständigen Digest angeben.', eingabe: '"><img src=x>' },
       });
 
@@ -1194,11 +1472,11 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     describe('Update mit einem Klick (COPI-140)', () => {
       const ZEILE = 'Update verfügbar: 1.5.0 · <b>neu</b> · seit 12.10.2026';
       const mitUpdate = {
-        ...EINSTELLUNGEN_BETREUER,
+        ...UPDATES_BETREUER,
         versionen: {
-          ...EINSTELLUNGEN_BETREUER.versionen,
-          bereiche: [{ ...EINSTELLUNGEN_BETREUER.versionen.bereiche[0], update: { zeile: ZEILE, ziel: `sha256:${'ab'.repeat(32)}` } }],
-          module: [{ ...EINSTELLUNGEN_BETREUER.versionen.module[0], update: { zeile: 'Update verfügbar: 8d41e07 · seit 13.10.2026', ziel: '8d41e07'.padEnd(40, '0') } }],
+          ...UPDATES_BETREUER.versionen,
+          bereiche: [{ ...UPDATES_BETREUER.versionen.bereiche[0], update: { zeile: ZEILE, ziel: `sha256:${'ab'.repeat(32)}` } }],
+          module: [{ ...UPDATES_BETREUER.versionen.module[0], update: { zeile: 'Update verfügbar: 8d41e07 · seit 13.10.2026', ziel: '8d41e07'.padEnd(40, '0') } }],
         },
         antrag: { moeglich: true },
       };
@@ -1209,7 +1487,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       }
 
       it('zeigt das gemeldete Ziel mit „Update installieren": das Formular trägt nur quelle=wache, nie ein Ziel', async () => {
-        const html = await app.render('einstellungen.eta', mitUpdate);
+        const html = await app.render('verwaltung-system-updates.eta', mitUpdate);
         const [cockpit, modul] = angebote(html);
 
         expect(cockpit).toContain('Update verfügbar: 1.5.0 · &lt;b&gt;neu&lt;/b&gt; · seit 12.10.2026');
@@ -1224,7 +1502,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       });
 
       it('klappt den Notweg „Bestimmten Stand wählen" ohne falsche Eingabe ein', async () => {
-        const html = await app.render('einstellungen.eta', mitUpdate);
+        const html = await app.render('verwaltung-system-updates.eta', mitUpdate);
 
         expect(html).toContain('<details class="notweg">');
         expect(html).not.toContain('<details class="notweg" open>');
@@ -1232,7 +1510,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       });
 
       it('bietet ohne gemeldetes Ziel keinen Knopf an, nur den Notweg', async () => {
-        const html = await app.render('einstellungen.eta', { ...EINSTELLUNGEN_BETREUER, antrag: { moeglich: true } });
+        const html = await app.render('verwaltung-system-updates.eta', { ...UPDATES_BETREUER, antrag: { moeglich: true } });
 
         expect(angebote(html)).toEqual([]);
         expect(html).not.toContain('Update installieren');
@@ -1240,24 +1518,13 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       });
 
       it('verweist bei einer Herkunft außerhalb von module/ auf die Server-Konsole: kein Knopf, kein Feld', async () => {
-        const modul = { ...EINSTELLUNGEN_BETREUER.versionen.module[0], antrag: { art: 'nur-konsole' }, letzterAntrag: undefined };
+        const modul = { ...UPDATES_BETREUER.versionen.module[0], antrag: { art: 'nur-konsole' }, letzterAntrag: undefined };
         const html = await app.render('partials/modul-version', { modul, antrag: { moeglich: true } });
 
         expect(html).toContain('Herkunft nicht unter module/: Update nur per Server-Konsole');
         expect(html).toContain('einspielen kommunikation &lt;commit&gt;');
         expect(html).not.toContain('Update installieren');
         expect(html).not.toContain('name="ziel"');
-      });
-
-      it('setzt den Hinweispunkt an „Mehr" und „Einstellungen", mit Klartext — ohne Update keinen', async () => {
-        const rechte = { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 0 };
-        const mit = await app.render('mehr.eta', { titel: 'Mehr', nav: navigation('mehr', { ...rechte, updateInstallierbar: true }) });
-        const ohne = await app.render('mehr.eta', { titel: 'Mehr', nav: navigation('mehr', rechte) });
-
-        // Rahmen: „Mehr" (Tab-Leiste) und „Einstellungen" (Verwaltung); dazu die Liste der Mehr-Seite.
-        expect(mit.match(/class="nav-punkt"/g)).toHaveLength(3);
-        expect(mit).toContain('<span class="sr-only">, Update verfügbar</span>');
-        expect(ohne).not.toContain('nav-punkt');
       });
     });
 
@@ -1266,9 +1533,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       ['mit wartendem Antrag', { art: 'zurueckziehen', id: 7, satz: 'Antrag Nr. 7 wartet auf die Freigabe.' }, 'Antrag zurückziehen'],
       ['mit freigegebenem Antrag', { art: 'unterwegs', satz: 'Antrag Nr. 7 ist freigegeben.' }, 'Antrag Nr. 7 ist freigegeben.'],
     ])('zeigt dem Betreuer %s kein Formular für einen neuen Antrag', async (_name, antrag, text) => {
-      const [bereich] = EINSTELLUNGEN_BETREUER.versionen.bereiche;
-      const html = await app.render('einstellungen.eta', {
-        ...EINSTELLUNGEN_BETREUER,
+      const [bereich] = UPDATES_BETREUER.versionen.bereiche;
+      const html = await app.render('verwaltung-system-updates.eta', {
+        ...UPDATES_BETREUER,
         versionen: { sicht: 'betreuer', bereiche: [{ ...bereich, antrag }] },
         antrag: { moeglich: true, hinweis: 'Antrag gestellt.' },
       });
@@ -1279,21 +1546,26 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('zeigt ohne das Recht zum Antrag keinen Antrag, auch nicht in der Betreuersicht', async () => {
-      const html = await app.render('einstellungen.eta', { ...EINSTELLUNGEN_BETREUER, antrag: { moeglich: false } });
+      const html = await app.render('verwaltung-system-updates.eta', { ...UPDATES_BETREUER, antrag: { moeglich: false } });
 
       expect(html).not.toContain('/einstellungen/update');
       expect(html).not.toContain('Update beantragen');
     });
 
     it('lässt „Ansicht" weg, wenn die Rolle unbekannt ist', async () => {
-      const html = await app.render('einstellungen.eta', { ...EINSTELLUNGEN_KUNDE, ansicht: undefined });
+      const html = await app.render('verwaltung-system-updates.eta', { ...UPDATES_KUNDE, ansicht: undefined });
 
       expect(html).not.toContain('Ansicht:');
     });
 
     it.each<[string, Record<string, unknown>]>([
-      ['einstellungen.eta', EINSTELLUNGEN_KUNDE],
-      ['einstellungen.eta', EINSTELLUNGEN_BETREUER],
+      ['verwaltung-system-updates.eta', UPDATES_KUNDE],
+      ['verwaltung-system-updates.eta', UPDATES_BETREUER],
+      ['verwaltung.eta', VERWALTUNG],
+      ['verwaltung-system-erscheinungsbild.eta', ERSCHEINUNGSBILD],
+      ['verwaltung-betrieb-betreuung.eta', BETREUUNG],
+      ['konto.eta', KONTO],
+      ['konto.eta', KONTO_OHNE_PUSH],
       ['update-bestaetigen.eta', UPDATE_BESTAETIGEN],
       ['modul-update-bestaetigen.eta', MODUL_UPDATE_BESTAETIGEN],
       ['freigabe-bestaetigen.eta', FREIGABE_BESTAETIGEN],
@@ -1315,18 +1587,21 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       expect(mitNav.sort()).toEqual([
         'agent-detail.eta',
         'agenten.eta',
+        'benachrichtigungen.eta',
         'benutzer-bearbeiten.eta',
         'benutzer-bestaetigen.eta',
         'benutzer-hinweis.eta',
         'benutzer-zurueckgesetzt.eta',
         'benutzer.eta',
         'chat.eta',
+        'dashboard-bearbeiten.eta',
+        'dashboard.eta',
         'einladung.eta',
-        'einstellungen.eta',
+        'einrichtung.eta',
         'freigabe-bestaetigen.eta',
         'freigabe-detail.eta',
         'freigaben.eta',
-        'mehr.eta',
+        'konto.eta',
         'meldungen.eta',
         'modul-anhang.eta',
         'modul-detail.eta',
@@ -1343,39 +1618,88 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'uebersicht.eta',
         'update-bestaetigen.eta',
         'update-hinweis.eta',
+        'verwaltung-betrieb-betreuung.eta',
+        'verwaltung-dashboards.eta',
+        'verwaltung-navigation.eta',
+        'verwaltung-system-betreuung.eta',
+        'verwaltung-system-betriebs-admins.eta',
+        'verwaltung-system-erscheinungsbild.eta',
+        'verwaltung-system-kanaele.eta',
+        'verwaltung-system-rolle.eta',
+        'verwaltung-system-rollen.eta',
+        'verwaltung-system-updates.eta',
+        'verwaltung.eta',
         'zeitplan.eta',
       ]);
     });
 
-    it('führt die fünf Einträge des Prototyps, markiert genau einen und verlinkt die, die es gibt', async () => {
+    it('führt Dashboard, die Gruppen, Verwaltung und Mein Konto, markiert genau einen und hat genau eine Navigation', async () => {
       const html = await uebersicht();
 
-      expect((html.match(/<nav class="hauptnav" aria-label="Hauptnavigation"/g) ?? []).length, 'eine Navigation für Sidebar und Tab-Leiste').toBe(1);
-      expect(html).toMatch(/<a href="\/" class="hauptnav-eintrag" aria-current="page"><svg[^]*?<span>Übersicht<\/span><\/a>/);
-      expect(html).toMatch(/<a href="\/meldungen" class="hauptnav-eintrag"><svg[^]*?<span>Meldungen<\/span><\/a>/);
-      expect(html).toMatch(/<a href="\/mehr" class="hauptnav-eintrag"><svg[^]*?<span>Mehr<\/span><\/a>/);
+      expect((html.match(/<nav [^>]*aria-label="Hauptnavigation"/g) ?? []).length, 'eine Navigation für Seitenleiste und Schublade').toBe(1);
+      expect(html).toMatch(/<a href="\/" class="hauptnav-eintrag" aria-current="page"><svg[^]*?<span>Dashboard<\/span><\/a>/);
+      expect(html).toMatch(/<a href="\/agenten" class="hauptnav-eintrag">[^]*?<span>Agenten<\/span><\/a>/);
+      expect(html).toMatch(/<a href="\/verwaltung" class="hauptnav-eintrag">[^]*?<span>Verwaltung<\/span><\/a>/);
+      expect(html).toMatch(/<a href="\/konto" class="hauptnav-eintrag">[^]*?<span>Mein Konto<\/span><\/a>/);
       expect((html.match(/aria-current="page"/g) ?? []).length, 'genau eine aktuelle Seite').toBe(1);
+      expect(html).not.toContain('hauptnav-nur-');
+      const nav = /<nav class="hauptnav"[^]*?<\/nav>/.exec(html)?.[0] ?? '';
+      for (const weg of ['href="/mehr"', 'href="/meldungen"', 'href="/chat"', 'Nachrichten', 'Meldungen']) {
+        expect(nav, weg).not.toContain(weg);
+      }
     });
 
-    it('graut Module aus: kein Link, nicht fokussierbar, für Screenreader „folgt"', async () => {
+    it('legt jede Gruppe als merkbares <details> an, offen nach dem Standard der Instanz', async () => {
       const html = await uebersicht();
 
-      expect(html).toMatch(/<span class="hauptnav-eintrag hauptnav-folgt" aria-disabled="true"><svg[^]*?<span>Module<\/span><span class="sr-only"> \(folgt\)<\/span><\/span>/);
-      expect(html).not.toMatch(/href="\/module"/);
-      expect(html).toContain('<a href="/chat" class="hauptnav-eintrag">');
+      expect(html).toMatch(/<details class="navgruppe" data-merken="nav-betrieb" open>\s*<summary[^>]*>[^]*?Betrieb/);
+      expect(html).toMatch(/<details class="navgruppe" data-merken="nav-module">\s*<summary[^>]*>[^]*?Fachmodule/);
     });
 
-    it('zeigt am Chat die Zahl ungelesener Nachrichten, mit Klartext für Screenreader (COPI-53)', async () => {
-      const nav = navigation('uebersicht', { angemeldet: true, einladen: true, benutzerSehen: true, chat: true, chatUngelesen: 3 });
+    it('hat in der Kopfzeile den Menü-Knopf der Schublade, die Glocke und die Schublade selbst', async () => {
+      const html = await uebersicht();
+
+      expect(html).toMatch(/<a href="#schublade" class="kopfzeile-menue" data-schublade-oeffnen aria-controls="schublade" aria-expanded="false">/);
+      expect(html).toContain('<aside id="schublade" class="schublade" aria-label="Navigation">');
+      expect(html).toMatch(/<a href="#" class="schublade-zu" data-schublade-schliessen>/);
+      expect(html).toContain('data-schublade-schliessen');
+      const kopf = html.slice(html.indexOf('<header class="kopfzeile">'), html.indexOf('</header>'));
+      expect(kopf).toContain('<details class="posteingang" data-posteingang>');
+      expect(html.indexOf('<header class="kopfzeile">')).toBeLessThan(html.indexOf('<main id="inhalt"'));
+    });
+
+    it('zeigt an einem Modul mit Badge die Zahl, mit Klartext für Screenreader', async () => {
+      const nav = navigationFuerZugang('dashboard', {
+        angemeldet: true,
+        rolle: 'betreuer',
+        zweiterFaktorAktiv: true,
+        benutzerId: 'konto-1',
+        navigation: { gruppen: [{ kennung: 'module', name: 'Module', offen: true, eintraege: [{ schluessel: 'a.b', modul: 'a', gruppe: { kennung: 'module', name: 'Module' }, text: 'Anfragen', pfad: '/module/a', badge: true }] }] },
+        posteingang: { ...POSTEINGANG_BEISPIEL, postfaecher: { a: 3 } },
+      });
       const html = await app.render('uebersicht.eta', { ...(DATEN['uebersicht.eta'] ?? {}), nav });
 
       expect(html).toContain('<span class="hauptnav-zahl"><span aria-hidden="true">3</span><span class="sr-only">, 3 ungelesen</span></span>');
     });
 
-    it('markiert auf den Seiten unter „Mehr" den Eintrag „Mehr"', async () => {
-      const html = await app.render('zeitplan.eta', DATEN['zeitplan.eta'] ?? {});
+    it('nennt an „Freigaben" die Zahl der offenen Entwürfe „offen", wie es die Navigation vorgibt', async () => {
+      const nav = navigationFuerZugang('dashboard', {
+        angemeldet: true,
+        rolle: 'betreuer',
+        zweiterFaktorAktiv: true,
+        benutzerId: 'konto-1',
+        freigaben: { offen: 2 },
+        navigation: { gruppen: [{ kennung: 'betrieb', name: 'Betrieb', offen: true, eintraege: [{ schluessel: 'kern.freigaben', modul: 'kern', gruppe: { kennung: 'betrieb', name: 'Betrieb' }, text: 'Freigaben', pfad: '/freigaben', badge: false }] }] },
+      });
+      const html = await app.render('uebersicht.eta', { ...(DATEN['uebersicht.eta'] ?? {}), nav });
 
-      expect(html).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+      expect(html).toContain('<span class="hauptnav-zahl"><span aria-hidden="true">2</span><span class="sr-only">, 2 offen</span></span>');
+    });
+
+    it('markiert auf einer Seite des Betriebs deren Eintrag', async () => {
+      const html = await app.render('agenten.eta', DATEN['agenten.eta'] ?? {});
+
+      expect(html).toContain('<a href="/agenten" class="hauptnav-eintrag" aria-current="page">');
     });
 
     it('bietet in der Sidebar Dark Mode und Abmelden an, beides als Formular (ein GET dürfte nichts ändern)', async () => {
@@ -1403,19 +1727,10 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     });
 
     it('lässt das Abmelden weg, wenn es keine Sitzung gibt, und behält die Navigation', async () => {
-      const html = await app.render('uebersicht.eta', { ...UEBERSICHT_KUNDE, nav: navBeispiel('uebersicht', false) });
+      const html = await app.render('uebersicht.eta', { ...UEBERSICHT_KUNDE, nav: navBeispiel('dashboard', false) });
 
-      expect(html).toContain('<nav class="hauptnav" aria-label="Hauptnavigation"');
+      expect(html).toContain('<nav class="hauptnav" aria-label="Hauptnavigation">');
       expect(html).not.toContain('action="/abmelden"');
-    });
-
-    it('bietet unter „Mehr" die Unterseiten und das Abmelden an', async () => {
-      const html = await app.render('mehr.eta', DATEN['mehr.eta'] ?? {});
-
-      for (const [href, text] of [['/agenten', 'Agenten'], ['/zeitplan', 'Zeitplan'], ['/einstellungen', 'Einstellungen'], ['/einladung', 'Einladen']]) {
-        expect(html, text).toMatch(new RegExp(`<a href="${href}" class="liste-zeile">[^]*?<span class="liste-text">${text}</span>`));
-      }
-      expect(html).toMatch(/<form method="post" action="\/abmelden">\s*<button type="submit" class="liste-zeile">[^]*?Abmelden/);
     });
 
     it.each(ohneNav)('%s hat keinen App-Rahmen: Anmelden, Erststart und Einlösen sind noch ohne Konto', async (datei) => {

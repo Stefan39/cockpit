@@ -15,7 +15,7 @@
  *     vollständigen Rechten für das gesamte System. Nie über die Oberfläche
  *     oder eine Einladung vergebbar; entsteht durch den Erststart und wechselt
  *     nur durch `betreuerUebergeben` (`betreuer.ts`).
- *   * `betriebs_admin` — Betriebs-Admin des Kunden, darf Mitarbeiter einladen.
+ *   * `betriebs_admin` — Betriebs-Admin des Kunden, darf Mitarbeiter und weitere Betriebs-Admins einladen.
  *   * `betrieb_mitarbeiter` — Default für jeden eingeladenen Zugang.
  *
  * Jede Rechtsprüfung verlangt vollständig: angemeldet UND aktiver zweiter
@@ -31,8 +31,9 @@
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { ungeleseneGesamt } from '../chat/nachricht-speicher.js';
+import type { NavGruppe } from '../module/manifest/navigation-gruppen.js';
 import type { PosteingangAnsicht } from '../posteingang/posteingang.js';
+import { betreuerGueltig, istBetreuerArt, type BetreuerArt } from './betreuer-gueltig.js';
 import { SITZUNGS_COOKIE_NAME, type CockpitAuth } from './konfiguration.js';
 
 /** Die Rolle mit vollständigen Rechten. Höchstens ein Konto, nie vergebbar (siehe Kopf). */
@@ -83,34 +84,39 @@ export function istVergebbareRolle(wert: unknown): wert is VergebbareRolle {
 export interface Zugang {
   readonly angemeldet: boolean;
   readonly rolle: Rolle | undefined;
+  /** Nur für die Rolle `betreuer` (COPI-259, E4): Hauptbetreuer oder weitere Betreuer-Person. */
+  readonly betreuerArt?: BetreuerArt;
   readonly zweiterFaktorAktiv: boolean;
   /** Konto-ID der Sitzung — nur für die Zuordnung „wer hat eingeladen". */
   readonly benutzerId: string | undefined;
+  /**
+   * Die Rechte dieses Zugangs als Menge (COPI-259, `rechteBerechnen`), gesetzt vom Zugangsleser. Ohne Angabe rechnet
+   * `hatRecht` sie aus Rolle und `betreiberInstanz`, damit handgebaute Zugänge (Tests) weiterlaufen.
+   */
+  readonly rechte?: ReadonlySet<Recht>;
+  /**
+   * Die Module, die dem Konto seine eigenen Rollen (COPI-259, E1) zusätzlich zeigen: Kennungen. Gesetzt von
+   * `zugangLesenMitEigenenRollen`; für den Betreuer nie (er bekommt keine eigene Rolle). Ohne Angabe: keine.
+   */
+  readonly eigeneModule?: ReadonlySet<string>;
+  /**
+   * Bis wann dieser Betreuer den Betriebs-Admin vertritt (COPI-259, E5): nur gesetzt, solange eine Vertretung gilt. Die Rechte
+   * dazu stehen schon in `rechte` (`zugangLesenMitEigenenRollen`); hier nur für den Hinweis in der Kopfzeile.
+   */
+  readonly vertretungBis?: Date;
+  /**
+   * Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ=ja`): dort hat der Hauptbetreuer zugleich die Rechte des Betriebs-Admins (F2).
+   * Für eine weitere Betreuer-Person ist es `false` (`betreiberRechte`, Schlussreview M5): sie hat dort die Rechte der Betreuung eines Kunden.
+   */
+  readonly betreiberInstanz?: boolean;
   /**
    * Seit wann die Sitzung besteht: die Anmeldung samt zweitem Faktor (COPI-46, „frische Anmeldung"). Ohne Angabe gilt
    * die Sitzung als nicht frisch — im Zweifel zu.
    */
   readonly angemeldetSeit?: Date;
   /**
-   * Ungelesene Nachrichten im Chat (COPI-53), für das Kennzeichen in der Navigation. Nur gesetzt, wenn das Konto chatten
-   * darf; ohne Angabe zeigt die Navigation keins.
-   */
-  readonly chatUngelesen?: number;
-  /**
-   * Mindestens ein aktives Modul ist für diese Rolle sichtbar (COPI-78, `module/sichtbarkeit.ts`), für den
-   * Eintrag „Module" der Navigation. Wird nicht hier, sondern beim Aufbau der Anwendung ergänzt
-   * (`server/app.ts`), damit `berechtigung.ts` die Modul-Registry nicht kennen muss (sonst ein Ringschluss:
-   * `module/block.ts` importiert von hier). Ohne Angabe gilt „kein Modul sichtbar".
-   */
-  readonly moduleSichtbar?: boolean;
-  /**
-   * Die Module mit `navigation: haupt` (COPI-121), die dieser Zugang sieht, nach Menüname — je ein eigener Eintrag in der
-   * Navigation. Ergänzt wie `moduleSichtbar`; ohne Angabe keins.
-   */
-  readonly moduleAngeheftet?: readonly AngeheftetesModul[];
-  /**
-   * Die Navigationseinträge der Erweiterungen (COPI-193), die dieser Zugang sehen darf (Recht geprüft). Ergänzt wie
-   * `moduleAngeheftet` in `server/app.ts`; ohne Angabe keiner — im Kundenimage ist die Liste der Erweiterungen leer.
+   * Die Navigationseinträge der Erweiterungen (COPI-193), die dieser Zugang sehen darf (Recht geprüft). Ergänzt in
+   * `server/erweiterungen.ts`; ohne Angabe keiner — im Kundenimage ist die Liste der Erweiterungen leer.
    */
   readonly erweiterungen?: readonly ErweiterungEintrag[];
   /**
@@ -126,7 +132,7 @@ export interface Zugang {
   readonly updateInstallierbar?: boolean;
   /**
    * Der Posteingang im Kopf der Seiten (COPI-112): Ungelesenes aus Chat, Postfächern und Meldungen. Ergänzt in
-   * `server/app.ts` (`posteingang/lesen.ts`), aus demselben Grund wie `moduleSichtbar`. Ohne Angabe: kein Badge.
+   * `server/app.ts` (`posteingang/lesen.ts`), damit `berechtigung.ts` keine Registry kennen muss. Ohne Angabe: kein Badge.
    */
   readonly posteingang?: PosteingangAnsicht;
   /**
@@ -135,19 +141,31 @@ export interface Zugang {
    * Ohne Angabe: kein Eintrag. `offen` ist `undefined`, wenn die Repo-Wache gerade nicht antwortet.
    */
   readonly freigaben?: { readonly offen: number | undefined };
+  /**
+   * Die Navigationsgruppen der Seitennavigation (COPI-259): Registry, Erweiterungen und Einstellungen der Instanz in einer
+   * Liste, schon nach Sichtbarkeit und Recht gefiltert. Ergänzt in `server/app.ts` (`server/navigation-lesen.ts`) nur für
+   * angezeigte Seiten, hinter `erweiterungen` und `freigaben`. Ohne Angabe: keine Gruppen.
+   */
+  readonly navigation?: { readonly gruppen: readonly NavGruppe[] };
+  /**
+   * Gesetzt, solange die Person die Oberfläche als eine andere Rolle ansieht (COPI-259, E6, `auth/vorschau.ts`): `name` ist die
+   * Rolle, die sie sieht. `rolle`, `rechte` und `eigeneModule` sind dann schon die der Ansicht, nie mehr als die eigenen; die Ansicht
+   * ist nur lesend (Haken `server/vorschau-sperre.ts`). Ohne Angabe: keine Vorschau.
+   */
+  readonly vorschau?: { readonly name: string };
+  /**
+   * Nur in der Ansicht als Rolle: die Module, die die Person selbst sehen darf. Obergrenze für `modulZugriffErlaubt`: die Ansicht
+   * zeigt nie ein Modul, das die Person ohne sie nicht sähe, auch wenn die Rolle der Ansicht es nennt.
+   */
+  readonly modulGrenze?: ReadonlySet<string>;
 }
 
-/** Ein angeheftetes Modul in der Navigation (COPI-121): Kennung und Menüname, mehr braucht der Eintrag nicht. */
-export interface AngeheftetesModul {
-  readonly kennung: string;
-  readonly menuename: string;
-}
-
-/** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel. */
+/** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel; `gruppe`: eine eigene Gruppe statt „Erweiterungen". */
 export interface ErweiterungEintrag {
   readonly kennung: string;
   readonly text: string;
   readonly href: string;
+  readonly gruppe?: { readonly kennung: string; readonly name: string };
 }
 
 export const OHNE_ZUGANG: Zugang = {
@@ -172,14 +190,17 @@ export const OHNE_ZUGANG: Zugang = {
  * zurückziehen. Nur der Betreuer (ADR 13.1). Wer Digests sehen darf, darf damit noch keinen Antrag stellen.
  *
  * `benutzer_sehen` (COPI-45): die Seite Benutzer — alle Konten mit Rolle und Stand des zweiten Faktors, dazu die
- * offenen Einladungen. Betreuer und Betriebs-Admin: wer Menschen in den Betrieb holt, soll sehen, wer schon Zugang hat.
+ * offenen Einladungen. Betriebs-Admin: wer Menschen in den Betrieb holt, soll sehen, wer schon Zugang hat. Der Betreuer
+ * nur auf der Betreiber-Instanz und in der Vertretung des Betriebs-Admins (`NIE_FUER_BETREUER`, F2, `VERTRETUNG_RECHTE`).
  * Der Mitarbeiter nicht — Adressen und Rollen der Kollegen braucht er für seine Arbeit nicht.
  *
  * `benutzer_bearbeiten` (COPI-46): Konten mit **niedrigerer** Rolle bearbeiten — Name, entfernen, zweiten Faktor
- * zurücksetzen. Betreuer und Betriebs-Admin; an wem, regelt `benutzer-bearbeiten.ts`.
+ * zurücksetzen. Betriebs-Admin, der Betreuer wie bei `benutzer_sehen` nur auf der Betreiber-Instanz und in der Vertretung;
+ * an wem, regelt `benutzer-bearbeiten.ts`.
  *
  * `rollen_aendern` (COPI-46): die Rolle eines Kontos zwischen Betriebs-Admin und Mitarbeiter wechseln. Nur der
- * Betreuer (Stefans Entscheidung vom 22.09.2026). Betreuer wird dadurch niemand: diese Rolle ist nie vergebbar.
+ * Betreuer (Stefans Entscheidung vom 22.09.2026), und er nur dort, wo er die Benutzerverwaltung hat (Betreiber-Instanz,
+ * Vertretung; ohne die Seite Benutzer ist es sonst wirkungslos). Betreuer wird dadurch niemand: diese Rolle ist nie vergebbar.
  *
  * `chat_nutzen` (COPI-53): den Chat — den eigenen Kanal mit dem Assistenten und den gemeinsamen Team-Kanal. Jede Rolle;
  * der Betreuer hat es wie jedes Recht, er sieht also auch den Team-Kanal des Kunden (Betreuung).
@@ -190,6 +211,14 @@ export const OHNE_ZUGANG: Zugang = {
  * `betreuer_zugriff_freigeben` (COPI-134): festlegen, ob der Betreuer die Fachdaten eines Moduls sieht (`aus`, `lesen`,
  * `entscheiden`). **Nur der Betriebs-Admin, ausdrücklich nicht der Betreuer** (`NIE_FUER_BETREUER`): der Kunde
  * entscheidet über seine Daten (Stefan, 09.10.2026), sonst gäbe sich der Betreuer den Zugriff selbst.
+ *
+ * `rollen_verwalten` (COPI-259, E3): eigene Rollen anlegen und ändern, Vorschau als Rolle. Der Betriebs-Admin; der Betreuer
+ * nur auf der Betreiber-Instanz und in der Vertretung (Schlussreview I1). Eine eigene Rolle bündelt höchstens die Kernrechte
+ * des Betriebs-Admins ohne `rohbefunde_sehen` (`NICHT_BUENDELBAR`), gleich wer sie anlegt.
+ *
+ * `betriebs_admins_betreuen` (COPI-259, F1): die Seite Verwaltung › System › Betriebs-Admins — Betriebs-Admins einsehen und
+ * ihren Zugang wiederherstellen. Nur der Betreuer: er verliert die Benutzerverwaltung des Kunden, behält aber diesen
+ * Notweg, damit sich kein Betrieb aussperrt.
  */
 export const RECHTE = [
   'einladen',
@@ -202,6 +231,8 @@ export const RECHTE = [
   'chat_nutzen',
   'erscheinungsbild_aendern',
   'betreuer_zugriff_freigeben',
+  'rollen_verwalten',
+  'betriebs_admins_betreuen',
 ] as const;
 
 export type Recht = (typeof RECHTE)[number];
@@ -212,46 +243,121 @@ export type Recht = (typeof RECHTE)[number];
  * Recht, den man vergessen kann, gäbe es sonst genau bei dem Recht, das er
  * dringend braucht.
  */
-const RECHTE_JE_ROLLE: Readonly<Record<VergebbareRolle, readonly Recht[]>> = {
-  betriebs_admin: ['einladen', 'benutzer_sehen', 'benutzer_bearbeiten', 'chat_nutzen', 'erscheinungsbild_aendern', 'betreuer_zugriff_freigeben'],
+export const RECHTE_JE_ROLLE: Readonly<Record<VergebbareRolle, readonly Recht[]>> = {
+  betriebs_admin: [
+    'einladen',
+    'benutzer_sehen',
+    'benutzer_bearbeiten',
+    'chat_nutzen',
+    'erscheinungsbild_aendern',
+    'betreuer_zugriff_freigeben',
+    'rollen_verwalten',
+  ],
   betrieb_mitarbeiter: ['chat_nutzen'],
 };
 
 /**
- * Die einzigen Rechte, die der Betreuer **nicht** hat (COPI-134). Sonst hat er jedes Recht per Konstruktion (siehe
- * `RECHTE_JE_ROLLE`); hier steht, was der Kunde selbst entscheidet.
+ * Die Rechte, die der Betreuer **nicht** hat, solange er nicht zugleich der Betreiber ist (COPI-134, COPI-259 F1): was der
+ * Kunde selbst entscheidet (Fachdaten-Freigabe) und seine Benutzerverwaltung. Sonst hat der Betreuer jedes Recht per
+ * Konstruktion (siehe `RECHTE_JE_ROLLE`).
  */
-const NIE_FUER_BETREUER: readonly Recht[] = ['betreuer_zugriff_freigeben'];
+const NIE_FUER_BETREUER: readonly Recht[] = ['betreuer_zugriff_freigeben', 'benutzer_sehen', 'benutzer_bearbeiten', 'rollen_verwalten'];
+
+/**
+ * Was ein eigenes Rollen-Bündel an Kernrechten enthalten darf: höchstens die Rechte des Betriebs-Admins, nie `rohbefunde_sehen`
+ * (Rohbefunde gehen nur über den Koordinator an Kunden) und nie `betreuer_zugriff_freigeben` (die Freigabe nach COPI-134 bleibt
+ * bei den Betriebs-Admins, N1). Die Grenze gilt für jeden Handelnden, auch für die Betreuung auf der
+ * Betreiber-Instanz und in einer Admin-Vertretung: ein Bündel gibt nie mehr, als ein Betriebs-Admin haben kann (Review I1).
+ */
+const BUENDELBAR: readonly Recht[] = RECHTE_JE_ROLLE.betriebs_admin.filter((recht) => recht !== 'rohbefunde_sehen' && recht !== 'betreuer_zugriff_freigeben');
+
+/** Rechte, die kein eigenes Rollen-Bündel enthalten darf; enthält eine Rolle sie doch, wirken sie nicht (`rechteBerechnen`). */
+export const NICHT_BUENDELBAR: readonly Recht[] = RECHTE.filter((recht) => !BUENDELBAR.includes(recht));
 
 /** Wen welche Rolle einladen darf. Der Betreuer ist nie einladbar. */
 const EINLADBAR_DURCH: Readonly<Record<Rolle, readonly VergebbareRolle[]>> = {
-  betreuer: ['betriebs_admin', 'betrieb_mitarbeiter'],
-  // Kleinstes Recht: der Betriebs-Admin holt nur Mitarbeiter dazu (Annahme, die ADR schweigt dazu).
-  betriebs_admin: ['betrieb_mitarbeiter'],
+  // Der Betreuer holt nur einen Betriebs-Admin in den Betrieb (F1); Mitarbeiter lädt der Betriebs-Admin ein.
+  betreuer: ['betriebs_admin'],
+  // Der Betriebs-Admin holt Mitarbeiter und weitere Betriebs-Admins dazu (Stefans Entscheidung vom 16.12.2026, Schlussreview I4);
+  // jede Einladung eines Betriebs-Admins und ihr Einlösen melden sich bei allen Betriebs-Admins (`kern.admin-vertretung`).
+  betriebs_admin: ['betrieb_mitarbeiter', 'betriebs_admin'],
   betrieb_mitarbeiter: [],
 };
 
 /**
+ * Gilt die Betreiber-Instanz für dieses Konto (F2)? Nur für den Hauptbetreuer und die Kundenrollen; eine weitere Betreuer-Person hat
+ * auch auf der Betreiber-Instanz die Rechte der Betreuung eines Kunden (Stefans Entscheidung vom 16.12.2026, Schlussreview M5).
+ */
+export function betreiberRechte(betreiberInstanz: boolean, zustand: { readonly rolle: Rolle | undefined; readonly betreuerArt?: BetreuerArt | undefined }): boolean {
+  return betreiberInstanz && (zustand.rolle !== ROLLE_BETREUER || zustand.betreuerArt === 'haupt');
+}
+
+/** Wie weit eine Grundrolle reicht: wer höher steht, bearbeitet Konten (`benutzer-bearbeiten.ts`) und sieht in der Vorschau (`vorschau.ts`). */
+export const ROLLEN_RANG: Readonly<Record<Rolle, number>> = { betrieb_mitarbeiter: 1, betriebs_admin: 2, betreuer: 3 };
+
+/** Die Eingabe von `rechteBerechnen`. */
+export interface RechteEingabe {
+  readonly rolle: Rolle | undefined;
+  readonly zweiterFaktorAktiv: boolean;
+  readonly betreiberInstanz: boolean;
+  /** Zusätzliche Rechte aus eigenen Rollen (Bündel); `NICHT_BUENDELBAR` und der Betreuer bleiben davon unberührt. */
+  readonly zusatz?: Iterable<Recht>;
+}
+
+/**
+ * Die eine Rechterechnung (COPI-259): aus Grundrolle, Betreiber-Instanz und Bündeln die Menge. Ohne zweiten Faktor oder
+ * ohne bekannte Rolle ist sie leer. Der Betreuer hat jedes Recht außer `NIE_FUER_BETREUER`; auf der Betreiber-Instanz alle.
+ */
+export function rechteBerechnen(eingabe: RechteEingabe): ReadonlySet<Recht> {
+  const { rolle } = eingabe;
+  if (!eingabe.zweiterFaktorAktiv) {
+    return new Set();
+  }
+  if (rolle === ROLLE_BETREUER) {
+    return new Set(eingabe.betreiberInstanz ? RECHTE : RECHTE.filter((recht) => !NIE_FUER_BETREUER.includes(recht)));
+  }
+  if (!istVergebbareRolle(rolle)) {
+    return new Set();
+  }
+  const buendel = [...(eingabe.zusatz ?? [])].filter((recht) => !NICHT_BUENDELBAR.includes(recht));
+  return new Set([...RECHTE_JE_ROLLE[rolle], ...buendel]);
+}
+
+/**
  * Die eine Rechteregel. Alle Bedingungen müssen halten; sie werden explizit auf
  * `true` bzw. auf die Rolle geprüft, damit kein wahrheitsähnlicher Wert
- * durchrutscht. Eine fehlende oder unbekannte Rolle hat nie ein Recht.
+ * durchrutscht. Eine fehlende oder unbekannte Rolle hat nie ein Recht. Eine gesetzte
+ * `rechte`-Menge gilt, sonst wird aus der Rolle gerechnet.
  */
 export function hatRecht(zugang: Zugang, recht: Recht): boolean {
   if (zugang.angemeldet !== true || zugang.zweiterFaktorAktiv !== true) {
     return false;
   }
-  if (zugang.rolle === ROLLE_BETREUER) {
-    return !NIE_FUER_BETREUER.includes(recht);
-  }
-  return istVergebbareRolle(zugang.rolle) && RECHTE_JE_ROLLE[zugang.rolle].includes(recht);
+  const rechte = zugang.rechte ?? rechteBerechnen({ rolle: zugang.rolle, zweiterFaktorAktiv: true, betreiberInstanz: zugang.betreiberInstanz === true });
+  return rechte.has(recht);
+}
+
+/**
+ * Die Rolle, nach der Kontoaktionen entschieden werden (Rang beim Bearbeiten, Einladen): `betriebs_admin` für einen Betreuer,
+ * der gerade vertritt (COPI-259, E5, nicht auf der Betreiber-Instanz); sonst die Rolle selbst. So hat die Vertretung bei Konten
+ * dieselbe Reichweite wie der Betriebs-Admin: Mitarbeiter ja, Betriebs-Admins und den Vertretenen nie.
+ */
+export function kontoRolle(zugang: Zugang): Rolle | undefined {
+  return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined && zugang.betreiberInstanz !== true ? ROLLE_ADMIN : zugang.rolle;
 }
 
 /** Die Rollen, die dieser Zugang einladen darf — leer, wenn er nicht einladen darf. */
 export function einladbareRollen(zugang: Zugang): readonly VergebbareRolle[] {
-  if (!hatRecht(zugang, 'einladen') || !istRolle(zugang.rolle)) {
+  const rolle = kontoRolle(zugang);
+  if (!hatRecht(zugang, 'einladen') || !istRolle(rolle)) {
     return [];
   }
-  return EINLADBAR_DURCH[zugang.rolle];
+  // Auf der Betreiber-Instanz ist der Betreuer zugleich Betriebs-Admin des Kunden und lädt auch Mitarbeiter ein.
+  if (rolle === ROLLE_BETREUER && zugang.betreiberInstanz === true) {
+    return ['betriebs_admin', 'betrieb_mitarbeiter'];
+  }
+  // Die Vertretung (Betreuer mit der Reichweite des Betriebs-Admins) lädt nur Mitarbeiter ein, nie Betriebs-Admins.
+  return rolle !== zugang.rolle ? ['betrieb_mitarbeiter'] : EINLADBAR_DURCH[rolle];
 }
 
 /** Darf dieser Zugang jemanden mit dieser Rolle einladen? */
@@ -261,9 +367,11 @@ export function darfEinladen(zugang: Zugang, zielRolle: VergebbareRolle): boolea
 
 /** Rolle und zweiter Faktor eines Kontos, wie sie gerade in der Datenbank stehen. */
 export interface ZugangsZustand {
-  /** `undefined` bei unbekanntem Konto oder einem Wert, der keine Rolle ist. */
+  /** `undefined` bei unbekanntem Konto, einem Wert, der keine Rolle ist, und einem abgelaufenen oder gesperrten weiteren Betreuer. */
   readonly rolle: Rolle | undefined;
   readonly zweiterFaktorAktiv: boolean;
+  /** Nur beim Betreuer mit Zugang. */
+  readonly betreuerArt?: BetreuerArt | undefined;
 }
 
 /**
@@ -271,22 +379,46 @@ export interface ZugangsZustand {
  * Quelle (`cockpit.zweiter_faktor_aktiv`, COPI-25), nicht aus der Sitzung.
  */
 export async function zugangsZustandLesen(
-  pool: pg.Pool,
+  pool: Pick<pg.Pool, 'query'>,
   benutzerId: string,
+  jetzt: Date = new Date(),
 ): Promise<ZugangsZustand> {
-  const ergebnis = await pool.query<{ rolle: string; aktiv: boolean }>(
-    // Ein als gelöscht markiertes Konto hat keine Rolle und keinen Zugang mehr (COPI-62).
-    'SELECT rolle, cockpit.zweiter_faktor_aktiv(u) AS aktiv FROM cockpit."user" u WHERE u.id = $1 AND u.geloescht_am IS NULL',
+  const ergebnis = await pool.query<{ rolle: string; aktiv: boolean; betreuer_art: string | null; person: string | null; gueltig_bis: Date | null; gesperrt_am: Date | null }>(
+    // Ein als gelöscht markiertes Konto hat keine Rolle und keinen Zugang mehr (COPI-62). Ablauf und Sperre eines weiteren
+    // Betreuers kommen mit derselben Abfrage (COPI-259): keine zweite Anfrage je Seitenaufruf.
+    `SELECT u.rolle, cockpit.zweiter_faktor_aktiv(u) AS aktiv, u.betreuer_art, p.id::text AS person, p.gueltig_bis, p.gesperrt_am
+       FROM cockpit."user" u LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
+      WHERE u.id = $1 AND u.geloescht_am IS NULL`,
     [benutzerId],
   );
   const zeile = ergebnis.rows[0];
-  return {
-    rolle: istRolle(zeile?.rolle) ? zeile.rolle : undefined,
-    zweiterFaktorAktiv: zeile?.aktiv === true,
-  };
+  const rolle = istRolle(zeile?.rolle) ? zeile.rolle : undefined;
+  if (zeile === undefined || rolle === undefined) {
+    return { rolle: undefined, zweiterFaktorAktiv: zeile?.aktiv === true };
+  }
+  if (rolle !== ROLLE_BETREUER) {
+    return { rolle, zweiterFaktorAktiv: zeile.aktiv === true };
+  }
+  const art = istBetreuerArt(zeile.betreuer_art) ? zeile.betreuer_art : undefined;
+  // Ein Betreuer ohne bekannte Art oder ein weiterer ohne Zeile in `betreuer_person` gilt nicht (im Zweifel zu).
+  const stand = art === undefined || (art === 'weitere' && zeile.person === null) ? undefined : { art, gueltigBis: zeile.gueltig_bis ?? undefined, gesperrtAm: zeile.gesperrt_am ?? undefined };
+  if (stand === undefined || !betreuerGueltig(stand, jetzt)) {
+    return { rolle: undefined, zweiterFaktorAktiv: false };
+  }
+  return { rolle, zweiterFaktorAktiv: zeile.aktiv === true, betreuerArt: art };
 }
 
 export type ZugangLesen = (request: FastifyRequest) => Promise<Zugang>;
+
+/**
+ * Anfragen ohne Seitenrahmen (COPI-259): der SSE-Strom `…/ereignisse` und die Widget-Fragmente `/widget/…`. Sie brauchen
+ * Rolle, zweiten Faktor und die Freigaben der Module (aus dem Basis-Zugangsleser), aber weder Glocke noch Navigation,
+ * Update-Hinweis oder Freigabe-Inbox: die lesen die Dekoratoren für sie nicht.
+ */
+export function ohneSeitenrahmen(request: FastifyRequest): boolean {
+  const pfad = request.url.split('?')[0] ?? '';
+  return pfad.endsWith('/ereignisse') || pfad.startsWith('/widget/');
+}
 
 /**
  * Ermittelt den Zugangszustand einer Anfrage: Sitzung über Better Auth,
@@ -296,7 +428,7 @@ export type ZugangLesen = (request: FastifyRequest) => Promise<Zugang>;
  * Rollenänderung wirkt damit sofort und nicht erst nach dem nächsten
  * Anmelden. Ohne Sitzungs-Cookie wird die Datenbank gar nicht erst gefragt.
  */
-export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool): ZugangLesen {
+export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInstanz = false): ZugangLesen {
   return async (request: FastifyRequest): Promise<Zugang> => {
     if (!request.headers.cookie?.includes(SITZUNGS_COOKIE_NAME)) {
       return OHNE_ZUGANG;
@@ -308,14 +440,16 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool): ZugangLesen 
       return OHNE_ZUGANG;
     }
     const zustand = await zugangsZustandLesen(pool, sitzung.user.id);
-    const zugang: Zugang = {
+    const betreiber = betreiberRechte(betreiberInstanz, zustand);
+    return {
       angemeldet: true,
       rolle: zustand.rolle,
+      ...(zustand.betreuerArt ? { betreuerArt: zustand.betreuerArt } : {}),
       zweiterFaktorAktiv: zustand.zweiterFaktorAktiv,
       benutzerId: sitzung.user.id,
       angemeldetSeit: sitzung.session.createdAt,
+      rechte: rechteBerechnen({ rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, betreiberInstanz: betreiber }),
+      betreiberInstanz: betreiber,
     };
-    // Eine Abfrage mehr je angemeldeter Seite, dafür steht das Kennzeichen in jeder Navigation ohne Zutun der Route.
-    return hatRecht(zugang, 'chat_nutzen') ? { ...zugang, chatUngelesen: await ungeleseneGesamt(pool, sitzung.user.id) } : zugang;
   };
 }

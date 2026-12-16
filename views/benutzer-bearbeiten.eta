@@ -3,7 +3,8 @@
   Ein Konto bearbeiten (COPI-46). Angaben: `konto` (eine Zeile aus `benutzerListe`), `pfad` (die Seite des Kontos),
   `aktionen` (was dieser Zugang daran darf: name, rolle, entfernen, zuruecksetzen), `rollen` (die vergebbaren Rollen
   mit `wert` und `name`), `frisch` (Anmeldung höchstens 15 Minuten alt), optional `fehler` und `erledigt`, und
-  `offeneAdresse` (`email`, `ablauf`): eine beantragte, noch nicht bestätigte Adresse (COPI-47).
+  `offeneAdresse` (`email`, `ablauf`): eine beantragte, noch nicht bestätigte Adresse (COPI-47), und `eigeneRollen`
+  (`zugewiesen`, `verfuegbar`, je `id` und `name`; leer/fehlend: kein Abschnitt, COPI-259).
 
   Ohne frische Anmeldung gibt es kein Formular, nur den Weg zum neuen Anmelden. Jedes Formular führt zuerst zu einer
   Bestätigungsseite; hier ändert sich noch nichts. Alles wird escaped.
@@ -78,6 +79,38 @@
     </div>
     <div><%~ include('partials/knopf', { text: 'Rolle ändern', art: 'sekundaer' }) %></div>
   </form>
+</section>
+<% } %>
+<% if (it.eigeneRollen) { %>
+<section class="bereich" aria-labelledby="eigene-rollen-titel">
+  <h2 id="eigene-rollen-titel" class="bereich-name">Eigene Rollen</h2>
+  <p class="bereich-satz">Eigene Rollen ergänzen die Rolle des Kontos um weitere Rechte und Module. Sie vergeben nur, was Sie selbst haben.</p>
+  <% if (it.eigeneRollen.zugewiesen.length > 0) { %>
+  <ul class="liste">
+    <% for (const rolle of it.eigeneRollen.zugewiesen) { %>
+    <li>
+      <form method="post" action="<%= it.pfad %>/rollen/entziehen" class="knopf-reihe">
+        <input type="hidden" name="rolle" value="<%= rolle.id %>" />
+        <strong><%= rolle.name %></strong>
+        <button type="submit" class="knopf knopf-sekundaer">Entziehen<span class="sr-only">: <%= rolle.name %></span></button>
+      </form>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+  <% if (it.eigeneRollen.verfuegbar.length > 0) { %>
+  <form method="post" action="<%= it.pfad %>/rollen/vergeben" class="formular">
+    <div class="feld">
+      <label for="eigene-rolle">Rolle vergeben</label>
+      <select id="eigene-rolle" name="rolle" class="eingabe">
+        <% for (const rolle of it.eigeneRollen.verfuegbar) { %>
+        <option value="<%= rolle.id %>"><%= rolle.name %></option>
+        <% } %>
+      </select>
+    </div>
+    <div><%~ include('partials/knopf', { text: 'Rolle vergeben', art: 'sekundaer' }) %></div>
+  </form>
+  <% } %>
 </section>
 <% } %>
 <% if (it.aktionen.includes('zuruecksetzen')) { %>

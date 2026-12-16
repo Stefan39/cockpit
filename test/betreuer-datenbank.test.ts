@@ -68,9 +68,20 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
   async function anzahlBetreuer(): Promise<number> {
     const ergebnis = await pool.query<{ anzahl: number }>(
-      `SELECT count(*)::int AS anzahl FROM cockpit."user" WHERE rolle = 'betreuer'`,
+      `SELECT count(*)::int AS anzahl FROM cockpit."user" WHERE betreuer_art = 'haupt'`,
     );
     return ergebnis.rows[0]?.anzahl ?? 0;
+  }
+
+  async function artVon(id: string): Promise<string | null | undefined> {
+    const ergebnis = await pool.query<{ betreuer_art: string | null }>('SELECT betreuer_art FROM cockpit."user" WHERE id = $1', [id]);
+    return ergebnis.rows[0]?.betreuer_art;
+  }
+
+  async function weitererBetreuer(id: string, gueltigBis: Date | null = null): Promise<void> {
+    await konto(id, { aktiviert: true });
+    await pool.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [id]);
+    await pool.query('INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von, gueltig_bis) VALUES ($1, $1, $2)', [id, gueltigBis]);
   }
 
   /** Ein Konto, das gilt — ein als gelöscht markiertes (COPI-62) zählt nicht. */
@@ -104,7 +115,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
       await konto('erster', { rolle: 'betreuer' });
 
       await expect(konto('zweiter', { rolle: 'betreuer' })).rejects.toThrow(
-        /user_hoechstens_ein_betreuer/,
+        /user_hoechstens_ein_hauptbetreuer/,
       );
       expect(await anzahlBetreuer()).toBe(1);
     });
@@ -115,7 +126,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       await expect(
         pool.query(`UPDATE cockpit."user" SET rolle = 'betreuer' WHERE id = 'zweiter'`),
-      ).rejects.toThrow(/user_hoechstens_ein_betreuer/);
+      ).rejects.toThrow(/user_hoechstens_ein_hauptbetreuer/);
       expect(await rolleVon('zweiter')).toBe('betrieb_mitarbeiter');
     });
 
@@ -130,7 +141,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
           `UPDATE cockpit."user" SET rolle = 'betreuer' WHERE id = 'zweiter';
            UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = 'erster'`,
         ),
-      ).rejects.toThrow(/user_hoechstens_ein_betreuer/);
+      ).rejects.toThrow(/user_hoechstens_ein_hauptbetreuer/);
       expect(await rolleVon('erster')).toBe('betreuer');
       expect(await rolleVon('zweiter')).toBe('betrieb_mitarbeiter');
     });
@@ -241,7 +252,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       const ergebnis = await betreuerUebergeben(pool, { an: 'neu' });
 
-      expect(ergebnis).toEqual({ von: 'alt', an: 'neu' });
+      expect(ergebnis).toEqual({ von: 'alt', an: 'neu', vertretungenBeendet: [] });
       expect(await rolleVon('neu')).toBe('betreuer');
       expect(await rolleVon('alt')).toBe('betrieb_mitarbeiter');
       expect(await anzahlBetreuer()).toBe(1);
@@ -271,7 +282,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       const ergebnis = await betreuerUebergeben(pool, { an: 'neu' });
 
-      expect(ergebnis).toEqual({ von: undefined, an: 'neu' });
+      expect(ergebnis).toEqual({ von: undefined, an: 'neu', vertretungenBeendet: [] });
       expect(await rolleVon('neu')).toBe('betreuer');
     });
 
@@ -399,6 +410,74 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
       expect(await rolleVon('alt')).toBe('betreuer');
       expect(await rolleVon('neu')).toBe('betrieb_mitarbeiter');
       expect(await protokollSeit(pool, marke)).toEqual([]);
+    });
+
+    it('nimmt den Hauptbetreuer, auch wenn es weitere Betreuer gibt, und lässt diese unberührt', async () => {
+      await konto('alt', { rolle: 'betreuer', aktiviert: true });
+      await weitererBetreuer('weit', new Date('2099-01-01T00:00:00Z'));
+      await konto('neu', { aktiviert: true });
+
+      const ergebnis = await betreuerUebergeben(pool, { an: 'neu' });
+
+      expect(ergebnis).toEqual({ von: 'alt', an: 'neu', vertretungenBeendet: [] });
+      expect(await artVon('neu')).toBe('haupt');
+      expect(await rolleVon('alt')).toBe('betrieb_mitarbeiter');
+      expect(await artVon('alt')).toBeNull();
+      expect(await rolleVon('weit')).toBe('betreuer');
+      expect(await artVon('weit')).toBe('weitere');
+      expect((await pool.query(`SELECT 1 FROM cockpit."user" WHERE betreuer_art = 'haupt'`)).rowCount).toBe(1);
+    });
+
+    it('macht auf Wunsch den bisherigen zum weiteren Betreuer ohne Ablauf', async () => {
+      await konto('alt', { rolle: 'betreuer', aktiviert: true });
+      await konto('neu', { aktiviert: true });
+
+      await betreuerUebergeben(pool, { an: 'neu', bisherigerWirdRolle: 'weitere' });
+
+      expect(await rolleVon('alt')).toBe('betreuer');
+      expect(await artVon('alt')).toBe('weitere');
+      const person = await pool.query<{ eingeladen_von: string; gueltig_bis: Date | null }>('SELECT eingeladen_von, gueltig_bis FROM cockpit.betreuer_person WHERE benutzer_id = $1', ['alt']);
+      expect(person.rows).toEqual([{ eingeladen_von: 'neu', gueltig_bis: null }]);
+      expect(await artVon('neu')).toBe('haupt');
+    });
+
+    it('macht einen weiteren Betreuer zum Hauptbetreuer: er verliert den Ablauf, die Zeile bleibt', async () => {
+      await konto('alt', { rolle: 'betreuer', aktiviert: true });
+      await weitererBetreuer('weit', new Date('2099-01-01T00:00:00Z'));
+
+      const ergebnis = await betreuerUebergeben(pool, { an: 'weit' });
+
+      expect(ergebnis).toEqual({ von: 'alt', an: 'weit', vertretungenBeendet: [] });
+      expect(await artVon('weit')).toBe('haupt');
+      expect(await rolleVon('alt')).toBe('betrieb_mitarbeiter');
+      const person = await pool.query<{ gueltig_bis: Date | null }>('SELECT gueltig_bis FROM cockpit.betreuer_person WHERE benutzer_id = $1', ['weit']);
+      expect(person.rows).toEqual([{ gueltig_bis: null }]);
+    });
+
+    it('tauscht Haupt- und weiteren Betreuer: der bisherige wird weiterer, der weitere Haupt', async () => {
+      await konto('alt', { rolle: 'betreuer', aktiviert: true });
+      await weitererBetreuer('weit', new Date('2099-01-01T00:00:00Z'));
+
+      await betreuerUebergeben(pool, { an: 'weit', bisherigerWirdRolle: 'weitere' });
+
+      expect([await artVon('alt'), await artVon('weit')]).toEqual(['weitere', 'haupt']);
+    });
+
+    it('lehnt einen gesperrten weiteren Betreuer als Ziel ab und ändert nichts', async () => {
+      await konto('alt', { rolle: 'betreuer', aktiviert: true });
+      await weitererBetreuer('weit');
+      await pool.query(`UPDATE cockpit.betreuer_person SET gesperrt_am = now(), gesperrt_von = 'alt' WHERE benutzer_id = 'weit'`);
+
+      await expect(betreuerUebergeben(pool, { an: 'weit' })).rejects.toMatchObject({ grund: 'ziel-gesperrt' });
+
+      expect(await artVon('alt')).toBe('haupt');
+      expect(await artVon('weit')).toBe('weitere');
+    });
+
+    it('lehnt die Übergabe an den Hauptbetreuer selbst weiter ab', async () => {
+      await konto('alt', { rolle: 'betreuer', aktiviert: true });
+
+      await expect(betreuerUebergeben(pool, { an: 'alt' })).rejects.toMatchObject({ grund: 'ziel-ist-betreuer' });
     });
 
     it('lässt bei gleichzeitigen Übergaben nie zwei Betreuer entstehen', async () => {

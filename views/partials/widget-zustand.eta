@@ -1,0 +1,25 @@
+<%/*
+  Kern-Widget „Zustand" (COPI-259, nur mit `technik_sehen`): was die alte Übersicht oben zeigte. Die Statuszeile der Modulkarten
+  (`zustand`, aus `dashboardAnsicht`) mit dem Verfügbarkeitsband der letzten 24 Stunden (`verfuegbarkeit`), darunter die Wachen als
+  Kacheln (`kacheln`, `sicht`). Melden keine Module (`zustand` fehlt), steht an der Stelle der Statuszeile die Statuskarte der
+  Wachen (`status`). Angaben: `zustand`, `verfuegbarkeit`, `status`, `sicht`, `kacheln`, `idPraefix` (vom Rahmen).
+*/%>
+<% if (it.zustand) { %>
+<%~ include('./statuszeile', { zustand: it.zustand, idPraefix: it.idPraefix }) %>
+<% if (it.verfuegbarkeit) { %>
+<div class="kennzahl">
+  <span class="kennzahl-label">Verfügbarkeit, letzte 24 Stunden</span>
+  <span class="kennzahl-wert"><%= it.verfuegbarkeit.verfuegbarkeit %></span>
+  <%~ include('./band', { band: it.verfuegbarkeit.verfuegbarkeitBand, klasse: 'band-duenn' }) %>
+</div>
+<% } %>
+<% } else { %>
+<%~ include('./status-karte', { status: it.status, aktion: true, idPraefix: it.idPraefix }) %>
+<% } %>
+<% if (it.kacheln.length > 0) { %>
+<ul class="kacheln<%= it.sicht === 'betreuer' ? ' kacheln-betreuer' : '' %>">
+  <% for (const kachel of it.kacheln) { %>
+  <%~ include('./kachel', { kachel: kachel, sicht: it.sicht }) %>
+  <% } %>
+</ul>
+<% } %>

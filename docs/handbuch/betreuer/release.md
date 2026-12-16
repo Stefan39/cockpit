@@ -1,0 +1,56 @@
+# Release
+
+[Zurück zum Handbuch](../README.md)
+
+## Release
+
+**Ein Release entsteht per Release-PR** (COPI-49). Die Version steht in `package.json`; ein PR hebt sie an, Stefan
+gibt ihn frei, und erst der Merge veröffentlicht. Danach erledigt `.github/workflows/release.yaml` auf `main` den
+Rest: Es prüft die Version, und ist ihr Tag noch nicht da, baut es das Image, pusht es nach GHCR und legt Tag und
+GitHub-Release mit Notizen und Digest an. **Tags setzt niemand von Hand** — ein Tag ist das Ergebnis einer
+Freigabe, nicht ihr Anfang. Steht die Version schon als Tag, tut der Workflow nichts; eine Version kleiner als das
+jüngste Release lehnt er ab (`.github/scripts/release-version.sh`, geprüft in `test/release-version.test.ts`).
+
+**Den Release-PR legt `.github/workflows/release-pr.yaml` von selbst an** (COPI-236, ADR COPI-211). Nach jedem Merge
+auf `main` öffnet er `release: X.Y.Z` (immer ein Minor-Sprung gegenüber dem letzten Tag, die Version per `sed` in
+`package.json` und beiden Stellen von `package-lock.json`) von `jacomeit-dev[bot]`, mit der Liste der gemergten PRs
+seit dem letzten Tag. Ist schon ein Release-PR offen, aktualisiert er dessen Text und bringt den Zweig auf den Stand
+von `main`, statt einen zweiten anzulegen. Stefan gibt den Release-PR frei und merged ihn; das ist der eine Klick, der
+„live gehen“ freigibt. Weil der Release-PR per Merge-Commit gemergt wird, beginnt sein Head-Commit nicht mit
+`release: `; deshalb bremst vor allem die Version: Steht in `package.json` eine Version ohne Tag, läuft ein Release,
+und es entsteht kein weiterer PR (`.github/scripts/release-pr.sh`, geprüft in `test/release-pr.test.ts`). Hängt ein
+Zweig `release/X.Y.Z` ohne offenen PR herum, bricht der Lauf mit dieser Meldung ab: den Zweig löschen.
+
+Der Workflow arbeitet mit dem Installations-Token der App `jacomeit-dev`, nie mit dem `GITHUB_TOKEN`, sonst liefen die
+Pflicht-Checks am Release-PR nicht. Als Repository-Secrets (Settings › Secrets and variables › Actions) braucht das
+Cockpit-Repo:
+
+| Secret | Inhalt |
+| --- | --- |
+| `JACOMEIT_DEV_CLIENT_ID` | Client-ID der App `jacomeit-dev` (beginnt mit `Iv`, nicht geheim) |
+| `JACOMEIT_DEV_APP_PRIVATE_KEY` | der private Schlüssel der App, die ganze `.pem`-Datei |
+| `COCKPIT_NACH_DEPLOY_TOKEN` | Header-Token für den Webhook „Nach Deploy“ von n8n „Cockpit-Befunde“ |
+
+**Nach dem Release stößt `release.yaml` die Versions-Wache an:** Der letzte Schritt von `veroeffentlichen` ruft den
+Webhook „Nach Deploy“ auf (`Authorization: Bearer` mit `COCKPIT_NACH_DEPLOY_TOKEN`). So steht „Verfügbar“ im Cockpit
+sofort richtig und nicht erst um 06:20 am nächsten Morgen. Der Schritt läuft mit `continue-on-error`: Scheitert der
+Aufruf, bleibt das Release grün, und die Zusammenfassung des Laufs nennt den Grund.
+
+Versionen sind `X.Y.Z` ohne Zusatz: bis der Pilot FEWOTEST bestanden ist `0.x`, die mittlere Zahl für neue
+Funktionen und Migrationen, die letzte für Fehlerbehebungen. Vorabversionen veröffentlicht der Workflow nicht.
+
+Das Image trägt genau ein Tag, die Version — kein `latest`, kein `X.Y`: Kundeninstanzen ziehen SemVer+Digest, nie
+ein bewegliches Tag (Architektur-Vorschlag Abschnitt 8/13.1). Version und Commit werden ins Image gebacken
+(`COCKPIT_VERSION`, `COCKPIT_COMMIT`). Den Digest aus dem Release trägt man **zweimal** ins Compose-Fragment ein:
+in die `image:`-Zeile und nach `COCKPIT_IMAGE_DIGEST` — derselbe Platzhalter `<DIGEST>` (COPI-39,
+[`docs/adr/0001-digest-aus-der-umgebung.md`](../../adr/0001-digest-aus-der-umgebung.md)).
+
+Seit COPI-86 gibt es das Image für **amd64 und arm64** (etwa ein Hetzner cax21). Beide bauen nativ auf ihrem eigenen
+Runner (`ubuntu-24.04-arm` für arm64) und werden nur per Digest gepusht. Erst danach fasst der Workflow sie zu
+einem Manifest mit dem Versions-Tag zusammen. Der Digest im Release ist der dieses Manifests: eine einzige Angabe
+für beide Architekturen, Docker wählt beim Ziehen die passende. Scheitert einer der Builds, entsteht weder Manifest
+noch Tag.
+
+Das Paket in GHCR ist **öffentlich**; Kundenserver ziehen es ohne Anmeldung (COPI-204). Der ganze Weg
+auf einen Server steht in [`docs/installation.md`](../../installation.md); `docker/compose.fragment.yaml` und
+`docker/Caddyfile.fragment` sind die einzige Wahrheit für Dienstblock und Routing.

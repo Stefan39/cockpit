@@ -1,5 +1,5 @@
 /**
- * Die Server-Kommandos `modul-einspielen`, `module-auflisten` (COPI-77) und `modul-freigabe` (COPI-134) gegen eine
+ * Die Server-Kommandos `modul-einspielen`, `module-auflisten` (COPI-77) gegen eine
  * echte PostgreSQL.
  *
  * Wie bei `cli-api-token-datenbank.test.ts`: `cliAusfuehren` mit dem Pool des Tests und aufgefangenen
@@ -168,31 +168,14 @@ describe.skipIf(!datenbankUrl)('Server-Kommando: Module (echte Datenbank)', () =
     });
   });
 
-  describe('modul-freigabe (COPI-134)', () => {
-    const FACH = BLOCK.replace('kennung: server-zustand', 'kennung: fach-probe').replace('art: betrieb', 'rollen: [betriebs_admin]').replace('rollen: [betreuer]\n', '');
-
-    it('setzt den Betreuer-Zugriff auf ein Fachmodul, protokolliert als Konsole und zeigt ihn in module-auflisten', async () => {
-      expect((await laufen(['modul-einspielen'], FACH)).code).toBe(0);
-      expect((await laufen(['module-auflisten'])).stdout).toMatch(/fach-probe .*Betreuer: (aus|lesen|entscheiden)/);
-
+  describe('modul-freigabe entfällt (COPI-259, F2)', () => {
+    it('ist ein unbekannter Befehl: Exit 2 mit Hinweis auf Verwaltung → Betrieb und Daten, ohne etwas zu ändern', async () => {
       const lauf = await laufen(['modul-freigabe', '--modul', 'fach-probe', '--stufe', 'lesen']);
-      expect(lauf.code).toBe(0);
-      expect(lauf.stdout).toContain('fach-probe: Lesen');
 
-      const zeile = await pool.query<{ stufe: string; weg: string }>(
-        `SELECT stufe, weg FROM cockpit.modul_betreuer_zugriff WHERE modul_kennung = 'fach-probe' ORDER BY id DESC LIMIT 1`,
-      );
-      expect(zeile.rows[0]).toEqual({ stufe: 'lesen', weg: 'konsole' });
-      expect((await laufen(['module-auflisten'])).stdout).toMatch(/fach-probe .*Betreuer: lesen/);
-      expect((await laufen(['modul-freigabe', '--modul', 'fach-probe', '--stufe', 'lesen'])).stdout).toContain('nichts geändert');
-    });
-
-    it('weist ein technisches und ein unbekanntes Modul ab und eine falsche Stufe als Bedienfehler', async () => {
-      await laufen(['modul-einspielen'], BLOCK);
-      expect((await laufen(['modul-freigabe', '--modul', 'server-zustand', '--stufe', 'lesen'])).code).toBe(1);
-      expect((await laufen(['modul-freigabe', '--modul', 'gibt-es-nicht', '--stufe', 'lesen'])).code).toBe(1);
-      expect((await laufen(['modul-freigabe', '--modul', 'server-zustand', '--stufe', 'alles'])).code).toBe(2);
-      expect((await laufen(['modul-freigabe', '--stufe', 'lesen'])).code).toBe(2);
+      expect(lauf.code).toBe(2);
+      expect(lauf.stderr).toContain('Verwaltung → Betrieb und Daten → Betreuung');
+      const zeilen = await pool.query(`SELECT 1 FROM cockpit.modul_betreuer_zugriff WHERE modul_kennung = 'fach-probe' AND weg = 'konsole'`);
+      expect(zeilen.rowCount).toBe(0);
     });
   });
 });

@@ -68,6 +68,8 @@ import {
 } from '../../auth/ratenbegrenzung.js';
 import { zweiterFaktorAktiv } from '../../auth/zweiter-faktor.js';
 import { ANMELDEN_PFAD, ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
+import type { Mailversand } from '../../mail/versand.js';
 import { text } from './formular.js';
 import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
 
@@ -101,6 +103,8 @@ export interface AnmeldenAbhaengigkeiten {
    * bleiben.
    */
   readonly basisUrl?: string;
+  /** Für die Mail „Neue Anmeldung" (E9). Ohne Mailversand (kein SMTP) wird das Ereignis nur gespeichert. */
+  readonly versand?: Mailversand;
 }
 
 interface AnmeldeFormular {
@@ -126,7 +130,7 @@ export function registriereAnmeldenRouten(
   app: FastifyInstance,
   abhaengigkeiten: AnmeldenAbhaengigkeiten,
 ): void {
-  const { auth, pool, jetzt, basisUrl } = abhaengigkeiten;
+  const { auth, pool, jetzt, basisUrl, versand } = abhaengigkeiten;
   // Beim Start: eine unbrauchbare Basis-URL soll hier auffallen, nicht beim ersten Passkey.
   const passkeyKonfig = basisUrl === undefined ? undefined : passkeyKonfiguration(basisUrl);
 
@@ -325,6 +329,8 @@ export function registriereAnmeldenRouten(
       akteur: vorgang.benutzerId,
       einzelheiten: { schritt: 'code', faktor },
     });
+    // Genau einmal je abgeschlossener Anmeldung (beide Faktoren); eine Sitzungserneuerung kommt hier nicht vorbei.
+    await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.anmeldung-neu', betrifft: vorgang.benutzerId });
     return reply.redirect('/', 303);
   }
 
@@ -506,6 +512,7 @@ export function registriereAnmeldenRouten(
           akteur: kontoId,
           einzelheiten: { schritt: 'passwort' },
         });
+        await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.anmeldung-neu', betrifft: kontoId });
         return reply.redirect(ZWEI_FAKTOR_PFAD, 303);
       }
 

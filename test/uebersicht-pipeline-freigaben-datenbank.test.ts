@@ -3,6 +3,10 @@
  * mit Link zum PR; Betriebs-Admin und Mitarbeiter sehen sie nicht und die Seite verrät weder Repo noch PR-Nummer. Nach
  * `merge.erledigt` ist der Eintrag weg, ohne offene Freigabe gibt es keine Spalte, ein Titel mit HTML wird maskiert.
  *
+ * Seit COPI-259 zeigt das Widget „Offene Freigaben" dieselbe Liste: trägt das Start-Dashboard es (der Kern-Standard des
+ * Betreuers), fehlt die Spalte oben, und keine `id` der zusammengesetzten Seite steht doppelt. Die Prüfungen von COPI-183
+ * laufen deshalb mit einem Rollen-Dashboard des Betreuers ohne dieses Widget.
+ *
  * Läuft nur mit `TEST_DATABASE_URL`. Niemals gegen eine Kundendatenbank laufen lassen.
  */
 import type { FastifyInstance } from 'fastify';
@@ -15,7 +19,7 @@ import { jobAnlegen } from '../src/pipeline/queue.js';
 import { repoConfigPruefen, repoConfigSpeichern } from '../src/pipeline/repo-config.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
-import { kontenLoeschen } from './hilfen.js';
+import { dashboardsAbraeumen, kontenLoeschen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const JETZT = new Date('2026-10-18T12:00:00.000Z');
@@ -38,17 +42,29 @@ describe.skipIf(!testDatenbankUrl)('Übersicht: PR-Freigaben (echte Datenbank)',
     return antwort.job.id;
   }
 
-  async function seite(rolle: Rolle): Promise<string> {
+  /** `/` und, mit `mitWidgets`, dahinter jedes Fragment der Platzhalter — so, wie `dashboard.js` die Seite zusammensetzt. */
+  async function seite(rolle: Rolle, mitWidgets = false): Promise<string> {
     const basis = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO });
     const jetzt = (): Date => JETZT;
     const app: FastifyInstance = buildApp({ nodeEnv: 'test' }, { pool, jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitPosteingang(basis, pool, jetzt) });
     try {
       const antwort = await app.inject({ method: 'GET', url: '/' });
       expect(antwort.statusCode).toBe(200);
-      return antwort.body;
+      const quellen = mitWidgets ? [...antwort.body.matchAll(/data-widget-src="([^"]+)"/g)].map((treffer) => (treffer[1] ?? '').replaceAll('&amp;', '&')) : [];
+      const fragmente = await Promise.all(quellen.map(async (quelle) => (await app.inject({ method: 'GET', url: quelle })).body));
+      return [antwort.body, ...fragmente].join('\n');
     } finally {
       await app.close();
     }
+  }
+
+  /** Das Rollen-Dashboard des Betreuers ohne „Offene Freigaben": dann steht die Spalte oben unter „Zu tun". */
+  async function betreuerDashboardOhneFreigabenWidget(): Promise<void> {
+    const ergebnis = await pool.query<{ id: string }>(
+      `INSERT INTO cockpit.dashboard (titel, rolle, erstellt_von) VALUES ('Betreuung', 'betreuer', $1) RETURNING id`,
+      [KONTO],
+    );
+    await pool.query(`INSERT INTO cockpit.dashboard_widget (dashboard_id, schluessel, position, groesse) VALUES ($1, 'kern.agenten-status', 0, '1x1')`, [ergebnis.rows[0]?.id]);
   }
 
   beforeAll(() => {
@@ -62,12 +78,15 @@ describe.skipIf(!testDatenbankUrl)('Übersicht: PR-Freigaben (echte Datenbank)',
       throw new Error(config.grund);
     }
     await repoConfigSpeichern(pool, config.wert, JETZT);
+    await dashboardsAbraeumen(pool);
     await kontenLoeschen(pool);
     await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Stefan', $2, true, 'betreuer')`, [KONTO, `${KONTO}@example.org`]);
+    await betreuerDashboardOhneFreigabenWidget();
   });
 
   afterAll(async () => {
     await pool.query('TRUNCATE cockpit.pipeline_usage, cockpit.pipeline_job_event, cockpit.pipeline_job, cockpit.pipeline_provider_state, cockpit.pipeline_repo_config');
+    await dashboardsAbraeumen(pool);
     await kontenLoeschen(pool);
     await pool.end();
   });
@@ -101,6 +120,36 @@ describe.skipIf(!testDatenbankUrl)('Übersicht: PR-Freigaben (echte Datenbank)',
 
   it('zeigt ohne offene Freigabe keine Spalte', async () => {
     expect(await seite('betreuer')).not.toContain('PR-Freigaben');
+  });
+
+  describe('mit dem Kern-Standard des Betreuers (Widget „Offene Freigaben" auf dem Dashboard)', () => {
+    beforeEach(async () => {
+      await dashboardsAbraeumen(pool);
+    });
+
+    it('zeigt die Freigaben nur im Widget, nicht noch einmal oben unter „Zu tun"', async () => {
+      await freigabeAnfragen('COPI-183', 'Offene Freigaben anzeigen', 4711);
+      const oben = await seite('betreuer');
+      const ganz = await seite('betreuer', true);
+
+      expect(oben).toContain('data-widget-src="/widget/kern.freigaben-offen"');
+      expect(oben).not.toContain('PR-Freigaben');
+      expect(oben).not.toContain(PR_LINK);
+      expect(ganz.split(`href="${PR_LINK}"`).length - 1).toBe(1);
+    });
+
+    it('hat auf der zusammengesetzten Seite keine doppelte id, auch mit Statuskarte, Zustand und offenen Freigaben', async () => {
+      await freigabeAnfragen('COPI-183', 'Offene Freigaben anzeigen', 4711);
+      const html = await seite('betreuer', true);
+      const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((treffer) => treffer[1] ?? '');
+      const doppelt = ids.filter((id, stelle) => ids.indexOf(id) !== stelle);
+
+      expect(html).toContain('data-widget="kern.zustand"');
+      expect(html).toContain('data-widget="kern.freigaben-offen"');
+      expect(ids.filter((id) => id.endsWith('status-satz'))).toHaveLength(1);
+      expect(ids.some((id) => id.includes('zu-tun-'))).toBe(true);
+      expect(doppelt).toEqual([]);
+    });
   });
 
   it('maskiert HTML im Titel', async () => {

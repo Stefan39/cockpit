@@ -15,7 +15,6 @@ import {
   type PosteingangAnsicht,
   type PosteingangEintrag,
 } from '../src/posteingang/posteingang.js';
-import { navigation } from '../src/server/navigation.js';
 import { buildApp } from '../src/server/app.js';
 import { zurueckZu } from '../src/server/routes/posteingang.js';
 
@@ -137,23 +136,6 @@ describe('postfachAnsicht', () => {
   });
 });
 
-describe('navigation — „Nachrichten" und Posteingang (COPI-112)', () => {
-  const rechte = { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 7 };
-  const posteingang: PosteingangAnsicht = { gesamt: 6, zahlen: { freigabe: 0, chat: 2, postfach: 3, meldung: 1 }, eintraege: [], postfaecher: {} };
-
-  it('zählt an „Nachrichten" Chats und Postfächer aus dem Posteingang, nicht die Meldungen', () => {
-    const nav = navigation('uebersicht', { ...rechte, posteingang });
-    expect(nav.eintraege[1]).toMatchObject({ text: 'Nachrichten', href: '/chat', ungelesen: 5 });
-    expect(nav.posteingang).toBe(posteingang);
-  });
-
-  it('nimmt ohne Posteingang die Zahl des Chats, und ohne Recht gibt es keine', () => {
-    expect(navigation('uebersicht', rechte).eintraege[1]?.ungelesen).toBe(7);
-    expect(navigation('uebersicht', rechte).posteingang).toBeUndefined();
-    expect(navigation('uebersicht', { ...rechte, chat: false, posteingang }).eintraege[1]?.ungelesen).toBeUndefined();
-  });
-});
-
 describe('zurueckZu — nach „Alle als gelesen"', () => {
   it.each([
     ['https://cockpit.example.org/chat/team?vor=3', '/chat/team?vor=3'],
@@ -194,12 +176,65 @@ describe('Vorlage des Badges', () => {
     expect(html).toContain('1 von 120');
   });
 
-  it('blendet die Filter erst mit Skript ein und bietet nur Quellen mit Ungelesenem an', async () => {
+  it('blendet die Reiter erst mit Skript ein und zählt je Reiter das Ungelesene', async () => {
     const html = await app.render('partials/posteingang.eta', { posteingang: POSTEINGANG });
-    expect(html).toMatch(/data-posteingang-filter hidden/);
-    expect(html).toContain('Mails · 99+');
-    expect(html).not.toContain('Chat · 0');
+    expect(html).toMatch(/role="tablist"[^>]*data-posteingang-reiter hidden/);
+    for (const reiter of ['alle', 'nachrichten', 'meldungen']) {
+      expect(html).toMatch(new RegExp(`<button type="button" role="tab"[^>]*data-reiter="${reiter}"`));
+    }
+    expect(html).toContain('Alle · 99+');
+    expect(html).toContain('Nachrichten · 99+');
     expect(html).not.toContain('Meldungen · ');
+    expect(html).toMatch(/data-reiter="alle"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-reiter="alle"/);
+  });
+
+  it('verbindet jeden Reiter mit der Liste als Tabpanel (aria-controls, aria-labelledby)', async () => {
+    const html = await app.render('partials/posteingang.eta', { posteingang: POSTEINGANG });
+    for (const reiter of ['alle', 'nachrichten', 'meldungen']) {
+      expect(html).toMatch(new RegExp(`id="posteingang-reiter-${reiter}"[^>]*aria-controls="posteingang-liste"|aria-controls="posteingang-liste"[^>]*id="posteingang-reiter-${reiter}"`));
+    }
+    expect(html).toMatch(/<ul class="posteingang-liste" id="posteingang-liste" role="tabpanel" aria-labelledby="posteingang-reiter-alle"/);
+  });
+
+  it('ordnet jeden Eintrag einem Reiter zu: Chat, Mails und Freigaben zu Nachrichten, Befunde zu Meldungen', async () => {
+    const eintrag = (quelle: PosteingangAnsicht['eintraege'][number]['quelle']) => ({ quelle, herkunft: 'x', titel: quelle, anriss: '', zeit: 'vor 1 Min.', href: '/x', rot: false });
+    const html = await app.render('partials/posteingang.eta', {
+      posteingang: { ...POSTEINGANG, gesamt: 4, eintraege: (['freigabe', 'chat', 'postfach', 'meldung'] as const).map(eintrag) },
+    });
+    expect(html).toMatch(/data-quelle="freigabe" data-gruppe="nachrichten"/);
+    expect(html).toMatch(/data-quelle="chat" data-gruppe="nachrichten"/);
+    expect(html).toMatch(/data-quelle="postfach" data-gruppe="nachrichten"/);
+    expect(html).toMatch(/data-quelle="meldung" data-gruppe="meldungen"/);
+  });
+
+  it('zeigt das Ungelesene oben und darunter die gelesenen Einträge, ohne Punkt', async () => {
+    const gelesen = { quelle: 'chat' as const, herkunft: 'Chat', titel: 'Schon gelesen', anriss: '', zeit: 'vor 3 Std.', href: '/chat/team', rot: false };
+    const html = await app.render('partials/posteingang.eta', { posteingang: { ...POSTEINGANG, gelesene: [gelesen] } });
+    expect(html.indexOf('Kommunikation')).toBeLessThan(html.indexOf('Schon gelesen'));
+    const stelle = html.indexOf('Schon gelesen');
+    const zeile = html.slice(html.lastIndexOf('<li', stelle), stelle);
+    expect(zeile).toContain('posteingang-eintrag-gelesen');
+    expect(zeile).not.toContain('posteingang-punkt');
+  });
+
+  it('zeigt ohne Ungelesenes die letzten Einträge, ohne Zähler und ohne „Alle als gelesen"', async () => {
+    const gelesen = { quelle: 'meldung' as const, herkunft: 'Meldung', titel: 'Zertifikate: erneuert', anriss: '', zeit: 'vor 2 Tagen', href: '/meldungen', rot: false };
+    const html = await app.render('partials/posteingang.eta', {
+      posteingang: { gesamt: 0, zahlen: { freigabe: 0, chat: 0, postfach: 0, meldung: 0 }, eintraege: [], postfaecher: {}, gelesene: [gelesen] },
+    });
+    expect(html).toContain('Zertifikate: erneuert');
+    expect(html).toContain('· alles gelesen');
+    expect(html).not.toContain('/posteingang/gelesen');
+    expect(html).not.toContain('Alles gelesen. Neue');
+  });
+
+  it('verlinkt immer auf die Übersicht', async () => {
+    const leer = await app.render('partials/posteingang.eta', { posteingang: { gesamt: 0, zahlen: { freigabe: 0, chat: 0, postfach: 0, meldung: 0 }, eintraege: [], postfaecher: {} } });
+    const voll = await app.render('partials/posteingang.eta', { posteingang: POSTEINGANG });
+    expect(leer).toContain('href="/benachrichtigungen"');
+    expect(voll).toContain('href="/benachrichtigungen"');
+    expect(voll).toContain('href="/chat"');
+    expect(voll).toContain('href="/meldungen"');
   });
 
   it('zeigt ohne Ungelesenes keinen Zähler und kein „Alle als gelesen"', async () => {
@@ -208,5 +243,6 @@ describe('Vorlage des Badges', () => {
     expect(html).not.toContain('posteingang-zahl');
     expect(html).not.toContain('/posteingang/gelesen');
     expect(html).toContain('Alles gelesen.');
+    expect(html).not.toContain('role="tablist"');
   });
 });

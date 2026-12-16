@@ -12,6 +12,16 @@ import { MINDEST_PASSWORTLAENGE } from '../../auth/konfiguration.js';
 export const NAME_MINDESTLAENGE = 2;
 export const NAME_HOECHSTLAENGE = 100;
 
+/**
+ * Ein Feld mit einem oder mehreren Werten (Kontrollkästchen) als Liste von Text ohne Doppelte; `undefined`, wenn etwas anderes
+ * als Text darin steht oder es mehr als `hoechstens` Werte sind (ein so großes Formular ist manipuliert).
+ */
+export function textListe(formular: Readonly<Record<string, unknown>> | undefined, feld: string, hoechstens = Number.POSITIVE_INFINITY): string[] | undefined {
+  const roh = formular?.[feld];
+  const werte: readonly unknown[] = roh === undefined ? [] : Array.isArray(roh) ? roh : [roh];
+  return werte.length <= hoechstens && werte.every((wert) => typeof wert === 'string') ? [...new Set(werte as string[])] : undefined;
+}
+
 /** Formularwerte kommen als `unknown` an — alles andere als ein String zählt als leer. */
 export function text(wert: unknown): string {
   return typeof wert === 'string' ? wert.trim() : '';

@@ -1,12 +1,12 @@
 /**
  * Der Update-Antrag (COPI-40, ADR 13.1): „Das Cockpit aktualisiert nichts. Es beantragt."
  *
- * Drei Formulare, alle aus den Einstellungen und nur für den Betreuer (Recht `update_beantragen`):
+ * Drei Formulare, alle aus Verwaltung → Updates und nur für den Betreuer (Recht `update_beantragen`):
  *
  *   1. `POST /einstellungen/update` — der Ziel-Digest aus dem Feld. Das legt **nichts** an, sondern zeigt die
  *      Bestätigungsseite mit beiden Digests (von … auf …): ein Schritt gegen Fehlklicks.
  *   2. `POST /einstellungen/update/bestaetigen` — das Formular der Bestätigungsseite. Erst das schreibt die Zeile
- *      `cockpit.eingriff` (`beantragt`) samt Protokolleintrag und kehrt zu den Einstellungen zurück.
+ *      `cockpit.eingriff` (`beantragt`) samt Protokolleintrag und kehrt zu Verwaltung → Updates zurück.
  *   3. `POST /einstellungen/update/zurueckziehen` — zieht einen Antrag zurück, der noch auf die Freigabe wartet.
  *
  * **Das ist alles.** Die Freigabe geschieht außerhalb des Cockpits (Stefans Meldekanal), die Ausführung übernimmt
@@ -69,9 +69,8 @@ import {
 } from '../../status/update-antrag.js';
 import { commitPasst, herkunftCommit, herkunftUnterModule, modulVersionsWache, VERSIONS_WACHE, type UpdateZiel } from '../../status/versionen.js';
 import { navigationFuerZugang } from '../navigation.js';
-import type { SymbolQuelle } from '../../pwa/symbol-speicher.js';
 import type { Wartungsfenster } from '../../status/wartungsfenster.js';
-import { EINSTELLUNGEN_PFAD, einstellungenSenden, type AntragsRueckmeldung } from './einstellungen.js';
+import { EINSTELLUNGEN_PFAD, UPDATES_PFAD, updatesSenden, type AntragsRueckmeldung } from './einstellungen.js';
 
 export const UPDATE_PFAD = `${EINSTELLUNGEN_PFAD}/update`;
 export const UPDATE_BESTAETIGEN_PFAD = `${UPDATE_PFAD}/bestaetigen`;
@@ -83,9 +82,7 @@ export interface UpdateAntragAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
-  /** Für den Abschnitt „Erscheinungsbild" der Einstellungen (COPI-101), die nach einem Fehler wieder erscheinen. */
-  readonly symbole?: SymbolQuelle;
-  /** Das Wartungsfenster der automatischen Image-Updates (COPI-235): die Seite danach zeigt es wie die Einstellungen. */
+  /** Das Wartungsfenster der automatischen Image-Updates (COPI-235): die Seite danach zeigt es wie Verwaltung → Updates. */
   readonly wartungsfenster?: Wartungsfenster;
 }
 
@@ -96,7 +93,7 @@ const FEHLER = {
   nichtZurueck: 'Dieser Antrag lässt sich nicht mehr zurückziehen: er ist schon freigegeben, gestartet oder abgeschlossen.',
   nummer: 'Unbekannte Antragsnummer.',
   keinRecht: 'Diese Aktion ist für dieses Konto nicht erlaubt.',
-  bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag in den Einstellungen neu stellen.',
+  bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag unter Verwaltung → Updates neu stellen.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte später noch einmal versuchen.',
   // COPI-115: mit Beispiel und dem häufigsten Fehler (die ganze Herkunftszeile eingefügt).
   commitForm: 'Bitte nur den Commit angeben, z. B. 8d41e07 (7–40 Zeichen 0–9, a–f) – nicht die ganze Herkunft.',
@@ -120,7 +117,7 @@ function erwarteterModus(formular: { readonly modus?: unknown }): AntragModus {
 
 /** Wohin es nach einem gestellten Antrag geht: der Hinweis sagt, ob er schon freigegeben ist. */
 function nachDemAntrag(modus: AntragModus, modul?: string): string {
-  return `${EINSTELLUNGEN_PFAD}?antrag=${modus === 'direkt' ? 'freigegeben' : 'gestellt'}${modul === undefined ? '' : `&modul=${modul}`}`;
+  return `${UPDATES_PFAD}?antrag=${modus === 'direkt' ? 'freigegeben' : 'gestellt'}${modul === undefined ? '' : `&modul=${modul}`}`;
 }
 
 /** Ob das Formular vom Knopf „Update installieren" kommt: dann gilt das Ziel der Wache, nicht ein getipptes. */
@@ -163,14 +160,14 @@ function antragsteller(zugang: Zugang): string | undefined {
 }
 
 export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkeiten: UpdateAntragAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, symbole, wartungsfenster } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, wartungsfenster } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
   async function hinweisSeite(reply: FastifyReply, zugang: Zugang, status: 403 | 500, text: string): Promise<FastifyReply> {
     const html = await app.render('update-hinweis.eta', {
       titel: status === 403 ? 'Nicht erlaubt' : 'Nicht gespeichert',
-      nav: navigationFuerZugang('einstellungen', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
       text,
     });
     return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
@@ -189,8 +186,8 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     return hinweisSeite(reply, zugang, 500, FEHLER.gescheitert);
   }
 
-  function einstellungen(reply: FastifyReply, zugang: Zugang, rueckmeldung: AntragsRueckmeldung, status: number): Promise<void> {
-    return einstellungenSenden(app, reply, zugang, { pool, jetzt, ...(symbole ? { symbole } : {}), ...(wartungsfenster ? { wartungsfenster } : {}) }, rueckmeldung, status);
+  function updatesAnzeigen(reply: FastifyReply, zugang: Zugang, rueckmeldung: AntragsRueckmeldung, status: number): Promise<void> {
+    return updatesSenden(app, reply, zugang, { pool, jetzt, ...(wartungsfenster ? { wartungsfenster } : {}) }, rueckmeldung, status);
   }
 
   /** Die Bestätigungsseite des Cockpit-Antrags; mit `gemeldet` kommt sie vom Knopf und trägt die Quelle weiter. */
@@ -203,7 +200,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const { ziel, vorher, gemeldet } = antrag;
     const html = await app.render('update-bestaetigen.eta', {
       titel: 'Update beantragen',
-      nav: navigationFuerZugang('einstellungen', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
       vorher,
       ziel,
       version: gemeldet?.version,
@@ -225,7 +222,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
   }
 
   /**
-   * Stellt den Antrag und antwortet: zurück zu den Einstellungen (gestellt oder, bei `direkt`, freigegeben), bei einem
+   * Stellt den Antrag und antwortet: zurück zu Verwaltung → Updates (gestellt oder, bei `direkt`, freigegeben), bei einem
    * offenen Antrag mit Hinweis, bei inzwischen geändertem Freigabemodus noch einmal die Bestätigung (`nochmal`).
    */
   async function antragAusgang(
@@ -243,7 +240,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
       return gescheitert(request, reply, zugang, fehler);
     }
     if (!ergebnis.ok) {
-      return ergebnis.grund === 'modus' ? nochmal() : einstellungen(reply, zugang, { fehler: FEHLER.offen, ...(modul === undefined ? {} : { modul }) }, 409);
+      return ergebnis.grund === 'modus' ? nochmal() : updatesAnzeigen(reply, zugang, { fehler: FEHLER.offen, ...(modul === undefined ? {} : { modul }) }, 409);
     }
     request.log.info({ eingriff: ergebnis.id, modul, modus: ergebnis.modus }, modul === undefined ? 'Update-Antrag gestellt' : 'Modul-Update-Antrag gestellt');
     return reply.redirect(nachDemAntrag(ergebnis.modus, modul), 303);
@@ -292,16 +289,16 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const wert = request.body?.modul;
     const stand = typeof wert === 'string' && istModulKennung(wert) ? await modulStandLesen(pool, wert) : undefined;
     if (stand === undefined) {
-      await einstellungen(reply, zugang, { fehler: FEHLER.modulUnbekannt }, 400);
+      await updatesAnzeigen(reply, zugang, { fehler: FEHLER.modulUnbekannt }, 400);
       return undefined;
     }
     const commit = herkunftCommit(stand.herkunft);
     if (stand.herkunft === undefined || commit === undefined) {
-      await einstellungen(reply, zugang, { fehler: FEHLER.ohneHerkunft, modul: stand.kennung }, 409);
+      await updatesAnzeigen(reply, zugang, { fehler: FEHLER.ohneHerkunft, modul: stand.kennung }, 409);
       return undefined;
     }
     if (!herkunftUnterModule(stand.herkunft, stand.kennung)) {
-      await einstellungen(reply, zugang, { fehler: FEHLER.nurKonsole, modul: stand.kennung }, 409);
+      await updatesAnzeigen(reply, zugang, { fehler: FEHLER.nurKonsole, modul: stand.kennung }, 409);
       return undefined;
     }
     return { ...betreuer, stand, herkunft: stand.herkunft, commit };
@@ -317,7 +314,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const daten = { kontoId: konto, modul: stand.kennung, ziel: antrag.ziel, herkunftVorher: herkunft };
     const html = await app.render('modul-update-bestaetigen.eta', {
       titel: 'Modul-Update beantragen',
-      nav: navigationFuerZugang('einstellungen', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
       modul: { kennung: stand.kennung, name: stand.menuename, version: stand.version },
       vorher: herkunft,
       ziel: antrag.ziel,
@@ -337,24 +334,24 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const { zugang, konto } = betreuer;
     const gemeldet = ausWache(request.body) ? await gemeldetesZielLesen(pool, VERSIONS_WACHE, 'cockpit') : undefined;
     if (ausWache(request.body) && gemeldet === undefined) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.keinUpdate }, 409);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.keinUpdate }, 409);
     }
     const eingabe = gemeldet?.ziel ?? request.body?.ziel;
     const ziel = zielDigestAus(eingabe);
     if (ziel === undefined) {
       const feld = typeof eingabe === 'string' ? eingabe.trim().slice(0, EINGABE_HOECHSTENS) : '';
-      return einstellungen(reply, zugang, { fehler: FEHLER.form, eingabe: feld }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.form, eingabe: feld }, 400);
     }
     const vorher = await laufenderDigest();
     if (vorher === undefined) {
       // Die Seite sagt es selbst: ohne laufenden Digest bietet sie keinen Antrag an.
-      return einstellungen(reply, zugang, {}, 409);
+      return updatesAnzeigen(reply, zugang, {}, 409);
     }
     if (ziel === vorher) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.laeuftSchon, eingabe: ziel }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.laeuftSchon, eingabe: ziel }, 400);
     }
     if (await offenerAntragVorhanden(pool)) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.offen }, 409);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.offen }, 409);
     }
 
     return bestaetigungSenden(reply, zugang, konto, { ziel, vorher, gemeldet });
@@ -369,11 +366,11 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const formular = request.body ?? {};
     const ziel = zielDigestAus(formular.ziel);
     if (ziel === undefined) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.form }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.form }, 400);
     }
     const vorher = await laufenderDigest();
     if (vorher === undefined) {
-      return einstellungen(reply, zugang, {}, 409);
+      return updatesAnzeigen(reply, zugang, {}, 409);
     }
     // Die Bestätigung beweist, dass Schritt 1 für genau dieses Ziel und diesen Rückweg lief — und dort ist ein
     // Ziel, das schon läuft, abgewiesen worden.
@@ -384,7 +381,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const gemeldet = ausWache(formular) ? await gemeldetesZielLesen(pool, VERSIONS_WACHE, 'cockpit') : undefined;
     if (ausWache(formular)) {
       if (gemeldet === undefined) {
-        return einstellungen(reply, zugang, { fehler: FEHLER.keinUpdate }, 409);
+        return updatesAnzeigen(reply, zugang, { fehler: FEHLER.keinUpdate }, 409);
       }
       if (gemeldet.ziel !== ziel) {
         return bestaetigungSenden(reply, zugang, konto, { ziel: gemeldet.ziel, vorher, gemeldet, hinweis: ZIEL_GEAENDERT });
@@ -409,7 +406,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const { zugang, konto } = betreuer;
     const nummer = request.body?.id;
     if (typeof nummer !== 'string' || !NUMMER.test(nummer)) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.nummer }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nummer }, 400);
     }
     const id = Number(nummer);
     let zurueckgezogen: { readonly modul: string | undefined } | undefined;
@@ -419,11 +416,11 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
       return gescheitert(request, reply, zugang, fehler);
     }
     if (zurueckgezogen === undefined) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.nichtZurueck }, 409);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck }, 409);
     }
     request.log.info({ eingriff: id }, 'Update-Antrag zurückgezogen');
     const modul = zurueckgezogen.modul === undefined ? '' : `&modul=${zurueckgezogen.modul}`;
-    return reply.redirect(`${EINSTELLUNGEN_PFAD}?antrag=zurueckgezogen${modul}`, 303);
+    return reply.redirect(`${UPDATES_PFAD}?antrag=zurueckgezogen${modul}`, 303);
   });
 
   app.post<{ Body: ModulFormular | undefined }>(MODUL_UPDATE_PFAD, { preHandler: nurBetreuer }, async (request, reply) => {
@@ -435,19 +432,19 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const kennung = modul.stand.kennung;
     const gemeldet = ausWache(request.body) ? await gemeldetesZielLesen(pool, modulVersionsWache(kennung), 'modul') : undefined;
     if (ausWache(request.body) && gemeldet === undefined) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.keinUpdate, modul: kennung }, 409);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.keinUpdate, modul: kennung }, 409);
     }
     const eingabe = gemeldet?.ziel ?? request.body?.ziel;
     const ziel = zielCommitAus(eingabe);
     if (ziel === undefined) {
       const feld = typeof eingabe === 'string' ? eingabe.trim().slice(0, EINGABE_HOECHSTENS) : '';
-      return einstellungen(reply, zugang, { fehler: FEHLER.commitForm, eingabe: feld, modul: kennung }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.commitForm, eingabe: feld, modul: kennung }, 400);
     }
     if (commitPasst(ziel, modul.commit)) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.commitLaeuftSchon, eingabe: ziel, modul: kennung }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.commitLaeuftSchon, eingabe: ziel, modul: kennung }, 400);
     }
     if (await offenerAntragVorhanden(pool, kennung)) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.offen, modul: kennung }, 409);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.offen, modul: kennung }, 409);
     }
 
     return modulBestaetigungSenden(reply, modul, { ziel, gemeldet });
@@ -463,7 +460,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const kennung = modul.stand.kennung;
     const ziel = zielCommitAus(formular.ziel);
     if (ziel === undefined) {
-      return einstellungen(reply, zugang, { fehler: FEHLER.commitForm, modul: kennung }, 400);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.commitForm, modul: kennung }, 400);
     }
     // Gebunden an die Herkunft von Schritt 1: hat sich das Modul inzwischen geändert, gilt die Bestätigung nicht mehr.
     const daten = { kontoId: konto, modul: kennung, ziel, herkunftVorher: modul.herkunft };
@@ -474,7 +471,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const gemeldet = ausWache(formular) ? await gemeldetesZielLesen(pool, modulVersionsWache(kennung), 'modul') : undefined;
     if (ausWache(formular)) {
       if (gemeldet === undefined) {
-        return einstellungen(reply, zugang, { fehler: FEHLER.keinUpdate, modul: kennung }, 409);
+        return updatesAnzeigen(reply, zugang, { fehler: FEHLER.keinUpdate, modul: kennung }, 409);
       }
       if (!commitPasst(gemeldet.ziel, ziel)) {
         return modulBestaetigungSenden(reply, modul, { ziel: gemeldet.ziel, gemeldet, hinweis: ZIEL_GEAENDERT });

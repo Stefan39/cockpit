@@ -3,7 +3,8 @@
  * mit einem 7-Tage-Befund-Verlauf (`demo-wachen.ts`), dem Beispiel-Modul „Server & Dienste"
  * (COPI-78, `docs/beispiele/`), dem Demo-Modul „Anfragen" mit Übernahme (COPI-85, `demo-anfragen.ts`) und dem Modul
  * „KI-Verbrauch" mit 35 Tagen Verbrauch (COPI-98, `demo-ki-verbrauch.ts`) und den neutralen Demo-Modulen „Eingang" mit vier
- * Nachrichten (COPI-88, `demo-eingang.ts`) und „Auswahl" (COPI-91, `demo-auswahl.ts`).
+ * Nachrichten (COPI-88, `demo-eingang.ts`) und „Auswahl" (COPI-91, `demo-auswahl.ts`) sowie den Demodaten der Oberfläche (COPI-259, `demo-oberflaeche.ts`: Navigationsgruppen,
+ * Rollen-Dashboards, ein geteiltes Dashboard).
  * Danach zeigt `./dev vorschau` dieselben Daten wie auf dem Pilotserver, in jeder Rolle, ohne Anmeldung.
  *
  * **Wiederholbar.** Vor dem Einspielen räumt dieses Skript ausschließlich seine eigenen Zeilen ab
@@ -34,7 +35,9 @@ import { fachMigrationenEinspielen } from './fach-migrationen.js';
 import { kiVerbrauchEinspielen } from './demo-ki-verbrauch.js';
 import { eingangEinspielen } from './demo-eingang.js';
 import { DEMO_PRAEFIX, wachenDefinitionen } from './demo-wachen.js';
+import { demoOberflaecheAbraeumen, demoOberflaecheEinspielen } from './demo-oberflaeche.js';
 import { direktStarten } from './direkt-starten.js';
+import { festeZeit } from './feste-zeit.js';
 import { sicherstellenLokaleDatenbankUrl } from './lokal-schutz.js';
 
 const VIEW_SCHEMA = 'cockpit';
@@ -175,6 +178,7 @@ async function wachenEinspielen(pool: pg.Pool, jetzt: Date): Promise<number> {
 export async function demoDatenEinspielen(pool: pg.Pool, jetzt: Date, ausgabe: Ausgabe): Promise<void> {
   await migrationenAnwenden(pool);
   await demoDatenAufraeumen(pool);
+  await demoOberflaecheAbraeumen(pool);
   await sicherstellenFachtabellen(pool, ausgabe);
   await sicherstellenViews(pool, ausgabe);
   await modulEinspielenAusVorlage(pool, ausgabe);
@@ -183,6 +187,7 @@ export async function demoDatenEinspielen(pool: pg.Pool, jetzt: Date, ausgabe: A
   ausgabe(await eingangEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await auswahlEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await agentenEinspielen(pool, jetzt));
+  ausgabe(await demoOberflaecheEinspielen(pool));
   const anzahlBefunde = await wachenEinspielen(pool, jetzt);
   ausgabe(`Demodaten angelegt: ${String(wachenDefinitionen().length)} Wachen, ${String(anzahlBefunde)} Befunde.`);
 }
@@ -196,7 +201,7 @@ async function main(): Promise<void> {
   const pool = new pg.Pool({ connectionString: databaseUrl });
   try {
     // eslint-disable-next-line no-console
-    await demoDatenEinspielen(pool, new Date(), (zeile) => console.log(zeile));
+    await demoDatenEinspielen(pool, festeZeit(process.env.VORSCHAU_JETZT) ?? new Date(), (zeile) => console.log(zeile));
   } finally {
     await pool.end();
   }

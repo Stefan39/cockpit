@@ -14,6 +14,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { cliAusfuehren } from '../src/cli/befehle.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { tokenHashen } from '../src/auth/einmal-token.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { neuesErststartTokenAnlegen, tokenPruefen } from '../src/auth/erststart-speicher.js';
@@ -212,6 +213,21 @@ describe.skipIf(!datenbankUrl)('Server-Kommando gegen echte Datenbank', () => {
       return antwort.statusCode;
     }
 
+    it('schickt auch mit eingerichtetem Mailversand keine Mail (die Konsole kennt nur die Ausgabe)', async () => {
+      const gesendet: unknown[] = [];
+      const code = await cliAusfuehren(['einladung', '--email', NEU, '--rolle', 'betriebs_admin'], {
+        pool,
+        basisUrl: BASIS_URL,
+        ausgabe: () => undefined,
+        fehlerausgabe: () => undefined,
+        versand: { senden: (nachricht) => (gesendet.push(nachricht), Promise.resolve()) },
+      });
+      await zustellungenAbwarten();
+
+      expect(code).toBe(0);
+      expect(gesendet).toEqual([]);
+    });
+
     beforeEach(async () => {
       await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [NEU]);
     });
@@ -335,6 +351,16 @@ describe.skipIf(!datenbankUrl)('Server-Kommando gegen echte Datenbank', () => {
       expect(lauf.code).toBe(0);
       expect(lauf.stdout).toContain('Betriebs-Admin');
       expect(await rolleVon('cli_alt@example.org')).toBe('betriebs_admin');
+    });
+
+    it('macht auf Wunsch den bisherigen zum weiteren Betreuer', async () => {
+      const lauf = await laufen('betreuer-uebergeben', '--an', 'cli_neu@example.org', '--bisheriger-wird', 'weitere');
+
+      expect(lauf.code).toBe(0);
+      expect(lauf.stdout).toContain('Weiterer Betreuer');
+      expect(await rolleVon('cli_alt@example.org')).toBe('betreuer');
+      const art = await pool.query<{ id: string; betreuer_art: string }>(`SELECT id, betreuer_art FROM cockpit."user" WHERE rolle = 'betreuer' ORDER BY id`);
+      expect(art.rows).toEqual([{ id: 'cli_alt', betreuer_art: 'weitere' }, { id: 'cli_neu', betreuer_art: 'haupt' }]);
     });
 
     it('hält die Übergabe im Protokoll fest: Akteur konsole', async () => {

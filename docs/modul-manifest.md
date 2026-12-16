@@ -1,6 +1,6 @@
 # Das Modul-Manifest
 
-Stand: COPI-258 (Cockpit 2.0, Etappe 1), 15.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
+Stand: 15.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
 Manifest (üblicherweise `cockpit-modul.yaml` im Wurzelverzeichnis des Pakets). Das Manifest bündelt, was ein Modul dem
 Cockpit gibt: Navigationsgruppe, Menüeinträge, Widgets für die Übersicht, Einstellungen, eigene Rechte, Agenten-Vorlagen,
 Ereignisse, Fachmigrationen und optional den bisherigen `cockpit:`-Block als `ansicht` ([Modul-Vertrag](modul-vertrag.md)).
@@ -42,7 +42,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `rechte` | ja | Liste, siehe unten | Rechte, die das Modul neu einführt |
 | `agenten` | ja | Liste, siehe unten | Agenten, die das Modul braucht |
 | `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
-| `migrationen` | nein | relativer Pfad im Paket, ohne `..`, ohne führenden `/` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
+| `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
 | `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
 | `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
 
@@ -105,7 +105,7 @@ oder hier deklariert werden.
 | `kennung` | ja | `^[a-z0-9][a-z0-9_.-]{0,62}$`, je Liste eindeutig | Kennung des Agenten |
 | `name` | ja | 1 bis 40 Zeichen | Anzeigename |
 | `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
-| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, ohne `..` | Vorlagedateien, z. B. n8n-JSON |
+| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON |
 
 ### `ereignisse[]`
 
@@ -116,6 +116,8 @@ oder hier deklariert werden.
 | `schwere` | ja | `info`, `achtung` oder `stoerung`; `sicherheit` ist dem Kern vorbehalten | Schwere der Meldung |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
 
+Ereignisse eines Moduls sind **ab Etappe 3 auslösbar**: der Kern hat dafür noch keine API für Module, löst bisher nur seine eigenen sechs aus und speichert sie (`ereignis`, Migration 0068). Wie das geht, steht in [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
+
 ## Der Kern als Manifest
 
 Der Kern beschreibt seinen Beitrag selbst im gleichen Vokabular (`src/module/manifest/kern.ts`). Er geht nie durch die
@@ -124,7 +126,11 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | Art | Kennungen |
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
+| Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
 | Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung` (alle `sicherheit`); `update-verfuegbar` (`info`); `freigabe-offen` (`achtung`) |
+
+Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
+Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).
 
 Widgets des Kerns (Schlüssel `kern.<kennung>`); ein Widget mit Recht erscheint nur Zugängen, die es halten:
 

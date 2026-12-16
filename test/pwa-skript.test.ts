@@ -3,7 +3,7 @@
  * gehen, und ob es ein iPhone oder iPad ist — auch eines, das sich als Mac ausgibt.
  */
 import { describe, expect, it } from 'vitest';
-import { bereichOffen, formularBeschaeftigt, istIos, neuLadenFaellig, pushZugang, schluesselBytes, symbolZahl, type FormularDokument, type PushUmgebung } from '../assets/js/pwa.js';
+import { bereichOffen, formularBeschaeftigt, glockeEscape, glockeReiterWaehlen, gelesenNachladen, istIos, naechsterReiter, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 
 const DESKTOP: PushUmgebung = { ios: false, standalone: false, serviceWorker: true, pushManager: true, notification: true, erlaubnis: 'default' };
@@ -120,5 +120,375 @@ describe('bereichOffen (COPI-122)', () => {
     ['unsinn', true, true],
   ])('gemerkt %j, Server offen %s → %s', (gemerkt, standard, erwartet) => {
     expect(bereichOffen(gemerkt, standard)).toBe(erwartet);
+  });
+});
+
+describe('schubladeVerdrahten (COPI-259)', () => {
+  type Hoerer = (ereignis: { preventDefault(): void }) => void;
+  function element(name: string, protokoll: string[]) {
+    const hoerer: Hoerer[] = [];
+    const attribute = new Map<string, string>();
+    return {
+      attribute,
+      verhindert: 0,
+      klick() {
+        const ereignis = {
+          preventDefault: () => {
+            this.verhindert += 1;
+          },
+        };
+        hoerer.forEach((h) => h(ereignis));
+      },
+      setAttribute: (schluessel: string, wert: string) => {
+        attribute.set(schluessel, wert);
+      },
+      removeAttribute: (schluessel: string) => {
+        attribute.delete(schluessel);
+      },
+      addEventListener: (_art: 'click', h: Hoerer) => {
+        hoerer.push(h);
+      },
+      focus: () => {
+        protokoll.push(`fokus:${name}`);
+      },
+    };
+  }
+
+  function aufbau(mitKnopf = true, startHash = '') {
+    const protokoll: string[] = [];
+    const knopf = element('knopf', protokoll);
+    const hintergrund = element('hintergrund', protokoll);
+    const zu = element('zu', protokoll);
+    const ersterLink = element('link', protokoll);
+    const spalte = element('spalte', protokoll);
+    const sprunglink = element('sprunglink', protokoll);
+    const schublade = element('schublade', protokoll);
+    const elemente = new Map([
+      ['[data-schublade-oeffnen]', mitKnopf ? knopf : null],
+      ['#schublade a[href]', ersterLink],
+      ['#schublade', schublade],
+      ['.app-spalte', spalte],
+      ['a.ueberspringen', sprunglink],
+    ]);
+    const klassen = new Set<string>();
+    let taste: ((ereignis: { key: string; defaultPrevented?: boolean }) => void) | undefined;
+    const abfragen: string[] = [];
+    const ersetzt: string[] = [];
+    const wurzel = new Set<string>();
+    const location = { hash: startHash, pathname: '/seite', search: '?a=1' };
+    let breitHoerer: ((ereignis: { matches: boolean }) => void) | undefined;
+    const dokument: SchubladeDokument = {
+      documentElement: { classList: { add: (k) => wurzel.add(k) } },
+      defaultView: {
+        location,
+        history: {
+          replaceState: (_zustand, _titel, adresse) => {
+            ersetzt.push(adresse);
+            location.hash = '';
+          },
+        },
+        matchMedia: (abfrage) => {
+          abfragen.push(abfrage);
+          return {
+            addEventListener: (_art, h) => {
+              breitHoerer = h;
+            },
+          };
+        },
+      },
+      body: { classList: { add: (k) => klassen.add(k), remove: (k) => klassen.delete(k) } },
+      querySelector: (auswahl) => elemente.get(auswahl) ?? null,
+      querySelectorAll: () => [hintergrund, zu],
+      addEventListener: (_art, h) => {
+        taste = h;
+      },
+    };
+    schubladeVerdrahten(dokument);
+    return { knopf, hintergrund, zu, spalte, sprunglink, schublade, klassen, protokoll, abfragen, wurzel, ersetzt, location, taste: (key: string, defaultPrevented = false) => taste?.({ key, defaultPrevented }), breit: (matches: boolean) => breitHoerer?.({ matches }) };
+  }
+
+  it('öffnet mit dem Knopf: aria-expanded true, Klasse am body, Fokus in die Schublade', () => {
+    const { knopf, klassen, protokoll } = aufbau();
+
+    knopf.klick();
+
+    expect(knopf.attribute.get('aria-expanded')).toBe('true');
+    expect(klassen.has('schublade-offen')).toBe(true);
+    expect(protokoll).toEqual(['fokus:link']);
+  });
+
+  it('verhindert den Sprung zu #schublade, den der Link ohne Skript auslöst, beim Öffnen und Schließen', () => {
+    const { knopf, zu, hintergrund } = aufbau();
+
+    knopf.klick();
+    expect(knopf.verhindert).toBe(1);
+    zu.klick();
+    expect(zu.verhindert).toBe(1);
+    hintergrund.klick();
+    expect(hintergrund.verhindert).toBe(1);
+  });
+
+  it('schließt beim Wechsel über die lg-Grenze, ohne den Fokus zu bewegen, und hebt inert auf', () => {
+    const lage = aufbau();
+    expect(lage.abfragen).toEqual(['(min-width: 1024px)']);
+    lage.knopf.klick();
+    lage.protokoll.length = 0;
+
+    lage.breit(false);
+    expect(lage.klassen.has('schublade-offen')).toBe(true);
+
+    lage.breit(true);
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+    expect(lage.knopf.attribute.get('aria-expanded')).toBe('false');
+    expect(lage.spalte.attribute.has('inert')).toBe(false);
+    expect(lage.sprunglink.attribute.has('inert')).toBe(false);
+    expect(lage.protokoll).toEqual([]);
+
+    lage.breit(true);
+    expect(lage.protokoll).toEqual([]);
+  });
+
+  it('markiert <html> mit schublade-js, damit der :target-Rückfall nur ohne Skript gilt', () => {
+    expect(aufbau().wurzel.has('schublade-js')).toBe(true);
+  });
+
+  it('startet offen, wenn #schublade in der Adresse steht, und entfernt den Anker beim Schließen (Escape und Schließen-Knopf)', () => {
+    for (const schliessen of [(l: ReturnType<typeof aufbau>) => l.taste('Escape'), (l: ReturnType<typeof aufbau>) => l.zu.klick()]) {
+      const lage = aufbau(true, '#schublade');
+      expect(lage.klassen.has('schublade-offen')).toBe(true);
+      expect(lage.knopf.attribute.get('aria-expanded')).toBe('true');
+      expect(lage.spalte.attribute.get('inert')).toBe('');
+
+      schliessen(lage);
+
+      expect(lage.klassen.has('schublade-offen')).toBe(false);
+      expect(lage.spalte.attribute.has('inert')).toBe(false);
+      expect(lage.ersetzt).toEqual(['/seite?a=1']);
+      expect(lage.location.hash).toBe('');
+    }
+  });
+
+  it('lässt fremde Anker beim Schließen stehen', () => {
+    const lage = aufbau(true, '#andere');
+    lage.knopf.klick();
+    lage.taste('Escape');
+    expect(lage.ersetzt).toEqual([]);
+  });
+
+  it('hält den Fokus in der offenen Schublade: Seite und Sprunglink inert, Schublade ein modaler Dialog', () => {
+    const { knopf, spalte, sprunglink, schublade } = aufbau();
+
+    knopf.klick();
+
+    expect(spalte.attribute.get('inert')).toBe('');
+    expect(sprunglink.attribute.get('inert')).toBe('');
+    expect(schublade.attribute.get('role')).toBe('dialog');
+    expect(schublade.attribute.get('aria-modal')).toBe('true');
+  });
+
+  it('hebt inert und die Dialog-Rolle beim Schließen wieder auf', () => {
+    const { knopf, zu, spalte, sprunglink, schublade } = aufbau();
+    knopf.klick();
+
+    zu.klick();
+
+    expect(spalte.attribute.has('inert')).toBe(false);
+    expect(sprunglink.attribute.has('inert')).toBe(false);
+    expect(schublade.attribute.has('role')).toBe(false);
+    expect(schublade.attribute.has('aria-modal')).toBe(false);
+  });
+
+  it.each(['hintergrund', 'zu'] as const)('schließt mit %s und gibt den Fokus an den Menüknopf zurück', (wer) => {
+    const lage = aufbau();
+    lage.knopf.klick();
+    lage.protokoll.length = 0;
+
+    lage[wer].klick();
+
+    expect(lage.knopf.attribute.get('aria-expanded')).toBe('false');
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+    expect(lage.protokoll).toEqual(['fokus:knopf']);
+  });
+
+  it('schließt mit Escape, aber nur, wenn sie offen ist, und ignoriert andere Tasten', () => {
+    const lage = aufbau();
+
+    lage.taste('Escape');
+    expect(lage.protokoll).toEqual([]);
+
+    lage.knopf.klick();
+    lage.protokoll.length = 0;
+    lage.taste('Enter');
+    expect(lage.klassen.has('schublade-offen')).toBe(true);
+
+    lage.taste('Escape');
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+    expect(lage.knopf.attribute.get('aria-expanded')).toBe('false');
+    expect(lage.protokoll).toEqual(['fokus:knopf']);
+  });
+
+  it('lässt sie bei Escape offen, wenn die Glocke den Tastendruck schon genommen hat (nur das oberste Element schließt)', () => {
+    const lage = aufbau();
+    lage.knopf.klick();
+
+    lage.taste('Escape', true);
+    expect(lage.klassen.has('schublade-offen')).toBe(true);
+
+    lage.taste('Escape');
+    expect(lage.klassen.has('schublade-offen')).toBe(false);
+  });
+
+  it('tut nichts ohne Menüknopf', () => {
+    const lage = aufbau(false);
+
+    lage.taste('Escape');
+
+    expect(lage.klassen.size).toBe(0);
+  });
+});
+
+describe('glockeReiterWaehlen (COPI-259)', () => {
+  function reiterReihe() {
+    return ['alle', 'nachrichten', 'meldungen'].map((reiter) => {
+      const attribute = new Map<string, string>([['aria-selected', String(reiter === 'alle')]]);
+      return {
+        dataset: { reiter },
+        attribute: (name: string) => attribute.get(name),
+        setAttribute: (name: string, wert: string) => {
+          attribute.set(name, wert);
+        },
+      };
+    });
+  }
+
+  it('wählt genau einen Reiter, setzt den Tab-Stopp und blendet die Liste über data-reiter', () => {
+    const reiter = reiterReihe();
+    const liste: { dataset: { reiter?: string } } = { dataset: {} };
+
+    const gewaehlt = glockeReiterWaehlen(reiter, liste, 'meldungen');
+
+    expect(gewaehlt).toBe(reiter[2]);
+    expect(reiter.map((eintrag) => eintrag.attribute('aria-selected'))).toEqual(['false', 'false', 'true']);
+    expect(reiter.map((eintrag) => eintrag.attribute('tabindex'))).toEqual(['-1', '-1', '0']);
+    expect(liste.dataset.reiter).toBe('meldungen');
+  });
+
+  it('verweist das Tabpanel (die Liste) auf den gewählten Reiter', () => {
+    const reiter = reiterReihe().map((eintrag) => ({ ...eintrag, id: `posteingang-reiter-${eintrag.dataset.reiter}` }));
+    const attribute = new Map<string, string>();
+    const liste = { dataset: {} as { reiter?: string }, setAttribute: (name: string, wert: string) => attribute.set(name, wert) };
+
+    glockeReiterWaehlen(reiter, liste, 'nachrichten');
+
+    expect(attribute.get('aria-labelledby')).toBe('posteingang-reiter-nachrichten');
+  });
+
+  it('nimmt mit „alle" den Filter wieder weg', () => {
+    const reiter = reiterReihe();
+    const liste: { dataset: { reiter?: string } } = { dataset: { reiter: 'nachrichten' } };
+
+    glockeReiterWaehlen(reiter, liste, 'alle');
+
+    expect(liste.dataset.reiter).toBeUndefined();
+    expect(reiter[0]?.attribute('aria-selected')).toBe('true');
+  });
+
+  it('lässt bei einer unbekannten Wahl alles, wie es ist', () => {
+    const reiter = reiterReihe();
+    const liste: { dataset: { reiter?: string } } = { dataset: { reiter: 'nachrichten' } };
+
+    expect(glockeReiterWaehlen(reiter, liste, 'irgendwas')).toBeUndefined();
+    expect(liste.dataset.reiter).toBe('nachrichten');
+    expect(reiter[0]?.attribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('naechsterReiter (COPI-259)', () => {
+  it.each<[number, string, number | undefined]>([
+    [0, 'ArrowRight', 1],
+    [2, 'ArrowRight', 0],
+    [0, 'ArrowLeft', 2],
+    [1, 'ArrowLeft', 0],
+    [1, 'Home', 0],
+    [1, 'End', 2],
+    [1, 'Enter', undefined],
+  ])('von %i mit %s zu %s', (index, taste, erwartet) => {
+    expect(naechsterReiter(index, taste, 3)).toBe(erwartet);
+  });
+});
+
+describe('glockeEscape (Punkt 26)', () => {
+  function glocke() {
+    const protokoll: string[] = [];
+    const zusammenfassung = { focus: () => protokoll.push('fokus:summary') };
+    return { open: true, querySelector: () => zusammenfassung, protokoll };
+  }
+  function ereignis(key: string) {
+    return { key, verhindert: 0, preventDefault() { this.verhindert += 1; } };
+  }
+
+  it('schließt die offene Glocke, nimmt den Tastendruck und gibt den Fokus zurück', () => {
+    const offen = glocke();
+    const taste = ereignis('Escape');
+
+    expect(glockeEscape(taste, offen)).toBe(true);
+
+    expect(offen.open).toBe(false);
+    expect(taste.verhindert).toBe(1);
+    expect(offen.protokoll).toEqual(['fokus:summary']);
+  });
+
+  it('lässt andere Tasten und eine geschlossene Glocke in Ruhe', () => {
+    const taste = ereignis('Escape');
+
+    expect(glockeEscape(ereignis('Enter'), glocke())).toBe(false);
+    expect(glockeEscape(taste, null)).toBe(false);
+    expect(taste.verhindert).toBe(0);
+  });
+});
+
+describe('gelesenNachladen (Punkt 30)', () => {
+  function lage(antwort: { ok: boolean; text(): Promise<string> } | Error, offen = true) {
+    const ersetzt: string[] = [];
+    const panel = { replaceWith: (neu: unknown) => ersetzt.push(String(neu)) };
+    const posteingang = { open: offen, dataset: {} as { gelesen?: string }, querySelector: () => panel };
+    const adressen: string[] = [];
+    const holen = (adresse: string) => {
+      adressen.push(adresse);
+      return antwort instanceof Error ? Promise.reject(antwort) : Promise.resolve(antwort);
+    };
+    const verdrahtet: string[] = [];
+    return { posteingang, holen, adressen, ersetzt, verdrahtet, parsen: (html: string) => `panel:${html}`, verdrahten: (neu: unknown) => verdrahtet.push(String(neu)) };
+  }
+
+  it('holt die gelesenen Einträge einmal und setzt das neue Panel ein', async () => {
+    const l = lage({ ok: true, text: () => Promise.resolve('<x>') });
+
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(true);
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
+
+    expect(l.adressen).toEqual(['/posteingang?gelesene=1']);
+    expect(l.ersetzt).toEqual(['panel:<x>']);
+    expect(l.verdrahtet).toEqual(['panel:<x>']);
+  });
+
+  it.each([
+    ['Fehlerstatus', { ok: false, text: () => Promise.resolve('') }],
+    ['Netzfehler', new Error('offline')],
+  ])('lässt bei %s alles stehen und versucht es beim nächsten Öffnen wieder', async (_fall, antwort) => {
+    const l = lage(antwort);
+
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
+
+    expect(l.ersetzt).toEqual([]);
+    expect(l.posteingang.dataset.gelesen).toBeUndefined();
+  });
+
+  it('setzt nichts ein, wenn die Glocke inzwischen zu ist', async () => {
+    const l = lage({ ok: true, text: () => Promise.resolve('<x>') });
+    l.posteingang.open = false;
+
+    expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
+    expect(l.ersetzt).toEqual([]);
   });
 });

@@ -37,8 +37,11 @@ describe('befehlLesen — gültige Aufrufe', () => {
     expect(befehlLesen(['erststart'])).toEqual({ befehl: 'erststart' });
   });
 
-  it.each(['aus', 'lesen', 'entscheiden'] as const)('liest modul-freigabe mit der Stufe %s (COPI-134)', (stufe) => {
-    expect(befehlLesen(['modul-freigabe', '--modul', 'akquise', '--stufe', stufe])).toEqual({ befehl: 'modul-freigabe', modul: 'akquise', stufe });
+  it('kennt modul-freigabe nicht mehr und verweist auf die Verwaltung (COPI-259)', () => {
+    expect(befehlLesen(['modul-freigabe', '--modul', 'akquise', '--stufe', 'lesen'])).toEqual({
+      fehler: expect.stringContaining('Verwaltung → Betrieb und Daten → Betreuung') as unknown,
+    });
+    expect(befehlLesen(['modul-freigabe'])).toHaveProperty('fehler');
   });
 
   it.each(['betriebs_admin', 'betrieb_mitarbeiter'] as const)(
@@ -65,7 +68,7 @@ describe('befehlLesen — gültige Aufrufe', () => {
     });
   });
 
-  it.each(['betriebs_admin', 'betrieb_mitarbeiter'] as const)(
+  it.each(['betriebs_admin', 'betrieb_mitarbeiter', 'weitere'] as const)(
     'liest betreuer-uebergeben mit --bisheriger-wird %s',
     (rolle) => {
       expect(
@@ -107,11 +110,6 @@ describe('befehlLesen — gültige Aufrufe', () => {
 describe('befehlLesen — Fehlbedienung', () => {
   it.each([
     ['keinen Befehl', []],
-    ['modul-freigabe ohne Modul', ['modul-freigabe', '--stufe', 'lesen']],
-    ['modul-freigabe mit ungültiger Kennung', ['modul-freigabe', '--modul', 'Akquise!', '--stufe', 'lesen']],
-    ['modul-freigabe ohne Stufe', ['modul-freigabe', '--modul', 'akquise']],
-    ['modul-freigabe mit unbekannter Stufe', ['modul-freigabe', '--modul', 'akquise', '--stufe', 'alles']],
-    ['modul-freigabe mit fremder Option', ['modul-freigabe', '--modul', 'akquise', '--stufe', 'lesen', '--email', 'a@example.org']],
     ['einen unbekannten Befehl', ['irgendwas']],
     ['erststart mit einer Option', ['erststart', '--email', 'a@example.org']],
     ['erststart mit einem zusätzlichen Wort', ['erststart', 'extra']],
@@ -197,12 +195,15 @@ describe('Das Kommando kennt keine Mail', () => {
   it('importiert nichts aus dem Mailversand: eine Konsolen-Einladung geht nie per Mail raus', () => {
     // Die Einladung ohne Mail ist der Zweck (Kunde ohne Mail, ADR 13.2). Ein Import
     // aus `src/mail` oder `nodemailer` wäre der erste Schritt zu einer Mail, die niemand bestellt hat.
+    // Einzige Ausnahme: der Einstieg baut den Versand aus `SMTP_*` für die Sicherheitsmails einer Übergabe
+    // (Kern-Ereignisse, Schlussreview M3); die Befehle selbst sehen nur die Melde-Umgebung.
     const dateien = readdirSync('src/cli').filter((datei) => datei.endsWith('.ts'));
     expect(dateien.length).toBeGreaterThan(0);
 
     for (const datei of dateien) {
       const quelle = readFileSync(`src/cli/${datei}`, 'utf8');
-      expect(quelle, `${datei} importiert Mailversand`).not.toMatch(/from '[^']*(\/mail\/|nodemailer)/);
+      const erlaubt = datei === 'index.ts' ? quelle.replace("import { mailversandAusEnv } from '../mail/versand.js';", '') : quelle;
+      expect(erlaubt, `${datei} importiert Mailversand`).not.toMatch(/from '[^']*(\/mail\/|nodemailer)/);
     }
   });
 });

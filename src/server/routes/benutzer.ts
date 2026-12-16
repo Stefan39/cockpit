@@ -43,7 +43,7 @@ export function registerBenutzerRoute(app: FastifyInstance, abhaengigkeiten: Ben
     const daten = pool ? await benutzerDatenLesen(pool, zeitpunkt) : { konten: [], einladungen: [] };
     const html = await app.render('benutzer.eta', {
       titel: 'Benutzer',
-      nav: navigationFuerZugang('benutzer', zugang),
+      nav: navigationFuerZugang('verwaltung', zugang, request.url),
       liste: benutzerListe(
         { ...daten, selbstId: zugang.benutzerId, bearbeitbar: (konto) => erlaubteAktionen(zugang, konto).length > 0 },
         zeitpunkt,

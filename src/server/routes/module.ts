@@ -140,7 +140,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
 
     const html = await app.render('module.eta', {
       titel: 'Module',
-      nav: navigationFuerZugang('module', zugang),
+      nav: navigationFuerZugang('modul', zugang, request.url),
       module: moduleAnsicht(sichtbar),
     });
     return seiteSenden(reply, html);
@@ -259,7 +259,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const hinweise = gelesen.ok ? await hinweiseLesen(db, kennung, block, request.log) : undefined;
     const html = await app.render('modul-kennzahlen.eta', {
       titel: block.menuename,
-      nav: navigationFuerZugang('module', zugang, kennung),
+      nav: navigationFuerZugang('modul', zugang, request.url),
       versionText: versionText(modul),
       stand: standText(jetztWert),
       krume: [{ text: 'Module', href: '/module' }],
@@ -282,7 +282,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const gelesen = await modulListeLesen(db, modul.kennung, modul.block, request.log);
     const darstellung = modul.block.darstellung ?? DARSTELLUNG_STANDARD;
     const jetztWert = jetzt();
-    const nav = navigationFuerZugang('module', zugang, modul.kennung);
+    const nav = navigationFuerZugang('modul', zugang, request.url);
     const zurueck = rueckwegMitHerkunft(ZURUECK_MODULE, request.query.von);
     const sperren = gelesen.ok ? await aktiveSperren(db, modul.kennung, zeilenIds(gelesen.wert)) : new Map<string, VorgangSperre>();
 
@@ -346,7 +346,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const postfach = modul.block.posteingang !== undefined;
     const konto = zugang?.benutzerId;
     let navZugang = zugang;
-    if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined) {
+    if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined && zugang.vorschau === undefined) {
       try {
         await zeileGelesen(db, konto, modul.kennung, id);
         navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log);
@@ -372,7 +372,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
 
     const html = await app.render('modul-detail.eta', {
       titel: zeile ? modulZeilenTitel(zeile) || modul.block.menuename : modul.block.menuename,
-      nav: navigationFuerZugang(ausNachrichten ? 'chat' : 'module', navZugang, modul.kennung),
+      nav: navigationFuerZugang(ausNachrichten ? 'chat' : 'modul', navZugang, request.url),
       kennung: modul.kennung,
       versionText: versionText(modul),
       zurueck: ausNachrichten

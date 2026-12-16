@@ -1,6 +1,6 @@
 /**
- * Liest den Posteingang eines Kontos (COPI-112) und reichert den Zugangsleser damit an — wie `moduleSichtbar`
- * (COPI-78) und `updateVerfuegbar` (COPI-84): jede Seite bekommt Badge und Zahl in der Navigation, ohne dass ihre Route
+ * Liest den Posteingang eines Kontos (COPI-112) und reichert den Zugangsleser damit an:
+ * jede Seite bekommt Badge und Zahl in der Navigation, ohne dass ihre Route
  * davon weiß.
  *
  * **Dieselben Regeln wie die Seiten, keine zweiten.** Chat nur mit dem Recht `chat_nutzen` (wie `/chat`), ein Postfach
@@ -11,49 +11,45 @@
  * neben den Antwortentwürfen (COPI-90): eine Aufgabe zählt, bis sie erledigt ist.
  *
  * **Eine Randnotiz, kein Grund zum Scheitern.** Scheitert eine Quelle, fehlt nur sie (Grund im Log); scheitert alles,
- * zeigt die Seite keinen Posteingang. Gelesen wird nur für angezeigte Seiten (`GET`, kein Ereignis-Strom): ein Formular
- * oder ein offener Strom braucht keinen.
+ * zeigt die Seite keinen Posteingang. Gelesen wird nur für angezeigte Seiten (`GET`, kein Ereignis-Strom, kein
+ * Widget-Fragment): ein Formular, ein offener Strom oder ein Fragment ohne Rahmen braucht keinen.
  */
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
+import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
 import { absenderText } from '../chat/ansicht.js';
+import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
+import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
-import { modulHandelnErlaubt, modulZugriffErlaubt } from '../module/sichtbarkeit.js';
+import { modulHandelnErlaubt } from '../module/sichtbarkeit.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { NAME_OHNE_ANZEIGENAME } from '../status/uebersicht.js';
+import { benachrichtigungenLesen, benachrichtigungFilterAus, herkunftText } from './benachrichtigungen.js';
 import {
+  anrissKuerzen,
   modulQuelle,
   posteingangZielPfad,
   posteingangAnsicht,
   POSTEINGANG_HOECHSTENS,
   QUELLE_MELDUNGEN,
+  zeitVor,
   type PosteingangAnsicht,
+  type PosteingangEintragAnsicht,
   type PosteingangEintrag,
   type PosteingangQuelle,
   type PosteingangTeil,
 } from './posteingang.js';
 import { postfachUngelesenLesen, standSichern } from './posteingang-speicher.js';
+import { sichtbarePostfaecher, type Postfach } from './postfaecher.js';
+
+export { sichtbarePostfaecher, type Postfach } from './postfaecher.js';
 import { entscheidungAlsAufgabe, freigabeErlaubt, inHauptnavigation } from '../module/block.js';
 import { offeneFreigabenLesen } from '../module/freigabe.js';
 
 /** So viele Wechsel liest der Posteingang höchstens aus den Meldungen — genug für Zahl und Liste. */
 const MELDUNGEN_HOECHSTENS = 50;
-
-/** Ein Modul mit `posteingang:`, das dieser Zugang sehen darf. */
-export interface Postfach {
-  readonly modul: AktivesModul;
-  readonly posteingang: NonNullable<AktivesModul['block']['posteingang']>;
-}
-
-/** Die Postfächer, die dieser Zugang sehen darf, nach Menüname. */
-export function sichtbarePostfaecher(module: readonly AktivesModul[], zugang: Zugang | undefined): Postfach[] {
-  return module
-    .flatMap((modul) => (modul.block.posteingang !== undefined && modulZugriffErlaubt(zugang, modul) ? [{ modul, posteingang: modul.block.posteingang }] : []))
-    .sort((a, b) => a.modul.block.menuename.localeCompare(b.modul.block.menuename, 'de'));
-}
 
 async function chatTeil(pool: pg.Pool, benutzerId: string): Promise<PosteingangTeil> {
   const [anzahl, ungelesen] = await Promise.all([ungeleseneGesamt(pool, benutzerId), ungeleseneNachrichten(pool, benutzerId, POSTEINGANG_HOECHSTENS)]);
@@ -123,7 +119,7 @@ async function freigabeTeil(pool: pg.Pool, module: readonly AktivesModul[], zuga
           quelle: 'freigabe' as const,
           herkunft: `Freigabe nötig · ${modul.block.menuename}`,
           titel: zeile.empfaenger === undefined ? zeile.titel : `Antwort an ${empfaengerName(zeile.empfaenger)}: ${zeile.titel}`,
-          anriss: `Ein Antwortentwurf (Fassung ${String(zeile.fassung)}) wartet auf deine Freigabe.`,
+          anriss: `Ein Antwortentwurf (Fassung ${String(zeile.fassung)}) wartet auf Ihre Freigabe.`,
           zeit: zeile.seit ?? jetzt,
           href: posteingangZielPfad(modul.kennung, zeile.id, modul.block.posteingang === undefined || inHauptnavigation(modul.block)),
           kennung: modul.kennung,
@@ -175,17 +171,25 @@ async function meldungTeil(pool: pg.Pool, zugang: Zugang, benutzerId: string, je
   const zeilen = (await lesen(pool, { art: undefined, suche: undefined, anzahl: MELDUNGEN_HOECHSTENS })).filter(
     (zeile) => zeile.status !== 'gruen' && zeile.gemeldetAm.getTime() > bis.getTime(),
   );
+  // Die Sicherheitsereignisse des eigenen Kontos (E9): mit demselben Lesestand wie die Meldungen.
+  const sicherheit = (await glockenEreignisseLesen(pool, benutzerId, MELDUNGEN_HOECHSTENS)).filter((ereignis) => ereignis.ausgeloestAm.getTime() > bis.getTime());
+  const sicherheitEintraege = sicherheit.map(
+    (ereignis): PosteingangEintrag => ({ quelle: 'meldung', herkunft: 'Sicherheit', titel: glockenTitel(ereignis.schluessel, ereignis.daten), anriss: '', zeit: ereignis.ausgeloestAm, href: GLOCKE_ZIEL }),
+  );
   return {
-    anzahl: zeilen.length,
-    eintraege: zeilen.map((zeile) => ({
-      quelle: 'meldung',
-      herkunft: zeile.status === 'rot' ? 'Meldung · Rot' : 'Meldung · Gelb',
-      titel: zeile.name ?? NAME_OHNE_ANZEIGENAME,
-      anriss: zeile.text,
-      zeit: zeile.gemeldetAm,
-      href: '/meldungen',
-      rot: zeile.status === 'rot',
-    })),
+    anzahl: zeilen.length + sicherheit.length,
+    eintraege: [
+      ...sicherheitEintraege,
+      ...zeilen.map((zeile): PosteingangEintrag => ({
+        quelle: 'meldung',
+        herkunft: zeile.status === 'rot' ? 'Meldung · Rot' : 'Meldung · Gelb',
+        titel: zeile.name ?? NAME_OHNE_ANZEIGENAME,
+        anriss: zeile.text,
+        zeit: zeile.gemeldetAm,
+        href: '/meldungen',
+        rot: zeile.status === 'rot',
+      })),
+    ],
   };
 }
 
@@ -211,7 +215,59 @@ export async function posteingangLesen(
   module?: readonly AktivesModul[],
 ): Promise<PosteingangAnsicht | undefined> {
   const teile = await posteingangTeileLesen(pool, zugang, jetzt, log, module);
-  return teile === undefined ? undefined : posteingangAnsicht(teile, jetzt);
+  if (teile === undefined) {
+    return undefined;
+  }
+  return posteingangAnsicht(teile, jetzt);
+}
+
+/**
+ * Der Posteingang samt den jüngsten gelesenen Einträgen (COPI-259, Punkt 30): nur für das Panel, das die Glocke beim
+ * Öffnen nachlädt (`GET /posteingang?gelesene=1`). Die Seiten und der Takt lesen sie nicht.
+ */
+export async function posteingangMitGelesenenLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung): Promise<PosteingangAnsicht | undefined> {
+  const ansicht = await posteingangLesen(pool, zugang, jetzt, log);
+  if (ansicht === undefined) {
+    return undefined;
+  }
+  return { ...ansicht, gelesene: await gelesenAuffuellen(pool, zugang, jetzt, POSTEINGANG_HOECHSTENS - ansicht.eintraege.length, log, undefined) };
+}
+
+const GELESEN_QUELLE = { agent: 'chat', modul: 'postfach', kern: 'meldung' } as const;
+
+/**
+ * Die jüngsten gelesenen Einträge für den Rest der Liste der Glocke (COPI-259): unter dem Ungelesenen, ohne Ungelesenes
+ * die letzten Einträge. Eine Randnotiz wie die Quellen: scheitert das Lesen, bleibt die Liste ohne sie (Grund im Log).
+ */
+async function gelesenAuffuellen(
+  pool: pg.Pool,
+  zugang: Zugang,
+  jetzt: Date,
+  platz: number,
+  log: Meldung | undefined,
+  module: readonly AktivesModul[] | undefined,
+): Promise<PosteingangEintragAnsicht[]> {
+  if (platz <= 0) {
+    return [];
+  }
+  try {
+    const alle = module ?? (await aktiveModule(pool));
+    const filter = benachrichtigungFilterAus({ status: 'gelesen' }, jetzt);
+    const liste = await benachrichtigungenLesen(pool, zugang, filter, jetzt, { hoechstens: platz, module: alle, ...(log ? { log } : {}) });
+    return liste.map((eintrag) => ({
+      quelle: GELESEN_QUELLE[eintrag.quelle],
+      herkunft: herkunftText(eintrag, alle),
+      titel: anrissKuerzen(eintrag.titel, 80),
+      anriss: '',
+      zeit: zeitVor(eintrag.zeit, jetzt),
+      href: eintrag.href,
+      rot: false,
+      ...(eintrag.modul === undefined ? {} : { kennung: eintrag.modul }),
+    }));
+  } catch (fehler) {
+    log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: gelesene Einträge nicht gelesen');
+    return [];
+  }
 }
 
 /** Die Teile des Posteingangs je Quelle, roh (mit Zeitpunkten) — für die Ansicht und für den Push (COPI-116). */
@@ -249,9 +305,14 @@ export async function mitFrischemPosteingang(pool: pg.Pool, zugang: Zugang, jetz
   return posteingang === undefined ? zugang : { ...zugang, posteingang };
 }
 
-/** Nur angezeigte Seiten lesen den Posteingang (siehe Kopf). */
-function seitenAnfrage(request: FastifyRequest): boolean {
-  return request.method === 'GET' && !request.url.split('?')[0]?.endsWith('/ereignisse');
+/** Nur angezeigte Seiten lesen den Posteingang (siehe Kopf): kein Ereignisstrom, kein Widget-Fragment (`ohneSeitenrahmen`). */
+export function seitenAnfrage(request: FastifyRequest): boolean {
+  return request.method === 'GET' && !ohneSeitenrahmen(request);
+}
+
+/** Der SSE-Strom `…/ereignisse`: eine Dauerverbindung, die weder Posteingang noch Navigation braucht. */
+export function ereignisstrom(request: FastifyRequest): boolean {
+  return request.url.split('?')[0]?.endsWith('/ereignisse') === true;
 }
 
 /** Wie `zugangLesen`, aber mit `posteingang` ergänzt (siehe Kopf). */

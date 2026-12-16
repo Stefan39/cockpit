@@ -42,16 +42,19 @@ describe('Rückweg im Seitenkopf', () => {
     return antwort.body;
   }
 
-  it.each(['/', '/mehr', '/meldungen'])('hat auf der Hauptseite %s keinen', async (url) => {
+  it.each(['/', '/meldungen', '/konto'])('hat auf der Hauptseite %s keinen', async (url) => {
     expect(rueckwege(await html(url))).toEqual([]);
   });
 
-  it.each(['/agenten', '/zeitplan', '/einstellungen'])('führt von %s zurück zu „Mehr"', async (url) => {
-    expect(rueckwege(await html(url))).toEqual([{ href: '/mehr', ziel: 'Mehr' }]);
+  it.each([
+    ['/agenten', { href: '/', ziel: 'Dashboard' }],
+    ['/zeitplan', { href: '/', ziel: 'Dashboard' }],
+  ])('führt von %s zurück zu %j', async (url, ziel) => {
+    expect(rueckwege(await html(url))).toEqual([ziel]);
   });
 
   it('ist ein Link mit Beschriftung, kein Skript, und nur auf dem Telefon sichtbar', async () => {
     const seite = await html('/agenten');
-    expect(seite).toMatch(/<a href="\/mehr" class="seiten-zurueck" aria-label="Zurück zu Mehr"><svg class="symbol"/);
+    expect(seite).toMatch(/<a href="\/" class="seiten-zurueck" aria-label="Zurück zu Dashboard"><svg class="symbol"/);
   });
 });

@@ -17,6 +17,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { cookiesUebernehmen, htmlSenden } from '../../auth/antwort.js';
 import type { CockpitAuth } from '../../auth/konfiguration.js';
+import { nachFaktorZiel } from '../../einrichtung/speicher.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
+import type { Mailversand } from '../../mail/versand.js';
 import { protokollNotieren } from '../../auth/protokoll.js';
 import { qrCodeSvg } from '../../auth/qr.js';
 import { zweiterFaktorAktiv } from '../../auth/zweiter-faktor.js';
@@ -35,6 +38,8 @@ export interface ZweiFaktorAbhaengigkeiten {
    * dann zeigt die Seite den Passkey an; ohne Routen wäre der Knopf ein toter Link.
    */
   readonly passkeyAngeboten?: boolean;
+  /** Für die Mail zum ersten Faktor (E9). Ohne Mailversand wird nur gespeichert. */
+  readonly versand?: Mailversand;
 }
 
 interface PasswortFormular {
@@ -62,7 +67,7 @@ export function registriereZweiFaktorRouten(
   app: FastifyInstance,
   abhaengigkeiten: ZweiFaktorAbhaengigkeiten,
 ): void {
-  const { auth, pool } = abhaengigkeiten;
+  const { auth, pool, versand } = abhaengigkeiten;
   const passkeyAngeboten = abhaengigkeiten.passkeyAngeboten === true;
 
   async function sitzungHolen(request: FastifyRequest) {
@@ -166,7 +171,9 @@ export function registriereZweiFaktorRouten(
           akteur: sitzung.user.id,
           einzelheiten: { faktor: 'totp' },
         });
-        return reply.redirect('/', 303);
+        await kernEreignisMelden({ pool, versand, jetzt: new Date(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'totp_hinzugefuegt' } });
+        // Ein Betreuer mit offener Einrichtung geht zum Assistenten (COPI-259, E10), alle anderen zur Übersicht.
+        return reply.redirect(await nachFaktorZiel(pool, sitzung.user.id), 303);
       } catch (fehler) {
         request.log.warn(
           { grund: fehler instanceof Error ? fehler.message : 'unbekannt' },

@@ -63,9 +63,9 @@ function badge(html: string): number {
   return treffer ? Number(treffer[1]) : 0;
 }
 
-/** Die Zahl an „Nachrichten" in der Navigation; 0 ohne. */
+/** Die Zahl am Eintrag „Kommunikation" (das Modul mit dem Postfach) in der Navigation; 0 ohne. */
 function nachrichtenZahl(html: string): number {
-  const treffer = /<span>Nachrichten<\/span><span class="hauptnav-zahl"><span aria-hidden="true">(\d+)<\/span>/.exec(html);
+  const treffer = /<span>Kommunikation<\/span><span class="hauptnav-zahl"><span aria-hidden="true">(\d+)<\/span>/.exec(html);
   return treffer ? Number(treffer[1]) : 0;
 }
 
@@ -166,9 +166,25 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(badge(html)).toBe(0);
       expect(html).toContain('data-posteingang');
-      expect(html).toContain('Alles gelesen.');
+      // Die gelesenen Einträge lädt die Glocke erst beim Öffnen (Punkt 30): die Seite trägt sie nicht.
+      expect(html).toContain('· alles gelesen');
+      expect(html).not.toContain('Alte Anfrage');
+      expect(html).not.toContain('posteingang-punkt');
       const stand = await pool.query(`SELECT quelle FROM cockpit.posteingang_stand WHERE benutzer_id = $1 ORDER BY quelle`, [CARLA.id]);
       expect(stand.rows.map((zeile: { quelle: string }) => zeile.quelle)).toEqual(['meldungen', 'modul:postfach-test']);
+    });
+
+    it('liest die gelesenen Einträge nur beim Öffnen: nicht auf der Seite, nicht im Takt, aber mit ?gelesene=1', async () => {
+      await holen('/module');
+
+      const takt = await holen('/posteingang');
+      const offen = await holen('/posteingang?gelesene=1');
+
+      expect(takt.status).toBe(200);
+      expect(takt.html).not.toContain('Alte Anfrage');
+      expect(offen.html).toContain('Alte Anfrage');
+      expect(offen.html).toMatch(/posteingang-eintrag-gelesen[^]*?Alte Anfrage/);
+      expect(offen.html).toContain('role="tabpanel"');
     });
 
     it('zeigt eine neue Mail mit Titel, Anriss und Link — Fremdtext nur escaped', async () => {
@@ -180,13 +196,19 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(badge(html)).toBe(1);
       expect(nachrichtenZahl(html)).toBe(1);
-      expect(html).toContain('Mails · 1');
+      expect(html).toContain('Nachrichten · 1');
       expect(html).toContain('href="/module/postfach-test/neu?von=nachrichten"');
       expect(html).toContain('&lt;b&gt;Angebot&lt;/b&gt; Relaunch');
       expect(html).toContain('Bitte &lt;script&gt;alert(1)&lt;/script&gt; um Rückruf');
       expect(html).not.toContain('<script>alert(1)</script>');
       expect(html).toContain('vor 12 Min.');
       expect(html).not.toContain('Alte Anfrage');
+      expect(html.match(/posteingang-punkt/g)).toHaveLength(1);
+      // Das Gelesene steht beim Öffnen unter dem Ungelesenen, ohne Punkt.
+      const geoeffnet = (await holen('/posteingang?gelesene=1')).html;
+      expect(geoeffnet.indexOf('Angebot')).toBeLessThan(geoeffnet.indexOf('Alte Anfrage'));
+      expect(geoeffnet).toMatch(/posteingang-eintrag-gelesen[^]*?Alte Anfrage/);
+      expect(geoeffnet.match(/posteingang-punkt/g)).toHaveLength(1);
     });
 
     it('markiert eine Mail als gelesen, sobald ihre Detailseite offen war — schon in deren eigener Navigation', async () => {
@@ -198,9 +220,9 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       expect(detail.status).toBe(200);
       expect(badge(detail.html)).toBe(0);
-      // Zurück ins Postfach, und markiert ist „Nachrichten".
+      // Zurück ins Postfach, und markiert ist das Modul in der Navigation.
       expect(detail.html).toContain('href="/chat/postfach/postfach-test"');
-      expect(detail.html).toMatch(/href="\/chat" class="hauptnav-eintrag" aria-current="page"/);
+      expect(detail.html).toMatch(/href="\/module\/postfach-test" class="hauptnav-eintrag" aria-current="page"/);
       expect(badge((await holen('/module')).html)).toBe(0);
     });
 
@@ -252,7 +274,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
   });
 
   describe('Chat und Meldungen', () => {
-    it('zeigt eine neue Nachricht im Team-Kanal und zählt sie an „Nachrichten" mit der Mail zusammen', async () => {
+    it('zeigt eine neue Nachricht im Team-Kanal und zählt sie im Badge mit der Mail zusammen', async () => {
       await holen('/module');
       const kanal = await teamKanal(pool);
       await nachrichtAnlegen(pool, { kanalId: kanal.id, absenderArt: 'mensch', absenderId: STEFAN.id, inhalt: 'Zwei neue Treffer aus dem Radar' });
@@ -261,7 +283,8 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
 
       const { html } = await holen('/module');
       expect(badge(html)).toBe(2);
-      expect(nachrichtenZahl(html)).toBe(2);
+      // Der Chat zählt nur im Badge; am Eintrag des Moduls steht die Mail.
+      expect(nachrichtenZahl(html)).toBe(1);
       expect(html).toContain('Chat · Team');
       expect(html).toContain('Zwei neue Treffer aus dem Radar');
 
@@ -280,7 +303,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
       expect(badge(vorher.html)).toBe(1);
       expect(vorher.html).toContain('Meldung · Rot');
       expect(vorher.html).toContain('Das Zertifikat läuft in 6 Tagen ab.');
-      // Meldungen zählen nur im Badge, nicht an „Nachrichten".
+      // Meldungen zählen nur im Badge, nicht am Modul.
       expect(nachrichtenZahl(vorher.html)).toBe(0);
 
       expect(badge((await holen('/meldungen')).html)).toBe(0);

@@ -19,6 +19,7 @@
  *   * `pipeline-anbieter`, `pipeline-anbieter-setzen` — den Zustand der KI-Anbieter der Pipeline zeigen und
  *     von Hand auf ok oder aus (disabled) setzen (COPI-181).
  *   * `pipeline-freigaben` — die Pipeline-PRs auflisten, die auf Stefans Freigabe warten; nur lesend (COPI-184).
+ *   * `umstellen-2-0` — bestehende Instanz auf 2.0 umstellen (Navigationsgruppen, Rollen-Dashboards); Probelauf oder `--ausfuehren` (COPI-259).
  *
  * Ausgabe: Ergebnisse und Token **nur auf stdout**, Fehler und Hinweise auf
  * stderr, nichts davon in einem Log. Exit-Codes: 0 erledigt, 1 abgelehnt oder
@@ -38,8 +39,10 @@ import {
   ROLLEN_NAMEN,
   type VergebbareRolle,
 } from '../auth/berechtigung.js';
-import { BetreuerUebergabeFehler, betreuerUebergeben } from '../auth/betreuer.js';
+import { BetreuerUebergabeFehler, betreuerUebergeben, type BisherigerWird } from '../auth/betreuer.js';
 import { vapidErzeugen } from '../chat/push.js';
+import { zustellungenAbwarten, type MeldeUmgebung } from '../ereignisse/melden.js';
+import { betreuungsWechselMelden } from '../ereignisse/vertretung-melden.js';
 import {
   einladungAnlegen,
   emailNormalisieren,
@@ -58,8 +61,7 @@ import {
 } from '../datenbank/migrationen.js';
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../intern/token-speicher.js';
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
-import { BETREUER_ZUGRIFF_TEXT, betreuerZugriffSetzen, istBetreuerZugriff, type BetreuerZugriff } from '../module/betreuer-zugriff.js';
-import { istBetriebsmodul, istModulKennung } from '../module/block.js';
+import { istBetriebsmodul } from '../module/block.js';
 import { manifestPruefen, istManifestDokument, type ModulManifest } from '../module/manifest/schema.js';
 import { aktiveModule, MANIFEST_OHNE_ANSICHT, modulEinspielen } from '../module/modul-speicher.js';
 import { kernVersion } from '../status/instanz.js';
@@ -68,7 +70,9 @@ import { anbieterLesen, anbieterSetzen, istAnbieter, type SetzbarerZustand } fro
 import type { Anbieter } from '../pipeline/queue.js';
 import { repoConfigPruefen, repoConfigSpeichern, repoConfigsLesen } from '../pipeline/repo-config.js';
 import { emailPlausibel } from '../server/routes/formular.js';
+import { registryLesen } from '../module/manifest/registry.js';
 import { kostenNeuBerechnen } from '../verbrauch/verbrauch-speicher.js';
+import { hauptbetreuerLesen, umstellPlanAusfuehren, umstellPlanBauen, umstellPlanText } from './umstellen.js';
 import { apiTokenBlockBauen, einladungBlockBauen, entsperrungBlockBauen, modulEinspielenBlockBauen } from './ausgabe.js';
 
 export const EXIT_ERLEDIGT = 0;
@@ -85,7 +89,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Legt eine Einladung ohne Mail an. Der Link kommt auf stdout und ist 3
       Stunden gültig, einmal einlösbar. Die Rolle betreuer ist nie einladbar.
 
-  betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin|betrieb_mitarbeiter>]
+  betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin|betrieb_mitarbeiter|weitere>]
       Übergibt die Betreuer-Rolle an ein anderes Konto (aktiviert, mit zweitem
       Faktor). Der bisherige Betreuer wird Mitarbeiter, auf Wunsch Betriebs-Admin.
 
@@ -120,7 +124,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Pflichtspalten) und legt ihn als neue, aktive Version an. Ein unveränderter Block (gleiche
       Prüfsumme wie die aktive Version und dieselbe Herkunft) erzeugt keine neue Version.
       --herkunft sagt, woher der Block stammt; in der Form agent-blueprints@<commit>:<pfad> lässt
-      sich das Modul in den Einstellungen per Antrag aktualisieren, und ein laufender Modul-Antrag
+      sich das Modul unter Verwaltung → Updates per Antrag aktualisieren, und ein laufender Modul-Antrag
       auf diesen Commit ist damit erledigt.
       Statt eines Blocks darf die Eingabe ein Modul-Manifest sein (oberster Schlüssel manifest: 1,
       mit einer ansicht): es wird geprüft, gegen die Version dieses Cockpits (kern) gehalten und
@@ -129,13 +133,6 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
   module-auflisten
       Zeigt die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens, dem Zugriff des
       Betreuers (technisches Modul: immer) und dem Format (Block oder Manifest mit Version).
-
-  modul-freigabe --modul <kennung> --stufe <aus|lesen|entscheiden>
-      Setzt, ob der Betreuer die Inhalte eines Fachmoduls sieht: aus (Standard), lesen oder lesen
-      und entscheiden (übernehmen, freigeben, entscheiden). Für eine Instanz ohne Betriebs-Admin des
-      Kunden; sonst entscheidet das der Betriebs-Admin unter Einstellungen. Steht im Protokoll
-      („konsole") und ist für den Betriebs-Admin sichtbar. Ein technisches Modul (art: betrieb)
-      sieht der Betreuer immer; dafür gibt es keine Stufe.
 
   pipeline-repo
       Liest die Einstellungen eines Repos der Entwicklungspipeline (YAML) von der Standardeingabe
@@ -161,6 +158,12 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Runden (saubere Review-Runden), Zeitpunkt der Anfrage und Titel (auf 60 Zeichen gekürzt),
       älteste zuerst. Ohne offene Freigaben eine Zeile. Nur lesend.
 
+  umstellen-2-0 [--ausfuehren]
+      Stellt eine bestehende Instanz auf 2.0 um: Gruppen „Module" und „Weitere Module", je Grundrolle
+      ein Rollen-Dashboard. Ohne --ausfuehren ein Probelauf, der nichts schreibt. Handelnder ist der
+      Hauptbetreuer; ohne ihn Abbruch. Ein zweiter Lauf ändert nichts, gelöscht wird nie.
+      Ablauf: docs/handbuch/betreuer/umstieg-2-0.md.
+
   verbrauch-kosten-neu
       Rechnet die Kosten aller Einträge im KI-Verbrauchsprotokoll neu aus der Preistabelle —
       nach einem nachgetragenen oder berichtigten Preis. Ändert sonst nichts.
@@ -183,7 +186,7 @@ export type Befehl =
   | {
       readonly befehl: 'betreuer-uebergeben';
       readonly an: string;
-      readonly bisherigerWirdRolle?: VergebbareRolle;
+      readonly bisherigerWirdRolle?: BisherigerWird;
     }
   | { readonly befehl: 'entsperren'; readonly konto: string }
   | { readonly befehl: 'migrieren'; readonly modus: 'anwenden' | 'status' | 'zurueck' }
@@ -197,11 +200,11 @@ export type Befehl =
   | { readonly befehl: 'vapid-erzeugen' }
   | { readonly befehl: 'modul-einspielen'; readonly herkunft?: string }
   | { readonly befehl: 'module-auflisten' }
-  | { readonly befehl: 'modul-freigabe'; readonly modul: string; readonly stufe: BetreuerZugriff }
   | { readonly befehl: 'pipeline-repo' }
   | { readonly befehl: 'pipeline-repos' }
   | { readonly befehl: 'pipeline-anbieter' }
   | { readonly befehl: 'pipeline-freigaben' }
+  | { readonly befehl: 'umstellen-2-0'; readonly ausfuehren: boolean }
   | { readonly befehl: 'pipeline-anbieter-setzen'; readonly anbieter: Anbieter; readonly zustand: SetzbarerZustand }
   | { readonly befehl: 'verbrauch-kosten-neu' };
 
@@ -218,8 +221,6 @@ const OPTIONEN = {
   'bisheriger-wird': { type: 'string' },
   name: { type: 'string' },
   herkunft: { type: 'string' },
-  modul: { type: 'string' },
-  stufe: { type: 'string' },
   anbieter: { type: 'string' },
   zustand: { type: 'string' },
   // Mehrfach erlaubt bzw. auf genau eine Angabe geprüft: `parseArgs` würde bei einer wiederholten
@@ -229,12 +230,13 @@ const OPTIONEN = {
   status: { type: 'boolean' },
   zurueck: { type: 'boolean' },
   bestaetigt: { type: 'boolean' },
+  ausfuehren: { type: 'boolean' },
   hilfe: { type: 'boolean', short: 'h' },
   help: { type: 'boolean' },
 } as const;
 
 type Optionen = Readonly<
-  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'modul' | 'stufe' | 'anbieter' | 'zustand', string | undefined>
+  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand', string | undefined>
 >;
 
 /** Die Nummer eines Zugangs: eine positive ganze Zahl ohne führende Nullen, die in eine Datenbank-`int` passt. */
@@ -276,6 +278,9 @@ function unerlaubteOptionen(optionen: Optionen, erlaubt: readonly string[]): Bed
  * Befehl oder einen Bedienfehler.
  */
 export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler {
+  if (argumente[0] === 'modul-freigabe') {
+    return { fehler: 'Den Befehl modul-freigabe gibt es nicht mehr. Der Betreuer-Zugriff steht in der Oberfläche unter Verwaltung → Betrieb und Daten → Betreuung.' };
+  }
   let gelesen;
   try {
     gelesen = parseArgs({
@@ -299,6 +304,10 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     return { fehler: 'Es ist genau ein Befehl erlaubt.' };
   }
 
+  if (values.ausfuehren === true && positionals[0] !== 'umstellen-2-0') {
+    return { fehler: 'Die Option --ausfuehren gehört nicht zu diesem Befehl.' };
+  }
+
   const optionen: Optionen = {
     email: values.email,
     rolle: values.rolle,
@@ -309,8 +318,6 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     scope: values.scope?.join(','),
     id: values.id?.join(','),
     herkunft: values.herkunft,
-    modul: values.modul,
-    stufe: values.stufe,
     anbieter: values.anbieter,
     zustand: values.zustand,
   };
@@ -336,7 +343,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
       if (optionen['bisheriger-wird'] === undefined) {
         return { befehl: 'betreuer-uebergeben', an };
       }
-      const rolle = rolleLesen(optionen['bisheriger-wird'], 'bisheriger-wird');
+      const rolle = optionen['bisheriger-wird'] === 'weitere' ? 'weitere' : rolleLesen(optionen['bisheriger-wird'], 'bisheriger-wird');
       return typeof rolle === 'string'
         ? { befehl: 'betreuer-uebergeben', an, bisherigerWirdRolle: rolle }
         : rolle;
@@ -393,17 +400,6 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     case 'module-auflisten': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'module-auflisten' };
     }
-    case 'modul-freigabe': {
-      const fremd = unerlaubteOptionen(optionen, ['modul', 'stufe']);
-      if (fremd) return fremd;
-      if (optionen.modul === undefined || !istModulKennung(optionen.modul)) {
-        return { fehler: '--modul muss die Kennung eines Moduls sein (siehe module-auflisten).' };
-      }
-      if (!istBetreuerZugriff(optionen.stufe)) {
-        return { fehler: '--stufe muss aus, lesen oder entscheiden sein.' };
-      }
-      return { befehl: 'modul-freigabe', modul: optionen.modul, stufe: optionen.stufe };
-    }
     case 'verbrauch-kosten-neu': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'verbrauch-kosten-neu' };
     }
@@ -418,6 +414,12 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     }
     case 'pipeline-freigaben': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'pipeline-freigaben' };
+    }
+    case 'umstellen-2-0': {
+      if (values.status === true || values.zurueck === true || values.bestaetigt === true) {
+        return { fehler: 'Diese Option gehört nicht zu diesem Befehl.' };
+      }
+      return unerlaubteOptionen(optionen, []) ?? { befehl: 'umstellen-2-0', ausfuehren: values.ausfuehren === true };
     }
     case 'pipeline-anbieter-setzen': {
       const fremd = unerlaubteOptionen(optionen, ['anbieter', 'zustand']);
@@ -474,6 +476,10 @@ export interface CliUmgebung {
   readonly migrationsOrdner?: string;
   /** Liest den rohen Modul-Block von der Standardeingabe (`modul-einspielen`); ohne Angabe leer. */
   readonly eingabeLesen?: () => Promise<string>;
+  /** Mailversand aus `SMTP_*` (wie in der Anwendung): für die Sicherheitsmails einer Übergabe, die eine Vertretung beendet. */
+  readonly versand?: MeldeUmgebung['versand'];
+  /** `COCKPIT_BETREIBER_INSTANZ`, wie in der Anwendung. */
+  readonly betreiberInstanz?: boolean;
 }
 
 const EINLADUNG_STUNDEN = EINLADUNG_GUELTIGKEIT_MS / (60 * 60 * 1000);
@@ -523,7 +529,7 @@ async function einladungAusfuehren(
 async function uebergabeAusfuehren(
   umgebung: CliUmgebung,
   an: string,
-  bisherigerWirdRolle: VergebbareRolle | undefined,
+  bisherigerWirdRolle: BisherigerWird | undefined,
 ): Promise<number> {
   const zielId = await benutzerIdZuEmail(umgebung.pool, an);
   if (zielId === undefined) {
@@ -536,6 +542,12 @@ async function uebergabeAusfuehren(
       akteur: 'konsole',
       ...(bisherigerWirdRolle ? { bisherigerWirdRolle } : {}),
     });
+    // Eine beendete Vertretung meldet sich wie ein Ende durch den Betriebs-Admin (Mail an beide Seiten, E5).
+    if (ergebnis.vertretungenBeendet.length > 0) {
+      const log = { error: (_objekt: { grund: string }, nachricht: string) => umgebung.fehlerausgabe(nachricht) };
+      await betreuungsWechselMelden({ pool: umgebung.pool, versand: umgebung.versand, jetzt: umgebung.jetzt?.() ?? new Date(), log, betreiberInstanz: umgebung.betreiberInstanz === true }, { vertretungen: ergebnis.vertretungenBeendet });
+      await zustellungenAbwarten();
+    }
     umgebung.ausgabe(`Der Betreuer ist jetzt ${an}.`);
     if (ergebnis.von === undefined) {
       umgebung.ausgabe('Es gab keinen bisherigen Betreuer.');
@@ -544,7 +556,7 @@ async function uebergabeAusfuehren(
         'SELECT email FROM cockpit."user" WHERE id = $1',
         [ergebnis.von],
       );
-      const rolle = ROLLEN_NAMEN[bisherigerWirdRolle ?? 'betrieb_mitarbeiter'];
+      const rolle = bisherigerWirdRolle === 'weitere' ? 'Weiterer Betreuer' : ROLLEN_NAMEN[bisherigerWirdRolle ?? 'betrieb_mitarbeiter'];
       umgebung.ausgabe(
         `Der bisherige Betreuer (${alt.rows[0]?.email ?? 'unbekannt'}) hat jetzt die Rolle „${rolle}".`,
       );
@@ -767,21 +779,6 @@ async function moduleAuflistenAusfuehren(umgebung: CliUmgebung): Promise<number>
   return EXIT_ERLEDIGT;
 }
 
-/** Setzt den Betreuer-Zugriff auf ein Fachmodul (COPI-134) — für eine Instanz ohne Betriebs-Admin des Kunden. */
-async function modulFreigabeAusfuehren(umgebung: CliUmgebung, modul: string, stufe: BetreuerZugriff): Promise<number> {
-  const ergebnis = await betreuerZugriffSetzen(umgebung.pool, { kennung: modul, stufe });
-  if (!ergebnis.ok) {
-    umgebung.fehlerausgabe(ergebnis.grund);
-    return EXIT_ABGELEHNT;
-  }
-  umgebung.ausgabe(
-    ergebnis.status === 'gesetzt'
-      ? `Betreuer-Zugriff auf ${modul}: ${BETREUER_ZUGRIFF_TEXT[stufe]}. Steht im Protokoll.`
-      : `Betreuer-Zugriff auf ${modul} war schon ${BETREUER_ZUGRIFF_TEXT[stufe]}; nichts geändert.`,
-  );
-  return EXIT_ERLEDIGT;
-}
-
 /** Rechnet die Kosten des KI-Verbrauchsprotokolls neu (COPI-97) und sagt, wie viele Einträge ohne Preis bleiben. */
 async function verbrauchKostenNeuAusfuehren(umgebung: CliUmgebung): Promise<number> {
   const ergebnis = await kostenNeuBerechnen(umgebung.pool);
@@ -875,6 +872,25 @@ async function pipelineFreigabenAusfuehren(umgebung: CliUmgebung): Promise<numbe
   return EXIT_ERLEDIGT;
 }
 
+/** Der Umstieg auf 2.0 (COPI-259, E11): Probelauf oder Schreiben; ohne Hauptbetreuer Exit 1. */
+async function umstellenAusfuehren(umgebung: CliUmgebung, ausfuehren: boolean): Promise<number> {
+  const hauptbetreuer = await hauptbetreuerLesen(umgebung.pool);
+  if (hauptbetreuer === undefined) {
+    umgebung.fehlerausgabe('Es gibt keinen Hauptbetreuer: Der Umstieg braucht ihn als Handelnden.');
+    return EXIT_ABGELEHNT;
+  }
+  const plan = await umstellPlanBauen(umgebung.pool, await registryLesen(umgebung.pool));
+  umgebung.ausgabe(ausfuehren ? 'Umstieg auf 2.0:' : 'Probelauf, nichts wird geschrieben (mit --ausfuehren schreiben):');
+  for (const zeile of umstellPlanText(plan)) {
+    umgebung.ausgabe(zeile);
+  }
+  if (ausfuehren) {
+    await umstellPlanAusfuehren(umgebung.pool, plan, hauptbetreuer);
+    umgebung.ausgabe('Erledigt.');
+  }
+  return EXIT_ERLEDIGT;
+}
+
 /** Setzt einen Anbieter von Hand auf ok oder disabled (COPI-181). */
 async function pipelineAnbieterSetzenAusfuehren(
   umgebung: CliUmgebung,
@@ -928,8 +944,6 @@ export async function cliAusfuehren(
         return await modulEinspielenAusfuehren(umgebung, gelesen.herkunft);
       case 'module-auflisten':
         return await moduleAuflistenAusfuehren(umgebung);
-      case 'modul-freigabe':
-        return await modulFreigabeAusfuehren(umgebung, gelesen.modul, gelesen.stufe);
       case 'verbrauch-kosten-neu':
         return await verbrauchKostenNeuAusfuehren(umgebung);
       case 'pipeline-repo':
@@ -940,6 +954,8 @@ export async function cliAusfuehren(
         return await pipelineAnbieterAusfuehren(umgebung);
       case 'pipeline-freigaben':
         return await pipelineFreigabenAusfuehren(umgebung);
+      case 'umstellen-2-0':
+        return await umstellenAusfuehren(umgebung, gelesen.ausfuehren);
       case 'pipeline-anbieter-setzen':
         return await pipelineAnbieterSetzenAusfuehren(umgebung, gelesen.anbieter, gelesen.zustand);
     }

@@ -6,7 +6,7 @@ import fastifyFormbody from '@fastify/formbody';
 import { Eta } from 'eta';
 import type pg from 'pg';
 import { registerHealthRoute } from './routes/health.js';
-import { registriereDarstellungsHaken, registriereDarstellungsRoute } from './darstellung.js';
+import { registriereDarstellungsHaken, registriereDarstellungsRoute, zugangLesenMitDarstellung } from './darstellung.js';
 import { registriereSicherheitsHaken } from './sicherheit.js';
 import { registriereAssetsRoute } from './routes/assets.js';
 import { registerUebersichtRoute } from './routes/uebersicht.js';
@@ -25,17 +25,35 @@ import { registrierePushRouten } from './routes/push.js';
 import { registriereBetreuerZugriffRoute } from './routes/betreuer-zugriff.js';
 import { registriereFreigabeModusRoute } from './routes/freigabe-modus.js';
 import { registriereErscheinungsbildRouten } from './routes/erscheinungsbild.js';
+import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navigation.js';
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
+import { registriereBenutzerRollenRouten } from './routes/benutzer-rollen.js';
+import { registriereAdminVertretungRouten } from './routes/admin-vertretung.js';
+import { registriereBetreuungPersonenRouten } from './routes/betreuung-personen.js';
+import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-admins.js';
+import { registriereVerwaltungRollenRouten } from './routes/verwaltung-rollen.js';
+import { registriereVorschauRouten } from './routes/vorschau.js';
+import { registriereVorschauSperre } from './vorschau-sperre.js';
+import { vorschauGeheimnisAbleiten, zugangLesenMitVorschau } from '../auth/vorschau.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
-import { registerEinstellungenRoute } from './routes/einstellungen.js';
+import { kontoSenden, registerEinstellungenRoute } from './routes/einstellungen.js';
+import { registriereKontoWegeRoute } from './routes/konto-wege.js';
+import { registriereVerwaltungKanaeleRouten } from './routes/verwaltung-kanaele.js';
+import { registriereEinrichtungRouten } from './routes/einrichtung.js';
+import type { Senden } from '../ereignisse/kanaele.js';
+import type { Tresor } from '../geheimnisse/tresor.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
 import { registerMehrRoute } from './routes/mehr.js';
+import { registerVerwaltungRoutes } from './routes/verwaltung.js';
 import { abrufMitZwischenspeicher, type RepowacheKonfiguration } from '../freigaben/repowache.js';
 import { zugangLesenMitFreigaben } from '../freigaben/zugang.js';
 import { registriereFreigabenRouten } from './routes/freigaben.js';
 import { registerMeldungenRoute } from './routes/meldungen.js';
+import { registriereWidgetRoute } from './routes/widget.js';
+import { registriereDashboardRouten } from './routes/dashboard.js';
 import { zugangLesenMitPosteingang } from '../posteingang/lesen.js';
+import { registriereBenachrichtigungenRoute } from './routes/benachrichtigungen.js';
 import { registrierePosteingangRouten } from './routes/posteingang.js';
 import { registerAgentDetailRoute } from './routes/agent-detail.js';
 import { registriereErststartRoute } from './routes/erststart.js';
@@ -48,6 +66,7 @@ import { registriereWiederherstellungRoute } from './routes/wiederherstellung.js
 import { registrierePasskeyRoutes } from './routes/passkey.js';
 import { registriereAnmeldenRouten } from './routes/anmelden.js';
 import { registriereSicherheitRouten } from './routes/sicherheit.js';
+import { zugangLesenMitNavigation } from './navigation-lesen.js';
 import { registriereErweiterungen, zugangLesenMitErweiterungen, type Erweiterung } from './erweiterungen.js';
 import { registriereClientIp } from '../auth/client-ip.js';
 import { registriereInternApi, type InterneRoutenErgaenzer } from '../intern/zugang.js';
@@ -57,7 +76,7 @@ import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
 import { zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
-import { zugangLesenMitModulen } from '../module/sichtbarkeit.js';
+import { zugangLesenMitEigenenRollen } from '../auth/eigene-rollen-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
 import type { Mailversand } from '../mail/versand.js';
@@ -136,6 +155,10 @@ export interface AppAbhaengigkeiten {
   readonly push?: PushKonfiguration;
   /** Nur für Tests: statt `web-push` an einen Fake-Push-Dienst. */
   readonly pushVersender?: Versender;
+  /** Der Schlüssel für Geheimnisse der Kanäle (COPI-259, `COCKPIT_SCHLUESSEL`); ohne ihn sind Slack und Telegram nicht wählbar. */
+  readonly tresor?: Tresor;
+  /** Nur für Tests: statt `fetch` für Slack und Telegram (Testnachrichten der Seite Kanäle). */
+  readonly senden?: Senden;
   /**
    * Takt des Posteingang-Push (COPI-116) in Millisekunden. Ohne Angabe eine Minute — außer in Tests: dort läuft er nur,
    * wenn ein Test ihn ausdrücklich setzt; sonst prüfen die Tests den einzelnen Lauf direkt.
@@ -213,7 +236,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -280,6 +303,8 @@ export function buildApp(
   registriereZweiFaktorTor(app, sitzungLesen);
 
   const jetzt = abhaengigkeiten.jetzt ?? (() => new Date());
+  const betreiberInstanz = env.betreiberInstanz === true;
+  app.decorate('betreiberInstanz', betreiberInstanz);
   // Ein Verteiler neuer Nachrichten je Prozess (COPI-55): Chat-Seite und Agenten-API melden, SSE und Push hören zu.
   const chatTageslimit = abhaengigkeiten.chatTageslimit ?? TAGESLIMIT_STANDARD;
   const chatEreignisse =
@@ -288,14 +313,24 @@ export function buildApp(
       app.log.error({ grund: grund instanceof Error ? grund.message : 'unbekannt' }, 'Chat: Abonnent gescheitert');
     });
   // Wer die Seite ansieht, bestimmt die Sicht der Übersicht (Rohbefunde nur für den Betreuer, COPI-37).
-  // Nur der selbst gebaute Zugangsleser bekommt `moduleSichtbar` ergänzt (COPI-78): ein von außen gereichter
-  // (die meisten Tests) bleibt unverändert, damit er nicht ungefragt eine zusätzliche Abfrage der Modul-
-  // Registry auslöst. Ebenso `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und der Posteingang (COPI-112).
+  // Nur der selbst gebaute Zugangsleser bekommt `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und den Posteingang
+  // (COPI-112) ergänzt: ein von außen gereichter (die meisten Tests) bleibt unverändert.
+  // Die Ansicht als Rolle (COPI-259, E6) sitzt hinter der Rollen- und Vertretungsschicht und vor allem, was auf Rechten aufbaut. Ihr HMAC
+  // leitet seinen Schlüssel aus `BETTER_AUTH_SECRET` ab (nie der rohe Wert), sonst gilt ein Schlüssel nur dieses Prozesses (dann gilt ein Cookie nach einem Neustart nicht mehr).
+  const vorschauGeheimnis = vorschauGeheimnisAbleiten(env.authSecret);
+  // Ein von außen gereichter Zugangsleser (Tests, lokale Vorschau) ersetzt nur den innersten Leser: Rollen, Vertretung und Vorschau
+  // legen sich auch um ihn (Reihenfolge wie beim selbst gebauten; die Vorschau bleibt die äußerste Rechteschicht und kann nie weiten).
+  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz) : undefined);
+  const zugangLesenVorschau =
+    basisLeser && pool ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(basisLeser, pool, jetzt), pool, vorschauGeheimnis, jetzt) : basisLeser;
+  if (zugangLesenVorschau) {
+    registriereVorschauSperre(app, zugangLesenVorschau);
+  }
+  // Update-Hinweis und Posteingang nur beim selbst gebauten Leser: ein von außen gereichter bleibt hier unverändert.
   const zugangLesenKern =
-    abhaengigkeiten.zugangLesen ??
-    (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitModulen(zugangLeserBauen(auth, pool), pool), pool, jetzt), pool, jetzt)
-      : undefined);
+    zugangLesenVorschau && !abhaengigkeiten.zugangLesen && pool
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt)
+      : zugangLesenVorschau;
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
   const zugangLesenErweitert =
@@ -304,8 +339,12 @@ export function buildApp(
   const repowacheAbruf = abhaengigkeiten.repowache
     ? abrufMitZwischenspeicher(abhaengigkeiten.repowache, jetzt, abhaengigkeiten.holen ? { holen: abhaengigkeiten.holen } : {})
     : undefined;
-  const zugangLesen =
+  const zugangLesenFreigaben =
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
+  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`; auch ein gereichter Leser bekommt sie.
+  const zugangLesenNavigation = zugangLesenFreigaben && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
+  const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
 
   // Was die angemeldeten Seiten brauchen: Uhr, Datenbank und Zugang, soweit vorhanden.
   const seiten = {
@@ -313,12 +352,13 @@ export function buildApp(
     symbole,
     ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}),
     ...(abhaengigkeiten.push ? { pushOeffentlich: abhaengigkeiten.push.oeffentlich } : {}),
+    ...(abhaengigkeiten.versand ? { mailMoeglich: true } : {}),
     ...(pool ? { pool } : {}),
     ...(zugangLesen ? { zugangLesen } : {}),
   };
 
   registerHealthRoute(app);
-  registriereDarstellungsRoute(app);
+  registriereDarstellungsRoute(app, { ...(pool ? { pool } : {}), ...(zugangLesen ? { zugangLesen } : {}) });
   registriereAssetsRoute(app, assets);
   registriereAppDateien(app, abhaengigkeiten.instanzName, symbole);
   registerUebersichtRoute(app, seiten);
@@ -327,19 +367,33 @@ export function buildApp(
   registerModulRoutes(app, seiten);
   registerModulAnhangRoutes(app, seiten);
   registerBenutzerRoute(app, seiten);
-  // Einstellungen zeigen seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth.
+  // Mein Konto zeigt seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth. Die Verwaltung (COPI-259) baut auf denselben Abhängigkeiten auf.
   registerEinstellungenRoute(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
+  registerVerwaltungRoutes(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
   // Der Update-Antrag (COPI-40) braucht die Datenbank und das Konto dahinter: ohne beides keine Route, lieber
   // keine als eine, die niemanden prüfen kann.
   if (pool && zugangLesen) {
-    registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, symbole, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
+    registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
     // Das App-Symbol (COPI-101): ebenso nur mit Datenbank und Konto dahinter.
     registriereErscheinungsbildRouten(app, { pool, zugangLesen, symbole });
     // Der Betreuer-Zugriff auf Fachmodule (COPI-134): nur der Betriebs-Admin setzt ihn.
     registriereBetreuerZugriffRoute(app, { pool, zugangLesen });
+    // Die Gruppen der Seitennavigation (COPI-259): Verwaltung → Navigation.
+    registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
+    // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
+    registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
+    // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
+    registriereEinrichtungRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', domain: env.cockpitDomain, koordinatorDa: abhaengigkeiten.koordinator !== undefined, versand: abhaengigkeiten.versand });
+    registriereKontoWegeRoute(app, { pool, zugangLesen, moeglich: { mail: abhaengigkeiten.versand !== undefined, push: abhaengigkeiten.push !== undefined }, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
+    // Die Übersicht „Benachrichtigungen“ (COPI-259): alles, was die Glocke kennt.
+    registriereBenachrichtigungenRoute(app, { pool, zugangLesen, jetzt });
+    // Die Widgets der Dashboards (COPI-259): je eines als Fragment, Rechte im Handler.
+    registriereWidgetRoute(app, { pool, zugangLesen, jetzt });
+    // Die Dashboards (COPI-259): ansehen, bearbeiten, teilen, Start wählen, Rollen-Dashboards unter Verwaltung.
+    registriereDashboardRouten(app, { pool, zugangLesen });
     // Der Chat (COPI-53): ebenso nur mit Datenbank und Konto dahinter.
     registriereChatRouten(app, {
       pool,
@@ -353,7 +407,7 @@ export function buildApp(
     });
     // Web Push (COPI-59): die Routen immer (ohne VAPID-Paar die neutrale 404), die Zustellung nur mit Paar.
     const zustellung = abhaengigkeiten.push
-      ? { pool, konfiguration: abhaengigkeiten.push, versender: abhaengigkeiten.pushVersender ?? WEB_PUSH, log: app.log }
+      ? { pool, konfiguration: abhaengigkeiten.push, versender: abhaengigkeiten.pushVersender ?? WEB_PUSH, log: app.log, betreiberInstanz }
       : undefined;
     registrierePushRouten(app, { pool, zugangLesen, eingerichtet: zustellung !== undefined, ...(zustellung ? { zustellung } : {}) });
     if (zustellung) {
@@ -380,8 +434,31 @@ export function buildApp(
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
+    // Eigene Rollen (COPI-259): vergeben am Konto und anlegen unter Verwaltung › System › Rollen.
+    registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt });
+    registriereVerwaltungRollenRouten(app, { pool, zugangLesen });
+    // Ansicht als Rolle (COPI-259, E6): beginnen und beenden; die Schicht und die Sperre hängen weiter oben am Zugangsleser.
+    registriereVorschauRouten(app, { pool, zugangLesen, geheimnis: vorschauGeheimnis, jetzt });
+    // Weitere Betreuer-Personen (COPI-259, E4): Liste und Einladung (Hauptbetreuer), Sperren (unter Betrieb und Daten).
+    registriereBetreuungPersonenRouten(app, {
+      pool,
+      zugangLesen,
+      jetzt,
+      ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
+      ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
+    });
+    // Admin-Vertretung auf Zeit (COPI-259, E5): erteilen und beenden unter Betrieb und Daten › Betreuung.
+    registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
+    // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
+    registriereBetriebsAdminsRouten(app, {
+      pool,
+      zugangLesen,
+      jetzt,
+      ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
+      ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
+    });
   }
-  registerMehrRoute(app, zugangLesen ? { zugangLesen } : {});
+  registerMehrRoute(app, zugangLesen);
   // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
   registriereErweiterungen(app, erweiterungen, zugangLesen);
   registerMeldungenRoute(app, seiten);
@@ -413,24 +490,24 @@ export function buildApp(
     registriereAuthEndpunkte(app, auth);
     if (pool) {
       const { versand, basisUrl } = abhaengigkeiten;
-      registriereZweiFaktorRouten(app, { auth, pool, passkeyAngeboten: basisUrl !== undefined });
+      registriereZweiFaktorRouten(app, { auth, pool, passkeyAngeboten: basisUrl !== undefined, ...(versand ? { versand } : {}) });
       // Der Passkey braucht die feste Basis-URL (rpID und Herkunft, ADR 13.3): ohne sie
       // keine Route, lieber keine als eine mit geratener Herkunft.
       if (basisUrl !== undefined) {
-        registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt });
+        registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt, ...(versand ? { versand } : {}) });
       }
-      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}) });
+      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.
       registriereSicherheitRouten(app, {
         auth,
         pool,
         jetzt,
-        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool),
+        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
         ...(basisUrl !== undefined ? { basisUrl } : {}),
         ...(versand ? { versand } : {}),
       });
       registriereErststartRoute(app, { pool, auth });
-      registriereEinladungEinloesenRoute(app, { pool, auth });
+      registriereEinladungEinloesenRoute(app, { pool, auth, jetzt, betreiberInstanz, ...(versand ? { versand } : {}) });
       registriereWiederherstellungRoute(app, { pool, auth, jetzt });
 
       if (versand && basisUrl) {
@@ -438,7 +515,7 @@ export function buildApp(
           pool,
           versand,
           basisUrl,
-          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool),
+          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
         });
       }
     }

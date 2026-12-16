@@ -1,0 +1,53 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Eine eigene Rolle anlegen oder ändern (COPI-259). Angaben: `rolle` (`id` oder `undefined`, `name`), `pfad` (Ziel des
+  Formulars), `aenderbar` (false: die Rolle hat Rechte, die der Handelnde nicht hat — dann kein Formular), `meldung` (ein
+  Fehler oder Hinweis), `kern` (`wert`, `name`, `gewaehlt`) und `module` (`kennung`, `name`, `gewaehlt`, `rechte` mit `wert`,
+  `name`, `gewaehlt`). Es erscheint nur, was der Handelnde bündeln darf. Alles wird escaped.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung/system/rollen', ziel: 'Rollen' } }) %>
+<% if (it.meldung) { %>
+<%~ include('partials/hinweis', { art: it.aenderbar ? 'fehler' : 'info', text: it.meldung }) %>
+<% } %>
+<% if (it.aenderbar) { %>
+<form method="post" action="<%= it.pfad %>" class="formular">
+  <%~ include('partials/feld', { id: 'rolle-name', name: 'name', label: 'Name', wert: it.rolle.name, minlength: 1, maxlength: 40, autocomplete: 'off', hilfe: 'So heißt die Rolle in der Liste und auf der Seite eines Kontos.' }) %>
+  <fieldset class="feld">
+    <legend>Rechte</legend>
+    <% for (const recht of it.kern) { %>
+    <div class="flex items-center gap-2">
+      <input type="checkbox" id="recht-<%= recht.wert %>" name="recht" value="<%= recht.wert %>"<% if (recht.gewaehlt) { %> checked<% } %> />
+      <label for="recht-<%= recht.wert %>"><%= recht.name %></label>
+    </div>
+    <% } %>
+  </fieldset>
+  <% for (const modul of it.module) { %>
+  <fieldset class="feld">
+    <legend>Modul <%= modul.name %></legend>
+    <div class="flex items-center gap-2">
+      <input type="checkbox" id="modul-<%= modul.kennung %>" name="modul" value="<%= modul.kennung %>"<% if (modul.gewaehlt) { %> checked<% } %> />
+      <label for="modul-<%= modul.kennung %>">Modul sehen</label>
+    </div>
+    <% for (const recht of modul.rechte) { %>
+    <div class="flex items-center gap-2">
+      <input type="checkbox" id="recht-<%= recht.wert %>" name="recht" value="<%= recht.wert %>"<% if (recht.gewaehlt) { %> checked<% } %> />
+      <label for="recht-<%= recht.wert %>"><%= recht.name %></label>
+    </div>
+    <% } %>
+  </fieldset>
+  <% } %>
+  <% if (it.module.length > 0) { %>
+  <p class="hilfe">Modulrechte werden hier gespeichert und angezeigt. Geprüft werden sie erst von Modulen, die sie auswerten.</p>
+  <% } %>
+  <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Speichern' }) %></div>
+</form>
+<% if (it.rolle.id !== undefined) { %>
+<form method="post" action="<%= it.pfad %>/loeschen" class="knopf-reihe">
+  <button type="submit" class="knopf knopf-sekundaer">Rolle löschen<span class="sr-only">: <%= it.rolle.name %></span></button>
+</form>
+<p class="hilfe">Gelöscht wird nur markiert: die Rolle zählt für niemanden mehr, das Protokoll bleibt.</p>
+<% } %>
+<% } %>
+<p><a href="/verwaltung/system/rollen" class="knopf knopf-sekundaer">Zurück zu den Rollen</a></p>
+</div>

@@ -1,7 +1,7 @@
 /**
  * Der Update-Antrag (COPI-40, ADR 13.1) — reine Funktionen, der Zeitpunkt ist ein Parameter.
  *
- * „Das Cockpit aktualisiert nichts. Es beantragt." Der Betreuer gibt in den Einstellungen einen Ziel-Digest ein,
+ * „Das Cockpit aktualisiert nichts. Es beantragt." Der Betreuer gibt unter Verwaltung → Updates einen Ziel-Digest ein,
  * sieht auf einer Bestätigungsseite beide Digests und stellt erst dort den Antrag. Hier stehen die zwei Regeln, die
  * dafür ohne Datenbank gelten:
  *

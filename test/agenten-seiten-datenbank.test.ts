@@ -313,10 +313,10 @@ describe.skipIf(!datenbankUrl)('Agenten und Zeitplan mit echten Sitzungen je Rol
     expect(antwort.body).not.toContain('Rechnungs-Agent');
   });
 
-  it('liegt im App-Rahmen unter „Mehr": der Eintrag „Mehr" ist markiert, die Übersicht ein Weg zurück (COPI-43)', async () => {
+  it('liegt im App-Rahmen: „Agenten" ist markiert, das Dashboard ein Weg zurück (COPI-43, COPI-259)', async () => {
     const antwort = await app.inject({ method: 'GET', url: '/agenten', headers: { cookie: cookies.mitarbeiter } });
 
     expect(antwort.body).toContain('<a href="/" class="hauptnav-eintrag">');
-    expect(antwort.body).toContain('<a href="/mehr" class="hauptnav-eintrag" aria-current="page">');
+    expect(antwort.body).toContain('<a href="/agenten" class="hauptnav-eintrag" aria-current="page">');
   });
 });

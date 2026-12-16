@@ -1,6 +1,6 @@
 <%/*
   Ein Modul im Abschnitt „Versionen" (COPI-106), nur Betreuersicht. Angaben: `modul` (`ModulBereich`,
-  `status/versionen.ts`) und `antrag` wie in `einstellungen.eta` (`moeglich`, dazu `hinweis`, `fehler`, `eingabe` und
+  `status/versionen.ts`) und `antrag` wie in `partials/einstellungen/versionen.eta` (`moeglich`, dazu `hinweis`, `fehler`, `eingabe` und
   `modul` — Rückmeldungen gelten nur, wenn `antrag.modul` diese Kennung ist). Alles escaped: Herkunft und Text der
   Versions-Wache kommen vom Admin-Agenten. Das Cockpit beantragt nur; einspielen tut der Admin-Agent (ADR 13.1).
   COPI-140: meldet die Wache ein Ziel (`m.update`), steht es mit „Update installieren" oben im Antragsteil — der Knopf

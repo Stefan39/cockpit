@@ -10,7 +10,7 @@
   Bearbeiten (COPI-46): `konto.bearbeiten` ist die Seite des Kontos, nur wenn der Ansehende daran etwas darf; `erledigt`
   meldet, dass ein Konto entfernt wurde.
 */%>
-<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/mehr', ziel: 'Mehr' } }) %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
 <% if (it.erledigt) { %>
 <%~ include('partials/hinweis', { art: 'ok', text: it.erledigt }) %>
 <% } %>

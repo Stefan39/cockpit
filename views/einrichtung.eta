@@ -1,0 +1,57 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10). Angaben: `pfad`, `schritte` (je `schritt`, `titel`, `pflicht`,
+  `zustand` = erledigt|offen|nicht-moeglich, `zustandText`, `text`, `warnung`, `link` mit `href`, `text`, `testmail`,
+  `bestaetigen`, `ueberspringen`), `pflichtZahl`, `pflichtErledigt`, `offen` (ein Pflichtschritt fehlt), `meldung` (`art`, `text`).
+  Alles wird escaped.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad }) %>
+<% if (it.meldung) { %>
+<%~ include('partials/hinweis', { art: it.meldung.art, text: it.meldung.text }) %>
+<% } %>
+<% if (it.offen) { %>
+<%~ include('partials/hinweis', { art: 'info', text: `Pflichtschritte: ${it.pflichtErledigt} von ${it.pflichtZahl} erledigt. Domain und SMTP-Testmail schließen die Einrichtung ab; alles andere ist optional und lässt sich später nachholen.` }) %>
+<% } else { %>
+<%~ include('partials/hinweis', { art: 'ok', text: 'Die Einrichtung ist abgeschlossen. Die übrigen Schritte lassen sich jederzeit nachholen.' }) %>
+<% } %>
+<ol class="konten">
+  <% for (const s of it.schritte) { %>
+  <li class="konto" id="schritt-<%= s.schritt %>">
+    <div class="konto-kopf">
+      <h2 class="agent-name"><%= s.titel %></h2>
+      <span class="plakette plakette-<%= s.zustand === 'erledigt' ? 'gruen' : s.zustand === 'offen' ? 'gelb' : 'info' %>"><%= s.zustandText %></span>
+      <% if (s.pflicht) { %><span class="plakette plakette-info">Pflicht</span><% } %>
+    </div>
+    <p class="bereich-satz"><%= s.text %></p>
+    <% if (s.warnung) { %>
+    <%~ include('partials/hinweis', { art: 'fehler', text: s.warnung }) %>
+    <% } %>
+    <% if (s.link) { %>
+    <p><a href="<%= s.link.href %>" class="knopf knopf-sekundaer"><%= s.link.text %></a></p>
+    <% } %>
+    <% if (s.testmail || s.bestaetigen || s.ueberspringen) { %>
+    <div class="flex items-center gap-2">
+      <% if (s.testmail) { %>
+      <form method="post" action="<%= it.pfad %>/smtp/test">
+        <%~ include('partials/knopf', { text: 'Testmail an mich senden' }) %>
+      </form>
+      <% } %>
+      <% if (s.bestaetigen) { %>
+      <form method="post" action="<%= it.pfad %>/<%= s.schritt %>">
+        <input type="hidden" name="aktion" value="bestaetigen">
+        <%~ include('partials/knopf', { text: s.schritt === 'domain' ? 'Domain bestätigen' : 'Als erledigt markieren', art: 'sekundaer' }) %>
+      </form>
+      <% } %>
+      <% if (s.ueberspringen) { %>
+      <form method="post" action="<%= it.pfad %>/<%= s.schritt %>">
+        <input type="hidden" name="aktion" value="ueberspringen">
+        <%~ include('partials/knopf', { text: 'Überspringen', art: 'sekundaer' }) %>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+  </li>
+  <% } %>
+</ol>
+</div>

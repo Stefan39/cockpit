@@ -52,7 +52,7 @@ export function seiteSenden(reply: FastifyReply, html: string): FastifyReply {
 export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyReply, zugang: Zugang | undefined, status: 403 | 503, text: string, zurueck: string): Promise<FastifyReply> {
   const html = await app.render('benutzer-hinweis.eta', {
     titel: status === 403 ? 'Nicht erlaubt' : 'Nicht verfügbar',
-    nav: navigationFuerZugang('module', zugang),
+    nav: navigationFuerZugang('modul', zugang),
     text,
     zurueck,
   });
@@ -114,7 +114,7 @@ export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielF
 
 /** Die Antwort auf eine Aktion des Betreuers, dem der Kunde nur Lesen freigegeben hat (COPI-134). */
 export const NUR_LESEN_FEHLER =
-  'Für dieses Modul hat der Betriebs-Admin dir nur Lesen freigegeben. Es wurde nichts geändert; entscheiden kannst du erst, wenn er unter Einstellungen „Lesen und entscheiden“ wählt.';
+  'Für dieses Modul hat der Betriebs-Admin Ihnen nur Lesen freigegeben. Es wurde nichts geändert; entscheiden können Sie erst, wenn er unter Einstellungen „Lesen und entscheiden“ wählt.';
 
 /** Die Antwort auf eine Aktion ohne belegte Herkunft. */
 export const HERKUNFT_FEHLER = 'Die Anfrage kam nicht von dieser Seite. Es wurde nichts geändert.';

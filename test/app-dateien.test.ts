@@ -10,7 +10,7 @@ import { APP_DATEIEN, torEntscheidung } from '../src/auth/zwei-faktor-tor.js';
 import { aufMotiv, iconPng } from '../src/pwa/icon.js';
 import { standardSymbolSatz } from '../src/pwa/symbol.js';
 import { buildApp } from '../src/server/app.js';
-import { navigation } from '../src/server/navigation.js';
+import { navigationFuerZugang } from '../src/server/navigation.js';
 
 /** Liest Breite, Höhe und die Farbe eines Pixels aus einem PNG (RGB, 8 Bit, Filter 0), wie es `iconPng` schreibt. */
 function pngLesen(png: Buffer): { breite: number; hoehe: number; pixel: (x: number, y: number) => number[] } {
@@ -145,8 +145,8 @@ describe('Routen der App-Dateien (ohne Anmeldung)', () => {
     expect(ohneKonto).not.toContain('/pwa.js');
     expect(ohneKonto).toContain('<meta name="theme-color" content="#ff6d20" />');
 
-    const nav = navigation('mehr', { angemeldet: true, einladen: false, benutzerSehen: false, chat: true, chatUngelesen: 0 });
-    const angemeldet = await app.render('mehr.eta', { titel: 'Mehr', nav });
+    const nav = navigationFuerZugang('dashboard', { angemeldet: true, rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, benutzerId: 'konto-1' });
+    const angemeldet = await app.render('zeitplan.eta', { titel: 'Zeitplan', nav, zeitplan: { stand: undefined, gruppen: [] } });
     expect(angemeldet).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
     expect(angemeldet).toContain('<script type="module" src="/pwa.js"></script>');
   });
