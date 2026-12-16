@@ -63,10 +63,10 @@ import {
   rolleSetzen,
 } from '../../auth/einladung-speicher.js';
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
-import { adminEinladungBeschraenkt, AktiverAdminVorhandenFehler, einladbareRollenFuer, einladungHinfaellig } from '../../auth/betriebs-admin-einladung.js';
+import { adminEinladungBeschraenkt, AktiverAdminVorhandenFehler, einladbareRollenFuer, einladungHinfaellig, type Hinfaellig } from '../../auth/betriebs-admin-einladung.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
-import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
+import { vertretungAktionMelden } from '../../ereignisse/vertretung-melden.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { emailPlausibel, namePruefen, passwortFehler, text } from './formular.js';
@@ -83,6 +83,12 @@ class EinladungOhneAbsenderFehler extends Error {
 }
 
 const GUELTIG_STUNDEN = EINLADUNG_GUELTIGKEIT_MS / (60 * 60 * 1000);
+
+/** Warum eine Einladung beim Einlösen nicht mehr gilt, für die Person, die sie einlösen will; angelegt wird dann nichts. */
+const HINFAELLIG_TEXT: Readonly<Record<Hinfaellig, string>> = {
+  'aktiver-admin': 'Diese Einladung gilt nicht mehr: Es gibt inzwischen einen aktiven Betriebs-Admin. Es wurde nichts angelegt.',
+  absender: 'Diese Einladung gilt nicht mehr: Die Person, die sie verschickt hat, darf sie nicht mehr ausstellen (gesperrt, übergeben oder nicht mehr berechtigt). Es wurde nichts angelegt.',
+};
 
 
 export interface EinladungAbhaengigkeiten {
@@ -267,7 +273,12 @@ export function registriereEinladungRouten(
           502,
         );
       }
-      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, zugang, 'einladung', { rolle });
+      const umgebung = { pool, versand, jetzt: new Date(), log: request.log, betreiberInstanz: request.server.betreiberInstanz };
+      await vertretungAktionMelden(umgebung, zugang, 'einladung', { rolle });
+      if (rolle === ROLLE_ADMIN && zugang.rolle === ROLLE_ADMIN && zugang.benutzerId !== undefined) {
+        // Ein Betriebs-Admin holt einen weiteren dazu (I4): alle Betriebs-Admins erfahren es, ohne Adresse und ohne Link.
+        await kernEreignisMelden(umgebung, { schluessel: 'kern.admin-vertretung', betrifft: zugang.benutzerId, daten: { aktion: 'admin-eingeladen' } });
+      }
       return formularZeigen(reply, zugang, rollen, { erfolgFuer: email, erfolgRolle: rolle });
     },
   );
@@ -294,6 +305,13 @@ export function registriereEinladungEinloesenRoute(
   async function rolleVergeben(request: FastifyRequest, benutzerId: string, eingeloest: EingeloesteEinladung): Promise<void> {
     if (eingeloest.rolle !== ROLLE_BETREUER) {
       await rolleSetzen(pool, benutzerId, eingeloest.rolle);
+      if (eingeloest.rolle === ROLLE_ADMIN) {
+        // Jeder neue Betriebs-Admin meldet sich bei allen Betriebs-Admins (I4), gleich wer eingeladen hat.
+        await kernEreignisMelden(
+          { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz },
+          { schluessel: 'kern.admin-vertretung', betrifft: benutzerId, daten: { aktion: 'admin-angelegt' } },
+        );
+      }
       return;
     }
     if (eingeloest.eingeladenVon === undefined) {
@@ -381,13 +399,11 @@ export function registriereEinladungEinloesenRoute(
         );
       }
 
-      // Die Betreuung darf einen Betriebs-Admin nur einladen, solange keiner aktiv ist (F1N): inzwischen ist einer da.
-      if (await einladungHinfaellig(pool, pruefung.id, abhaengigkeiten.betreiberInstanz === true)) {
-        return einloesenFormular(
-          reply,
-          { token, email: pruefung.email, name, fehler: 'Diese Einladung gilt nicht mehr: Es gibt inzwischen einen aktiven Betriebs-Admin. Es wurde nichts angelegt.' },
-          403,
-        );
+      // Die Betreuung darf einen Betriebs-Admin nur einladen, solange keiner aktiv ist (F1N); und eine Einladung der Betreuung gilt
+      // nur, solange ihr Absender noch zur Betreuung gehört (Review I2).
+      const hinfaellig = await einladungHinfaellig(pool, pruefung.id, abhaengigkeiten.betreiberInstanz === true, jetzt());
+      if (hinfaellig !== undefined) {
+        return einloesenFormular(reply, { token, email: pruefung.email, name, fehler: HINFAELLIG_TEXT[hinfaellig] }, 403);
       }
 
       // Ab hier ist die Einladung unwiderruflich verbraucht. Maßgeblich ist

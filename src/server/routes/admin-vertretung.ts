@@ -13,8 +13,8 @@ import type pg from 'pg';
 import { vertretungBeenden, vertretungErteilen, vertretungenAktivLesen } from '../../auth/admin-vertretung.js';
 import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { tagesendeLesen } from '../../auth/betreuer-personen-ansicht.js';
-import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { Mailversand } from '../../mail/versand.js';
+import { vertretungMelden } from '../../ereignisse/vertretung-melden.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { text } from './formular.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -41,12 +41,8 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
     kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (hatRecht(zugang, 'betreuer_zugriff_freigeben') && zugang.vertretungBis === undefined ? zugang.benutzerId : undefined), 'Vertretung');
 
   /** Die Person und alle Betriebs-Admins erfahren es (Ereignis `kern.admin-vertretung`); ein Fehler macht die Handlung nicht rückgängig. */
-  async function melden(request: FastifyRequest, daten: { readonly aktion: 'erteilt' | 'beendet'; readonly bis: Date }, personId: string): Promise<void> {
-    await kernEreignisMelden(
-      { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz },
-      { schluessel: 'kern.admin-vertretung', betrifft: personId, daten: { aktion: daten.aktion, bis: Math.floor(daten.bis.getTime() / 1000) } },
-    );
-  }
+  const melden = (request: FastifyRequest, aktion: 'erteilt' | 'beendet', vertretung: { readonly an: string; readonly bis: Date }): Promise<void> =>
+    vertretungMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, aktion, vertretung);
 
   app.post<{ Body: { an?: unknown; bis?: unknown } | undefined }>(`${VERTRETUNG_PFAD}/erteilen`, async (request, reply) => {
     const benutzerId = await handelnder(request, reply);
@@ -60,7 +56,7 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
     }
     const ergebnis = await vertretungErteilen(pool, { an, bis, von: benutzerId }, jetzt());
     if (ergebnis === 'erteilt') {
-      await melden(request, { aktion: 'erteilt', bis }, an);
+      await melden(request, 'erteilt', { an, bis });
     }
     return zuruecksenden(reply, ergebnis);
   });
@@ -75,7 +71,7 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
     if (laufend === undefined || !(await vertretungBeenden(pool, { id, von: benutzerId }))) {
       return zuruecksenden(reply, 'unbekannt');
     }
-    await melden(request, { aktion: 'beendet', bis: laufend.bis }, laufend.an);
+    await melden(request, 'beendet', laufend);
     return zuruecksenden(reply, 'beendet');
   });
 }

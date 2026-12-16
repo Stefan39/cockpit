@@ -15,7 +15,7 @@
  *     vollständigen Rechten für das gesamte System. Nie über die Oberfläche
  *     oder eine Einladung vergebbar; entsteht durch den Erststart und wechselt
  *     nur durch `betreuerUebergeben` (`betreuer.ts`).
- *   * `betriebs_admin` — Betriebs-Admin des Kunden, darf Mitarbeiter einladen.
+ *   * `betriebs_admin` — Betriebs-Admin des Kunden, darf Mitarbeiter und weitere Betriebs-Admins einladen.
  *   * `betrieb_mitarbeiter` — Default für jeden eingeladenen Zugang.
  *
  * Jede Rechtsprüfung verlangt vollständig: angemeldet UND aktiver zweiter
@@ -104,7 +104,10 @@ export interface Zugang {
    * dazu stehen schon in `rechte` (`zugangLesenMitEigenenRollen`); hier nur für den Hinweis in der Kopfzeile.
    */
   readonly vertretungBis?: Date;
-  /** Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ=ja`): dort hat der Betreuer zugleich die Rechte des Betriebs-Admins. */
+  /**
+   * Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ=ja`): dort hat der Hauptbetreuer zugleich die Rechte des Betriebs-Admins (F2).
+   * Für eine weitere Betreuer-Person ist es `false` (`betreiberRechte`, Schlussreview M5): sie hat dort die Rechte der Betreuung eines Kunden.
+   */
   readonly betreiberInstanz?: boolean;
   /**
    * Seit wann die Sitzung besteht: die Anmeldung samt zweitem Faktor (COPI-46, „frische Anmeldung"). Ohne Angabe gilt
@@ -187,14 +190,17 @@ export const OHNE_ZUGANG: Zugang = {
  * zurückziehen. Nur der Betreuer (ADR 13.1). Wer Digests sehen darf, darf damit noch keinen Antrag stellen.
  *
  * `benutzer_sehen` (COPI-45): die Seite Benutzer — alle Konten mit Rolle und Stand des zweiten Faktors, dazu die
- * offenen Einladungen. Betreuer und Betriebs-Admin: wer Menschen in den Betrieb holt, soll sehen, wer schon Zugang hat.
+ * offenen Einladungen. Betriebs-Admin: wer Menschen in den Betrieb holt, soll sehen, wer schon Zugang hat. Der Betreuer
+ * nur auf der Betreiber-Instanz und in der Vertretung des Betriebs-Admins (`NIE_FUER_BETREUER`, F2, `VERTRETUNG_RECHTE`).
  * Der Mitarbeiter nicht — Adressen und Rollen der Kollegen braucht er für seine Arbeit nicht.
  *
  * `benutzer_bearbeiten` (COPI-46): Konten mit **niedrigerer** Rolle bearbeiten — Name, entfernen, zweiten Faktor
- * zurücksetzen. Betreuer und Betriebs-Admin; an wem, regelt `benutzer-bearbeiten.ts`.
+ * zurücksetzen. Betriebs-Admin, der Betreuer wie bei `benutzer_sehen` nur auf der Betreiber-Instanz und in der Vertretung;
+ * an wem, regelt `benutzer-bearbeiten.ts`.
  *
  * `rollen_aendern` (COPI-46): die Rolle eines Kontos zwischen Betriebs-Admin und Mitarbeiter wechseln. Nur der
- * Betreuer (Stefans Entscheidung vom 22.09.2026). Betreuer wird dadurch niemand: diese Rolle ist nie vergebbar.
+ * Betreuer (Stefans Entscheidung vom 22.09.2026), und er nur dort, wo er die Benutzerverwaltung hat (Betreiber-Instanz,
+ * Vertretung; ohne die Seite Benutzer ist es sonst wirkungslos). Betreuer wird dadurch niemand: diese Rolle ist nie vergebbar.
  *
  * `chat_nutzen` (COPI-53): den Chat — den eigenen Kanal mit dem Assistenten und den gemeinsamen Team-Kanal. Jede Rolle;
  * der Betreuer hat es wie jedes Recht, er sieht also auch den Team-Kanal des Kunden (Betreuung).
@@ -206,7 +212,9 @@ export const OHNE_ZUGANG: Zugang = {
  * `entscheiden`). **Nur der Betriebs-Admin, ausdrücklich nicht der Betreuer** (`NIE_FUER_BETREUER`): der Kunde
  * entscheidet über seine Daten (Stefan, 09.10.2026), sonst gäbe sich der Betreuer den Zugriff selbst.
  *
- * `rollen_verwalten` (COPI-259, E3): eigene Rollen anlegen und ändern, Vorschau als Rolle. Betriebs-Admin und Betreuer.
+ * `rollen_verwalten` (COPI-259, E3): eigene Rollen anlegen und ändern, Vorschau als Rolle. Der Betriebs-Admin; der Betreuer
+ * nur auf der Betreiber-Instanz und in der Vertretung (Schlussreview I1). Eine eigene Rolle bündelt höchstens die Kernrechte
+ * des Betriebs-Admins ohne `rohbefunde_sehen` (`NICHT_BUENDELBAR`), gleich wer sie anlegt.
  *
  * `betriebs_admins_betreuen` (COPI-259, F1): die Seite Verwaltung › System › Betriebs-Admins — Betriebs-Admins einsehen und
  * ihren Zugang wiederherstellen. Nur der Betreuer: er verliert die Benutzerverwaltung des Kunden, behält aber diesen
@@ -253,19 +261,38 @@ export const RECHTE_JE_ROLLE: Readonly<Record<VergebbareRolle, readonly Recht[]>
  * Kunde selbst entscheidet (Fachdaten-Freigabe) und seine Benutzerverwaltung. Sonst hat der Betreuer jedes Recht per
  * Konstruktion (siehe `RECHTE_JE_ROLLE`).
  */
-const NIE_FUER_BETREUER: readonly Recht[] = ['betreuer_zugriff_freigeben', 'benutzer_sehen', 'benutzer_bearbeiten'];
+const NIE_FUER_BETREUER: readonly Recht[] = ['betreuer_zugriff_freigeben', 'benutzer_sehen', 'benutzer_bearbeiten', 'rollen_verwalten'];
 
-/** Rechte, die kein eigenes Rollen-Bündel enthalten darf: Rohbefunde gehen nur über den Koordinator an Kunden. */
-export const NICHT_BUENDELBAR: readonly Recht[] = ['rohbefunde_sehen'];
+/**
+ * Was ein eigenes Rollen-Bündel an Kernrechten enthalten darf: höchstens die Rechte des Betriebs-Admins, nie `rohbefunde_sehen`
+ * (Rohbefunde gehen nur über den Koordinator an Kunden). Die Grenze gilt für jeden Handelnden, auch für die Betreuung auf der
+ * Betreiber-Instanz und in einer Admin-Vertretung: ein Bündel gibt nie mehr, als ein Betriebs-Admin haben kann (Review I1).
+ */
+const BUENDELBAR: readonly Recht[] = RECHTE_JE_ROLLE.betriebs_admin.filter((recht) => recht !== 'rohbefunde_sehen');
+
+/** Rechte, die kein eigenes Rollen-Bündel enthalten darf; enthält eine Rolle sie doch, wirken sie nicht (`rechteBerechnen`). */
+export const NICHT_BUENDELBAR: readonly Recht[] = RECHTE.filter((recht) => !BUENDELBAR.includes(recht));
 
 /** Wen welche Rolle einladen darf. Der Betreuer ist nie einladbar. */
 const EINLADBAR_DURCH: Readonly<Record<Rolle, readonly VergebbareRolle[]>> = {
   // Der Betreuer holt nur einen Betriebs-Admin in den Betrieb (F1); Mitarbeiter lädt der Betriebs-Admin ein.
   betreuer: ['betriebs_admin'],
-  // Kleinstes Recht: der Betriebs-Admin holt nur Mitarbeiter dazu (Annahme, die ADR schweigt dazu).
-  betriebs_admin: ['betrieb_mitarbeiter'],
+  // Der Betriebs-Admin holt Mitarbeiter und weitere Betriebs-Admins dazu (Stefans Entscheidung vom 16.12.2026, Schlussreview I4);
+  // jede Einladung eines Betriebs-Admins und ihr Einlösen melden sich bei allen Betriebs-Admins (`kern.admin-vertretung`).
+  betriebs_admin: ['betrieb_mitarbeiter', 'betriebs_admin'],
   betrieb_mitarbeiter: [],
 };
+
+/**
+ * Gilt die Betreiber-Instanz für dieses Konto (F2)? Nur für den Hauptbetreuer und die Kundenrollen; eine weitere Betreuer-Person hat
+ * auch auf der Betreiber-Instanz die Rechte der Betreuung eines Kunden (Stefans Entscheidung vom 16.12.2026, Schlussreview M5).
+ */
+export function betreiberRechte(betreiberInstanz: boolean, zustand: { readonly rolle: Rolle | undefined; readonly betreuerArt?: BetreuerArt | undefined }): boolean {
+  return betreiberInstanz && (zustand.rolle !== ROLLE_BETREUER || zustand.betreuerArt === 'haupt');
+}
+
+/** Wie weit eine Grundrolle reicht: wer höher steht, bearbeitet Konten (`benutzer-bearbeiten.ts`) und sieht in der Vorschau (`vorschau.ts`). */
+export const ROLLEN_RANG: Readonly<Record<Rolle, number>> = { betrieb_mitarbeiter: 1, betriebs_admin: 2, betreuer: 3 };
 
 /** Die Eingabe von `rechteBerechnen`. */
 export interface RechteEingabe {
@@ -325,7 +352,11 @@ export function einladbareRollen(zugang: Zugang): readonly VergebbareRolle[] {
     return [];
   }
   // Auf der Betreiber-Instanz ist der Betreuer zugleich Betriebs-Admin des Kunden und lädt auch Mitarbeiter ein.
-  return rolle === ROLLE_BETREUER && zugang.betreiberInstanz === true ? ['betriebs_admin', 'betrieb_mitarbeiter'] : EINLADBAR_DURCH[rolle];
+  if (rolle === ROLLE_BETREUER && zugang.betreiberInstanz === true) {
+    return ['betriebs_admin', 'betrieb_mitarbeiter'];
+  }
+  // Die Vertretung (Betreuer mit der Reichweite des Betriebs-Admins) lädt nur Mitarbeiter ein, nie Betriebs-Admins.
+  return rolle !== zugang.rolle ? ['betrieb_mitarbeiter'] : EINLADBAR_DURCH[rolle];
 }
 
 /** Darf dieser Zugang jemanden mit dieser Rolle einladen? */
@@ -408,6 +439,7 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
       return OHNE_ZUGANG;
     }
     const zustand = await zugangsZustandLesen(pool, sitzung.user.id);
+    const betreiber = betreiberRechte(betreiberInstanz, zustand);
     return {
       angemeldet: true,
       rolle: zustand.rolle,
@@ -415,8 +447,8 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
       zweiterFaktorAktiv: zustand.zweiterFaktorAktiv,
       benutzerId: sitzung.user.id,
       angemeldetSeit: sitzung.session.createdAt,
-      rechte: rechteBerechnen({ rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, betreiberInstanz }),
-      betreiberInstanz,
+      rechte: rechteBerechnen({ rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, betreiberInstanz: betreiber }),
+      betreiberInstanz: betreiber,
     };
   };
 }

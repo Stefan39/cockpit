@@ -9,13 +9,14 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { zugangsZustandLesen } from '../src/auth/berechtigung.js';
+import { betreuerUebergeben } from '../src/auth/betreuer.js';
 import { einladungAnlegen } from '../src/auth/einladung-speicher.js';
 import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betreuerSperren } from '../src/auth/betreuer-personen.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
-import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { betreuungZuruecksetzen, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -407,6 +408,84 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
     });
   });
 
+  describe('Sperren durch den Hauptbetreuer und Einladungen gesperrter Absender (Review I2)', () => {
+    const einloesen = (token: string) =>
+      app.inject({ method: 'POST', url: `/einladung/${token}`, headers: FORMULAR_KOPF, payload: formular({ name: 'Neue Person', passwort: PASSWORT, passwortWiederholung: PASSWORT }) });
+    const kontoDa = async (email: string) => ((await pool.query('SELECT 1 FROM cockpit."user" WHERE email = $1', [email])).rowCount ?? 0) > 0;
+
+    /** Ohne aktiven Betriebs-Admin (F1N): nur dann gilt eine Betriebs-Admin-Einladung der Betreuung überhaupt. */
+    async function ohneAdmin<T>(arbeit: () => Promise<T>): Promise<T> {
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = $1`, [ids.admin]);
+      try {
+        return await arbeit();
+      } finally {
+        await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = $1`, [ids.admin]);
+      }
+    }
+
+    it('zeigt dem Hauptbetreuer „Sperren“ bei einer weiteren Person, nie bei sich selbst', async () => {
+      const html = (await seite('haupt', SYSTEM)).body;
+
+      expect(html).toContain(`action="${SYSTEM}/personen/${ids.weitere}/sperren"`);
+      expect(html).not.toContain(`/personen/${ids.haupt}/sperren`);
+    });
+
+    it('lässt den Hauptbetreuer eine weitere Person sperren; die Betriebs-Admins bekommen die Sicherheitsmail', async () => {
+      const marke = await protokollMarke(pool);
+
+      const antwort = await senden('haupt', `${SYSTEM}/personen/${ids.weitere}/sperren`);
+      await zustellungenAbwarten();
+
+      expect(antwort.statusCode).toBe(303);
+      expect(antwort.headers.location).toBe(`${SYSTEM}?person=gesperrt#personen-titel`);
+      expect((await seite('weitere', SYSTEM)).statusCode).not.toBe(200);
+      expect(await protokollSeit(pool, marke)).toEqual([{ art: 'betreuer_gesperrt', akteur: ids.haupt, ziel: ids.weitere, einzelheiten: {} }]);
+      expect(gesendet.map((mail) => [mail.an, mail.betreff])).toEqual([['admin@example.org', 'Betreuer-Person gesperrt']]);
+      expect(gesendet[0]?.text).toContain('„weitere“');
+      expect((await seite('haupt', `${SYSTEM}?person=gesperrt`)).body).toContain('Die Person ist gesperrt');
+    });
+
+    it('sperrt nie den Hauptbetreuer selbst; andere erreichen die Route nicht', async () => {
+      expect((await senden('haupt', `${SYSTEM}/personen/${ids.haupt}/sperren`)).headers.location).toBe(`${SYSTEM}?person=unbekannt#personen-titel`);
+      for (const wer of ['weitere', 'admin', 'mitarbeiter'] as const) {
+        expect((await senden(wer, `${SYSTEM}/personen/${ids.weitere}/sperren`)).statusCode, wer).toBe(404);
+      }
+      expect((await zugangsZustandLesen(pool, ids.weitere)).rolle).toBe('betreuer');
+    });
+
+    it('löst eine offene Betriebs-Admin-Einladung der gesperrten Person nicht mehr ein: 403, nichts angelegt', async () => {
+      await ohneAdmin(async () => {
+        const vorher = (await einladungAnlegen(pool, 'neu-n@example.org', ids.weitere, 'betriebs_admin')).token;
+        const nachher = (await einladungAnlegen(pool, 'neu-o@example.org', ids.weitere, 'betriebs_admin')).token;
+        expect((await einloesen(vorher)).statusCode).toBe(303);
+
+        expect((await senden('haupt', `${SYSTEM}/personen/${ids.weitere}/sperren`)).statusCode).toBe(303);
+        const antwort = await einloesen(nachher);
+
+        expect(antwort.statusCode).toBe(403);
+        expect(antwort.body).toContain('darf sie nicht mehr ausstellen');
+        expect(await kontoDa('neu-o@example.org')).toBe(false);
+        expect((await pool.query(`SELECT 1 FROM cockpit.einladung WHERE email = 'neu-o@example.org' AND verbraucht_am IS NULL`)).rowCount).toBe(1);
+      });
+    });
+
+    it('löst eine Einladung des bisherigen Hauptbetreuers nach der Übergabe nicht mehr ein', async () => {
+      const betreuer = (await betreuerEinladen(pool, { email: 'neu-p@example.org', gueltigBis: undefined, von: ids.haupt }, jetzt())).token;
+      const admin = await ohneAdmin(async () => (await einladungAnlegen(pool, 'neu-q@example.org', ids.haupt, 'betriebs_admin')).token);
+      await betreuerUebergeben(pool, { an: ids.weitere, akteur: 'konsole' });
+      try {
+        for (const [token, email] of [[betreuer, 'neu-p@example.org'], [admin, 'neu-q@example.org']] as const) {
+          const antwort = await ohneAdmin(() => einloesen(token));
+          expect(antwort.statusCode, email).toBe(403);
+          expect(antwort.body).toContain('darf sie nicht mehr ausstellen');
+          expect(await kontoDa(email)).toBe(false);
+        }
+      } finally {
+        await betreuungZuruecksetzen(pool, ids.haupt, ids.weitere);
+      }
+    });
+  });
+
   describe('Sperren unter Betrieb und Daten', () => {
     it('zeigt dem Betriebs-Admin die Personen und den Knopf nur für weitere, nicht gesperrte Personen', async () => {
       const antwort = await seite('admin', BETRIEB);
@@ -436,11 +515,21 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
       expect((await seite('haupt', SYSTEM)).statusCode).toBe(200);
     });
 
-    it('lässt auf der Betreiber-Instanz einen weiteren Betreuer einen anderen sperren, aber nicht sich selbst', async () => {
-      const selbst = await senden('weitere', `${BETRIEB}/personen/${ids.weitere}/sperren`, {}, HERKUNFT, appBetreiber);
+    it('lässt auf der Betreiber-Instanz den Hauptbetreuer sperren, nie sich selbst; die weitere Person hat dort kein Admin-Recht (M5)', async () => {
+      const selbst = await senden('haupt', `${BETRIEB}/personen/${ids.haupt}/sperren`, {}, HERKUNFT, appBetreiber);
+      const weitere = await senden('weitere', `${BETRIEB}/personen/${ids.haupt}/sperren`, {}, HERKUNFT, appBetreiber);
 
       expect(selbst.headers.location).toBe(`${BETRIEB}?person=unbekannt#personen-titel`);
+      expect(weitere.statusCode).toBe(404);
       expect((await zugangsZustandLesen(pool, ids.weitere)).rolle).toBe('betreuer');
+    });
+
+    it('gibt auf der Betreiber-Instanz nur dem Hauptbetreuer die Rechte des Betriebs-Admins (F2, M5)', async () => {
+      for (const pfad of ['/benutzer', '/verwaltung/system/rollen', BETRIEB]) {
+        expect((await seite('haupt', pfad, appBetreiber)).statusCode, `haupt ${pfad}`).toBe(200);
+        expect((await seite('weitere', pfad, appBetreiber)).statusCode, `weitere ${pfad}`).toBe(404);
+      }
+      expect((await seite('weitere', SYSTEM, appBetreiber)).statusCode).toBe(200);
     });
 
     it.each(['haupt', 'weitere', 'mitarbeiter'] as const)('antwortet %s auf einer Kunden-Instanz ohne das Recht mit der neutralen 404', async (wer) => {

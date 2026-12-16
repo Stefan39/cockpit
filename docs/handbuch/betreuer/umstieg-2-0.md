@@ -43,6 +43,6 @@ Eine Instanz vor 2.0 behält ihre Daten und ihre Module. Neu sind die Navigation
    - Verwaltung → System → Kanäle öffnet sich; Slack und Telegram sind nur mit `COCKPIT_SCHLUESSEL` wählbar.
    - Der Ersteinrichtungs-Assistent wird nicht mehr angeboten und die Übersicht zeigt keinen Hinweis „Einrichtung abschließen“.
    - Die Seitennavigation zeigt „Module“ und „Weitere Module“ wie im Probelauf; angeheftete Module stehen oben.
-   - Die Übersicht jeder Rolle (Betreuer, Betriebs-Admin, Mitarbeiter, am einfachsten mit „Ansicht als Rolle“) zeigt das Rollen-Dashboard. Der Betreuer sieht kein Fachmodul ohne Freigabe.
+   - Die Übersicht jeder Rolle (Betreuer, Betriebs-Admin, Mitarbeiter, am einfachsten als Betriebs-Admin mit „Ansicht als Rolle“) zeigt das Rollen-Dashboard. Der Betreuer sieht kein Fachmodul ohne Freigabe.
    - Ein erneuter Aufruf von `umstellen-2-0` (Probelauf) listet keine neuen Gruppen, Zuordnungen und Dashboards mehr.
 6. **Rückweg.** Eine Rückwärts-Funktion im Code gibt es für den Umstieg nicht. Wer zurück will, stoppt das Cockpit, spielt den **Dump aus Schritt 1** in die Datenbank zurück und startet das **alte Image** (Digest aus Schritt 1). Das alte Image kennt die neuen Tabellen nicht; ein Dump aus der Zeit nach dem Umstieg passt deshalb nicht zum alten Image.

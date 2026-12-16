@@ -378,6 +378,16 @@ describe.skipIf(!testDatenbankUrl)('Zustelltakt (echte Datenbank)', () => {
       expect((await zustellungen()).map((z) => [z.weg, z.ziel])).toEqual([['mail', anna.id], ['push', anna.id]]);
     });
 
+    it('die vertretende Person bekommt keinen Push über ihre eigenen Aktionen, wohl aber über Erteilen und Ende (Review M4)', async () => {
+      await wegSetzen(pool, anna.id, 'kern.admin-vertretung', 'push', true);
+      await ausloesen('kern.admin-vertretung', { aktion: 'einladung', rolle: 'betrieb_mitarbeiter' }, anna.id);
+      await ausloesen('kern.admin-vertretung', { aktion: 'zuruecksetzen', konto: bert.id }, anna.id);
+      expect((await zustellungen()).filter((z) => z.weg === 'push')).toEqual([]);
+
+      await ausloesen('kern.admin-vertretung', { aktion: 'beendet', bis: 1 }, anna.id);
+      expect((await zustellungen()).filter((z) => z.weg === 'push').map((z) => z.ziel)).toEqual([anna.id]);
+    });
+
     it('Push: ohne Gerät „kein-geraet“, ohne VAPID „push-aus“, jeweils endgültig', async () => {
       await wegSetzen(pool, anna.id, UPDATE, 'push', true);
       await ausloesen();

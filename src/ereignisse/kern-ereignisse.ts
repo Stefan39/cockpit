@@ -14,9 +14,16 @@ export type KernSchluessel = `kern.${KernEreignis}`;
 /** Die Ereignisarten des Kerns, wie `ereignisArten` sie ohne Module liefert: der Katalog für `ereignisAusloesen`. */
 export const KERN_KATALOG: readonly EreignisArt[] = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: `kern.${e.kennung}`, modul: 'kern', name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) }));
 
-/** Was `kern.admin-vertretung` meldet (Feld `aktion`): die Vertretung selbst, Aktionen der Vertretung, Zugang eines Betriebs-Admins. */
-export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung'] as const;
+/**
+ * Was `kern.admin-vertretung` meldet (Feld `aktion`): die Vertretung selbst, Aktionen der Vertretung, Zugang eines Betriebs-Admins, und
+ * neue Betriebs-Admins (Schlussreview I4): `admin-eingeladen` (ein Betriebs-Admin lädt einen ein; `betrifft` ist der Einladende) und
+ * `admin-angelegt` (eine Betriebs-Admin-Einladung ist eingelöst; `betrifft` ist das neue Konto). Mail an alle Betriebs-Admins.
+ */
+export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung', 'admin-eingeladen', 'admin-angelegt'] as const;
 export type VertretungsAktion = (typeof VERTRETUNG_AKTIONEN)[number];
+
+/** Die Aktionen der vertretenden Person selbst (der Rest von `VERTRETUNG_AKTIONEN` betrifft die Vertretung als Ganzes). */
+export type VertretungAktion = Extract<VertretungsAktion, 'einladung' | 'zuruecksetzen' | 'email'>;
 
 export function vertretungsAktion(wert: unknown): VertretungsAktion | undefined {
   return VERTRETUNG_AKTIONEN.find((aktion) => aktion === wert);
@@ -34,7 +41,8 @@ const NIEMAND: MailEmpfaenger = { betrifft: false, admins: false };
  * Die Empfänger der Mail. Ein Konto erfährt von sich selbst (neue Anmeldung, geänderter Faktor, erteilte oder beendete
  * Vertretung); die Betriebs-Admins erfahren von der Betreuung (neue Person, Vertretung und ihre Aktionen, Wiederherstellung
  * eines Betriebs-Admin-Zugangs). Die Mail „neue Person in der Betreuung" richtet sich an die Betriebs-Admins; die Person selbst
- * hat die Einladung eben eingelöst und bekommt keine.
+ * hat die Einladung eben eingelöst und bekommt keine. Dasselbe Ereignis mit `aktion: gesperrt` meldet den Betriebs-Admins eine
+ * gesperrte Betreuer-Person (F4: es bleibt bei sechs Kern-Ereignissen).
  */
 export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): MailEmpfaenger {
   switch (schluessel) {
@@ -55,10 +63,16 @@ export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string
 /** Die Ereignisse, die die Glocke dem betroffenen Konto zeigt (Quelle `kern`, unter Meldungen): nur Sicherheitsereignisse. */
 export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung'];
 
+/** Eigene Sätze für `kern.admin-vertretung`, wo der Name des Ereignisses nicht passt. */
+const GLOCKE_VERTRETUNG: Readonly<Record<string, string>> = { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin' };
+
 /** Der Satz in der Glocke: der Name des Ereignisses, ohne Fachdaten (bei der Vertretung: erteilt oder beendet). */
 export function glockenTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string {
-  if (schluessel === 'kern.admin-vertretung' && daten.aktion === 'beendet') {
-    return 'Admin-Vertretung beendet';
+  if (schluessel === 'kern.admin-vertretung') {
+    const titel = GLOCKE_VERTRETUNG[String(daten.aktion)];
+    if (titel !== undefined) {
+      return titel;
+    }
   }
   return KERN_KATALOG.find((art) => art.schluessel === schluessel)?.name ?? 'Sicherheitshinweis';
 }

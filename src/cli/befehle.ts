@@ -41,6 +41,8 @@ import {
 } from '../auth/berechtigung.js';
 import { BetreuerUebergabeFehler, betreuerUebergeben, type BisherigerWird } from '../auth/betreuer.js';
 import { vapidErzeugen } from '../chat/push.js';
+import { zustellungenAbwarten, type MeldeUmgebung } from '../ereignisse/melden.js';
+import { betreuungsWechselMelden } from '../ereignisse/vertretung-melden.js';
 import {
   einladungAnlegen,
   emailNormalisieren,
@@ -474,6 +476,10 @@ export interface CliUmgebung {
   readonly migrationsOrdner?: string;
   /** Liest den rohen Modul-Block von der Standardeingabe (`modul-einspielen`); ohne Angabe leer. */
   readonly eingabeLesen?: () => Promise<string>;
+  /** Mailversand aus `SMTP_*` (wie in der Anwendung): für die Sicherheitsmails einer Übergabe, die eine Vertretung beendet. */
+  readonly versand?: MeldeUmgebung['versand'];
+  /** `COCKPIT_BETREIBER_INSTANZ`, wie in der Anwendung. */
+  readonly betreiberInstanz?: boolean;
 }
 
 const EINLADUNG_STUNDEN = EINLADUNG_GUELTIGKEIT_MS / (60 * 60 * 1000);
@@ -536,6 +542,12 @@ async function uebergabeAusfuehren(
       akteur: 'konsole',
       ...(bisherigerWirdRolle ? { bisherigerWirdRolle } : {}),
     });
+    // Eine beendete Vertretung meldet sich wie ein Ende durch den Betriebs-Admin (Mail an beide Seiten, E5).
+    if (ergebnis.vertretungenBeendet.length > 0) {
+      const log = { error: (_objekt: { grund: string }, nachricht: string) => umgebung.fehlerausgabe(nachricht) };
+      await betreuungsWechselMelden({ pool: umgebung.pool, versand: umgebung.versand, jetzt: umgebung.jetzt?.() ?? new Date(), log, betreiberInstanz: umgebung.betreiberInstanz === true }, { vertretungen: ergebnis.vertretungenBeendet });
+      await zustellungenAbwarten();
+    }
     umgebung.ausgabe(`Der Betreuer ist jetzt ${an}.`);
     if (ergebnis.von === undefined) {
       umgebung.ausgabe('Es gab keinen bisherigen Betreuer.');

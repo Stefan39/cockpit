@@ -522,3 +522,20 @@ export async function dashboardsAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<v
 export async function betreuerZugriffeAbraeumen(pool: pg.Pool): Promise<void> {
   await pool.query('DELETE FROM cockpit.modul_betreuer_zugriff');
 }
+
+/**
+ * Stellt nach einer Übergabe im Test die Betreuung wieder her: `weitere` wieder weitere Betreuer-Person, `haupt` wieder
+ * Hauptbetreuer (mit der Übergabe-Ausnahme `cockpit.betreuer_aenderung`, wie die Übergabe selbst; erst herab, dann hinauf).
+ */
+export async function betreuungZuruecksetzen(pool: pg.Pool, haupt: string, weitere: string): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('cockpit.betreuer_aenderung', 'ja', true)");
+    await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [weitere]);
+    await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'haupt' WHERE id = $1`, [haupt]);
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
+}

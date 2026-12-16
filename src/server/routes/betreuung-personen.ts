@@ -7,6 +7,11 @@
  *     Die Einladung gilt wie jede 3 Stunden; der zweite Faktor ist Pflicht (Zugang ohne ihn hat keine Rechte).
  *   * `POST /verwaltung/betrieb/betreuung/personen/:id/sperren` — wer `betreuer_zugriff_freigeben` hat (der Betriebs-Admin, auf der
  *     Betreiber-Instanz der Betreuer): sperrt einen weiteren Betreuer, einmal und dauerhaft. Nie den Hauptbetreuer, nie das eigene Konto.
+ *   * `POST /verwaltung/system/betreuung/personen/:id/sperren` — dasselbe für den Hauptbetreuer (Review I2): er nimmt einer weiteren
+ *     Person den Zugang, auch wenn es noch keinen Betriebs-Admin gibt. Eine Einschränkung, keine Ausweitung.
+ *
+ * Eine Sperre meldet sich bei allen Betriebs-Admins (`kern.betreuer-neu`, `aktion: gesperrt`) und beendet eine laufende
+ * Admin-Vertretung der Person mit der Mail an beide Seiten.
  *
  * Alles Schreibende prüft die Herkunft (`kontoMitHerkunft`) und antwortet mit 303 auf die Seite zurück; wer nichts darf, bekommt
  * die neutrale 404.
@@ -15,12 +20,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, ROLLE_BETREUER, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
-import { festerHinweis, personenZeilen, tagesendeLesen, type Hinweis } from '../../auth/betreuer-personen-ansicht.js';
-import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betreuerSperren } from '../../auth/betreuer-personen.js';
+import { festerHinweis, personenZeilen, SPERREN_HINWEISE, tagesendeLesen, type Hinweis } from '../../auth/betreuer-personen-ansicht.js';
+import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betreuerSperrenMitFolgen } from '../../auth/betreuer-personen.js';
 import { emailNormalisieren, kontoVorhanden } from '../../auth/einladung-speicher.js';
 import { EINLADUNG_GUELTIGKEIT_MS } from '../../auth/einladung-token.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
+import { betreuungsWechselMelden } from '../../ereignisse/vertretung-melden.js';
 import { EINLADUNG_PFAD } from './einladung.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { emailPlausibel, text } from './formular.js';
@@ -68,7 +74,7 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
   const { pool, zugangLesen, jetzt, versand, basisUrl } = abh;
   const einladenMoeglich = versand !== undefined && basisUrl !== undefined;
 
-  app.get<{ Querystring: { einladung?: unknown } }>(BETREUUNG_SYSTEM_PFAD, async (request, reply) => {
+  app.get<{ Querystring: { einladung?: unknown; person?: unknown } }>(BETREUUNG_SYSTEM_PFAD, async (request, reply) => {
     const zugang = await zugangLesen(request);
     if (!istBetreuerPerson(zugang)) {
       request.log.warn('Betreuung: Zugriff ohne Berechtigung abgewiesen');
@@ -79,7 +85,9 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
       nav: navigationFuerZugang('verwaltung', zugang, request.url),
       personen: personenZeilen(await betreuerPersonenLesen(pool), jetzt(), zugang.benutzerId),
       einladen: istHauptbetreuer(zugang) && einladenMoeglich,
+      sperrenPfad: istHauptbetreuer(zugang) ? `${BETREUUNG_SYSTEM_PFAD}/personen` : undefined,
       hinweis: festerHinweis(EINLADEN_HINWEISE, request.query.einladung),
+      personHinweis: festerHinweis(SPERREN_HINWEISE, request.query.person),
       pfad: BETREUUNG_SYSTEM_PFAD,
       gueltigStunden: GUELTIG_STUNDEN,
     });
@@ -132,12 +140,22 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
     return zuruecksenden(reply, BETREUUNG_SYSTEM_PFAD, `einladung=${ergebnis}`, 'einladen-titel');
   });
 
-  app.post<{ Params: { id: string } }>(`${BETREUUNG_PFAD}/personen/:id/sperren`, async (request, reply) => {
-    const benutzerId = await kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (hatRecht(zugang, 'betreuer_zugriff_freigeben') ? zugang.benutzerId : undefined), 'Betreuung');
+  /** Sperrt für `darf` und führt zurück auf `pfad`; die Folgen (Mail an die Betriebs-Admins, beendete Vertretung) meldet es danach. */
+  async function sperren(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, darf: (zugang: Zugang) => boolean, pfad: string): Promise<FastifyReply> {
+    const benutzerId = await kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (darf(zugang) ? zugang.benutzerId : undefined), 'Betreuung');
     if (benutzerId === undefined) {
       return reply;
     }
-    const ergebnis = await betreuerSperren(pool, { benutzerId: request.params.id, von: benutzerId });
-    return zuruecksenden(reply, BETREUUNG_PFAD, `person=${ergebnis}`, 'personen-titel');
-  });
+    const { ergebnis, vertretungen } = await betreuerSperrenMitFolgen(pool, { benutzerId: request.params.id, von: benutzerId });
+    if (ergebnis === 'gesperrt') {
+      await betreuungsWechselMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { gesperrt: request.params.id, vertretungen });
+    }
+    return zuruecksenden(reply, pfad, `person=${ergebnis}`, 'personen-titel');
+  }
+
+  app.post<{ Params: { id: string } }>(`${BETREUUNG_PFAD}/personen/:id/sperren`, (request, reply) =>
+    sperren(request, reply, (zugang) => hatRecht(zugang, 'betreuer_zugriff_freigeben'), BETREUUNG_PFAD),
+  );
+
+  app.post<{ Params: { id: string } }>(`${BETREUUNG_SYSTEM_PFAD}/personen/:id/sperren`, (request, reply) => sperren(request, reply, istHauptbetreuer, BETREUUNG_SYSTEM_PFAD));
 }

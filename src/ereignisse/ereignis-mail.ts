@@ -7,8 +7,8 @@ import { ROLLEN_NAMEN } from '../auth/berechtigung.js';
 import type { Abfrager } from '../auth/protokoll.js';
 import { anmeldungMailBauen } from '../mail/anmeldung-mail.js';
 import { vertretungAktionMailBauen, vertretungMailBauen } from '../mail/admin-vertretung-mail.js';
-import { betreuerNeuMailBauen } from '../mail/betreuer-neu-mail.js';
-import { betriebsAdminZugangMailBauen } from '../mail/betriebs-admin-zugang-mail.js';
+import { betreuerGesperrtMailBauen, betreuerNeuMailBauen } from '../mail/betreuer-neu-mail.js';
+import { betriebsAdminZugangMailBauen, neuerBetriebsAdminMailBauen } from '../mail/betriebs-admin-zugang-mail.js';
 import type { MailInhalt } from '../mail/einladung-mail.js';
 import { faktorMailBauen, type FaktorAenderung } from '../mail/faktor-mail.js';
 import { vertretungsAktion } from './kern-ereignisse.js';
@@ -28,7 +28,7 @@ function sekunden(wert: unknown): Date | undefined {
   return typeof wert === 'number' && wert > 0 ? new Date(wert * 1000) : undefined;
 }
 
-const FAKTOR_ARTEN: readonly FaktorAenderung['art'][] = ['passkey_hinzugefuegt', 'passkey_entfernt', 'totp_hinzugefuegt', 'totp_entfernt', 'ersatzcodes_erneuert'];
+const FAKTOR_ARTEN: readonly FaktorAenderung['art'][] = ['passkey_hinzugefuegt', 'passkey_entfernt', 'totp_hinzugefuegt', 'totp_entfernt', 'ersatzcodes_erneuert', 'zurueckgesetzt'];
 
 function rolleName(wert: unknown): string {
   return typeof wert === 'string' && wert in ROLLEN_NAMEN ? ROLLEN_NAMEN[wert as keyof typeof ROLLEN_NAMEN] : UNBEKANNT;
@@ -50,6 +50,10 @@ async function vertretungMail(db: Abfrager, ereignis: GespeichertesEreignis, emp
     }
     case 'wiederherstellung':
       return betriebsAdminZugangMailBauen({ name: wer }, ereignis.ausgeloestAm);
+    case 'admin-eingeladen':
+      return neuerBetriebsAdminMailBauen({ art: 'eingeladen', name: wer }, ereignis.ausgeloestAm);
+    case 'admin-angelegt':
+      return neuerBetriebsAdminMailBauen({ art: 'angelegt', name: wer }, ereignis.ausgeloestAm);
     case undefined:
       return undefined;
   }
@@ -60,8 +64,10 @@ export async function ereignisMailBauen(db: Abfrager, ereignis: GespeichertesEre
   switch (ereignis.schluessel) {
     case 'kern.anmeldung-neu':
       return anmeldungMailBauen(ereignis.ausgeloestAm);
-    case 'kern.betreuer-neu':
-      return betreuerNeuMailBauen({ name: await kontoName(db, ereignis.betrifft), gueltigBis: sekunden(ereignis.daten.gueltig_bis) }, ereignis.ausgeloestAm);
+    case 'kern.betreuer-neu': {
+      const name = await kontoName(db, ereignis.betrifft);
+      return ereignis.daten.aktion === 'gesperrt' ? betreuerGesperrtMailBauen({ name }, ereignis.ausgeloestAm) : betreuerNeuMailBauen({ name, gueltigBis: sekunden(ereignis.daten.gueltig_bis) }, ereignis.ausgeloestAm);
+    }
     case 'kern.faktor-geaendert': {
       const art = FAKTOR_ARTEN.find((kandidat) => kandidat === ereignis.daten.art);
       return art === undefined ? undefined : faktorMailBauen({ art }, ereignis.ausgeloestAm);

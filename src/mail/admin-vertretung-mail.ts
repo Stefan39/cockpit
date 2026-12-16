@@ -6,6 +6,7 @@
 import { datumText, zeitText } from '../chat/ansicht.js';
 import { letzterTag } from '../auth/betreuer-gueltig.js';
 import type { MailInhalt } from './einladung-mail.js';
+import type { VertretungAktion } from '../ereignisse/kern-ereignisse.js';
 import { mailBauen } from './mail-bauen.js';
 
 export interface VertretungMailDaten {
@@ -29,7 +30,7 @@ function absaetze(daten: VertretungMailDaten, zeitpunkt: Date): readonly string[
       : [`${wann} wurde „${daten.name}“ aus der Betreuung als Vertretung des Betriebs-Admins eingesetzt, ${frist}.`, NICHT_DARF, 'Unter Verwaltung › Betrieb und Daten › Betreuung können Sie die Vertretung jederzeit beenden.'];
   }
   return daten.an === 'person'
-    ? [`${wann} hat der Betriebs-Admin Ihre Vertretung vorzeitig beendet. Sie haben wieder die Rechte der Betreuung.`]
+    ? [`${wann} wurde Ihre Vertretung des Betriebs-Admins vorzeitig beendet. Sie haben wieder die Rechte der Betreuung.`]
     : [`${wann} wurde die Vertretung von „${daten.name}“ vorzeitig beendet.`];
 }
 
@@ -38,7 +39,7 @@ export function vertretungMailBauen(daten: VertretungMailDaten, zeitpunkt: Date)
   return mailBauen(betreff, [...absaetze(daten, zeitpunkt), 'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.']);
 }
 
-export type VertretungAktion = 'einladung' | 'zuruecksetzen' | 'email';
+export type { VertretungAktion };
 
 const AKTION_TEXT: Readonly<Record<VertretungAktion, string>> = {
   einladung: 'eine Einladung verschickt',

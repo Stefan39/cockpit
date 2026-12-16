@@ -73,6 +73,11 @@ async function kanalZiele(db: Abfrager, schluessel: string, mail: boolean): Prom
 
 /** Die persönlichen Wege: wer sie eingeschaltet hat und das Ereignis sehen darf (Sicherheitsereignisse nur das eigene, nur Push). */
 async function wegZiele(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis, optionen: AusloeseOptionen): Promise<Ziel[]> {
+  // Ein Sicherheitsereignis, das sich nicht an das betroffene Konto richtet (etwa die eigenen Aktionen einer Vertretung), geht
+  // auch nicht per Push an dieses: sonst bekäme die vertretende Person für jede eigene Aktion „Admin-Vertretung“ (Review M4).
+  if (art.schwere === 'sicherheit' && !mailEmpfaenger(ereignis.schluessel, ereignis.daten ?? {}).betrifft) {
+    return [];
+  }
   const kandidaten = aktiveWege(await wegeLesen(db, { schluessel: ereignis.schluessel }), ereignis.schluessel).filter((kandidat) => optionen.mail !== false || kandidat.weg !== 'mail');
   if (kandidaten.length === 0) {
     return [];

@@ -27,6 +27,7 @@ import {
   cookieKopf,
   FORMULAR_KOPF,
   formular,
+  ereignisseAbraeumen,
   kontenLoeschen,
   kontoEinrichten,
   protokollMarke,
@@ -438,6 +439,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
 
     it('legt das Konto mit Rolle betrieb_mitarbeiter an und entwertet die Einladung', async () => {
       await pool.query('DELETE FROM cockpit.einladung');
+      await ereignisseAbraeumen(pool);
       await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [EINGELADEN]);
       const token = await einladen(EINGELADEN);
 
@@ -521,6 +523,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
 
     beforeEach(async () => {
       await pool.query('DELETE FROM cockpit.einladung');
+      await ereignisseAbraeumen(pool);
       await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [EINGELADEN]);
     });
 
@@ -590,6 +593,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
     /** Räumt Einladungen und das Konto der Eingeladenen ab, damit jeder Test bei null beginnt. */
     async function zuruecksetzen(): Promise<void> {
       await pool.query('DELETE FROM cockpit.einladung');
+      await ereignisseAbraeumen(pool);
       await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [EINGELADEN]);
       gesendet.length = 0;
     }
@@ -640,7 +644,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       expect(antwort.body).not.toContain('value="betreuer"');
     });
 
-    it('bietet dem Betriebs-Admin nur Mitarbeiter an', async () => {
+    it('bietet dem Betriebs-Admin Mitarbeiter und Betriebs-Admins an, nie den Betreuer (I4)', async () => {
       const antwort = await app.inject({
         method: 'GET',
         url: '/einladung',
@@ -649,7 +653,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
 
       expect(antwort.statusCode).toBe(200);
       expect(antwort.body).toContain('value="betrieb_mitarbeiter"');
-      expect(antwort.body).not.toContain('value="betriebs_admin"');
+      expect(antwort.body).toContain('value="betriebs_admin"');
       expect(antwort.body).not.toContain('value="betreuer"');
     });
 
@@ -683,9 +687,8 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
     });
 
     it.each([
-      // Der Betriebs-Admin darf weder seinesgleichen noch den Betreuer einladen —
-      // auch nicht, wenn er das Formular von Hand manipuliert.
-      ['admin', 'betriebs_admin'],
+      // Der Betriebs-Admin darf den Betreuer nicht einladen — auch nicht, wenn er das
+      // Formular von Hand manipuliert (seinesgleichen schon, I4).
       ['admin', 'betreuer'],
       // Der Betreuer entsteht nie durch eine Einladung, auch nicht durch den Betreuer.
       ['betreuer', 'betreuer'],
@@ -749,6 +752,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
   describe('Protokoll (COPI-23)', () => {
     async function zuruecksetzen(): Promise<void> {
       await pool.query('DELETE FROM cockpit.einladung');
+      await ereignisseAbraeumen(pool);
       await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [EINGELADEN]);
       gesendet.length = 0;
     }

@@ -23,10 +23,9 @@ import { faktorZuruecksetzen } from '../../auth/benutzer-bearbeiten-speicher.js'
 import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
-import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS } from '../../auth/entsperrung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
-import { wiederherstellungsLinkSenden } from '../../mail/betriebs-admin-zugang-mail.js';
+import { LINK_GUELTIG_STUNDEN, LINK_MAIL_FEHLER, wiederherstellungsLinkMailen } from '../../mail/betriebs-admin-zugang-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
@@ -64,7 +63,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(inhalt);
   }
 
-  async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 500, text: string): Promise<FastifyReply> {
+  async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 500 | 502, text: string): Promise<FastifyReply> {
     const seite = await app.render('benutzer-hinweis.eta', {
       titel: status === 403 ? 'Nicht geändert' : 'Nicht gespeichert',
       nav: navigationFuerZugang('verwaltung', zugang, BETRIEBS_ADMINS_PFAD),
@@ -181,13 +180,8 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     request.log.info({ aktion: AKTION }, 'Betriebs-Admins: Zugang wiederhergestellt');
     await adminsBenachrichtigen(request, abh, konto.id);
     // Der Link geht nur an die Adresse des Betriebs-Admins und wird nie angezeigt (S1): die Betreuung könnte ihn sonst selbst einlösen.
-    try {
-      if (versand !== undefined) {
-        await wiederherstellungsLinkSenden(versand, { an: konto.email, url: `${basisUrl ?? ''}/zugang-wiederherstellen/${ergebnis.wert.token}`, gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000 }, jetzt());
-      }
-    } catch (fehler) {
-      request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Betriebs-Admins: Link nicht verschickt');
-      return hinweis(reply, zugang, 500, 'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link konnte nicht verschickt werden. Am Server stellt der Befehl entsperren den Zugang wieder her.');
+    if (versand !== undefined && !(await wiederherstellungsLinkMailen(versand, { an: konto.email, basisUrl, token: ergebnis.wert.token }, jetzt(), request.log))) {
+      return hinweis(reply, zugang, 502, LINK_MAIL_FEHLER);
     }
     const seite = await app.render('benutzer-zurueckgesetzt.eta', {
       titel: 'Zweiter Faktor zurückgesetzt',
@@ -197,7 +191,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       weiter: { href: BETRIEBS_ADMINS_PFAD, text: 'Zurück zu den Betriebs-Admins' },
       name: konto.name,
       gemailt: true,
-      gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000,
+      gueltigStunden: LINK_GUELTIG_STUNDEN,
     });
     return html(reply, seite);
   });

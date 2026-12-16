@@ -2,12 +2,13 @@
  * Wann die Betreuung eines Kunden einen Betriebs-Admin einladen darf (COPI-259, F1N, Entscheidung Stefan 16.12.2026): nur, wenn es
  * keinen aktiven gibt. Aktiv ist ein Konto mit Rolle `betriebs_admin`, das aktiviert und nicht gelöscht ist; ein ausgesperrter
  * Betriebs-Admin zählt mit (sein Zugang kommt über das Zurücksetzen per Mail zurück). Auf der Betreiber-Instanz und für den
- * Betriebs-Admin selbst ändert sich nichts.
+ * Betriebs-Admin selbst ändert sich nichts; auf der Betreiber-Instanz gilt das nur für den Hauptbetreuer (M5).
  *
  * Eine Stelle für die Frage: Seite (Knopf), Einladung (GET, POST), Speicher (`einladungAnlegen`, unter Sperre) und das Einlösen.
  */
 import type pg from 'pg';
 import { einladbareRollen, ROLLE_ADMIN, ROLLE_BETREUER, type VergebbareRolle, type Zugang } from './berechtigung.js';
+import { betreuerGueltigSql } from './betreuer-gueltig.js';
 import type { Abfrager } from './protokoll.js';
 
 /** Sperrschlüssel (advisory, je Transaktion): Einladungen eines Betriebs-Admins durch die Betreuung laufen nacheinander. */
@@ -55,19 +56,43 @@ export async function ohneAktivenAdminSicherstellen(client: pg.PoolClient): Prom
   }
 }
 
+/** Warum eine Einladung beim Einlösen nicht mehr gilt: inzwischen ist ein Betriebs-Admin aktiv, oder ihr Absender ist keine Betreuer-Person mehr. */
+export type Hinfaellig = 'aktiver-admin' | 'absender';
+
 /**
- * Gilt diese Einladung beim Einlösen nicht mehr? Ja, wenn die Betreuung eines Kunden sie für einen Betriebs-Admin ausgestellt hat
- * und inzwischen einer aktiv ist. Die Einladung bleibt dann offen (sie verfällt nach 3 Stunden) und legt nichts an.
+ * Darf der Absender einer Einladung mit erhöhter Rolle sie nicht mehr ausstellen (Review I2)? Eine Betreuer-Einladung verlangt eine
+ * gültige Betreuer-Person (nicht gesperrt, abgelaufen, übergeben, gelöscht); eine Betriebs-Admin-Einladung eine gültige Betreuer-Person
+ * oder einen Betriebs-Admin, der nicht gelöscht ist (I4: der Betriebs-Admin lädt selbst ein). Eine Einladung ohne Absender
+ * (Server-Kommando) und eine Mitarbeiter-Einladung betrifft das nicht.
  */
-export async function einladungHinfaellig(db: Abfrager, einladungId: string, betreiberInstanz: boolean): Promise<boolean> {
-  if (betreiberInstanz) {
-    return false;
+async function absenderUngueltig(db: Abfrager, einladungId: string, jetzt: Date): Promise<boolean> {
+  const ergebnis = await db.query<{ gueltig: boolean }>(
+    `SELECT coalesce(u.geloescht_am IS NULL AND ((u.rolle = $2 AND ${betreuerGueltigSql('u', 'p', '$3')}) OR (e.rolle = $4 AND u.rolle = $4)), false) AS gueltig
+       FROM cockpit.einladung e
+       LEFT JOIN cockpit."user" u ON u.id = e.eingeladen_von
+       LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
+      WHERE e.id = $1 AND e.rolle IN ($2, $4) AND e.eingeladen_von IS NOT NULL`,
+    [einladungId, ROLLE_BETREUER, jetzt, ROLLE_ADMIN],
+  );
+  const zeile = ergebnis.rows[0];
+  return zeile !== undefined && !zeile.gueltig;
+}
+
+/**
+ * Gilt diese Einladung beim Einlösen nicht mehr? `absender`, wenn die Betreuung sie ausgestellt hat und die Person keine gültige
+ * Betreuer-Person mehr ist; `aktiver-admin`, wenn die Betreuung eines Kunden sie für einen Betriebs-Admin ausgestellt hat und
+ * inzwischen einer aktiv ist (F1N). Die Einladung bleibt dann offen (sie verfällt nach 3 Stunden) und legt nichts an.
+ */
+export async function einladungHinfaellig(db: Abfrager, einladungId: string, betreiberInstanz: boolean, jetzt: Date): Promise<Hinfaellig | undefined> {
+  if (await absenderUngueltig(db, einladungId, jetzt)) {
+    return 'absender';
   }
+  // Auf der Betreiber-Instanz gilt F1N nur für eine weitere Betreuer-Person, nicht für den Hauptbetreuer (M5).
   const ergebnis = await db.query<{ betreuung: boolean }>(
-    `SELECT (u.rolle = $2) AS betreuung
+    `SELECT (u.rolle = $2 AND NOT ($4 AND u.betreuer_art = 'haupt')) AS betreuung
        FROM cockpit.einladung e LEFT JOIN cockpit."user" u ON u.id = e.eingeladen_von
       WHERE e.id = $1 AND e.rolle = $3`,
-    [einladungId, ROLLE_BETREUER, ROLLE_ADMIN],
+    [einladungId, ROLLE_BETREUER, ROLLE_ADMIN, betreiberInstanz],
   );
-  return ergebnis.rows[0]?.betreuung === true && (await aktiverAdminVorhanden(db));
+  return ergebnis.rows[0]?.betreuung === true && (await aktiverAdminVorhanden(db)) ? 'aktiver-admin' : undefined;
 }

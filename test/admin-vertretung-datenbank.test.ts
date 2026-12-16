@@ -19,7 +19,8 @@ import { modulZugriffErlaubt, type SichtbaresModul } from '../src/module/sichtba
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { buildApp } from '../src/server/app.js';
-import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { cliAusfuehren } from '../src/cli/befehle.js';
+import { betreuungZuruecksetzen, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -39,8 +40,13 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
   const cookies: Record<Wer, string> = { haupt: '', weitere: '', admin: '', mitarbeiter: '' };
   const ids: Record<Wer, string> = { haupt: '', weitere: '', admin: '', mitarbeiter: '' };
 
+  /** Lässt die Mail mit dem Wiederherstellungslink scheitern (Review M2). */
+  let linkMailScheitert = false;
   const versand: Mailversand = {
     senden: (nachricht) => {
+      if (linkMailScheitert && nachricht.betreff === 'Zugang zu Ihrem Konto wiederherstellen') {
+        return Promise.reject(new Error('smtp aus'));
+      }
       gesendet.push(nachricht);
       return Promise.resolve();
     },
@@ -450,24 +456,85 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
         expect(await vertretungLesen(pool, ids.haupt, jetzt())).toBeUndefined();
         expect((await protokollSeit(pool, marke)).filter((eintrag) => eintrag.art === 'admin_vertretung_beendet').map((eintrag) => eintrag.ziel).sort()).toEqual([ids.haupt, ids.weitere].sort());
       } finally {
-        const client = await pool.connect();
-        try {
-          await client.query('BEGIN');
-          await client.query("SELECT set_config('cockpit.betreuer_aenderung', 'ja', true)");
-          await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [ids.weitere]);
-          await client.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'haupt' WHERE id = $1`, [ids.haupt]);
-          await client.query('COMMIT');
-        } finally {
-          client.release();
-        }
+        await betreuungZuruecksetzen(pool, ids.haupt, ids.weitere);
       }
     });
   });
+  describe('der Betriebs-Admin lädt Betriebs-Admins ein (Schlussreview I4)', () => {
+    const NEU = 'zweiter-admin@example.org';
+    const hinweise = (betreff: string): string[] => gesendet.filter((mail) => mail.betreff === betreff).map((mail) => mail.an).sort();
+
+    beforeEach(async () => {
+      await pool.query(`DELETE FROM cockpit.einladung WHERE email = $1`, [NEU]);
+    });
+
+    it('lädt ein, meldet es allen Betriebs-Admins ohne Adresse und Link, und meldet das Einlösen', async () => {
+      const antwort = await senden('admin', '/einladung', { email: NEU, rolle: 'betriebs_admin' });
+
+      expect(antwort.statusCode).toBe(200);
+      expect(hinweise('Weiterer Betriebs-Admin eingeladen')).toEqual(['admin@example.org']);
+      const hinweis = gesendet.find((mail) => mail.betreff === 'Weiterer Betriebs-Admin eingeladen');
+      expect(`${hinweis?.text ?? ''}${hinweis?.html ?? ''}`).not.toMatch(/http|zweiter-admin/);
+      const token = /\/einladung\/([A-Za-z0-9_-]+)/.exec(gesendet.find((mail) => mail.an === NEU)?.text ?? '')?.[1] ?? '';
+
+      const einloesen = await app.inject({ method: 'POST', url: `/einladung/${token}`, headers: FORMULAR_KOPF, payload: formular({ name: 'Zweite Admin', passwort: PASSWORT, passwortWiederholung: PASSWORT }) });
+      await zustellungenAbwarten();
+
+      expect(einloesen.statusCode).toBe(303);
+      expect((await pool.query(`SELECT rolle FROM cockpit."user" WHERE email = $1`, [NEU])).rows[0]?.rolle).toBe('betriebs_admin');
+      expect(hinweise('Neuer Betriebs-Admin')).toContain('admin@example.org');
+    });
+
+    it('lässt die Vertretung und den Mitarbeiter keinen Betriebs-Admin einladen (neutrale 404, nichts angelegt)', async () => {
+      await erteilen('weitere', inTagen(5));
+
+      for (const wer of ['weitere', 'mitarbeiter'] as const) {
+        expect((await senden(wer, '/einladung', { email: NEU, rolle: 'betriebs_admin' })).statusCode, wer).toBe(404);
+      }
+      expect((await pool.query(`SELECT 1 FROM cockpit.einladung WHERE email = $1`, [NEU])).rowCount).toBe(0);
+      expect(hinweise('Weiterer Betriebs-Admin eingeladen')).toEqual([]);
+    });
+  });
+
+  describe('ein vorzeitiges Ende durch Sperre oder Übergabe meldet sich wie ein Ende durch den Betriebs-Admin (Review M3)', () => {
+    const BEENDET = 'Vertretung des Betriebs-Admins beendet';
+    const beendetAn = (): string[] => gesendet.filter((mail) => mail.betreff === BEENDET).map((mail) => mail.an).sort();
+
+    it('die Sperre unter Betrieb und Daten: Mail an die Person und alle Betriebs-Admins', async () => {
+      await erteilen('weitere', inTagen(5));
+
+      expect((await senden('admin', `${BETRIEB}/personen/${ids.weitere}/sperren`)).statusCode).toBe(303);
+
+      expect(beendetAn()).toEqual(['admin@example.org', 'weitere@example.org']);
+      expect(gesendet.find((mail) => mail.an === 'weitere@example.org')?.text).toContain('vorzeitig beendet');
+    });
+
+    it('die Übergabe am Server: Mail an die Person und alle Betriebs-Admins, mit SMTP aus der Umgebung', async () => {
+      await erteilen('weitere', inTagen(5));
+      const ausgabe: string[] = [];
+      try {
+        const code = await cliAusfuehren(['betreuer-uebergeben', '--an', 'weitere@example.org', '--bisheriger-wird', 'weitere'], {
+          pool,
+          basisUrl: BASIS_URL,
+          ausgabe: (zeile) => ausgabe.push(zeile),
+          fehlerausgabe: (zeile) => ausgabe.push(zeile),
+          versand,
+        });
+
+        expect(code).toBe(0);
+        expect(beendetAn()).toEqual(['admin@example.org', 'weitere@example.org']);
+      } finally {
+        await betreuungZuruecksetzen(pool, ids.haupt, ids.weitere);
+      }
+    });
+  });
+
   describe('keine stille Hintertür (N1)', () => {
     const AKTION_BETREFF = 'Aktion der Vertretung des Betriebs-Admins';
     const aktionMails = (): Nachricht[] => gesendet.filter((mail) => mail.betreff === AKTION_BETREFF);
 
     beforeEach(async () => {
+      await ereignisseAbraeumen(pool);
       await pool.query(`DELETE FROM cockpit."user" WHERE id = 'ziel-m'`);
       await pool.query(
         `INSERT INTO cockpit."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", rolle, aktiviert_am)
@@ -501,6 +568,21 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       expect(aktionMails()[0]?.text + (aktionMails()[0]?.html ?? '')).not.toContain('http');
     });
 
+    it('scheitert die Mail mit dem Link, antwortet die Seite mit 502 und dem neutralen Satz ohne Serverbefehl', async () => {
+      await erteilen('weitere', inTagen(5));
+      linkMailScheitert = true;
+      try {
+        const fertig = await bearbeiten('weitere', { aktion: 'zuruecksetzen', wert: '' });
+
+        expect(fertig.statusCode).toBe(502);
+        expect(fertig.body).toContain('Das Konto hat bis dahin keinen Zugang; die Betreuung stellt ihn über den Server wieder her.');
+        expect(fertig.body).not.toContain('entsperren');
+        expect(fertig.body).not.toContain('zugang-wiederherstellen');
+      } finally {
+        linkMailScheitert = false;
+      }
+    });
+
     it('meldet eine beantragte Adresse und eine Einladung den Betriebs-Admins, ohne Link', async () => {
       await erteilen('weitere', inTagen(5));
 
@@ -519,6 +601,17 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       expect(fertig.body).toContain('http://localhost:3000/zugang-wiederherstellen/');
       expect(aktionMails()).toEqual([]);
       expect(gesendet.find((mail) => mail.betreff === 'Zugang zu Ihrem Konto wiederherstellen')).toBeUndefined();
+    });
+
+    it('meldet dem Konto selbst das Zurücksetzen durch den Betriebs-Admin: Glocke und Mail, ohne Link (Review M3)', async () => {
+      await bearbeiten('admin', { aktion: 'zuruecksetzen', wert: '' });
+      await zustellungenAbwarten();
+
+      const mail = gesendet.find((eintrag) => eintrag.betreff === 'Zweiter Faktor Ihres Cockpit-Zugangs zurückgesetzt');
+      expect(mail?.an).toBe('ziel-m@example.org');
+      expect(mail?.text).not.toContain('http');
+      const glocke = await pool.query(`SELECT 1 FROM cockpit.ereignis WHERE schluessel = 'kern.faktor-geaendert' AND betrifft = 'ziel-m' AND daten->>'art' = 'zurueckgesetzt'`);
+      expect(glocke.rowCount).toBe(1);
     });
 
     it('bietet der Betreuung ohne Mailversand kein Zurücksetzen an', async () => {

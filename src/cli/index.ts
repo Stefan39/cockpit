@@ -10,6 +10,7 @@
  */
 import { text } from 'node:stream/consumers';
 import pg from 'pg';
+import { mailversandAusEnv } from '../mail/versand.js';
 import { basisUrl, loadEnv } from '../server/env.js';
 import { befehlLesen, cliAusfuehren, EXIT_BEDIENUNG } from './befehle.js';
 
@@ -36,6 +37,9 @@ try {
     fehlerausgabe: (zeile) => process.stderr.write(`${zeile}\n`),
     // `modul-einspielen` liest den Block von hier; jeder andere Befehl ruft es nie auf.
     eingabeLesen: () => text(process.stdin),
+    // Nur die Übergabe braucht beides: Sicherheitsmails, wenn sie eine Admin-Vertretung beendet.
+    versand: mailversandAusEnv(env),
+    betreiberInstanz: env.betreiberInstanz,
   });
 } finally {
   await pool.end();

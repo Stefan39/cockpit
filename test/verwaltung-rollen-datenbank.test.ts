@@ -44,6 +44,11 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
 
   /** Eine Rolle von Hand angelegt, an den Prüfungen der Seite vorbei (etwa vom Betreuer mit mehr Rechten). */
   const rolleDirekt = (name: string, rechte: string[], module: string[] = []) => eigeneRolleAnlegen(pool, { name, rechte, module, von: ids.betreuer });
+  /** Eine laufende Admin-Vertretung für den Betreuer, an der Seite vorbei. */
+  const vertretungErteilen = () => pool.query(`INSERT INTO cockpit.admin_vertretung (an, erteilt_von, bis) VALUES ($1, $2, now() + interval '1 day')`, [ids.betreuer, ids.admin]);
+  /** Der Zugang eines Mitarbeiter-Kontos nach der Schicht der eigenen Rollen. */
+  const schichtFuer = (benutzerId: string) =>
+    zugangLesenMitEigenenRollen(() => Promise.resolve({ angemeldet: true, rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, benutzerId }), pool)({} as never);
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: testDatenbankUrl });
@@ -64,7 +69,7 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
   }, 90_000);
 
   beforeEach(async () => {
-    for (const tabelle of ['konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
+    for (const tabelle of ['admin_vertretung', 'konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
       await pool.query(`DELETE FROM cockpit.${tabelle}`);
     }
     await betreuerZugriffeAbraeumen(pool);
@@ -89,9 +94,10 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
   });
 
   describe('die Verwaltung der Rollen', () => {
-    it('Betriebs-Admin und Betreuer sehen sie, ein Mitarbeiter bekommt überall die neutrale 404', async () => {
+    it('der Betriebs-Admin sieht sie; die Betreuung ohne Vertretung und ein Mitarbeiter bekommen überall die neutrale 404', async () => {
       expect((await seite('admin', SEITE)).statusCode).toBe(200);
-      expect((await seite('betreuer', SEITE)).statusCode).toBe(200);
+      expect((await seite('betreuer', SEITE)).statusCode).toBe(404);
+      expect((await senden('betreuer', `${SEITE}/neu`, { name: 'X', recht: 'technik_sehen' })).statusCode).toBe(404);
       expect((await seite('mitarbeiter', SEITE)).statusCode).toBe(404);
       expect((await seite('mitarbeiter', `${SEITE}/neu`)).statusCode).toBe(404);
       expect((await senden('mitarbeiter', `${SEITE}/neu`, { name: 'X' })).statusCode).toBe(404);
@@ -143,14 +149,27 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
       expect(await anzahl('eigene_rolle_stand')).toBe(0);
     });
 
-    it('lehnt auch den Betreuer bei rohbefunde_sehen ab, obwohl er das Recht selbst hat', async () => {
-      expect((await senden('betreuer', `${SEITE}/neu`, { name: 'R', recht: 'rohbefunde_sehen' })).statusCode).toBe(422);
+    it('hält auch die vertretende Betreuung an der Grenze des Betriebs-Admins, obwohl sie technik_sehen selbst hat (Review I1)', async () => {
+      await vertretungErteilen();
+
+      expect((await seite('betreuer', SEITE)).statusCode).toBe(200);
+      for (const recht of ['technik_sehen', 'rohbefunde_sehen', 'update_beantragen', 'betriebs_admins_betreuen']) {
+        expect((await senden('betreuer', `${SEITE}/neu`, { name: 'R', recht })).statusCode, recht).toBe(422);
+      }
       expect(await anzahl('eigene_rolle')).toBe(0);
+      expect((await senden('betreuer', `${SEITE}/neu`, { name: 'Team', recht: ['einladen', 'chat_nutzen'] })).statusCode).toBe(303);
+      expect(await anzahl('eigene_rolle')).toBe(1);
     });
 
-    it('lässt den Betreuer ein Recht bündeln, das er hat, der Betriebs-Admin aber nicht', async () => {
-      expect((await senden('betreuer', `${SEITE}/neu`, { name: 'Technik', recht: 'technik_sehen' })).statusCode).toBe(303);
-      expect(await anzahl('eigene_rolle')).toBe(1);
+    it('gibt der vertretenden Betreuung keinen Weg, technik_sehen über eine Rolle zu vergeben (Review I1)', async () => {
+      await vertretungErteilen();
+      const id = await rolleDirekt('Technik', ['technik_sehen', 'chat_nutzen']);
+
+      expect((await vergebenAn('betreuer', 'ziel-mitarbeiter', id)).statusCode).toBe(303);
+
+      const zugang = await schichtFuer('ziel-mitarbeiter');
+      expect(zugang.rechte?.has('technik_sehen')).toBe(false);
+      expect(zugang.rechte?.has('chat_nutzen')).toBe(true);
     });
 
     it('nimmt ohne Herkunft nichts an', async () => {
@@ -158,8 +177,26 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
       expect(await anzahl('eigene_rolle')).toBe(0);
     });
 
-    it('lässt eine Rolle mit fremden Rechten weder ändern noch löschen und zeigt kein Formular', async () => {
-      const id = await rolleDirekt('Technik', ['technik_sehen']);
+    it('eine Rolle mit Rechten jenseits der Grenze gewährt nichts davon, und der Betriebs-Admin kann sie ändern und löschen (Review I1)', async () => {
+      const id = await rolleDirekt('Technik', ['technik_sehen', 'update_beantragen', 'einladen']);
+      await pool.query(`INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von) VALUES ($1, $2, $3)`, [ids.mitarbeiter, id, ids.admin]);
+
+      const zugang = await schichtFuer(ids.mitarbeiter);
+      expect(zugang.rechte?.has('technik_sehen')).toBe(false);
+      expect(zugang.rechte?.has('update_beantragen')).toBe(false);
+      expect(zugang.rechte?.has('einladen')).toBe(true);
+      expect((await seite('mitarbeiter', '/freigaben')).statusCode).toBe(404);
+
+      expect((await seite('admin', `${SEITE}/${id}`)).body).toContain('<form method="post" action="/verwaltung/system/rollen');
+      expect((await senden('admin', `${SEITE}/${id}`, { name: 'Team', recht: 'chat_nutzen' })).statusCode).toBe(303);
+      const stand = (await pool.query<{ rechte: string[] }>('SELECT rechte FROM cockpit.eigene_rolle_stand ORDER BY id DESC LIMIT 1')).rows[0];
+      expect(stand).toEqual({ rechte: ['chat_nutzen'] });
+      expect((await senden('admin', `${SEITE}/${id}/loeschen`)).statusCode).toBe(303);
+      expect((await pool.query('SELECT 1 FROM cockpit.eigene_rolle WHERE geloescht_am IS NOT NULL')).rowCount).toBe(1);
+    });
+
+    it('lässt eine Rolle mit einem Modul, das der Handelnde nicht sieht, weder ändern noch löschen und zeigt kein Formular', async () => {
+      const id = await rolleDirekt('Verborgen', [], ['geheim']);
 
       const form = await seite('admin', `${SEITE}/${id}`);
       expect(form.statusCode).toBe(200);
@@ -215,23 +252,23 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
     });
 
     it('lehnt eine Rolle mit Rechten ab, die der Betriebs-Admin nicht hat: 422, keine Zeile (Review Focus 1)', async () => {
-      const technik = await rolleDirekt('Technik', ['technik_sehen']);
       const modulRolle = await rolleDirekt('Geheim', [], ['geheim']);
+      const modulRecht = await rolleDirekt('Geheim lesen', ['geheim.lesen']);
 
-      expect((await vergeben('admin', 'ziel-mitarbeiter', technik)).statusCode).toBe(422);
       expect((await vergeben('admin', 'ziel-mitarbeiter', modulRolle)).statusCode).toBe(422);
+      expect((await vergeben('admin', 'ziel-mitarbeiter', modulRecht)).statusCode).toBe(422);
       expect((await vergeben('admin', 'ziel-mitarbeiter', 999_999)).statusCode).toBe(422);
       expect((await vergeben('admin', 'ziel-mitarbeiter', 'abc')).statusCode).toBe(422);
       expect(await anzahl('konto_eigene_rolle')).toBe(0);
     });
 
     it('bietet eine solche Rolle auf der Seite des Kontos gar nicht erst an', async () => {
-      await rolleDirekt('Technik', ['technik_sehen']);
+      await rolleDirekt('Verborgen', [], ['geheim']);
       await rolleDirekt('Vertrieb', ['chat_nutzen']);
 
       const html = (await seite('admin', '/benutzer/ziel-mitarbeiter')).body;
       expect(html).toContain('Vertrieb');
-      expect(html).not.toContain('Technik');
+      expect(html).not.toContain('Verborgen');
     });
 
     it('vergibt nie an einen Betreuer, an sich selbst oder ohne Herkunft und frische Anmeldung', async () => {

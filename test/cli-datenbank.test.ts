@@ -14,6 +14,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { cliAusfuehren } from '../src/cli/befehle.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { tokenHashen } from '../src/auth/einmal-token.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { neuesErststartTokenAnlegen, tokenPruefen } from '../src/auth/erststart-speicher.js';
@@ -211,6 +212,21 @@ describe.skipIf(!datenbankUrl)('Server-Kommando gegen echte Datenbank', () => {
       });
       return antwort.statusCode;
     }
+
+    it('schickt auch mit eingerichtetem Mailversand keine Mail (die Konsole kennt nur die Ausgabe)', async () => {
+      const gesendet: unknown[] = [];
+      const code = await cliAusfuehren(['einladung', '--email', NEU, '--rolle', 'betriebs_admin'], {
+        pool,
+        basisUrl: BASIS_URL,
+        ausgabe: () => undefined,
+        fehlerausgabe: () => undefined,
+        versand: { senden: (nachricht) => (gesendet.push(nachricht), Promise.resolve()) },
+      });
+      await zustellungenAbwarten();
+
+      expect(code).toBe(0);
+      expect(gesendet).toEqual([]);
+    });
 
     beforeEach(async () => {
       await pool.query('DELETE FROM cockpit."user" WHERE lower(email) = $1', [NEU]);

@@ -252,7 +252,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       const ergebnis = await betreuerUebergeben(pool, { an: 'neu' });
 
-      expect(ergebnis).toEqual({ von: 'alt', an: 'neu' });
+      expect(ergebnis).toEqual({ von: 'alt', an: 'neu', vertretungenBeendet: [] });
       expect(await rolleVon('neu')).toBe('betreuer');
       expect(await rolleVon('alt')).toBe('betrieb_mitarbeiter');
       expect(await anzahlBetreuer()).toBe(1);
@@ -282,7 +282,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       const ergebnis = await betreuerUebergeben(pool, { an: 'neu' });
 
-      expect(ergebnis).toEqual({ von: undefined, an: 'neu' });
+      expect(ergebnis).toEqual({ von: undefined, an: 'neu', vertretungenBeendet: [] });
       expect(await rolleVon('neu')).toBe('betreuer');
     });
 
@@ -419,7 +419,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       const ergebnis = await betreuerUebergeben(pool, { an: 'neu' });
 
-      expect(ergebnis).toEqual({ von: 'alt', an: 'neu' });
+      expect(ergebnis).toEqual({ von: 'alt', an: 'neu', vertretungenBeendet: [] });
       expect(await artVon('neu')).toBe('haupt');
       expect(await rolleVon('alt')).toBe('betrieb_mitarbeiter');
       expect(await artVon('alt')).toBeNull();
@@ -447,7 +447,7 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       const ergebnis = await betreuerUebergeben(pool, { an: 'weit' });
 
-      expect(ergebnis).toEqual({ von: 'alt', an: 'weit' });
+      expect(ergebnis).toEqual({ von: 'alt', an: 'weit', vertretungenBeendet: [] });
       expect(await artVon('weit')).toBe('haupt');
       expect(await rolleVon('alt')).toBe('betrieb_mitarbeiter');
       const person = await pool.query<{ gueltig_bis: Date | null }>('SELECT gueltig_bis FROM cockpit.betreuer_person WHERE benutzer_id = $1', ['weit']);
