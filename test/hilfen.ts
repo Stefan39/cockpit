@@ -465,7 +465,7 @@ export const DASHBOARD_TEST_VIEW = `CREATE OR REPLACE VIEW cockpit.v_modul_dash_
  * eine Bestandszeile (Widget `<kennung>.uebersicht`), mit ihr ein Manifest mit dem einen Widget `<kennung>.zahlen` über
  * diese View. Die Views legt der Test an (`DASHBOARD_TEST_VIEW`).
  */
-export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string): Promise<void> {
+export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string, angeheftet = false): Promise<void> {
   const text = [
     `kennung: ${kennung}`,
     `art: ${art}`,
@@ -477,6 +477,7 @@ export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, ar
     '  - { name: text, label: "Text" }',
     `rollen: [${rollen}]`,
     'eingriffe: []',
+    ...(angeheftet ? ['navigation: haupt'] : []),
     'uebersicht:',
     `  titel: "Übersicht ${kennung}"`,
     '  kurztext: text',

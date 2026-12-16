@@ -19,6 +19,7 @@
  *   * `pipeline-anbieter`, `pipeline-anbieter-setzen` — den Zustand der KI-Anbieter der Pipeline zeigen und
  *     von Hand auf ok oder aus (disabled) setzen (COPI-181).
  *   * `pipeline-freigaben` — die Pipeline-PRs auflisten, die auf Stefans Freigabe warten; nur lesend (COPI-184).
+ *   * `umstellen-2-0` — bestehende Instanz auf 2.0 umstellen (Navigationsgruppen, Rollen-Dashboards); Probelauf oder `--ausfuehren` (COPI-259).
  *
  * Ausgabe: Ergebnisse und Token **nur auf stdout**, Fehler und Hinweise auf
  * stderr, nichts davon in einem Log. Exit-Codes: 0 erledigt, 1 abgelehnt oder
@@ -67,7 +68,9 @@ import { anbieterLesen, anbieterSetzen, istAnbieter, type SetzbarerZustand } fro
 import type { Anbieter } from '../pipeline/queue.js';
 import { repoConfigPruefen, repoConfigSpeichern, repoConfigsLesen } from '../pipeline/repo-config.js';
 import { emailPlausibel } from '../server/routes/formular.js';
+import { registryLesen } from '../module/manifest/registry.js';
 import { kostenNeuBerechnen } from '../verbrauch/verbrauch-speicher.js';
+import { hauptbetreuerLesen, umstellPlanAusfuehren, umstellPlanBauen, umstellPlanText } from './umstellen.js';
 import { apiTokenBlockBauen, einladungBlockBauen, entsperrungBlockBauen, modulEinspielenBlockBauen } from './ausgabe.js';
 
 export const EXIT_ERLEDIGT = 0;
@@ -153,6 +156,12 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Runden (saubere Review-Runden), Zeitpunkt der Anfrage und Titel (auf 60 Zeichen gekürzt),
       älteste zuerst. Ohne offene Freigaben eine Zeile. Nur lesend.
 
+  umstellen-2-0 [--ausfuehren]
+      Stellt eine bestehende Instanz auf 2.0 um: Gruppen „Module" und „Weitere Module", je Grundrolle
+      ein Rollen-Dashboard. Ohne --ausfuehren ein Probelauf, der nichts schreibt. Handelnder ist der
+      Hauptbetreuer; ohne ihn Abbruch. Ein zweiter Lauf ändert nichts, gelöscht wird nie.
+      Ablauf: docs/handbuch/betreuer/umstieg-2-0.md.
+
   verbrauch-kosten-neu
       Rechnet die Kosten aller Einträge im KI-Verbrauchsprotokoll neu aus der Preistabelle —
       nach einem nachgetragenen oder berichtigten Preis. Ändert sonst nichts.
@@ -193,6 +202,7 @@ export type Befehl =
   | { readonly befehl: 'pipeline-repos' }
   | { readonly befehl: 'pipeline-anbieter' }
   | { readonly befehl: 'pipeline-freigaben' }
+  | { readonly befehl: 'umstellen-2-0'; readonly ausfuehren: boolean }
   | { readonly befehl: 'pipeline-anbieter-setzen'; readonly anbieter: Anbieter; readonly zustand: SetzbarerZustand }
   | { readonly befehl: 'verbrauch-kosten-neu' };
 
@@ -218,6 +228,7 @@ const OPTIONEN = {
   status: { type: 'boolean' },
   zurueck: { type: 'boolean' },
   bestaetigt: { type: 'boolean' },
+  ausfuehren: { type: 'boolean' },
   hilfe: { type: 'boolean', short: 'h' },
   help: { type: 'boolean' },
 } as const;
@@ -289,6 +300,10 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
   }
   if (positionals.length > 1) {
     return { fehler: 'Es ist genau ein Befehl erlaubt.' };
+  }
+
+  if (values.ausfuehren === true && positionals[0] !== 'umstellen-2-0') {
+    return { fehler: 'Die Option --ausfuehren gehört nicht zu diesem Befehl.' };
   }
 
   const optionen: Optionen = {
@@ -397,6 +412,12 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     }
     case 'pipeline-freigaben': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'pipeline-freigaben' };
+    }
+    case 'umstellen-2-0': {
+      if (values.status === true || values.zurueck === true || values.bestaetigt === true) {
+        return { fehler: 'Diese Option gehört nicht zu diesem Befehl.' };
+      }
+      return unerlaubteOptionen(optionen, []) ?? { befehl: 'umstellen-2-0', ausfuehren: values.ausfuehren === true };
     }
     case 'pipeline-anbieter-setzen': {
       const fremd = unerlaubteOptionen(optionen, ['anbieter', 'zustand']);
@@ -839,6 +860,25 @@ async function pipelineFreigabenAusfuehren(umgebung: CliUmgebung): Promise<numbe
   return EXIT_ERLEDIGT;
 }
 
+/** Der Umstieg auf 2.0 (COPI-259, E11): Probelauf oder Schreiben; ohne Hauptbetreuer Exit 1. */
+async function umstellenAusfuehren(umgebung: CliUmgebung, ausfuehren: boolean): Promise<number> {
+  const hauptbetreuer = await hauptbetreuerLesen(umgebung.pool);
+  if (hauptbetreuer === undefined) {
+    umgebung.fehlerausgabe('Es gibt keinen Hauptbetreuer: Der Umstieg braucht ihn als Handelnden.');
+    return EXIT_ABGELEHNT;
+  }
+  const plan = await umstellPlanBauen(umgebung.pool, await registryLesen(umgebung.pool));
+  umgebung.ausgabe(ausfuehren ? 'Umstieg auf 2.0:' : 'Probelauf, nichts wird geschrieben (mit --ausfuehren schreiben):');
+  for (const zeile of umstellPlanText(plan)) {
+    umgebung.ausgabe(zeile);
+  }
+  if (ausfuehren) {
+    await umstellPlanAusfuehren(umgebung.pool, plan, hauptbetreuer);
+    umgebung.ausgabe('Erledigt.');
+  }
+  return EXIT_ERLEDIGT;
+}
+
 /** Setzt einen Anbieter von Hand auf ok oder disabled (COPI-181). */
 async function pipelineAnbieterSetzenAusfuehren(
   umgebung: CliUmgebung,
@@ -902,6 +942,8 @@ export async function cliAusfuehren(
         return await pipelineAnbieterAusfuehren(umgebung);
       case 'pipeline-freigaben':
         return await pipelineFreigabenAusfuehren(umgebung);
+      case 'umstellen-2-0':
+        return await umstellenAusfuehren(umgebung, gelesen.ausfuehren);
       case 'pipeline-anbieter-setzen':
         return await pipelineAnbieterSetzenAusfuehren(umgebung, gelesen.anbieter, gelesen.zustand);
     }
