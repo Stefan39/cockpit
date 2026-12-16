@@ -47,7 +47,11 @@ const HINWEISE = {
   abgelehnt: 'Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.',
   unbekannt: 'Das Formular enthielt Felder, die dieses Modul nicht kennt. Es wurde nichts gespeichert; bitte laden Sie das Formular neu.',
   nurAdmin: 'Eine Erfassung kann nur ein Betriebs-Admin verwerfen. Es wurde nichts geändert.',
+  verwerfenAbgelaufen: 'Die Seite war zu lange geöffnet. Es wurde nichts verworfen; bitte noch einmal wählen.',
 } as const;
+
+/** Die Hinweise der Modulseite zum Kasten (`?hinweis=`), nur diese festen Werte. */
+const KASTEN_HINWEISE: Readonly<Record<string, string>> = { abgelaufen: HINWEISE.verwerfenAbgelaufen };
 
 /** Der Satz zu einem abgelehnten Feld. */
 function feldFehlerText(label: string, fehler: ErfassungFehler, hoechstens: number | undefined): string {
@@ -91,14 +95,16 @@ export interface ErfassungEintrag {
 }
 
 export interface ErfassungKasten {
+  /** Ein Hinweis nach einer abgewiesenen Aktion (`?hinweis=abgelaufen`), sonst `undefined`. */
+  readonly hinweis: string | undefined;
   readonly knopf: { readonly href: string; readonly text: string } | undefined;
   readonly eigene: readonly ErfassungEintrag[];
   readonly andere: readonly ErfassungEintrag[];
 }
 
 export interface ErfassungRouten {
-  /** Der Kasten der Modulseite; `undefined` ohne Eingriff `erfassen` oder ohne Konto. */
-  kasten(zugang: Zugang | undefined, modul: AktivesModul, db: pg.Pool): Promise<ErfassungKasten | undefined>;
+  /** Der Kasten der Modulseite; `undefined` ohne Eingriff `erfassen` oder ohne Konto. `hinweis` ist `?hinweis=` der Seite. */
+  kasten(zugang: Zugang | undefined, modul: AktivesModul, db: pg.Pool, hinweis?: unknown): Promise<ErfassungKasten | undefined>;
 }
 
 /** Die Zeile, die eine Erfassung im Kasten vertritt: das erste Feld, das keine Langtext ist (sonst das erste). */
@@ -244,14 +250,14 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
     }
     if (!bestaetigungPruefen(schluessel, request.body ?? {}, ERFASSUNG_ZWECK, [konto, modul.kennung, 'verwerfen', id], jetzt())) {
       request.log.warn('Erfassung verwerfen: Bestätigung ungültig oder abgelaufen');
-      return reply.redirect(zurueck, 303);
+      return reply.redirect(`${zurueck}?hinweis=abgelaufen`, 303);
     }
     const verworfen = await erfassungVerwerfen(ziel.pool, modul.kennung, id, konto);
     request.log.info({ erfassung: id, verworfen }, 'Erfassung verworfen');
     return reply.redirect(zurueck, 303);
   });
 
-  async function kasten(zugang: Zugang | undefined, modul: AktivesModul, db: pg.Pool): Promise<ErfassungKasten | undefined> {
+  async function kasten(zugang: Zugang | undefined, modul: AktivesModul, db: pg.Pool, hinweis?: unknown): Promise<ErfassungKasten | undefined> {
     const erfassen = modul.block.erfassen;
     const konto = zugang?.benutzerId;
     if (erfassen === undefined || !erfassenErlaubt(modul.block) || konto === undefined) {
@@ -269,6 +275,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
         : undefined,
     });
     return {
+      hinweis: typeof hinweis === 'string' ? KASTEN_HINWEISE[hinweis] : undefined,
       knopf: modulEingriffErlaubt(zugang, modul, erfassen.recht) ? { href: erfassenPfad(modul.kennung), text: erfassen.knopf } : undefined,
       eigene: offen.filter((erfassung) => erfassung.vonId === konto).map((erfassung) => eintrag(erfassung, false)),
       andere: offen.filter((erfassung) => erfassung.vonId !== konto).map((erfassung) => eintrag(erfassung, true)),

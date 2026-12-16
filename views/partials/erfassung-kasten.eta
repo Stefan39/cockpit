@@ -1,10 +1,12 @@
 <%/*
   Der Kasten „Erfasst, wird übernommen" der Modulseite (COPI-260, E3). Angaben: `kasten` (aus `ErfassungRouten.kasten`,
-  `routes/modul-erfassung.ts`): `knopf` (zum Formular, nur mit dem Recht), `eigene` (die eigenen noch nicht übernommenen
+  `routes/modul-erfassung.ts`): `hinweis` (nach einer abgewiesenen Aktion, etwa abgelaufener Bestätigung beim Verwerfen),
+  `knopf` (zum Formular, nur mit dem Recht), `eigene` (die eigenen noch nicht übernommenen
   Erfassungen) und `andere` (nur für den Betriebs-Admin: die offenen der anderen); ein Eintrag mit `verwerfen` trägt das
   Formular dazu. Alles Freitext eines Menschen: maskiert, nie verlinkt.
 */%>
 <% const k = it.kasten; %>
+<% if (k.hinweis) { %><%~ include('./hinweis', { art: 'fehler', text: k.hinweis }) %><% } %>
 <% if (k.knopf) { %>
 <p class="erfassung-knopf"><a href="<%= k.knopf.href %>" class="knopf knopf-primaer"><%= k.knopf.text %></a></p>
 <% } %>

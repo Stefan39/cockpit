@@ -153,9 +153,24 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       await expect(pool.query(`UPDATE cockpit.erfassung SET erfasst_von = $2 WHERE id = $1`, [id, CARL.id])).rejects.toThrow(/erfassung_unveraenderlich/);
       await pool.query(`UPDATE cockpit.erfassung SET uebernommen_am = now(), vorgang_id = 'idee-1' WHERE id = $1`, [id]);
       await expect(pool.query(`UPDATE cockpit.erfassung SET vorgang_id = 'idee-2' WHERE id = $1`, [id])).rejects.toThrow(/erfassung_unveraenderlich/);
-      await pool.query(`UPDATE cockpit.erfassung SET geloescht_am = now(), geloescht_von = $2 WHERE id = $1`, [id, BEA.id]);
-      await expect(pool.query(`UPDATE cockpit.erfassung SET geloescht_von = $2 WHERE id = $1`, [id, ANNA.id])).rejects.toThrow(/erfassung_unveraenderlich/);
+      const verworfen = await anlegen(ANNA, 'Zweite Idee');
+      await pool.query(`UPDATE cockpit.erfassung SET geloescht_am = now(), geloescht_von = $2 WHERE id = $1`, [verworfen, BEA.id]);
+      await expect(pool.query(`UPDATE cockpit.erfassung SET geloescht_von = $2 WHERE id = $1`, [verworfen, ANNA.id])).rejects.toThrow(/erfassung_unveraenderlich/);
       await expect(wieImBetrieb(pool, 'DELETE FROM cockpit.erfassung')).rejects.toThrow(/nie_loeschen/);
+    });
+
+    it('eine verworfene Erfassung ist nicht übernehmbar, eine übernommene nicht verwerfbar', async () => {
+      const verworfen = await anlegen(ANNA, 'Verworfen');
+      await pool.query(`UPDATE cockpit.erfassung SET geloescht_am = now(), geloescht_von = $2 WHERE id = $1`, [verworfen, BEA.id]);
+      const uebernommen = await anlegen(ANNA, 'Übernommen');
+      await pool.query(`UPDATE cockpit.erfassung SET uebernommen_am = now(), vorgang_id = 'idee-1' WHERE id = $1`, [uebernommen]);
+
+      await expect(pool.query(`UPDATE cockpit.erfassung SET uebernommen_am = now(), vorgang_id = 'idee-2' WHERE id = $1`, [verworfen])).rejects.toThrow(/erfassung_unveraenderlich/);
+      await expect(pool.query(`UPDATE cockpit.erfassung SET geloescht_am = now(), geloescht_von = $2 WHERE id = $1`, [uebernommen, BEA.id])).rejects.toThrow(/erfassung_unveraenderlich/);
+      expect((await pool.query('SELECT id::text AS id, uebernommen_am IS NOT NULL AS uebernommen, geloescht_am IS NOT NULL AS verworfen FROM cockpit.erfassung ORDER BY id')).rows).toEqual([
+        { id: verworfen, uebernommen: false, verworfen: true },
+        { id: uebernommen, uebernommen: true, verworfen: false },
+      ]);
     });
 
     it('verlangt ein Objekt als Werte und Übernahme wie Verwerfen vollständig', async () => {
@@ -337,6 +352,23 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       expect((await senden(`/module/ideen/erfassungen/${id}/verwerfen`, felder)).status).toBe(303);
       expect(await protokollSeit(pool, marke)).toEqual([]);
       expect((await senden('/module/ideen/erfassungen/abc/verwerfen', felder)).status).toBe(404);
+    });
+
+    it('mit abgelaufener Bestätigung: nichts verworfen, die Modulseite sagt es', async () => {
+      const id = await anlegen(ANNA, 'Idee');
+      als(BEA);
+      const felder = versteckte((await holen('/module/ideen')).html, `/module/ideen/erfassungen/${id}/verwerfen`);
+      versatz = BESTAETIGUNG_GUELTIG_MS + 60_000;
+      const marke = await protokollMarke(pool);
+
+      const antwort = await senden(`/module/ideen/erfassungen/${id}/verwerfen`, felder);
+
+      expect(antwort).toMatchObject({ status: 303, ort: '/module/ideen?hinweis=abgelaufen' });
+      expect((await zeilen())[0]?.geloescht_von).toBeNull();
+      expect(await protokollSeit(pool, marke)).toEqual([]);
+      const seite = (await holen('/module/ideen?hinweis=abgelaufen')).html;
+      expect(seite).toContain('Die Seite war zu lange geöffnet. Es wurde nichts verworfen');
+      expect((await holen('/module/ideen')).html).not.toContain('Die Seite war zu lange geöffnet');
     });
   });
 

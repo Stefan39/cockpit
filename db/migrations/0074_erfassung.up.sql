@@ -3,8 +3,8 @@
 -- Vorgangs-ID (`POST /intern/vorgaenge/erfassungen/:id/uebernommen`). Das Cockpit schreibt dafür nie in die Fachtabelle.
 --
 -- `werte` hält nur die im Block deklarierten Felder als Zeichenketten (geprüft im Server, hier nur: ein Objekt). Nach der
--- Anlage ändert sich die Zeile nie, außer einmal die Übernahme (`uebernommen_am` + `vorgang_id`) und einmal das Verwerfen
--- durch einen Betriebs-Admin (`geloescht_am` + `geloescht_von`) — nie löschen (0025), kein CASCADE.
+-- Anlage ändert sich die Zeile nie, außer einmal die Übernahme (`uebernommen_am` + `vorgang_id`) oder einmal das Verwerfen
+-- durch einen Betriebs-Admin (`geloescht_am` + `geloescht_von`), nie beides — nie löschen (0025), kein CASCADE.
 CREATE TABLE "cockpit"."erfassung" (
     id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     modul_kennung  text        NOT NULL,
@@ -37,8 +37,11 @@ BEGIN
            AND (NEW."uebernommen_am", NEW."vorgang_id") IS DISTINCT FROM (OLD."uebernommen_am", OLD."vorgang_id"))
        OR (OLD."geloescht_am" IS NOT NULL
            AND (NEW."geloescht_am", NEW."geloescht_von") IS DISTINCT FROM (OLD."geloescht_am", OLD."geloescht_von"))
+       -- Übernehmen und Verwerfen schließen sich aus: eine verworfene ist nicht mehr übernehmbar, eine übernommene nicht
+       -- mehr verwerfbar (der Server prüft beides schon im UPDATE; die Datenbank hält es auch gegen Hand-SQL).
+       OR (NEW."uebernommen_am" IS NOT NULL AND NEW."geloescht_am" IS NOT NULL)
     THEN
-        RAISE EXCEPTION 'erfassung_unveraenderlich: Eine Erfassung steht fest; uebernommen und verworfen wird sie je genau einmal';
+        RAISE EXCEPTION 'erfassung_unveraenderlich: Eine Erfassung steht fest; uebernommen oder verworfen wird sie genau einmal, nie beides';
     END IF;
     RETURN NEW;
 END;

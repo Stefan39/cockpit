@@ -73,6 +73,7 @@ import {
   type VorgangSperre,
 } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { rueckwegMitHerkunft, ZURUECK_MODULE } from '../../module/rueckweg.js';
 import { anhangPfad, bildPfad } from './modul-anhaenge.js';
 import { entscheidungenFuer, registerModulEntscheidungRoutes, type BegruendungEingabe } from './modul-entscheidung.js';
@@ -273,7 +274,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     return seiteSenden(reply, html);
   }
 
-  app.get<{ Params: { kennung: string }; Querystring: { status?: unknown; zeitraum?: unknown; filter?: unknown; von?: unknown } }>('/module/:kennung', async (request, reply) => {
+  app.get<{ Params: { kennung: string }; Querystring: { status?: unknown; zeitraum?: unknown; filter?: unknown; von?: unknown; hinweis?: unknown } }>('/module/:kennung', async (request, reply) => {
     const ziel = await modulZiel(request, reply);
     if (ziel === undefined) {
       return reply;
@@ -288,7 +289,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const nav = navigationFuerZugang('modul', zugang, request.url);
     const zurueck = rueckwegMitHerkunft(ZURUECK_MODULE, request.query.von);
     const sperren = gelesen.ok ? await aktiveSperren(db, modul.kennung, zeilenIds(gelesen.wert)) : new Map<string, VorgangSperre>();
-    const kasten = await erfassung.kasten(zugang, modul, db);
+    const kasten = await erfassung.kasten(zugang, modul, db, request.query.hinweis);
 
     if (darstellung === 'kacheln') {
       const alle = gelesen.ok ? await kacheln(db, modul, gelesen.wert, sperren, jetztWert, request.log) : [];
@@ -360,7 +361,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined && zugang.vorschau === undefined) {
       try {
         await zeileGelesen(db, konto, modul.kennung, id);
-        navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log);
+        navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log, () => registryJeAnfrage(request, db));
       } catch (fehler) {
         // Der Lesestand ist eine Randnotiz: scheitert er, zeigt die Seite trotzdem den Vorgang.
         request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: Zeile nicht als gelesen markiert');
