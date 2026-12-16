@@ -14,7 +14,7 @@ import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betre
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
-import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -51,6 +51,7 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
     for (const tabelle of ['session', 'account']) {
       await pool.query(`DELETE FROM cockpit.${tabelle} WHERE "userId" IN (SELECT id FROM cockpit."user" WHERE email LIKE 'neu-%' OR geloescht_email LIKE 'neu-%')`);
     }
+    await ereignisseAbraeumen(pool);
     await pool.query(`DELETE FROM cockpit."user" WHERE email LIKE 'neu-%' OR geloescht_email LIKE 'neu-%'`);
     await pool.query('DELETE FROM cockpit.einladung');
     await pool.query(`INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von) VALUES ($1, $2)`, [ids.weitere, ids.haupt]);

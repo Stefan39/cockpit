@@ -17,6 +17,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import * as z from 'zod';
+import { freigabenZaehlen, freigabeOffenMelden } from '../ereignisse/melden.js';
 import { antworten } from '../intern/antwort.js';
 import { abfrageLesen, KENNUNG } from '../intern/eingabe.js';
 import { FensterZaehler } from '../intern/ratenbegrenzung.js';
@@ -189,6 +190,7 @@ export function registrierePipelineApi(app: FastifyInstance, abhaengigkeiten: Pi
         if (eingabe === undefined) {
           return reply;
         }
+        const freigabenVorher = eingabe.type === 'merge.approval_requested' ? await freigabenZaehlen(pool) : undefined;
         const ergebnis = await ereignisMelden(pool, {
           runner: eingabe.runner,
           jobId: eingabe.job_id,
@@ -198,6 +200,10 @@ export function registrierePipelineApi(app: FastifyInstance, abhaengigkeiten: Pi
         });
         if (ergebnis === 'job_unbekannt') {
           return antworten(reply, 404, 'job_unbekannt');
+        }
+        if (ergebnis === 'gespeichert' && freigabenVorher !== undefined) {
+          // Eine neue Anfrage lässt die Zahl offener Freigaben steigen; eine erneute für denselben Job nicht.
+          await freigabeOffenMelden({ pool, versand: undefined, jetzt: jetzt(), log: request.log }, freigabenVorher);
         }
         return reply.code(ergebnis === 'gespeichert' ? 201 : 200).send({ gespeichert: ergebnis === 'gespeichert' });
       });

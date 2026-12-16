@@ -480,7 +480,7 @@ export function buildApp(
       if (basisUrl !== undefined) {
         registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt });
       }
-      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}) });
+      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.
       registriereSicherheitRouten(app, {
         auth,

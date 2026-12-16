@@ -48,6 +48,8 @@ const NACHWEISTABELLEN = [
   'einladung',
   'email_aenderung',
   'entscheidung',
+  'ereignis',
+  'ereignis_zustellung',
   'erststart_token',
   'freigabe',
   'instanz',

@@ -64,10 +64,9 @@ import {
 } from '../../auth/einladung-speicher.js';
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
 import { adminEinladungBeschraenkt, AktiverAdminVorhandenFehler, einladbareRollenFuer, einladungHinfaellig } from '../../auth/betriebs-admin-einladung.js';
-import { betreuerNeuMailBauen } from '../../mail/betreuer-neu-mail.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
 import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
-import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { emailPlausibel, namePruefen, passwortFehler, text } from './formular.js';
@@ -268,7 +267,7 @@ export function registriereEinladungRouten(
           502,
         );
       }
-      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log }, zugang, 'einladung', ROLLEN_NAMEN[rolle]);
+      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log }, zugang, 'einladung', { rolle });
       return formularZeigen(reply, zugang, rollen, { erfolgFuer: email, erfolgRolle: rolle });
     },
   );
@@ -292,7 +291,7 @@ export function registriereEinladungEinloesenRoute(
     });
   }
 
-  async function rolleVergeben(request: FastifyRequest, benutzerId: string, name: string, eingeloest: EingeloesteEinladung): Promise<void> {
+  async function rolleVergeben(request: FastifyRequest, benutzerId: string, eingeloest: EingeloesteEinladung): Promise<void> {
     if (eingeloest.rolle !== ROLLE_BETREUER) {
       await rolleSetzen(pool, benutzerId, eingeloest.rolle);
       return;
@@ -307,7 +306,10 @@ export function registriereEinladungEinloesenRoute(
       await kontoZuruecknehmen(request, benutzerId);
       throw fehler;
     }
-    await sicherheitsMailAnAdmins(versand, pool, betreuerNeuMailBauen({ name, gueltigBis: eingeloest.gueltigBis }, jetzt()), request.log);
+    await kernEreignisMelden(
+      { pool, versand, jetzt: jetzt(), log: request.log },
+      { schluessel: 'kern.betreuer-neu', betrifft: benutzerId, daten: eingeloest.gueltigBis ? { gueltig_bis: Math.floor(eingeloest.gueltigBis.getTime() / 1000) } : {} },
+    );
   }
 
   async function einloesenFormular(
@@ -404,7 +406,7 @@ export function registriereEinladungEinloesenRoute(
           }),
         );
         // Die Rolle der Einladung, aus der Datenbank: nie ein Formularfeld. `betreuer` trägt nur eine Einladung des Hauptbetreuers.
-        await rolleVergeben(request, response.user.id, name, eingeloest);
+        await rolleVergeben(request, response.user.id, eingeloest);
         await kontoAngelegtNotieren(pool, request.log, {
           weg: 'einladung',
           kontoId: response.user.id,

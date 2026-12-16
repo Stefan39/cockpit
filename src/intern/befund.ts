@@ -30,6 +30,7 @@
  * Der Rumpf steht nicht im Log (Fastify loggt keine Rümpfe) und nicht in der Antwort.
  */
 import * as z from 'zod';
+import { updateVerfuegbarMelden } from '../ereignisse/melden.js';
 import { befundMelden } from '../status/befund-speicher.js';
 import { modulVersionsWache, UPDATE_ARTEN, VERSIONS_WACHE, type UpdateArt } from '../status/versionen.js';
 import { BEFUND_STATUS } from '../status/zustand.js';
@@ -158,6 +159,10 @@ export function registriereBefundRoute(router: InternerRouter, abhaengigkeiten: 
       if (!ergebnis.ok) {
         // Eine unbekannte Wache ohne Takt: ohne ihn ließe sich nie sagen, ob sie ausbleibt.
         return antworten(reply, 400, 'ungueltige_anfrage', {}, { felder: ['takt_sekunden'] });
+      }
+      if (befund.update?.art === 'cockpit' && befund.wache === VERSIONS_WACHE) {
+        // Ein neues Ziel des Cockpits ist ein Ereignis, jedes weitere Melden desselben Ziels nicht.
+        await updateVerfuegbarMelden({ pool, versand: undefined, jetzt: jetzt(), log: request.log }, befund.update.ziel);
       }
       return reply.code(201).send({
         id: ergebnis.id,

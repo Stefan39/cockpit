@@ -200,7 +200,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
 
   /** Meldet eine Aktion der Vertretung an die Betriebs-Admins (nur, wenn gerade eine Vertretung handelt). */
   function melden(request: FastifyRequest, zugang: Zugang, aktion: VertretungAktion, konto: string): Promise<void> {
-    return vertretungAktionMelden({ pool, versand, jetzt: jetzt(), log: request.log }, zugang, aktion, konto);
+    return vertretungAktionMelden({ pool, versand, jetzt: jetzt(), log: request.log }, zugang, aktion, { konto });
   }
 
   function html(reply: FastifyReply, inhalt: string, status = 200): FastifyReply {
@@ -364,7 +364,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     if (ergebnis.wert !== undefined) {
       // Nur das Zurücksetzen bringt etwas zurück: den Link, der jetzt einmal gezeigt wird.
       const { token } = ergebnis.wert;
-      await melden(request, zugang, 'zuruecksetzen', konto.name);
+      await melden(request, zugang, 'zuruecksetzen', konto.id);
       const mailen = linkNurPerMail(zugang);
       if (mailen) {
         try {
@@ -467,7 +467,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       erledigt = 'email-ohne-hinweis';
     }
     request.log.info({ aktion: 'email' }, 'Benutzer bearbeiten: ausgeführt');
-    await melden(request, zugang, 'email', konto.name);
+    await melden(request, zugang, 'email', konto.id);
     return reply.redirect(`${pfad}?erledigt=${erledigt}`, 303);
   }
 

@@ -25,8 +25,8 @@ import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS } from '../../auth/entsperrung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
-import { betriebsAdminZugangMailBauen, wiederherstellungsLinkSenden } from '../../mail/betriebs-admin-zugang-mail.js';
-import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
+import { wiederherstellungsLinkSenden } from '../../mail/betriebs-admin-zugang-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
@@ -50,8 +50,8 @@ export interface BetriebsAdminsAbhaengigkeiten {
 }
 
 /** Die Sicherheitsmail an alle Betriebs-Admins. Ein Fehler hier macht die Wiederherstellung nicht rückgängig. */
-async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdminsAbhaengigkeiten, name: string): Promise<void> {
-  await sicherheitsMailAnAdmins(abh.versand, abh.pool, betriebsAdminZugangMailBauen({ name }, abh.jetzt()), request.log);
+async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdminsAbhaengigkeiten, kontoId: string): Promise<void> {
+  await kernEreignisMelden({ pool: abh.pool, versand: abh.versand, jetzt: abh.jetzt(), log: request.log }, { schluessel: 'kern.admin-vertretung', betrifft: kontoId, daten: { aktion: 'wiederherstellung' } });
 }
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {
@@ -179,7 +179,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       return hinweis(reply, zugang, 403, FEHLER.verboten);
     }
     request.log.info({ aktion: AKTION }, 'Betriebs-Admins: Zugang wiederhergestellt');
-    await adminsBenachrichtigen(request, abh, konto.name);
+    await adminsBenachrichtigen(request, abh, konto.id);
     // Der Link geht nur an die Adresse des Betriebs-Admins und wird nie angezeigt (S1): die Betreuung könnte ihn sonst selbst einlösen.
     try {
       if (versand !== undefined) {

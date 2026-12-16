@@ -13,9 +13,7 @@ import type pg from 'pg';
 import { vertretungBeenden, vertretungErteilen, vertretungenAktivLesen } from '../../auth/admin-vertretung.js';
 import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { tagesendeLesen } from '../../auth/betreuer-personen-ansicht.js';
-import { betreuerPersonenLesen } from '../../auth/betreuer-personen.js';
-import { vertretungMailBauen, type VertretungMailDaten } from '../../mail/admin-vertretung-mail.js';
-import { sicherheitsMailAnAdmins, sicherheitsMailAnAdressen } from '../../mail/sicherheit-mail.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { text } from './formular.js';
@@ -42,17 +40,12 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
   const handelnder = (request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> =>
     kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (hatRecht(zugang, 'betreuer_zugriff_freigeben') && zugang.vertretungBis === undefined ? zugang.benutzerId : undefined), 'Vertretung');
 
-  /** Die Person und alle Betriebs-Admins erfahren es; ein Fehler beim Senden macht die Handlung nicht rückgängig. */
-  async function melden(request: FastifyRequest, daten: Pick<VertretungMailDaten, 'art' | 'bis'>, personId: string): Promise<void> {
-    if (versand === undefined) {
-      return;
-    }
-    const zeitpunkt = jetzt();
-    const person = (await betreuerPersonenLesen(pool)).find((kandidat) => kandidat.benutzerId === personId);
-    if (person !== undefined) {
-      await sicherheitsMailAnAdressen(versand, [person.email], vertretungMailBauen({ ...daten, name: person.name, an: 'person' }, zeitpunkt), request.log);
-    }
-    await sicherheitsMailAnAdmins(versand, pool, vertretungMailBauen({ ...daten, name: person?.name ?? 'unbekannt', an: 'admins' }, zeitpunkt), request.log);
+  /** Die Person und alle Betriebs-Admins erfahren es (Ereignis `kern.admin-vertretung`); ein Fehler macht die Handlung nicht rückgängig. */
+  async function melden(request: FastifyRequest, daten: { readonly aktion: 'erteilt' | 'beendet'; readonly bis: Date }, personId: string): Promise<void> {
+    await kernEreignisMelden(
+      { pool, versand, jetzt: jetzt(), log: request.log },
+      { schluessel: 'kern.admin-vertretung', betrifft: personId, daten: { aktion: daten.aktion, bis: Math.floor(daten.bis.getTime() / 1000) } },
+    );
   }
 
   app.post<{ Body: { an?: unknown; bis?: unknown } | undefined }>(`${VERTRETUNG_PFAD}/erteilen`, async (request, reply) => {
@@ -67,7 +60,7 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
     }
     const ergebnis = await vertretungErteilen(pool, { an, bis, von: benutzerId }, jetzt());
     if (ergebnis === 'erteilt') {
-      await melden(request, { art: 'erteilt', bis }, an);
+      await melden(request, { aktion: 'erteilt', bis }, an);
     }
     return zuruecksenden(reply, ergebnis);
   });
@@ -82,7 +75,7 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
     if (laufend === undefined || !(await vertretungBeenden(pool, { id, von: benutzerId }))) {
       return zuruecksenden(reply, 'unbekannt');
     }
-    await melden(request, { art: 'beendet', bis: laufend.bis }, laufend.an);
+    await melden(request, { aktion: 'beendet', bis: laufend.bis }, laufend.an);
     return zuruecksenden(reply, 'beendet');
   });
 }

@@ -116,6 +116,8 @@ oder hier deklariert werden.
 | `schwere` | ja | `info`, `achtung` oder `stoerung`; `sicherheit` ist dem Kern vorbehalten | Schwere der Meldung |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
 
+Ereignisse eines Moduls sind **ab Etappe 3 auslösbar**: der Kern hat dafür noch keine API für Module, löst bisher nur seine eigenen sechs aus und speichert sie (`ereignis`, Migration 0068). Wie das geht, steht in [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
+
 ## Der Kern als Manifest
 
 Der Kern beschreibt seinen Beitrag selbst im gleichen Vokabular (`src/module/manifest/kern.ts`). Er geht nie durch die

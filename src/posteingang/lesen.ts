@@ -18,6 +18,8 @@ import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
 import { absenderText } from '../chat/ansicht.js';
+import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
+import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
@@ -169,17 +171,25 @@ async function meldungTeil(pool: pg.Pool, zugang: Zugang, benutzerId: string, je
   const zeilen = (await lesen(pool, { art: undefined, suche: undefined, anzahl: MELDUNGEN_HOECHSTENS })).filter(
     (zeile) => zeile.status !== 'gruen' && zeile.gemeldetAm.getTime() > bis.getTime(),
   );
+  // Die Sicherheitsereignisse des eigenen Kontos (E9): mit demselben Lesestand wie die Meldungen.
+  const sicherheit = (await glockenEreignisseLesen(pool, benutzerId, MELDUNGEN_HOECHSTENS)).filter((ereignis) => ereignis.ausgeloestAm.getTime() > bis.getTime());
+  const sicherheitEintraege = sicherheit.map(
+    (ereignis): PosteingangEintrag => ({ quelle: 'meldung', herkunft: 'Sicherheit', titel: glockenTitel(ereignis.schluessel, ereignis.daten), anriss: '', zeit: ereignis.ausgeloestAm, href: GLOCKE_ZIEL }),
+  );
   return {
-    anzahl: zeilen.length,
-    eintraege: zeilen.map((zeile) => ({
-      quelle: 'meldung',
-      herkunft: zeile.status === 'rot' ? 'Meldung · Rot' : 'Meldung · Gelb',
-      titel: zeile.name ?? NAME_OHNE_ANZEIGENAME,
-      anriss: zeile.text,
-      zeit: zeile.gemeldetAm,
-      href: '/meldungen',
-      rot: zeile.status === 'rot',
-    })),
+    anzahl: zeilen.length + sicherheit.length,
+    eintraege: [
+      ...sicherheitEintraege,
+      ...zeilen.map((zeile): PosteingangEintrag => ({
+        quelle: 'meldung',
+        herkunft: zeile.status === 'rot' ? 'Meldung · Rot' : 'Meldung · Gelb',
+        titel: zeile.name ?? NAME_OHNE_ANZEIGENAME,
+        anriss: zeile.text,
+        zeit: zeile.gemeldetAm,
+        href: '/meldungen',
+        rot: zeile.status === 'rot',
+      })),
+    ],
   };
 }
 

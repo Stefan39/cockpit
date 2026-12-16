@@ -164,6 +164,11 @@ export interface Ereignis {
  */
 const KENNUNG = /^[A-Za-z0-9_-]{1,40}$/;
 
+/** Ob `wert` eine Kennung ist (Regel des Protokolls): Buchstaben, Ziffern, `_` und `-`, höchstens 40 Zeichen. */
+export function istKennung(wert: string): boolean {
+  return KENNUNG.test(wert);
+}
+
 function abgewiesen(grund: string): never {
   // Die Meldung nennt nie den abgewiesenen Wert: sie landet in Logs.
   throw new Error(`Protokoll: Eintrag abgewiesen (${grund})`);

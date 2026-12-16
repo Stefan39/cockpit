@@ -16,7 +16,7 @@ import { wiederherstellungPruefen } from '../src/auth/entsperrung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
-import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -82,6 +82,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
 
   beforeEach(async () => {
     gesendet.length = 0;
+    await ereignisseAbraeumen(pool);
     await pool.query(`DELETE FROM cockpit."user" WHERE id LIKE 'ziel-%'`);
     await ziel('ziel-admin', 'betriebs_admin');
     await ziel('ziel-mitarbeiter', 'betrieb_mitarbeiter');
