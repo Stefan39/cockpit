@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { apiTokenAnlegen, apiTokenWiderrufen } from '../src/intern/token-speicher.js';
 import type { ApiScope } from '../src/intern/token.js';
 import { buildApp } from '../src/server/app.js';
-import { einfuegenScheitern } from './hilfen.js';
+import { einfuegenScheitern, ereignisseAbraeumen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -481,6 +481,21 @@ describe.skipIf(!datenbankUrl)('POST /intern/befund (echte Datenbank)', () => {
 
       expect(antwort.statusCode).toBe(201);
       expect(await gespeichert()).toEqual(COCKPIT_ZIEL);
+    });
+
+    it('löst update-verfuegbar nur beim Wechsel des Cockpit-Ziels aus, nie für ein Modul', async () => {
+      const { token } = await zugang();
+      await ereignisseAbraeumen(pool);
+      const ziele = async (): Promise<unknown[]> => (await pool.query('SELECT daten FROM cockpit.ereignis WHERE schluessel = $1 ORDER BY id', ['kern.update-verfuegbar'])).rows.map((zeile) => zeile.daten);
+
+      await melden({ token, koerper: { ...COCKPIT, update: COCKPIT_ZIEL } });
+      await melden({ token, koerper: { ...COCKPIT, update: COCKPIT_ZIEL } });
+      expect(await ziele()).toEqual([{ ziel: 'ab'.repeat(6) }]);
+      await melden({ token, koerper: { ...COCKPIT, update: { ...COCKPIT_ZIEL, ziel: `sha256:${'cd'.repeat(32)}` } } });
+      expect(await ziele()).toHaveLength(2);
+      await melden({ token, koerper: { ...MODUL, update: MODUL_ZIEL } });
+      await melden({ token, koerper: COCKPIT });
+      expect(await ziele()).toHaveLength(2);
     });
 
     it('speichert das Ziel eines Moduls; ohne Version und ohne Hinweis genügt Art, Ziel und Seit', async () => {

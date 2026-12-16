@@ -1,0 +1,91 @@
+# Ereignisse auslösen und speichern
+
+[Zurück zum Handbuch](../README.md) · [Modul-Manifest](../../modul-manifest.md)
+
+Der Kern speichert jedes Ereignis, das er auslöst, und stellt es zu: Sicherheitsereignisse per Mail (fest), dazu über die
+**Regeln** der Instanz an Kanäle (Mail, Slack, Telegram) und über die **persönlichen Wege** der Konten per Mail oder Push. Dieser
+Stand (Etappe 2b) löst nur die sechs Ereignisse des Kerns aus; Module lösen Ereignisse **ab Etappe 3** aus, sobald es eine
+Kern-API dafür gibt. Die Seiten dazu: [Kanäle und Regeln](../admin/kanaele.md), [Mein Konto](../benutzer/mein-konto.md).
+
+## Die sechs Ereignisse des Kerns
+
+| Schlüssel | Schwere | Ausgelöst von | Mail an |
+| --- | --- | --- | --- |
+| `kern.anmeldung-neu` | sicherheit | abgeschlossene Anmeldung (beide Faktoren), nie bei einer Sitzungserneuerung | das Konto |
+| `kern.betreuer-neu` | sicherheit | eingelöste Einladung einer weiteren Betreuer-Person | alle Betriebs-Admins |
+| `kern.faktor-geaendert` | sicherheit | Passkey oder Authenticator-App hinzugefügt oder entfernt, neue Ersatzcodes | das Konto |
+| `kern.admin-vertretung` | sicherheit | Vertretung erteilt oder beendet (`aktion`), Aktionen der Vertretung (`einladung`, `zuruecksetzen`, `email`), Zugang eines Betriebs-Admins wiederhergestellt (`wiederherstellung`) | erteilt und beendet: die Person und alle Betriebs-Admins; sonst alle Betriebs-Admins |
+| `kern.update-verfuegbar` | info | Befund der Versions-Wache mit neuem Cockpit-Ziel, nur beim Wechsel des Ziels | niemand (nur Regeln und Wege) |
+| `kern.freigabe-offen` | achtung | Meldung des Runners, die die Zahl offener Freigaben der Pipeline erhöht | niemand (nur Regeln und Wege) |
+
+Die beiden letzten verlangen das Recht `technik_sehen` (`recht` in der Ereignisart): ein Konto ohne das Recht sieht sie unter „Mein Konto" nicht und bekommt sie auf keinem persönlichen Weg.
+
+„Neue Person in der Betreuung" geht nur an die Betriebs-Admins: die Person hat die Einladung eben selbst eingelöst. Ohne
+Mailversand (kein SMTP) werden Sicherheitsereignisse nur gespeichert und in der Glocke gezeigt.
+
+## Tabellen (Migrationen 0068 und 0069)
+
+- `cockpit.ereignis`: `schluessel` (`<modul>.<kennung>`), `schwere`, `betrifft` (Konto, optional), `daten` (JSON-Objekt),
+  `ausgeloest_am`. Nur anhängbar, nie gelöscht.
+- `cockpit.ereignis_zustellung`: je Weg und Ziel eine Zeile mit `zustand` (`offen`, `zugestellt`, `fehlgeschlagen`),
+  `versuche`, `naechster_versuch_am` und `letzter_fehler`. Nur diese vier Spalten sind änderbar, `zugestellt` ist endgültig.
+  Bei `weg = 'mail'` und `'push'` ist `ziel` die **Konto-ID** (die Adresse wird erst bei der Zustellung gelesen), bei `weg = 'kanal'`
+  die Nummer des Kanals. `versuche` sinkt nie, `fehlgeschlagen` ist endgültig; ein Ereignis legt je (Weg, Ziel) höchstens eine Zeile an.
+- `cockpit.ereignis_kanal` (nicht `kanal`: das ist der Chat): `art` (`mail`, `slack`, `telegram`), `name`, `ziel` (Adresse oder
+  Chat-ID), `geheimnis` (verschlüsselt, siehe [Geheimnisse](../betreuer/geheimnisse.md)); nie gelöscht, nur als entfernt markiert.
+- `cockpit.ereignis_regel` (Ereignisart × Kanal, `aktiv`) und `cockpit.konto_weg` (Konto × Ereignisart × `mail`/`push`, `aktiv`):
+  nur anhängbar, die jüngste Zeile je Paar gilt.
+
+## Auslösen
+
+```ts
+import { ereignisAusloesen } from './ereignisse/ausloesen.js';
+const id = await ereignisAusloesen(pool, { schluessel: 'kern.faktor-geaendert', betrifft: kontoId, daten: { art: 'totp_entfernt' } }, katalog);
+```
+
+- Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde: unbekannter Schlüssel (nicht im Katalog), ungültige
+  Daten oder ein Fehler der Datenbank (steht im Log). Die Funktion wirft nie.
+- `daten` hält nur Kennungen (Buchstaben, Ziffern, `_`, `-`, höchstens 40 Zeichen), Zahlen und Wahrheitswerte, nie Freitext,
+  Adressen oder Geheimnisse; Zeitpunkte als Epoch-Sekunden. Es ist dieselbe Regel wie im Protokoll (`istKennung`).
+- Ereignis und Zustellungen entstehen in **einer** Anweisung, also ganz oder gar nicht.
+- Zustellungen entstehen beim Auslösen aus den Regeln und Wegen, nicht später: je Regel (jüngste Zeile je Ereignisart und Kanal,
+  Kanal nicht entfernt) eine Zeile `kanal`; je eingeschaltetem Weg eines Kontos, das das Ereignis sehen darf (`recht`, Modul sichtbar,
+  Sicherheitsereignisse nur das eigene), eine Zeile `mail` oder `push`. Die Mail eines Sicherheitsereignisses an das betroffene Konto ist
+  fest und kein Weg. Option `mail: false` (kein SMTP) legt keine Mail-Zeilen und keine Zeilen für Mail-Kanäle an.
+- Im Kern lösen die Stellen über `kernEreignisMelden` aus (`src/ereignisse/melden.ts`): speichern, Zustellungen anlegen und die
+  Mail eines Sicherheitsereignisses sofort versuchen; alles andere stellt der Takt zu. Wiederherstellungslinks und Token-Mails der
+  Adressänderung bleiben direkte Mails und tauchen in keiner dieser Tabellen auf.
+
+## Zustellung (`src/ereignisse/zustellung.ts`)
+
+Zwei Auslöser, eine Logik: der sofortige Versuch nach dem Auslösen (`ereignisZustellen`, nur die Sicherheitsmail dieses Ereignisses) und der
+Takt alle 30 Sekunden (`zustellungLaufen`, alles Fällige). Der Text kommt bei Sicherheitsmails aus den Daten des Ereignisses
+(`ereignis-mail.ts`, Namen maskiert), sonst ist er für alle Wege derselbe: der Name des Ereignisses, ein fester Satz je Schwere und ein Link
+(`/sicherheit` bzw. `/benachrichtigungen`), nie Fachdaten. Der Push trägt nur den Namen.
+
+**Eine Zeile, ein Zusteller.** Beide Auslöser beanspruchen ihre Zeilen vorher atomar (`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`):
+`versuche` steigt, `naechster_versuch_am` wird auf jetzt + 120 Sekunden gesetzt (die Frist, in der die Zeile dem Beanspruchenden gehört). Den Ausgang
+hält ein `UPDATE … WHERE zustand = 'offen' AND versuche = <beanspruchter Versuch>` fest. Zwei Läufer liefern eine Zeile also nie doppelt aus; bricht ein
+Prozess mitten im Versuch ab, nimmt nach der Frist ein anderer die Zeile (mindestens einmal, nie öfter als `ZUSTELL_VERSUCHE`). Zeilen, die ihre
+Versuche verbraucht haben und deren Frist verstrichen ist, werden `fehlgeschlagen` (`abgebrochen`).
+
+| Ausgang | Zeile danach |
+| --- | --- |
+| Versand gelungen | `zugestellt` |
+| Endgültiger Fehler: `kein-ziel` (Konto weg), `kanal-geloescht`, `kein-schluessel`, `nicht-sichtbar`, `kein-inhalt`, `push-aus`, `kein-geraet`, `kein-versand`, Slack/Telegram `401`, `403`, `404` | `fehlgeschlagen`, der Code |
+| Vorläufiger Fehler (`versand-fehler`, `push-fehler`, `zeitlimit`, `slack-500` …), Versuch 1 | `offen`, nächster Versuch in 1 Minute |
+| Vorläufiger Fehler, Versuch 2 | `offen`, nächster Versuch in 5 Minuten |
+| Vorläufiger Fehler, Versuch 3 (`ZUSTELL_VERSUCHE`) | `fehlgeschlagen`, der Code |
+
+`letzter_fehler` ist ein kurzer Code (die Datenbank erlaubt nur `[a-z0-9-]{1,40}`): Art plus HTTP-Status oder ein fester Name, nie ein Text des
+Transports, nie eine URL, ein Token oder eine Adresse. Beim Telegram-Token, der in der Adresse steht, fängt `kanaele.ts` jeden Fehler ab und
+wirft einen `ZustellFehler`, dessen Meldung der Code ist und der keine `cause` trägt. Eine gescheiterte Zustellung macht die Handlung nie
+rückgängig, und ein Kanal, der ausfällt, hält die anderen nicht auf. Die Sichtbarkeit einer persönlichen Zustellung wird bei der Zustellung noch einmal
+geprüft (`nicht-sichtbar`).
+
+## Glocke
+
+Sicherheitsereignisse des **eigenen** Kontos (`betrifft`) stehen in der Glocke unter den Meldungen (Quelle `kern`, Herkunft
+„Sicherheit"): neue Anmeldung, geänderter Faktor, Vertretung erteilt oder beendet. Ungelesen heißt neuer als der Lesestand der
+Meldungen (`posteingang_stand`, Quelle `meldungen`); „Alle als gelesen" und die Seite Meldungen rücken ihn vor. In der Ansicht
+als Rolle wird nichts geschrieben. `update-verfuegbar` und `freigabe-offen` stehen nicht in der Glocke.

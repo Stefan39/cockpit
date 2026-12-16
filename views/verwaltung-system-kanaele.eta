@@ -1,0 +1,109 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Kanäle (COPI-259, E7/E8): wohin das Cockpit Ereignisse meldet. Angaben: `pfad`, `mail` (`eingerichtet`:
+  SMTP gesetzt), `tresorDa` (COCKPIT_SCHLUESSEL gesetzt: ohne ihn sind Slack und Telegram nicht wählbar), `arten` (`wert`, `name`,
+  `gesperrt`), `kanaele` (`id`, `artName`, `name`, `ziel`, `geheimnisHinterlegt`), `regeln` (`kanaele` mit `id`, `name`; `zeilen`
+  mit `schluessel`, `name`, `zellen` mit `kanalId`, `an`), `meldung` (`art`, `text`; der Erfolg oder Fehler der letzten Aktion),
+  `eingabe` (`art`, `name`, `ziel` eines abgewiesenen Formulars; das Geheimnis kommt nie zurück). Alles wird escaped.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<% if (it.meldung) { %>
+<%~ include('partials/hinweis', { art: it.meldung.art, text: it.meldung.text }) %>
+<% } %>
+<section class="seiten-abschnitt" aria-labelledby="smtp-titel">
+  <h2 id="smtp-titel">Mail (SMTP)</h2>
+  <% if (it.mail.eingerichtet) { %>
+  <p class="bereich-satz">Das Cockpit verschickt Mail über den SMTP-Zugang der Instanz. Er wird bei der Installation gesetzt und lässt sich hier nicht ändern.</p>
+  <form method="post" action="<%= it.pfad %>/testmail">
+    <%~ include('partials/knopf', { text: 'Testmail an mich senden', art: 'sekundaer' }) %>
+  </form>
+  <% } else { %>
+  <p class="bereich-satz">Mailversand ist auf dieser Instanz nicht eingerichtet. Der SMTP-Zugang wird bei der Installation gesetzt (SMTP_HOST und SMTP_FROM). Ohne ihn gibt es keine Mails und keine Mail-Kanäle; Ereignisse werden gespeichert und in der Glocke gezeigt.</p>
+  <% } %>
+</section>
+<section class="seiten-abschnitt" aria-labelledby="kanaele-titel">
+  <h2 id="kanaele-titel">Kanäle</h2>
+  <p class="bereich-satz">Ein Kanal ist ein Ziel für Meldungen der Instanz: ein Postfach, ein Slack-Kanal oder ein Telegram-Chat. Jede Meldung nennt das Ereignis und führt mit einem Link ins Cockpit, ohne Fachdaten.</p>
+  <% if (it.kanaele.length === 0) { %>
+  <p class="agent-leer">Noch kein Kanal angelegt.</p>
+  <% } else { %>
+  <ul class="konten">
+    <% for (const kanal of it.kanaele) { %>
+    <li class="konto" id="kanal-<%= kanal.id %>">
+      <div class="konto-kopf">
+        <h3 class="agent-name"><%= kanal.name %></h3>
+        <span class="plakette plakette-grau"><%= kanal.artName %></span>
+      </div>
+      <dl class="werte">
+        <% if (kanal.ziel) { %><div><dt><%= kanal.zielName %></dt><dd><%= kanal.ziel %></dd></div><% } %>
+        <% if (kanal.geheimnisHinterlegt) { %><div><dt>Geheimnis</dt><dd>hinterlegt</dd></div><% } %>
+      </dl>
+      <div class="flex items-center gap-2">
+        <form method="post" action="<%= it.pfad %>/<%= kanal.id %>/test">
+          <button type="submit" class="knopf knopf-sekundaer">Testnachricht senden<span class="sr-only">: <%= kanal.name %></span></button>
+        </form>
+        <form method="post" action="<%= it.pfad %>/<%= kanal.id %>/entfernen">
+          <button type="submit" class="knopf knopf-sekundaer">Entfernen<span class="sr-only">: <%= kanal.name %></span></button>
+        </form>
+      </div>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+</section>
+<section class="seiten-abschnitt" aria-labelledby="kanal-neu-titel">
+  <h2 id="kanal-neu-titel">Kanal anlegen</h2>
+  <% if (!it.tresorDa) { %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Slack und Telegram brauchen den Schlüssel der Instanz (COCKPIT_SCHLUESSEL), mit dem das Cockpit Webhook und Token verschlüsselt. Er ist hier nicht gesetzt, deshalb sind beide ausgegraut. Ein Mail-Kanal geht trotzdem.' }) %>
+  <% } %>
+  <form method="post" action="<%= it.pfad %>" class="formular">
+    <div class="feld">
+      <label for="kanal-art">Art</label>
+      <select class="eingabe" id="kanal-art" name="art" required>
+        <% for (const art of it.arten) { %>
+        <option value="<%= art.wert %>"<% if (art.gesperrt) { %> disabled<% } %><% if (it.eingabe && it.eingabe.art === art.wert) { %> selected<% } %>><%= art.name %></option>
+        <% } %>
+      </select>
+    </div>
+    <%~ include('partials/feld', { id: 'kanal-name', name: 'name', label: 'Name', wert: it.eingabe ? it.eingabe.name : undefined, minlength: 1, maxlength: 60, autocomplete: 'off', hilfe: 'So heißt der Kanal in der Liste und in den Regeln, etwa „Team-Postfach“.' }) %>
+    <%~ include('partials/feld', { id: 'kanal-ziel', name: 'ziel', label: 'Adresse oder Chat-ID', wert: it.eingabe ? it.eingabe.ziel : undefined, maxlength: 200, autocomplete: 'off', pflicht: false, hilfe: 'Mail: die Adresse des Postfachs. Telegram: die Chat-ID. Bei Slack leer lassen.' }) %>
+    <%~ include('partials/feld', { id: 'kanal-geheimnis', name: 'geheimnis', typ: 'password', label: 'Geheimnis', maxlength: 400, autocomplete: 'off', pflicht: false, hilfe: 'Slack: die Webhook-Adresse. Telegram: das Token des Bots. Bei Mail leer lassen. Es wird verschlüsselt gespeichert und danach nie wieder angezeigt.' }) %>
+    <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Kanal anlegen' }) %></div>
+  </form>
+</section>
+<section class="seiten-abschnitt" aria-labelledby="regeln-titel">
+  <h2 id="regeln-titel">Regeln</h2>
+  <p class="bereich-satz">Setzen Sie einen Haken, wenn ein Kanal ein Ereignis bekommen soll. Meldungen an Einzelne stellen Sie unter „Mein Konto“ ein.</p>
+  <% if (it.regeln.kanaele.length === 0) { %>
+  <p class="agent-leer">Legen Sie zuerst einen Kanal an.</p>
+  <% } else { %>
+  <form method="post" action="<%= it.pfad %>/regeln" class="formular">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-left">
+            <th scope="col">Ereignis</th>
+            <% for (const kanal of it.regeln.kanaele) { %><th scope="col"><%= kanal.name %></th><% } %>
+          </tr>
+        </thead>
+        <tbody>
+          <% for (const zeile of it.regeln.zeilen) { %>
+          <tr>
+            <th scope="row" class="text-left font-normal"><%= zeile.name %></th>
+            <% for (const zelle of zeile.zellen) { %>
+            <td>
+              <input type="checkbox" id="regel-<%= zeile.schluessel %>-<%= zelle.kanalId %>" name="regel" value="<%= zeile.schluessel %>|<%= zelle.kanalId %>"<% if (zelle.an) { %> checked<% } %> />
+              <label for="regel-<%= zeile.schluessel %>-<%= zelle.kanalId %>" class="sr-only"><%= zeile.name %> an <%= zelle.kanalName %></label>
+            </td>
+            <% } %>
+          </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+    <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Regeln speichern' }) %></div>
+  </form>
+  <% } %>
+</section>
+</div>

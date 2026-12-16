@@ -20,6 +20,8 @@
 import type pg from 'pg';
 import { hatRecht, type Zugang } from '../auth/berechtigung.js';
 import { absenderText, zeitText } from '../chat/ansicht.js';
+import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
+import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
 import { nachrichtenMitStand } from '../chat/nachricht-speicher.js';
 import { inHauptnavigation } from '../module/block.js';
 import type { Meldung } from '../module/liste-detail.js';
@@ -137,7 +139,19 @@ async function meldungenLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string,
   const bis = await standSichern(pool, benutzerId, QUELLE_MELDUNGEN, jetzt);
   const lesen = hatRecht(zugang, 'rohbefunde_sehen') ? betreuerMeldungenLesen : kundenMeldungenLesen;
   const zeilen = await lesen(pool, { art: undefined, suche: undefined, anzahl: MELDUNGEN_FENSTER });
-  return zeilen.map((zeile) => ({
+  // Die Sicherheitsereignisse des eigenen Kontos (E9) stehen unter den Meldungen, mit demselben Lesestand.
+  const sicherheit = (await glockenEreignisseLesen(pool, benutzerId, MELDUNGEN_FENSTER)).map(
+    (ereignis): Benachrichtigung => ({
+      art: 'meldung',
+      quelle: 'kern',
+      modul: undefined,
+      titel: glockenTitel(ereignis.schluessel, ereignis.daten),
+      zeit: ereignis.ausgeloestAm,
+      ungelesen: ereignis.ausgeloestAm.getTime() > bis.getTime(),
+      href: GLOCKE_ZIEL,
+    }),
+  );
+  const meldungen = zeilen.map((zeile): Benachrichtigung => ({
     art: 'meldung',
     quelle: 'kern',
     modul: undefined,
@@ -147,6 +161,7 @@ async function meldungenLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string,
     ungelesen: zeile.status !== 'gruen' && zeile.gemeldetAm.getTime() > bis.getTime(),
     href: '/meldungen',
   }));
+  return [...sicherheit, ...meldungen];
 }
 
 async function postfaecherLesen(

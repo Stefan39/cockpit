@@ -37,7 +37,12 @@ import { registriereVorschauRouten } from './routes/vorschau.js';
 import { registriereVorschauSperre } from './vorschau-sperre.js';
 import { vorschauGeheimnisAbleiten, zugangLesenMitVorschau } from '../auth/vorschau.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
-import { registerEinstellungenRoute } from './routes/einstellungen.js';
+import { kontoSenden, registerEinstellungenRoute } from './routes/einstellungen.js';
+import { registriereKontoWegeRoute } from './routes/konto-wege.js';
+import { registriereVerwaltungKanaeleRouten } from './routes/verwaltung-kanaele.js';
+import { registriereEinrichtungRouten } from './routes/einrichtung.js';
+import type { Senden } from '../ereignisse/kanaele.js';
+import type { Tresor } from '../geheimnisse/tresor.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
 import { registerMehrRoute } from './routes/mehr.js';
 import { registerVerwaltungRoutes } from './routes/verwaltung.js';
@@ -150,6 +155,10 @@ export interface AppAbhaengigkeiten {
   readonly push?: PushKonfiguration;
   /** Nur für Tests: statt `web-push` an einen Fake-Push-Dienst. */
   readonly pushVersender?: Versender;
+  /** Der Schlüssel für Geheimnisse der Kanäle (COPI-259, `COCKPIT_SCHLUESSEL`); ohne ihn sind Slack und Telegram nicht wählbar. */
+  readonly tresor?: Tresor;
+  /** Nur für Tests: statt `fetch` für Slack und Telegram (Testnachrichten der Seite Kanäle). */
+  readonly senden?: Senden;
   /**
    * Takt des Posteingang-Push (COPI-116) in Millisekunden. Ohne Angabe eine Minute — außer in Tests: dort läuft er nur,
    * wenn ein Test ihn ausdrücklich setzt; sonst prüfen die Tests den einzelnen Lauf direkt.
@@ -227,7 +236,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -295,6 +304,7 @@ export function buildApp(
 
   const jetzt = abhaengigkeiten.jetzt ?? (() => new Date());
   const betreiberInstanz = env.betreiberInstanz === true;
+  app.decorate('betreiberInstanz', betreiberInstanz);
   // Ein Verteiler neuer Nachrichten je Prozess (COPI-55): Chat-Seite und Agenten-API melden, SSE und Push hören zu.
   const chatTageslimit = abhaengigkeiten.chatTageslimit ?? TAGESLIMIT_STANDARD;
   const chatEreignisse =
@@ -342,6 +352,7 @@ export function buildApp(
     symbole,
     ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}),
     ...(abhaengigkeiten.push ? { pushOeffentlich: abhaengigkeiten.push.oeffentlich } : {}),
+    ...(abhaengigkeiten.versand ? { mailMoeglich: true } : {}),
     ...(pool ? { pool } : {}),
     ...(zugangLesen ? { zugangLesen } : {}),
   };
@@ -370,6 +381,11 @@ export function buildApp(
     // Die Gruppen der Seitennavigation (COPI-259): Verwaltung → Navigation.
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
+    // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
+    registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
+    // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
+    registriereEinrichtungRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', domain: env.cockpitDomain, koordinatorDa: abhaengigkeiten.koordinator !== undefined, versand: abhaengigkeiten.versand });
+    registriereKontoWegeRoute(app, { pool, zugangLesen, moeglich: { mail: abhaengigkeiten.versand !== undefined, push: abhaengigkeiten.push !== undefined }, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
     // Die Übersicht „Benachrichtigungen“ (COPI-259): alles, was die Glocke kennt.
@@ -474,13 +490,13 @@ export function buildApp(
     registriereAuthEndpunkte(app, auth);
     if (pool) {
       const { versand, basisUrl } = abhaengigkeiten;
-      registriereZweiFaktorRouten(app, { auth, pool, passkeyAngeboten: basisUrl !== undefined });
+      registriereZweiFaktorRouten(app, { auth, pool, passkeyAngeboten: basisUrl !== undefined, ...(versand ? { versand } : {}) });
       // Der Passkey braucht die feste Basis-URL (rpID und Herkunft, ADR 13.3): ohne sie
       // keine Route, lieber keine als eine mit geratener Herkunft.
       if (basisUrl !== undefined) {
-        registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt });
+        registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt, ...(versand ? { versand } : {}) });
       }
-      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}) });
+      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.
       registriereSicherheitRouten(app, {
         auth,

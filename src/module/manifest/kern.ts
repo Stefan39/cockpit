@@ -56,7 +56,7 @@ export const KERN_MANIFEST: KernManifest = {
     { kennung: 'betreuer-neu', name: 'Neuer Betreuer', schwere: 'sicherheit' },
     { kennung: 'faktor-geaendert', name: 'Faktor geändert', schwere: 'sicherheit' },
     { kennung: 'admin-vertretung', name: 'Admin-Vertretung erteilt', schwere: 'sicherheit' },
-    { kennung: 'update-verfuegbar', name: 'Update verfügbar', schwere: 'info' },
-    { kennung: 'freigabe-offen', name: 'Freigabe wartet', schwere: 'achtung' },
+    { kennung: 'update-verfuegbar', name: 'Update verfügbar', schwere: 'info', recht: 'technik_sehen' },
+    { kennung: 'freigabe-offen', name: 'Freigabe wartet', schwere: 'achtung', recht: 'technik_sehen' },
   ],
 };

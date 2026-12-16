@@ -34,3 +34,5 @@ für Stefan bzw. wer die Betreuung der Instanz übernimmt, nicht der des
 Betriebs-Admins beim Kunden. Scheitert die Vergabe der Rolle, wird das eben
 angelegte Konto wieder zurückgenommen, und der Erststart lässt sich mit einem
 Neustart (neues Token) wiederholen.
+
+Hat der Betreuer den zweiten Faktor eingerichtet, führt das Cockpit ihn zum [Ersteinrichtungs-Assistenten](ersteinrichtung.md), solange die Pflichtschritte (Domain und SMTP-Testmail) offen sind. Bestehende Instanzen gelten nach dem Umstieg auf 2.0 als eingerichtet.

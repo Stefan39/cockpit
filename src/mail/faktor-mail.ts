@@ -12,18 +12,23 @@ import type { MailInhalt } from './einladung-mail.js';
 import { mailBauen } from './mail-bauen.js';
 
 export type FaktorAenderung =
-  | { readonly art: 'passkey_hinzugefuegt'; readonly name: string }
-  | { readonly art: 'passkey_entfernt'; readonly name: string }
+  | { readonly art: 'passkey_hinzugefuegt'; readonly name?: string }
+  | { readonly art: 'passkey_entfernt'; readonly name?: string }
   | { readonly art: 'totp_hinzugefuegt' }
   | { readonly art: 'totp_entfernt' }
   | { readonly art: 'ersatzcodes_erneuert' };
 
+/** Der Gerätename in Anführungszeichen, wenn bekannt (aus einem Ereignis fehlt er: Freitext gehört nicht in dessen Daten). */
+function benannt(name: string | undefined): string {
+  return name === undefined ? '' : ` („${name}“)`;
+}
+
 function was(aenderung: FaktorAenderung): { readonly betreff: string; readonly satz: string } {
   switch (aenderung.art) {
     case 'passkey_hinzugefuegt':
-      return { betreff: 'Neuer Passkey für Ihren Cockpit-Zugang', satz: `ein neuer Passkey hinzugefügt („${aenderung.name}“). Mit ihm lässt sich der zweite Faktor bei der Anmeldung bestätigen.` };
+      return { betreff: 'Neuer Passkey für Ihren Cockpit-Zugang', satz: `ein neuer Passkey hinzugefügt${benannt(aenderung.name)}. Mit ihm lässt sich der zweite Faktor bei der Anmeldung bestätigen.` };
     case 'passkey_entfernt':
-      return { betreff: 'Passkey aus Ihrem Cockpit-Zugang entfernt', satz: `der Passkey „${aenderung.name}“ entfernt. Mit ihm ist keine Anmeldung mehr möglich.` };
+      return { betreff: 'Passkey aus Ihrem Cockpit-Zugang entfernt', satz: `${aenderung.name === undefined ? 'ein Passkey' : `der Passkey „${aenderung.name}“`} entfernt. Mit ihm ist keine Anmeldung mehr möglich.` };
     case 'totp_hinzugefuegt':
       return { betreff: 'Authenticator-App für Ihren Cockpit-Zugang eingerichtet', satz: 'eine Authenticator-App als zweiter Faktor eingerichtet.' };
     case 'totp_entfernt':

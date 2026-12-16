@@ -113,7 +113,7 @@ async function main(): Promise<void> {
 
   const app = buildApp(
     // Die Versionszeile (COPI-84) zeigt sonst nur eine im Image gebackene Version; hier die aus `package.json`.
-    { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen(), authSecret: VORSCHAU_GEHEIMNIS },
+    { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen(), authSecret: VORSCHAU_GEHEIMNIS, ...(process.env.COCKPIT_DOMAIN ? { cockpitDomain: process.env.COCKPIT_DOMAIN } : {}) },
     {
       pool,
       sitzungLesen: MIT_ZWEITEM_FAKTOR,

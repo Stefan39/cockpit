@@ -6,6 +6,7 @@
  *     `betreuer_zugriff_freigeben`): Benutzer, Einladen, Betreuung. Die Betreuung hat dort nur auf der Betreiber-Instanz etwas
  *     (COPI-259, F1/F2); sonst hat sie unter System „Betriebs-Admins" (Recht `betriebs_admins_betreuen`).
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).
+ *   * Kanäle und Regeln für Ereignisse: `verwaltung-kanaele.ts` (`erscheinungsbild_aendern`).
  *   * `GET /verwaltung/system/updates` — Versionen, Freigabemodus, Update-Antrag (wer im Bereich System etwas darf).
  *   * `GET /verwaltung/betrieb/betreuung` — der Betreuer-Zugriff auf Fachmodule (`betreuer_zugriff_freigeben` ändert, der
  *     der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz sieht und setzt sie).
@@ -46,6 +47,7 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/erscheinungsbild', 'Erscheinungsbild', 'stift', aenderer),
     ...eintrag('/verwaltung/system/navigation', 'Navigation', 'menue', aenderer),
     ...eintrag('/verwaltung/system/dashboards', 'Dashboards', 'haus', aenderer),
+    ...eintrag('/verwaltung/system/kanaele', 'Kanäle', 'glocke', aenderer),
     ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
     ...eintrag('/module', 'Module', 'module', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),

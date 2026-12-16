@@ -1,13 +1,16 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Mein Konto (COPI-259; zuvor die Einstellungen): Anmeldung & Sicherheit (Link `/sicherheit`), Benachrichtigungen (Push) und
-  Darstellung (Dark Mode). Angaben: `ansicht` (optional), `sicherheit` (optional), `push`; die Felder erklären die Partials unter
+  Darstellung (Dark Mode). Angaben: `ansicht` (optional), `sicherheit` (optional), `push`, `wege` (optional: Meldungen an Sie); die Felder erklären die Partials unter
   `partials/einstellungen/`.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht }) %>
 <%~ include('partials/einstellungen/sicherheit', { sicherheit: it.sicherheit }) %>
 <%~ include('partials/einstellungen/benachrichtigungen', { push: it.push }) %>
+<% if (it.wege) { %>
+<%~ include('partials/einstellungen/wege', { wege: it.wege }) %>
+<% } %>
 <section class="einstellungen-abschnitt" aria-labelledby="darstellung-titel">
   <div class="abschnitt-kopf">
     <h2 id="darstellung-titel">Darstellung</h2>

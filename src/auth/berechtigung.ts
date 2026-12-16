@@ -346,7 +346,7 @@ export interface ZugangsZustand {
  * Quelle (`cockpit.zweiter_faktor_aktiv`, COPI-25), nicht aus der Sitzung.
  */
 export async function zugangsZustandLesen(
-  pool: pg.Pool,
+  pool: Pick<pg.Pool, 'query'>,
   benutzerId: string,
   jetzt: Date = new Date(),
 ): Promise<ZugangsZustand> {

@@ -80,6 +80,7 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_WARTUNGSFENSTER` | optional, `di 07-09` (Standard: Kundeninstanzen behalten den Dienstag 07:00–09:00) oder `jederzeit` (automatische Image-Updates ohne Fenster und ohne Tagesgrenze, nur wo Stefan es für die Instanz entschieden hat, COPI-235). Jeder andere Wert verhindert den Start, auch einer mit Leerzeichen am Rand. Der Dienstblock in `docker/compose.fragment.yaml` reicht die Variable nicht von selbst an den Container weiter: Wer `jederzeit` will, ergänzt `COCKPIT_WARTUNGSFENSTER: "${COCKPIT_WARTUNGSFENSTER}"` im `environment`-Block der lokalen `compose.yaml`, sonst gilt weiter der Dienstag |
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | Web Push: `docker compose run --rm cockpit node dist/cli/index.js vapid-erzeugen`, je Instanz eigen, ins Zugangsdatenblatt. Beide oder keins. Ein neues Paar entwertet alle Abos |
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
+| `COCKPIT_SCHLUESSEL` | optional, 32 Byte base64 (`openssl rand -base64 32`): Schlüssel für die Geheimnisse der Kanäle (Slack, Telegram); ohne ihn sind beide nicht wählbar |
 
 Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit zwar, registriert die Einladungsroute aber nicht — der
 Betriebs-Admin käme dann nicht an seinen Zugang.
@@ -159,6 +160,7 @@ und gibt ein neues Token aus. Gespeichert wird nur sein Hash — ein fertiges Pa
 Der Zugang, der so entsteht, ist der **Betreuer** (Stefan), nicht der des Betriebs-Admins. Direkt danach verlangt
 das Cockpit einen zweiten Faktor (Passkey oder TOTP). Das Token gehört wie das Datenbankpasswort ins
 Zugangsdatenblatt. Der Betriebs-Admin bekommt seinen Zugang später per Einladung, die drei Stunden gilt.
+Nach dem zweiten Faktor öffnet sich der [Ersteinrichtungs-Assistent](handbuch/betreuer/ersteinrichtung.md): Er bestätigt die Domain und prüft den Mailversand mit einer Testmail.
 
 ## 7. Prüfungen
 

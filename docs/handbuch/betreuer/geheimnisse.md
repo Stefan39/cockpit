@@ -38,3 +38,23 @@ verraten). Der Log der Anwendung unterscheidet: bei einem falschen Code steht `A
 aus, über den Passwort und zweiter Faktor neu eingerichtet werden. Ein Passkey-Konto braucht das nicht. Wer in der
 Entwicklung `.cockpit-dev-secret` löscht oder `BETTER_AUTH_SECRET` neu setzt, wechselt das Geheimnis. Eine Rotation in Produktion
 ist nicht vorgesehen; ein Wechsel dort hätte dieselben Folgen für alle TOTP-Konten.
+
+### Schlüssel für Kanal-Geheimnisse (COPI-259)
+
+`COCKPIT_SCHLUESSEL` ist der Schlüssel, mit dem das Cockpit die Geheimnisse der Benachrichtigungskanäle (Slack-Webhook, Telegram-Token) in der Datenbank
+verschlüsselt (AES-256-GCM, `src/geheimnisse/tresor.ts`). Er ist **32 Zufallsbyte als base64**:
+
+```sh
+openssl rand -base64 32
+```
+
+| Zustand | Folge |
+| --- | --- |
+| nicht gesetzt | kein Tresor: Slack und Telegram sind unter „Kanäle“ ausgegraut; vorhandene Kanäle schlagen mit `kein-schluessel` fehl, Mail-Kanäle gehen |
+| in falscher Form (kein base64, nicht 32 Byte) | das Cockpit **startet nicht** und sagt auf stderr, was erwartet wird; der Wert steht nie in der Meldung |
+| gesetzt | Geheimnisse werden beim Anlegen verschlüsselt (frischer IV je Geheimnis, erstes Byte = Version 1) und nur für den Versand entschlüsselt |
+
+Das Geheimnis eines Kanals steht nie in einem Log, nie im HTML (das Feld bleibt leer, die Liste sagt „hinterlegt“) und nie in `letzter_fehler`. Beim Telegram-Token, das in der
+Adresse des Aufrufs steht, wird jede Fehlermeldung des Transports verworfen. **Der Schlüssel gehört wie das Auth-Geheimnis in die Konfiguration der Instanz, nicht ins Repo.**
+Ein anderer Schlüssel als beim Anlegen macht die vorhandenen Geheimnisse unlesbar (Zustellung `kein-schluessel`); dann legen Sie die Kanäle neu an. Eine Rotation ist nicht
+vorgesehen.

@@ -2,10 +2,11 @@
 
 [Zurück zum Handbuch](../README.md)
 
-**Mein Konto** (`/konto`) steht unten in der Seitennavigation und ist für jedes angemeldete Konto da. Es ist der frühere persönliche Teil der Einstellungen (COPI-259): die Seite hat drei Abschnitte.
+**Mein Konto** (`/konto`) steht unten in der Seitennavigation und ist für jedes angemeldete Konto da. Es ist der frühere persönliche Teil der Einstellungen (COPI-259): die Seite hat vier Abschnitte.
 
 - **Anmeldung & Sicherheit:** eine Zusammenfassung Ihrer zweiten Faktoren mit dem Weg zu `/sicherheit` (unten).
 - **Benachrichtigungen:** ob Push auf diesem Gerät geht, die Geräte mit Benachrichtigungen und der Test-Push (siehe [Installierbare App](app.md)).
+- **Meldungen an Sie:** bei welchem Ereignis Sie eine Mail oder einen Push bekommen (unten).
 - **Darstellung:** Hell, Dunkel oder „Wie System“ (COPI-259). Ihre Wahl gilt für Ihr Konto auf jedem Gerät, auch ohne Cookie. „Wie System“ folgt dem jeweiligen Gerät und geht dem Standard vor, den die Instanz setzt (Verwaltung → Erscheinungsbild). Wählen Sie nichts, gilt dieser Standard. Die Anmeldeseite kennt Ihr Konto noch nicht und folgt dem Gerät.
 
 Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht unter [Verwaltung](../admin/verwaltung.md). Die alte Adresse `/einstellungen` leitet hierher.
@@ -13,6 +14,19 @@ Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht un
 ![Mein Konto im hellen Modus](../bilder/konto-darstellung-hell.png)
 
 ![Mein Konto im dunklen Modus](../bilder/konto-darstellung-dunkel.png)
+
+### Meldungen an Sie
+
+![Mein Konto mit Meldungen an Sie](../bilder/benutzer-konto-wege-desktop.png)
+
+Je Ereignis, das Sie im Cockpit sehen dürfen, wählen Sie zwei Wege: **Mail an mich** und **Push**. **Speichern** übernimmt die Auswahl.
+
+- Es erscheint nur, was Sie sehen dürfen: ein Konto ohne das Recht „Technik sehen“ findet „Update verfügbar“ und „Freigabe offen“ hier nicht. Sicherheitsereignisse stehen nur da, wenn sie Ihr eigenes Konto betreffen können.
+- **Sicherheitsmails sind fest.** Bei „Neue Anmeldung“ und „Faktor geändert“ steht bei „Mail an mich“ **immer**: diese Mail an Ihr Konto lässt sich nicht abschalten. Push dazu können Sie wählen.
+- „Mail an mich“ wirkt nur, wenn die Instanz Mailversand hat; „Push“ nur, wenn Push eingerichtet ist und Sie ein Gerät unter „Benachrichtigungen“ angemeldet haben. Sonst zeigt die Zeile einen Strich.
+- Die Nachricht nennt das Ereignis und führt ins Cockpit, ohne Fachdaten. Verlieren Sie das Recht, ein Ereignis zu sehen, kommt auch nichts mehr dazu an. Eine Admin-Vertretung erweitert Ihre Meldungen nicht: sie zählt für die Auswahl nicht mit, es gilt nur, was Ihr eigenes Konto sehen darf.
+
+Welche Ereignisse zusätzlich an Postfächer, Slack oder Telegram gehen, stellt der Betriebs-Admin unter [Kanäle und Regeln](../admin/kanaele.md) ein.
 
 ### Zweite Faktoren verwalten (`/sicherheit`)
 

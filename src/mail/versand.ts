@@ -63,6 +63,11 @@ export function smtpAusEnv(env: CockpitEnv): SmtpEinstellungen | undefined {
   };
 }
 
+/** Zeitgrenzen des SMTP-Transports (Verbindung, Begrüßung, Stille auf dem Socket). */
+export const SMTP_VERBINDUNG_MS = 10_000;
+export const SMTP_BEGRUESSUNG_MS = 10_000;
+export const SMTP_SOCKET_MS = 20_000;
+
 /**
  * Baut den SMTP-Transport. Port 465 spricht TLS von Anfang an, 587/25
  * verhandeln über STARTTLS — `requireTLS` erzwingt dabei die Aufwertung,
@@ -75,6 +80,10 @@ export function smtpTransportBauen(einstellungen: SmtpEinstellungen): Transporte
     port: einstellungen.port,
     secure: sicher,
     requireTLS: !sicher,
+    // Ohne Zeitgrenzen hielte ein hängender SMTP-Server jeden Versuch ewig offen.
+    connectionTimeout: SMTP_VERBINDUNG_MS,
+    greetingTimeout: SMTP_BEGRUESSUNG_MS,
+    socketTimeout: SMTP_SOCKET_MS,
     ...(einstellungen.user && einstellungen.pass
       ? { auth: { user: einstellungen.user, pass: einstellungen.pass } }
       : {}),

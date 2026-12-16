@@ -15,8 +15,9 @@ import type { Rolle } from '../src/auth/berechtigung.js';
 import { wiederherstellungPruefen } from '../src/auth/entsperrung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { buildApp } from '../src/server/app.js';
-import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -82,6 +83,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
 
   beforeEach(async () => {
     gesendet.length = 0;
+    await ereignisseAbraeumen(pool);
     await pool.query(`DELETE FROM cockpit."user" WHERE id LIKE 'ziel-%'`);
     await ziel('ziel-admin', 'betriebs_admin');
     await ziel('ziel-mitarbeiter', 'betrieb_mitarbeiter');
@@ -98,7 +100,10 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
   const seite = (wer: Wer, url: string, instanz = app) => instanz.inject({ method: 'GET', url, headers: { cookie: cookies[wer] } });
 
   const senden = (wer: Wer, url: string, felder: Record<string, string> = {}, kopf: Record<string, string> = HERKUNFT, instanz = app) =>
-    instanz.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf, cookie: cookies[wer] }, payload: formular(felder) });
+    instanz.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf, cookie: cookies[wer] }, payload: formular(felder) }).then(async (antwort) => {
+    await zustellungenAbwarten();
+    return antwort;
+    });;
 
   async function vorbereiten(wer: Wer, zielId: string, instanz = app) {
     const antwort = await senden(wer, `${SEITE}/${zielId}/zuruecksetzen`, {}, HERKUNFT, instanz);

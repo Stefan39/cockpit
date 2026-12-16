@@ -3,10 +3,15 @@
   Die Übersicht, seit COPI-259 das Start-Dashboard: oben die Statuskarte (COPI-37, `status`) und die Kacheln der Wachen
   (`sicht`, `kacheln`; beide fehlen, wenn das Dashboard das Widget „Server-Zustand" zeigt), darunter „Zu tun"
   (COPI-122, `zuTun`), dann das Start-Dashboard als Raster (`bereich` aus `dashboardBereich`; ohne Sitzung samt zweitem
-  Faktor oder ohne Datenbank fehlt es). Was früher fest hier stand, sind jetzt Widgets.
+  Faktor oder ohne Datenbank fehlt es) und, für die Betreuung bei offener Ersteinrichtung, ein Hinweis darauf (`einrichtungOffen`). Was früher fest hier stand, sind jetzt Widgets.
 */%>
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, stand: it.stand, aktualisieren: 60 }) %>
 <div class="dashboard">
+  <% if (it.einrichtungOffen) { %>
+  <div class="hinweis hinweis-info">
+    <p>Die Ersteinrichtung ist noch nicht abgeschlossen. <a href="/einrichtung" class="abschnitt-link">Einrichtung abschließen</a></p>
+  </div>
+  <% } %>
   <% if (it.status) { %>
   <%~ include('partials/status-karte', { status: it.status, aktion: true }) %>
   <% } %>

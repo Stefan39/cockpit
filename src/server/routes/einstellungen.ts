@@ -21,6 +21,7 @@ import type { CockpitAuth } from '../../auth/konfiguration.js';
 import { faktorenLesen } from '../../auth/faktoren.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { darstellungLesen } from '../darstellung-speicher.js';
+import { wegeAbschnitt, WEGE_HINWEISE } from './konto-wege.js';
 
 /** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
@@ -43,6 +44,8 @@ export interface EinstellungenAbhaengigkeiten {
   readonly auth?: CockpitAuth;
   /** Das Wartungsfenster der automatischen Image-Updates (COPI-235); ohne Angabe der Standard. */
   readonly wartungsfenster?: Wartungsfenster;
+  /** Es gibt Mailversand (COPI-259): nur dann wirkt „Mail an mich" unter „Meldungen an Sie". */
+  readonly mailMoeglich?: boolean;
 }
 
 /**
@@ -357,12 +360,17 @@ export async function kontoSenden(
   app: FastifyInstance,
   reply: FastifyReply,
   zugang: Zugang | undefined,
-  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'pushOeffentlich' | 'auth'>,
-  rueckmeldung: { readonly pushHinweis?: string; readonly pushFehler?: string } = {},
+  abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'pushOeffentlich' | 'auth' | 'mailMoeglich'>,
+  rueckmeldung: { readonly pushHinweis?: string; readonly pushFehler?: string; readonly wegeHinweis?: string; readonly wegeFehler?: string } = {},
+  status = 200,
 ): Promise<void> {
   const push = await pushAbschnitt(zugang, abhaengigkeiten, rueckmeldung.pushHinweis, rueckmeldung.pushFehler);
   const sicherheit = await sicherheitAbschnitt(zugang, abhaengigkeiten);
-  await seiteSenden(app, reply, 'konto.eta', { titel: 'Mein Konto', nav: navigationFuerZugang('konto', zugang, KONTO_PFAD), ansicht: ansichtVon(zugang), push, sicherheit }, 200);
+  const wege =
+    abhaengigkeiten.pool === undefined
+      ? undefined
+      : await wegeAbschnitt(abhaengigkeiten.pool, zugang, { mail: abhaengigkeiten.mailMoeglich === true, push: abhaengigkeiten.pushOeffentlich !== undefined }, { hinweis: rueckmeldung.wegeHinweis, fehler: rueckmeldung.wegeFehler });
+  await seiteSenden(app, reply, 'konto.eta', { titel: 'Mein Konto', nav: navigationFuerZugang('konto', zugang, KONTO_PFAD), ansicht: ansichtVon(zugang), push, sicherheit, wege }, status);
 }
 
 const festerText = (tabelle: Readonly<Record<string, string>>, wert: unknown): string | undefined => (typeof wert === 'string' && Object.hasOwn(tabelle, wert) ? tabelle[wert] : undefined);
@@ -388,14 +396,16 @@ export function registerEinstellungenRoute(app: FastifyInstance, abhaengigkeiten
   // E6: die Einstellungen sind auf Verwaltung und Mein Konto verteilt; die Adresse bleibt für alte Lesezeichen.
   app.get(EINSTELLUNGEN_PFAD, (_request, reply) => reply.redirect(KONTO_PFAD, 303));
 
-  app.get<{ Querystring: { push?: unknown } }>(KONTO_PFAD, async (request, reply) => {
+  app.get<{ Querystring: { push?: unknown; wege?: unknown } }>(KONTO_PFAD, async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
     const push = request.query.push;
     const pushHinweis = festerText(PUSH_HINWEISE, push);
     const pushFehler = push === 'test-fehler' ? PUSH_TEST_FEHLER : undefined;
+    const wegeHinweis = festerText(WEGE_HINWEISE, request.query.wege);
     await kontoSenden(app, reply, zugang, abhaengigkeiten, {
       ...(pushHinweis === undefined ? {} : { pushHinweis }),
       ...(pushFehler === undefined ? {} : { pushFehler }),
+      ...(wegeHinweis === undefined ? {} : { wegeHinweis }),
     });
   });
 }

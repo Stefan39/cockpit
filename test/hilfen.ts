@@ -210,6 +210,10 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
       await client.query(`DELETE FROM cockpit.${tabelle}`);
     }
     // Admin-Vertretungen (COPI-259, E5) und weitere Betreuer-Personen: ihre Zeilen verweisen auf Konten.
+    await ereignisseAbraeumen(client);
+    await kanaeleAbraeumen(client);
+    // Erledigte Schritte der Ersteinrichtung (COPI-259, Migration 0070) verweisen auf das Konto.
+    await client.query('DELETE FROM cockpit.einrichtung_schritt');
     await client.query('DELETE FROM cockpit.admin_vertretung');
     await client.query('DELETE FROM cockpit.betreuer_person');
     await client.query('DELETE FROM cockpit.konto_darstellung');
@@ -491,6 +495,19 @@ export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, ar
      VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', true, now())`,
     [kennung, JSON.stringify(geprueft.block), manifest, text, pruefsummeBerechnen(text)],
   );
+}
+
+/** Räumt die Ereignisse ab (COPI-259, Migration 0068): erst die Zustellungen, dann die Ereignisse, die auf Konten verweisen. */
+export async function ereignisseAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<void> {
+  await db.query('DELETE FROM cockpit.ereignis_zustellung');
+  await db.query('DELETE FROM cockpit.ereignis');
+}
+
+/** Räumt die Kanäle der Instanz ab (COPI-259, Migration 0069): erst Wege und Regeln, dann die Kanäle, die auf Konten verweisen. */
+export async function kanaeleAbraeumen(db: Pick<pg.Pool, 'query'>): Promise<void> {
+  for (const tabelle of ['konto_weg', 'ereignis_regel', 'ereignis_kanal']) {
+    await db.query(`DELETE FROM cockpit.${tabelle}`);
+  }
 }
 
 /** Räumt die Dashboards ab (COPI-259, Migration 0063): Startwahlen, Widgets, Freigaben, dann die Dashboards selbst. */

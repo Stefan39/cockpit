@@ -1,0 +1,77 @@
+/**
+ * Die sechs Ereignisse des Kerns (COPI-259, F4): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
+ * Katalog selbst (Name, Schwere) steht im Kern-Manifest (`module/manifest/kern.ts`); hier steht, was daraus folgt.
+ *
+ * Module lösen Ereignisse erst ab Etappe 3 aus, sobald es eine Kern-API dafür gibt.
+ */
+import { KERN_MANIFEST } from '../module/manifest/kern.js';
+import type { EreignisArt } from '../module/manifest/registry.js';
+
+export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'update-verfuegbar' | 'freigabe-offen';
+
+export type KernSchluessel = `kern.${KernEreignis}`;
+
+/** Die Ereignisarten des Kerns, wie `ereignisArten` sie ohne Module liefert: der Katalog für `ereignisAusloesen`. */
+export const KERN_KATALOG: readonly EreignisArt[] = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: `kern.${e.kennung}`, modul: 'kern', name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) }));
+
+/** Was `kern.admin-vertretung` meldet (Feld `aktion`): die Vertretung selbst, Aktionen der Vertretung, Zugang eines Betriebs-Admins. */
+export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung'] as const;
+export type VertretungsAktion = (typeof VERTRETUNG_AKTIONEN)[number];
+
+export function vertretungsAktion(wert: unknown): VertretungsAktion | undefined {
+  return VERTRETUNG_AKTIONEN.find((aktion) => aktion === wert);
+}
+
+/** Wer die Sicherheitsmail eines Ereignisses bekommt (E9): das betroffene Konto, alle Betriebs-Admins, beide oder niemand. */
+export interface MailEmpfaenger {
+  readonly betrifft: boolean;
+  readonly admins: boolean;
+}
+
+const NIEMAND: MailEmpfaenger = { betrifft: false, admins: false };
+
+/**
+ * Die Empfänger der Mail. Ein Konto erfährt von sich selbst (neue Anmeldung, geänderter Faktor, erteilte oder beendete
+ * Vertretung); die Betriebs-Admins erfahren von der Betreuung (neue Person, Vertretung und ihre Aktionen, Wiederherstellung
+ * eines Betriebs-Admin-Zugangs). Die Mail „neue Person in der Betreuung" richtet sich an die Betriebs-Admins; die Person selbst
+ * hat die Einladung eben eingelöst und bekommt keine.
+ */
+export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): MailEmpfaenger {
+  switch (schluessel) {
+    case 'kern.anmeldung-neu':
+    case 'kern.faktor-geaendert':
+      return { betrifft: true, admins: false };
+    case 'kern.betreuer-neu':
+      return { betrifft: false, admins: true };
+    case 'kern.admin-vertretung': {
+      const selbst = daten.aktion === 'erteilt' || daten.aktion === 'beendet';
+      return { betrifft: selbst, admins: true };
+    }
+    default:
+      return NIEMAND;
+  }
+}
+
+/** Die Ereignisse, die die Glocke dem betroffenen Konto zeigt (Quelle `kern`, unter Meldungen): nur Sicherheitsereignisse. */
+export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung'];
+
+/** Der Satz in der Glocke: der Name des Ereignisses, ohne Fachdaten (bei der Vertretung: erteilt oder beendet). */
+export function glockenTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string {
+  if (schluessel === 'kern.admin-vertretung' && daten.aktion === 'beendet') {
+    return 'Admin-Vertretung beendet';
+  }
+  return KERN_KATALOG.find((art) => art.schluessel === schluessel)?.name ?? 'Sicherheitshinweis';
+}
+
+/** Wohin ein Sicherheitsereignis in der Glocke führt: die Seite „Anmeldung & Sicherheit" (`SICHERHEIT_PFAD`). */
+export const GLOCKE_ZIEL = '/sicherheit';
+
+/**
+ * Wen ein Sicherheitsereignis als Konto betreffen kann (Liste unter „Mein Konto"): jedes Konto (`alle`) oder nur eine Betreuer-
+ * Person. Ohne Eintrag betrifft es nie das eigene Konto: „Neuer Betreuer" geht nur an die Betriebs-Admins.
+ */
+export const SICHERHEIT_BETROFFENE: Readonly<Record<string, 'alle' | 'betreuer'>> = {
+  'kern.anmeldung-neu': 'alle',
+  'kern.faktor-geaendert': 'alle',
+  'kern.admin-vertretung': 'betreuer',
+};

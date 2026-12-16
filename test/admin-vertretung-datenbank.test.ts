@@ -17,6 +17,7 @@ import { zugangLesenMitEigenenRollen } from '../src/auth/eigene-rollen-speicher.
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { modulZugriffErlaubt, type SichtbaresModul } from '../src/module/sichtbarkeit.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { buildApp } from '../src/server/app.js';
 import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -79,7 +80,10 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
 
   const seite = (wer: Wer, url: string) => app.inject({ method: 'GET', url, headers: { cookie: cookies[wer] } });
   const senden = (wer: Wer, url: string, felder: Record<string, string> = {}, kopf: Record<string, string> = HERKUNFT) =>
-    app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf, cookie: cookies[wer] }, payload: formular(felder) });
+    app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf, cookie: cookies[wer] }, payload: formular(felder) }).then(async (antwort) => {
+      await zustellungenAbwarten();
+      return antwort;
+    });
 
   const erteilen = (an: Wer, bis: Date, von: Wer = 'admin', zeitpunkt: Date = jetzt()) => vertretungErteilen(pool, { an: ids[an], bis, von: ids[von] }, zeitpunkt);
 

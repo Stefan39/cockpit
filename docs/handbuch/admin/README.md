@@ -32,7 +32,7 @@ Für den Betriebs-Admin einer Instanz.
 
 ## Benachrichtigungskanäle
 
-Folgt mit Cockpit 2.0.
+- [Kanäle und Regeln](kanaele.md)
 
 ## Module installieren
 

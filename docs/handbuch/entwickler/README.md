@@ -22,6 +22,10 @@ Folgt mit Cockpit 2.0.
 - [Agenten-API (Vertrag)](../../agenten-api.md)
 - [Agenten-API (Umsetzung)](agenten-api.md)
 
+## Ereignisse
+
+- [Ereignisse auslösen und speichern](ereignisse.md)
+
 ## Erweiterungen
 
 - [Erweiterungen im Cockpit-Kern](../../erweiterungen.md)

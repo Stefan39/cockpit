@@ -16,6 +16,9 @@
  * würde ihn umgehen: das geht nur auf `/sicherheit` (COPI-94), nach einer frischen
  * Bestätigung durch den vorhandenen Faktor.
  */
+import { nachFaktorZiel } from '../../einrichtung/speicher.js';
+import { kernEreignisMelden } from '../../ereignisse/melden.js';
+import type { Mailversand } from '../../mail/versand.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -40,6 +43,8 @@ export interface PasskeyAbhaengigkeiten {
   /** Die feste Basis-URL: aus ihr kommen rpID und erwartete Herkunft. */
   readonly basisUrl: string;
   readonly jetzt: () => Date;
+  /** Für die Mail zum ersten Faktor (E9). Ohne Mailversand wird nur gespeichert. */
+  readonly versand?: Mailversand;
 }
 
 interface PasswortFormular {
@@ -58,7 +63,7 @@ export function registrierePasskeyRoutes(
   app: FastifyInstance,
   abhaengigkeiten: PasskeyAbhaengigkeiten,
 ): void {
-  const { auth, pool, basisUrl, jetzt } = abhaengigkeiten;
+  const { auth, pool, basisUrl, jetzt, versand } = abhaengigkeiten;
   // Beim Start: eine unbrauchbare Basis-URL soll hier auffallen, nicht beim ersten Passkey.
   const konfiguration = passkeyKonfiguration(basisUrl);
   const skript = passkeySkriptLesen();
@@ -184,9 +189,12 @@ export function registrierePasskeyRoutes(
         return fehlerSeite();
       }
 
+      await kernEreignisMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'passkey_hinzugefuegt' } });
       const html = await app.render('passkey-fertig.eta', {
         titel: 'Passkey eingerichtet',
         ersatzcodes: ergebnis.ersatzcodes,
+        // Ein Betreuer mit offener Einrichtung geht von hier zum Assistenten (COPI-259, E10).
+        weiter: await nachFaktorZiel(pool, sitzung.user.id),
       });
       // Die Seite trägt die Ersatzcodes, die es nur ein einziges Mal gibt.
       reply.header('cache-control', 'no-store');

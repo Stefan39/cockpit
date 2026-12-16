@@ -87,6 +87,10 @@ export const PROTOKOLL_ARTEN = [
   // COPI-259, Migration 0067: eine Admin-Vertretung auf Zeit erteilt oder vorzeitig beendet.
   'admin_vertretung_erteilt',
   'admin_vertretung_beendet',
+  // COPI-259, Migration 0069: ein Kanal der Instanz angelegt oder entfernt, eine Regel (Ereignisart × Kanal) geändert.
+  'kanal_angelegt',
+  'kanal_entfernt',
+  'regel_geaendert',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -137,6 +141,9 @@ const EINZELHEITEN_SCHLUESSEL = [
   'rolle_id',
   // Weitere Betreuer (COPI-259): bis wann die Einladung eine Person zulässt, als Zahl (Epoch-Sekunden).
   'bis',
+  // Kanäle und Regeln (COPI-259): die Nummer des Kanals und der Regelzeile. Name, Ziel und Geheimnis stehen nie im Protokoll.
+  'kanal_id',
+  'regel_id',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];
@@ -163,6 +170,11 @@ export interface Ereignis {
  * (43 Zeichen) aber nicht.
  */
 const KENNUNG = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** Ob `wert` eine Kennung ist (Regel des Protokolls): Buchstaben, Ziffern, `_` und `-`, höchstens 40 Zeichen. */
+export function istKennung(wert: string): boolean {
+  return KENNUNG.test(wert);
+}
 
 function abgewiesen(grund: string): never {
   // Die Meldung nennt nie den abgewiesenen Wert: sie landet in Logs.
