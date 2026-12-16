@@ -176,10 +176,18 @@ describe('erfassungPruefen (Review Focus 3)', () => {
   });
 
   it('lehnt Steuer-, Bidi- und unsichtbare Zeichen in text und langtext ab (gemeinsamer Freitext-Prüfer)', () => {
-    for (const zeichen of ['\t', '\u0007', '‮', '⁦', '​', '﻿']) {
+    for (const zeichen of ['\u0007', '\u202E', '\u2066', '\u200B', '\uFEFF']) {
       expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('titel')]: `a${zeichen}b` })).toMatchObject({ ok: false, fehler: { titel: 'ungueltig' } });
       expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('beschreibung')]: `a${zeichen}b` })).toMatchObject({ ok: false, fehler: { beschreibung: 'ungueltig' } });
     }
+  });
+
+  it('nimmt einen Tabulator im langtext an, im einzeiligen text nicht', () => {
+    expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('beschreibung')]: 'Spalte 1\tSpalte 2\r\nWert\tWert' })).toMatchObject({
+      ok: true,
+      werte: { beschreibung: 'Spalte 1\tSpalte 2\nWert\tWert' },
+    });
+    expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('titel')]: 'a\tb' })).toMatchObject({ ok: false, fehler: { titel: 'ungueltig' } });
   });
 
   it('gibt die Eingabe zurück, damit das Formular sie wieder zeigt (ohne U+0000)', () => {

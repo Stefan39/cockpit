@@ -191,6 +191,11 @@ describe.skipIf(!datenbankUrl)('Begründung und Verlauf (echte Datenbank)', () =
       expect(await begruendungen()).toEqual([]);
     });
 
+    it('speichert eine Begründung mit Tabulatoren (eingefügter Text aus Mail oder Tabelle)', async () => {
+      expect(await entscheiden('passt_nicht', 'Ort\tWien\nPreis\tzu hoch')).toMatchObject({ status: 303 });
+      expect(await begruendungen()).toEqual([{ wert: 'passt_nicht', text: 'Ort\tWien\nPreis\tzu hoch' }]);
+    });
+
     it('speichert bei „möglich" einen angegebenen Text', async () => {
       await entscheiden('interessant', 'Passt zum Profil.');
       expect(await begruendungen()).toEqual([{ wert: 'interessant', text: 'Passt zum Profil.' }]);
@@ -224,8 +229,8 @@ describe.skipIf(!datenbankUrl)('Begründung und Verlauf (echte Datenbank)', () =
     it.each([
       ['U+0000', 'Zu weit\u0000 weg.'],
       ['ein Steuerzeichen', 'Zu weit\u0007 weg.'],
-      ['ein Bidi-Steuerzeichen', 'Zu weit ‮gew uz.'],
-      ['ein unsichtbares Zeichen', 'Zu​ weit weg.'],
+      ['ein Bidi-Steuerzeichen', 'Zu weit \u202Egew uz.'],
+      ['ein unsichtbares Zeichen', 'Zu\u200B weit weg.'],
     ])('weist eine Begründung mit %s ab: 422 statt 500, nichts gespeichert, Eingabe erhalten (ohne U+0000)', async (_name, text) => {
       const marke = await protokollMarke(pool);
 

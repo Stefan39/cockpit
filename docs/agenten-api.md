@@ -751,7 +751,7 @@ curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/js
 | `schluessel` | ja | `<modul>.<kennung>` einer Ereignisart im Manifest eines **aktiven** Moduls; nie `kern.*` |
 | `betrifft` | nein | ID eines bestehenden, nicht gelöschten Kontos (etwa `von.id` einer Erfassung). Dann bekommt nur dieses Konto das Ereignis (Glocke und eigene Wege), solange es das Modul sieht, auch ohne das Recht der Ereignisart; sonst jeder, der das Modul sieht und das Recht der Ereignisart hat |
 | `daten` | nein | höchstens 20 Felder, Namen `[a-z][a-z0-9_]{0,30}`, Werte Kennungen (bis 40 Zeichen, ohne Leerzeichen), Zahlen oder Wahrheitswerte |
-| `daten.titel` | nein | der **einzige Freitext**: 1–120 Zeichen (Leerraum am Rand wird entfernt), eine Zeile, ohne Steuerzeichen, Bidi-Steuerzeichen (U+202A–U+202E, U+2066–U+2069) und unsichtbare Zeichen (U+200B–U+200D, U+FEFF). Die Glocke zeigt „Name der Ereignisart: Titel“, immer maskiert. Kanäle und Push nennen ihn nie. Keine Geheimnisse, keine Rohdaten von Kunden |
+| `daten.titel` | nein | der **einzige Freitext**: 1–120 Zeichen (Leerraum am Rand wird entfernt), eine Zeile, ohne Steuerzeichen (auch ohne Zeilenumbruch und Tabulator), Bidi-Steuerzeichen (U+202A–U+202E, U+2066–U+2069) und unsichtbare Zeichen (U+200B–U+200D, U+FEFF). Die Glocke zeigt „Name der Ereignisart: Titel“, immer maskiert. Kanäle und Push nennen ihn nie. Keine Geheimnisse, keine Rohdaten von Kunden |
 
 Abgelehnt wird mit `422` und einem festen Code; gespeichert ist dann nichts, eine Wiederholung mit derselben Eingabe hilft nicht:
 

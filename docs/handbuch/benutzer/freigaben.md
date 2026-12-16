@@ -30,7 +30,7 @@ Optionen je Stand (`wenn`), dem Entwurf des Agenten zum Kopieren und „Zurückn
 **Begründung und Verlauf** (ab Cockpit 2.1, COPI-260): Verlangt oder erlaubt das Modul bei einer Option eine Begründung
 (`optionen[].begruendung`), steht in der Karte ein Textfeld „Begründung (Pflicht)" bzw. „(freiwillig)"; es gilt für die
 Knöpfe darunter. Ist die Begründung Pflicht und das Feld leer oder nur Leerzeichen, ist sie länger als 2000 Zeichen oder
-enthält sie Steuerzeichen oder unsichtbare Zeichen (etwa aus einer kopierten Vorlage), bleibt die Seite stehen, nennt den
+enthält sie Steuerzeichen oder unsichtbare Zeichen (Zeilenumbrüche und Tabulatoren sind erlaubt), bleibt die Seite stehen, nennt den
 Grund und behält Ihren Text; gespeichert wird nichts, Sie wählen den Knopf noch einmal. Die Begründung steht nicht im
 Protokoll. Unter der Karte zeigt der **Verlauf der Entscheidungen** die bisherigen Entscheidungen der Zeile (die jüngsten
 100), die neueste oben, auch zurückgenommene (mit „Zurückgenommen von …") samt Begründung.
@@ -54,7 +54,7 @@ Nach dem Absenden kehren Sie zur Modulseite zurück. Ihr Eintrag steht dort im K
 der Agent des Moduls ihn übernommen hat — dann erscheint er als gewöhnliche Zeile in der Liste. Im Kasten sehen Sie nur
 Ihre eigenen Einträge. Ändern oder löschen lässt sich ein erfasster Eintrag im Cockpit nicht.
 
-Fehlt ein Pflichtfeld, ist ein Text zu lang, enthält er Steuerzeichen oder unsichtbare Zeichen oder passt ein Wert nicht, bleibt das Formular mit einem Hinweis am Feld und
+Fehlt ein Pflichtfeld, ist ein Text zu lang, enthält er Steuerzeichen oder unsichtbare Zeichen (im längeren Text sind Zeilenumbrüche und Tabulatoren erlaubt) oder passt ein Wert nicht, bleibt das Formular mit einem Hinweis am Feld und
 Ihren Eingaben stehen; gespeichert wird nichts. War die Seite zu lange offen, senden Sie das Formular noch einmal ab.
 
 Ein **Betriebs-Admin** sieht im Kasten zusätzlich die noch nicht übernommenen Einträge der anderen und kann jeden offenen

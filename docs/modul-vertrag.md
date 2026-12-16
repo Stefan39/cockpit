@@ -343,7 +343,7 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
   unveränderlich, nie löschen), in derselben Transaktion wie die Entscheidung. Der Text steht **nicht** im Protokoll
   (`einzelheiten` kennt nur Kennungen). Die Karte hat ein gemeinsames Feld für alle Optionen mit `begruendung`; der Server
   prüft Pflicht, Länge und Zeichen gegen die tatsächlich gewählte Option aus dem Block, nicht gegen das Formular. Fehlt der
-  Text, ist er zu lang oder enthält er Steuerzeichen außer dem Zeilenumbruch, Bidi-Steuerzeichen (U+202A–U+202E,
+  Text, ist er zu lang oder enthält er Steuerzeichen außer Zeilenumbruch und Tabulator, Bidi-Steuerzeichen (U+202A–U+202E,
   U+2066–U+2069) oder unsichtbare Zeichen (U+200B–U+200D, U+FEFF), antwortet er mit `422` und derselben Seite samt Hinweis
   und erhaltener Eingabe; gespeichert wird nichts.
   Hat sich der Stand inzwischen geändert, wird auch die Begründung nicht gespeichert.
@@ -396,8 +396,8 @@ Agent noch nicht übernommen hat. Ab Cockpit 2.1.
   Zeichenketten, nur die deklarierten Felder. Kein Bearbeiten, kein Löschen. Im Protokoll stehen nur die Nummern
   (`erfassung_angelegt`, `erfassung_uebernommen`, `erfassung_verworfen`), nie ein Feldwert.
 - **Der Server prüft beim Absenden jede Regel erneut:** ein Feld, das der Block nicht kennt, ein leeres Pflichtfeld, eine zu
-  lange Eingabe, ein Wert außerhalb der Auswahl oder ein unzulässiges Zeichen (Steuerzeichen außer dem Zeilenumbruch im
-  `langtext`, Bidi-Steuerzeichen, unsichtbare Zeichen; dieselbe Regel wie bei der Begründung) lassen die ganze Erfassung scheitern — `422`,
+  lange Eingabe, ein Wert außerhalb der Auswahl oder ein unzulässiges Zeichen (Steuerzeichen außer Zeilenumbruch und Tabulator im
+  `langtext` — im einzeiligen `text` auch diese beiden —, Bidi-Steuerzeichen, unsichtbare Zeichen; dieselbe Regel wie bei der Begründung) lassen die ganze Erfassung scheitern — `422`,
   dieselbe Seite mit Hinweis und erhaltener Eingabe, gespeichert wird nichts. Das Formular trägt eine signierte
   Bestätigung (an Konto und Modul gebunden) und braucht eine belegte Herkunft (sonst `403`); es geht ohne Skript.
 - **Übernahme:** Der Agent liest die offenen Erfassungen (`GET /intern/vorgaenge/erfassungen`, Recht `vorgang_lesen`),
