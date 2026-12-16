@@ -147,7 +147,7 @@ export function darfBetreuung(zugang: Zugang | undefined): zugang is Zugang {
 
 /**
  * Der Abschnitt Betreuer-Zugriff (COPI-134): je aktives Fachmodul die Stufe, die der Kunde dem Betreuer freigegeben hat.
- * Der Betriebs-Admin (Recht `betreuer_zugriff_freigeben`) ändert sie, der Betreuer sieht nur den Stand — was er sehen
+ * Der Betriebs-Admin (Recht `betreuer_zugriff_freigeben`) ändert sie; der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz sieht und setzt sie — was er sehen
  * darf, entscheidet der Kunde. Für den Mitarbeiter und ohne Datenbank kein Abschnitt. Technische Module (`art: betrieb`)
  * stehen nicht darin: die sieht der Betreuer immer.
  */

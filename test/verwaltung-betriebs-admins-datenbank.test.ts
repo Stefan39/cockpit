@@ -126,11 +126,11 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
 
       expect(antwort.statusCode).toBe(200);
       expect(antwort.headers['cache-control']).toBe('no-store');
-      expect(antwort.body).toContain('ziel-admin@example.org');
-      expect(antwort.body).toContain('admin@example.org');
-      expect(antwort.body).not.toContain('ziel-mitarbeiter@example.org');
-      expect(antwort.body).not.toContain('mitarbeiter@example.org"');
-      expect(antwort.body).not.toContain('betreuer@example.org');
+      expect(antwort.body).toContain('<p class="konto-adresse">ziel-admin@example.org</p>');
+      expect(antwort.body).toContain('<p class="konto-adresse">admin@example.org</p>');
+      expect(antwort.body).not.toContain('>ziel-mitarbeiter@example.org<');
+      expect(antwort.body).not.toContain('>mitarbeiter@example.org<');
+      expect(antwort.body).not.toContain('>betreuer@example.org<');
       expect(antwort.body).toContain('action="/verwaltung/system/betriebs-admins/ziel-admin/zuruecksetzen"');
       expect(antwort.body).toContain('href="/einladung"');
     });

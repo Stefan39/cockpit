@@ -18,7 +18,7 @@ Moduls sieht, legt der Betriebs-Admin fest** — je Modul, Standard „kein Zugr
   er nicht betreuen. Für sie gibt es keine Stufe. Ein **Fachmodul** (Standard, `art: fach`) muss in `rollen` mindestens
   eine Kundenrolle nennen, sonst lehnt das Einspielen es ab — `betreuer` in `rollen` gilt für Fachmodule nicht mehr.
 - **Wer setzt:** der Betriebs-Admin unter Verwaltung → Betrieb und Daten → Betreuung (`/verwaltung/betrieb/betreuung`, `POST /einstellungen/betreuer-zugriff`,
-  Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer sieht dort nur den Stand: das Recht ist das
+  Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer eines Kunden sieht die Seite nicht (COPI-259, F1); auf der Betreiber-Instanz sieht und setzt er sie. Das Recht ist das
   einzige, das er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`). Auf der
   Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`, Stefans eigene) hat der Betreuer das Recht und setzt die Stufe selbst;
   das Server-Kommando `modul-freigabe` ist mit COPI-259 entfallen (frühere Einträge stehen weiter als `konsole` im Protokoll).

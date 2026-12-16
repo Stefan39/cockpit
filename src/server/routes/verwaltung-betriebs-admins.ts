@@ -9,7 +9,7 @@
  *
  * Es gilt dieselbe Kette wie bei `/benutzer/:id/…` (`benutzer-bearbeiten.ts`): Herkunft, frische Anmeldung (höchstens 15
  * Minuten), signierte Bestätigung (`auth/bestaetigung.ts`), Prüfung an der gesperrten Zeile, Speicher
- * `faktorZuruecksetzen` mit Protokoll `zugang_wiederhergestellt` (Akteur = Betreuer). Zusätzlich geht eine Sicherheitsmail an
+ * `faktorZuruecksetzen` mit Protokoll `konto_entsperrt` (Akteur = Betreuer; `zugang_wiederhergestellt` schreibt erst das Einlösen des Links). Zusätzlich geht eine Sicherheitsmail an
  * alle Betriebs-Admins. Ohne das Recht `betriebs_admins_betreuen`, zu einem unbekannten Konto und zu jedem Konto, das kein
  * Betriebs-Admin ist (Mitarbeiter, Betreuer, das eigene), antwortet jede Route mit derselben neutralen 404.
  */

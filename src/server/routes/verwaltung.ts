@@ -8,7 +8,7 @@
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).
  *   * `GET /verwaltung/system/updates` — Versionen, Freigabemodus, Update-Antrag (wer im Bereich System etwas darf).
  *   * `GET /verwaltung/betrieb/betreuung` — der Betreuer-Zugriff auf Fachmodule (`betreuer_zugriff_freigeben` ändert, der
- *     Betreuer sieht den Stand).
+ *     der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz sieht und setzt sie).
  *
  * Die Rechte sind die der früheren Abschnitte der Einstellungen (E5); wer sie nicht hat, bekommt die neutrale 404. Das
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.

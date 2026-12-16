@@ -373,7 +373,7 @@ export function buildApp(
     });
     // Web Push (COPI-59): die Routen immer (ohne VAPID-Paar die neutrale 404), die Zustellung nur mit Paar.
     const zustellung = abhaengigkeiten.push
-      ? { pool, konfiguration: abhaengigkeiten.push, versender: abhaengigkeiten.pushVersender ?? WEB_PUSH, log: app.log }
+      ? { pool, konfiguration: abhaengigkeiten.push, versender: abhaengigkeiten.pushVersender ?? WEB_PUSH, log: app.log, betreiberInstanz }
       : undefined;
     registrierePushRouten(app, { pool, zugangLesen, eingerichtet: zustellung !== undefined, ...(zustellung ? { zustellung } : {}) });
     if (zustellung) {
