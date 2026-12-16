@@ -65,15 +65,14 @@ export function modulEingriffErlaubt(zugang: Zugang | undefined, modul: Sichtbar
 
 /**
  * Gibt es in diesen (schon sichtbaren) Modulen Freigaben, die der Zugang erledigen kann — die Spalte „Freigaben" in „Zu tun"?
- * Ein Modul mit `antwort_freigeben` oder mit Aufgaben (`entscheidung.aufgabe`); verlangt die Entscheidung ein Modulrecht
- * (COPI-260), nur mit diesem Recht (dieselbe Regel wie die Aufgaben im Posteingang). Ohne Recht wie bisher.
+ * Dieselbe Regel wie die Freigaben im Posteingang (`modulEingriffErlaubt`): ein Modul mit `antwort_freigeben`, in dem der Zugang
+ * handeln darf, oder mit Aufgaben (`entscheidung.aufgabe`) samt dem Modulrecht der Entscheidung, wenn sie eines verlangt (COPI-260).
+ * Ein Betreuer mit nur lesendem Zugriff (COPI-134) bekommt so auch hier keine Freigabe, die er nicht erledigen kann.
  */
 export function freigabenZuErledigen(zugang: Zugang, module: readonly SichtbaresModul[]): boolean {
-  return module.some((modul) => {
-    if (freigabeErlaubt(modul.block)) {
-      return true;
-    }
-    const recht = modul.block.entscheidung?.recht;
-    return entscheidungAlsAufgabe(modul.block) && (recht === undefined || modulEingriffErlaubt(zugang, modul, recht));
-  });
+  return module.some(
+    (modul) =>
+      (freigabeErlaubt(modul.block) && modulEingriffErlaubt(zugang, modul, undefined)) ||
+      (entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht)),
+  );
 }

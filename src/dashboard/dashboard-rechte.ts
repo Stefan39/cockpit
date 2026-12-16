@@ -18,12 +18,14 @@ import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { dashboardLesen, type Dashboard } from './dashboard-speicher.js';
 
 /**
- * Ein angemeldeter Zugang mit zweitem Faktor in der Rolle — nur, um den Katalog des Zielkreises zu rechnen. Mit den Modulrechten,
- * die die Rolle ohne eigene Rolle hat (COPI-260, F4), aus `stand`: ein Widget mit Modulrecht steht so im Katalog, wenn die Rolle es hat.
+ * Ein angemeldeter Zugang mit zweitem Faktor in der Rolle — nur, um den Katalog des Zielkreises zu rechnen. Mit `stand` (COPI-260)
+ * dazu die Modulrechte, die die Rolle ohne eigene Rolle hat (F4): ein Widget mit Modulrecht steht so im Katalog, wenn die Rolle es hat.
+ * Ohne `stand` (Aufrufform von 2.0, Paket-API) ohne Modulrechte; `hatModulRecht` rechnet dann registryfrei aus der Rolle (nur der
+ * Betriebs-Admin). Der Kern übergibt `stand` immer.
  */
-export function zugangFuerRolle(rolle: Rolle, stand: RegistryStand, betreiberInstanz = false): Zugang {
+export function zugangFuerRolle(rolle: Rolle, betreiberInstanz = false, stand?: RegistryStand): Zugang {
   const zugang: Zugang = { angemeldet: true, zweiterFaktorAktiv: true, rolle, benutzerId: undefined, betreiberInstanz, rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz }) };
-  return { ...zugang, modulRechte: modulRechteBerechnen(zugang, [], stand) };
+  return stand === undefined ? zugang : { ...zugang, modulRechte: modulRechteBerechnen(zugang, [], stand) };
 }
 
 export function darfBearbeiten(zugang: Zugang, dashboard: Dashboard): boolean {
@@ -45,9 +47,9 @@ export async function dashboardZumBearbeiten(db: Abfrager, zugang: Zugang, id: n
 /** Der Katalog des Zielkreises (siehe Kopf). */
 export function bearbeitenKatalog(stand: RegistryStand, zugang: Zugang, dashboard: Dashboard): readonly WidgetEintrag[] {
   if (dashboard.art === 'rolle') {
-    return dashboard.rolle === undefined ? [] : widgetKatalog(stand, zugangFuerRolle(dashboard.rolle, stand, zugang.betreiberInstanz === true));
+    return dashboard.rolle === undefined ? [] : widgetKatalog(stand, zugangFuerRolle(dashboard.rolle, zugang.betreiberInstanz === true, stand));
   }
-  const schnitt = dashboard.geteiltMit.map((rolle) => new Set(widgetKatalog(stand, zugangFuerRolle(rolle, stand, zugang.betreiberInstanz === true)).map((eintrag) => eintrag.schluessel)));
+  const schnitt = dashboard.geteiltMit.map((rolle) => new Set(widgetKatalog(stand, zugangFuerRolle(rolle, zugang.betreiberInstanz === true, stand)).map((eintrag) => eintrag.schluessel)));
   return widgetKatalog(stand, zugang).filter((eintrag) => schnitt.every((erlaubt) => erlaubt.has(eintrag.schluessel)));
 }
 

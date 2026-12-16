@@ -161,7 +161,7 @@ describe('Rollen-Dashboards', () => {
 
   it('der Katalog des Betreuer-Dashboards enthält Widgets mit den Modulrechten, die F4 ihm gibt', () => {
     expect(katalog('betreuer')).toContain('technik.ideen');
-    expect(zugangFuerRolle('betreuer', STAND).modulRechte).toEqual(new Set(['technik.ideen_entscheiden']));
+    expect(zugangFuerRolle('betreuer', false, STAND).modulRechte).toEqual(new Set(['technik.ideen_entscheiden']));
   });
 
   it('der Katalog des Mitarbeiter-Dashboards enthält sie nicht, der des Betriebs-Admins schon', () => {
@@ -186,6 +186,16 @@ describe('„Zu tun“: Spalte Freigaben', () => {
   it('ohne Recht an der Aufgabe wie bisher: jedem, der das Modul sieht; ohne Aufgabe niemandem', () => {
     expect(freigabenZuErledigen(mitModulRechten(zugang('betrieb_mitarbeiter')), [mitAufgabe(undefined)])).toBe(true);
     expect(freigabenZuErledigen(mitModulRechten(zugang('betriebs_admin')), [WISSEN])).toBe(false);
+  });
+
+  it('dem Betreuer mit Freigabe „Lesen“ keine, weder Aufgaben noch Antwort-Freigaben (wie der Posteingang)', () => {
+    const lesend = (block: RegistriertesModul['block']): RegistriertesModul => ({ ...WISSEN, betreuerZugriff: 'lesen', block });
+    const antwort = { ...WISSEN.block, eingriffe: ['antwort_freigeben' as const], freigabe: {} as NonNullable<RegistriertesModul['block']['freigabe']> };
+    const betreuer = mitModulRechten(zugang('betreuer'), [], { module: [lesend(WISSEN.block)], fehlerhafte: [] });
+
+    expect(freigabenZuErledigen(betreuer, [lesend(mitAufgabe(undefined).block)])).toBe(false);
+    expect(freigabenZuErledigen(betreuer, [lesend(antwort)])).toBe(false);
+    expect(freigabenZuErledigen(betreuer, [{ ...lesend(antwort), betreuerZugriff: 'entscheiden' }])).toBe(true);
   });
 });
 
