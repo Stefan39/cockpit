@@ -49,6 +49,7 @@ const NACHWEISTABELLEN = [
   'einrichtung_schritt',
   'email_aenderung',
   'entscheidung',
+  'entscheidung_begruendung',
   'ereignis',
   'ereignis_kanal',
   'ereignis_regel',
