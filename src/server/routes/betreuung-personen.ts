@@ -6,7 +6,7 @@
  *   * `POST /verwaltung/system/betreuung/einladen` — nur der Hauptbetreuer, frisch angemeldet: Adresse und optional ein Ablauftag.
  *     Die Einladung gilt wie jede 3 Stunden; der zweite Faktor ist Pflicht (Zugang ohne ihn hat keine Rechte).
  *   * `POST /verwaltung/betrieb/betreuung/personen/:id/sperren` — wer `betreuer_zugriff_freigeben` hat (der Betriebs-Admin, auf der
- *     Betreiber-Instanz der Betreuer): sperrt einen weiteren Betreuer, einmal und dauerhaft. Nie den Hauptbetreuer, nie das eigene Konto.
+ *     Betreiber-Instanz der Hauptbetreuer, M5): sperrt einen weiteren Betreuer, einmal und dauerhaft. Nie den Hauptbetreuer, nie das eigene Konto.
  *   * `POST /verwaltung/system/betreuung/personen/:id/sperren` — dasselbe für den Hauptbetreuer (Review I2): er nimmt einer weiteren
  *     Person den Zugang, auch wenn es noch keinen Betriebs-Admin gibt. Eine Einschränkung, keine Ausweitung.
  *

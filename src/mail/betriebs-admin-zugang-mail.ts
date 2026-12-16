@@ -56,7 +56,7 @@ export async function wiederherstellungsLinkSenden(
 
 /** Was die Seite sagt, wenn der Link nicht hinausging (eine Fassung für die Vertretung und die Betreuung, Review M2). */
 export const LINK_MAIL_FEHLER =
-  'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link ließ sich nicht verschicken. Das Konto hat bis dahin keinen Zugang; die Betreuung stellt ihn über den Server wieder her.';
+  'Der zweite Faktor ist zurückgesetzt, aber die Mail mit dem Link ließ sich nicht verschicken. Bis zu einem neuen Link hat das Konto keinen Zugang; bitte das Zurücksetzen später noch einmal auslösen.';
 
 /** Die Stunden, die ein Wiederherstellungslink gilt, für die Mail und die Seite. */
 export const LINK_GUELTIG_STUNDEN = WIEDERHERSTELLUNG_GUELTIGKEIT_MS / 3_600_000;

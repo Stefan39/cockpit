@@ -6,7 +6,7 @@
  * werden sie noch nirgends. **Keine Rechte-Ausweitung:** wer ein Bündel anlegt oder eine Rolle vergibt, kann nur, was er
  * selbst hat — jedes Recht in seiner Rechtemenge, jedes Modul in dem, was er sehen darf.
  */
-import { modulZugriffErlaubt } from '../module/sichtbarkeit.js';
+import { modulBuendelbar, modulZugriffErlaubt } from '../module/sichtbarkeit.js';
 import type { RegistryStand } from '../module/manifest/registry.js';
 import { hatRecht, NICHT_BUENDELBAR, RECHTE, type Recht, type Zugang } from './berechtigung.js';
 
@@ -72,7 +72,8 @@ export function sichtbareModulKennungen(stand: RegistryStand, zugang: Zugang): R
 export function rechteKatalog(stand: RegistryStand): RechteKatalog {
   return {
     kern: RECHTE.filter((recht) => !NICHT_BUENDELBAR.includes(recht)),
-    module: stand.module.map((modul) => ({
+    // Nur Module, die ein Betriebs-Admin sehen kann (N1): ein anderes taucht nicht auf und gilt beim Speichern als unbekannt (422).
+    module: stand.module.filter(modulBuendelbar).map((modul) => ({
       kennung: modul.kennung,
       name: modul.manifest.name,
       rechte: modul.manifest.rechte.map((recht) => ({ schluessel: `${modul.kennung}.${recht.kennung}`, name: recht.name })),
@@ -104,12 +105,12 @@ export function buendelPruefen(eingabe: { readonly rechte: readonly string[]; re
 }
 
 /**
- * Was von einer Rolle wirkt: Module und Modulrechte eines Moduls, das nicht (mehr) aktiv ist, und Kernrechte jenseits der
+ * Was von einer Rolle wirkt: Module und Modulrechte eines Moduls, das nicht (mehr) aktiv oder nicht bündelbar ist (N1), und Kernrechte jenseits der
  * Bündel-Grenze (`NICHT_BUENDELBAR`, etwa aus einer Rolle von vor der Grenze) gewähren nichts und blockieren deshalb weder das
  * Ändern, Löschen noch Vergeben der Rolle. Beim Speichern fallen sie weg: das Formular zeigt sie nicht.
  */
 export function wirksameRolle<T extends { readonly rechte: readonly string[]; readonly module: readonly string[] }>(rolle: T, stand: RegistryStand): T {
-  const aktiv = new Set(stand.module.map((modul) => modul.kennung));
+  const aktiv = new Set(stand.module.filter(modulBuendelbar).map((modul) => modul.kennung));
   return {
     ...rolle,
     rechte: rolle.rechte.filter((recht) => (istKernRecht(recht) ? !NICHT_BUENDELBAR.includes(recht) : aktiv.has(modulVon(recht)))),

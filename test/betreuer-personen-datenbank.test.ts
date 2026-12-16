@@ -484,6 +484,32 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
         await betreuungZuruecksetzen(pool, ids.haupt, ids.weitere);
       }
     });
+
+    it('löst eine Mitarbeiter-Einladung, die die gesperrte Person als Vertretung verschickt hat, nicht mehr ein (N2)', async () => {
+      const token = (await einladungAnlegen(pool, 'neu-r@example.org', ids.weitere, 'betrieb_mitarbeiter')).token;
+
+      expect((await senden('haupt', `${SYSTEM}/personen/${ids.weitere}/sperren`)).statusCode).toBe(303);
+      const antwort = await einloesen(token);
+
+      expect(antwort.statusCode).toBe(403);
+      expect(antwort.body).toContain('darf sie nicht mehr ausstellen');
+      expect(await kontoDa('neu-r@example.org')).toBe(false);
+    });
+
+    it('löst eine Betreuer-Einladung des bisherigen Hauptbetreuers auch dann nicht ein, wenn er als weitere Person bleibt (N4)', async () => {
+      const token = (await betreuerEinladen(pool, { email: 'neu-s@example.org', gueltigBis: undefined, von: ids.haupt }, jetzt())).token;
+      await betreuerUebergeben(pool, { an: ids.weitere, akteur: 'konsole', bisherigerWirdRolle: 'weitere' });
+      try {
+        expect((await zugangsZustandLesen(pool, ids.haupt)).rolle).toBe('betreuer');
+        const antwort = await einloesen(token);
+
+        expect(antwort.statusCode).toBe(403);
+        expect(antwort.body).toContain('darf sie nicht mehr ausstellen');
+        expect(await kontoDa('neu-s@example.org')).toBe(false);
+      } finally {
+        await betreuungZuruecksetzen(pool, ids.haupt, ids.weitere);
+      }
+    });
   });
 
   describe('Sperren unter Betrieb und Daten', () => {

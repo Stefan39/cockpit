@@ -4,7 +4,7 @@
  *   * `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` — Person und letzter Tag (höchstens 30 Tage voraus).
  *   * `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden` — vorzeitiges Ende.
  *
- * Beides verlangt `betreuer_zugriff_freigeben`: den Betriebs-Admin, auf der Betreiber-Instanz die Betreuung. Wer gerade vertritt,
+ * Beides verlangt `betreuer_zugriff_freigeben`: den Betriebs-Admin, auf der Betreiber-Instanz den Hauptbetreuer (M5). Wer gerade vertritt,
  * hat dieses Recht nicht (`VERTRETUNG_RECHTE`) und erreicht die Routen nicht; die Prüfung auf `vertretungBis` ist die zweite Sicherung.
  * Erteilen und Beenden melden sich per Sicherheitsmail bei der Person und allen Betriebs-Admins. Antwort: 303 auf die Seite.
  */

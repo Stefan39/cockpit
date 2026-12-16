@@ -65,8 +65,10 @@ Ein Bündel enthält:
 
 - **Kernrechte**, höchstens die des Betriebs-Admins und ohne `rohbefunde_sehen` (Rohbefunde gehen nur über den Koordinator
   an Kunden). Rechte der Betreuung wie `technik_sehen`, `update_beantragen` oder `betriebs_admins_betreuen` lassen sich nie
-  bündeln, gleich wer die Rolle anlegt (`NICHT_BUENDELBAR`).
-- **Modul sehen** je Modul: wer die Rolle hat, sieht das Modul auch ohne die Grundrolle im Block des Moduls (Navigation,
+  bündeln, gleich wer die Rolle anlegt (`NICHT_BUENDELBAR`); ebenso wenig `betreuer_zugriff_freigeben`: die Freigabe der
+  Fachdaten für die Betreuung bleibt bei den Betriebs-Admins.
+- **Modul sehen** je Modul, nur für Module, die ein Betriebs-Admin sehen kann (Block nennt `betriebs_admin`); Module nur der
+  Betreuung (Betrieb, Rohbefunde) lassen sich nie bündeln. Wer die Rolle hat, sieht das Modul auch ohne die Grundrolle im Block des Moduls (Navigation,
   Widget-Katalog, Modulseite).
 - **Modulrechte** (`<modul>.<recht>`), die das Manifest deklariert. Sie werden gespeichert und angezeigt; geprüft werden sie
   erst von Modulen, die sie auswerten.
@@ -75,8 +77,8 @@ Ein Bündel enthält:
 Rechtemenge, jedes Modul aus dem, was er sehen darf. Vergeben darf eine Rolle nur, wer alle ihre Rechte und Module selbst
 hat. Verstößt ein Formular dagegen, auch ein manipuliertes, antwortet die Seite mit `422` und schreibt nichts. Eine Rolle
 mit Rechten, die man selbst nicht hat, lässt sich weder ändern noch löschen; das Formular erscheint dann nicht. Was nicht
-(mehr) gewährt werden kann, gewährt nichts und blockiert nichts: Module, die nicht mehr aktiv sind (samt ihren
-Modulrechten), und Kernrechte außerhalb der Obergrenze aus einer älteren Rolle. Die Rolle bleibt dann änderbar, löschbar
+(mehr) gewährt werden kann, gewährt nichts und blockiert nichts: Module, die nicht mehr aktiv oder nicht bündelbar sind
+(samt ihren Modulrechten), und Kernrechte außerhalb der Obergrenze aus einer älteren Rolle. Die Rolle bleibt dann änderbar, löschbar
 und vergebbar; beim nächsten Speichern fällt es weg.
 
 **Der Betreuer bekommt nie eine eigene Rolle** (Trigger `konto_eigene_rolle_kein_betreuer` in der Datenbank, zusätzlich im

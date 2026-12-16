@@ -29,7 +29,7 @@ import { ereignisMailBauen } from './ereignis-mail.js';
 import { inhaltAlsMail, kanalSenden, ZEITLIMIT_MS, ZustellFehler, zustellinhaltBauen, type Senden } from './kanaele.js';
 import { kanalLaden, kontoAdresseLesen } from './kanal-speicher.js';
 import { kontoZugangLesen } from './konto-zugang.js';
-import { KERN_KATALOG } from './kern-ereignisse.js';
+import { ereignisTitel, KERN_KATALOG } from './kern-ereignisse.js';
 import { istPersoenlicherWeg, wegErlaubt } from './regeln.js';
 import { zustellStandSetzen, zustellungenAbbrechen, zustellungenBeanspruchen, type ZustellStand, type Zustellung } from './speicher.js';
 
@@ -163,10 +163,12 @@ async function kanalZustellen(lauf: Lauf, zustellung: Zustellung, art: EreignisA
 }
 
 async function versuchen(lauf: Lauf, zustellung: Zustellung): Promise<Ausgang> {
-  const art = await lauf.art(zustellung.ereignis.schluessel);
-  if (art === undefined) {
+  const katalogArt = await lauf.art(zustellung.ereignis.schluessel);
+  if (katalogArt === undefined) {
     return endgueltig('kein-inhalt');
   }
+  // Push und Kanal zeigen den Titel zur `aktion` (etwa „Betreuer-Person gesperrt“), nicht den Namen der Ereignisart (N5).
+  const art: EreignisArt = { ...katalogArt, name: ereignisTitel(katalogArt.schluessel, zustellung.ereignis.daten ?? {}, katalogArt.name) };
   switch (zustellung.weg) {
     case 'mail':
       return mailZustellen(lauf, zustellung, art);

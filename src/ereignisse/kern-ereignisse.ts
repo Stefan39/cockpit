@@ -63,18 +63,20 @@ export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string
 /** Die Ereignisse, die die Glocke dem betroffenen Konto zeigt (Quelle `kern`, unter Meldungen): nur Sicherheitsereignisse. */
 export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung'];
 
-/** Eigene Sätze für `kern.admin-vertretung`, wo der Name des Ereignisses nicht passt. */
-const GLOCKE_VERTRETUNG: Readonly<Record<string, string>> = { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin' };
+/** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
+const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'kern.admin-vertretung': { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin' },
+  'kern.betreuer-neu': { gesperrt: 'Betreuer-Person gesperrt' },
+};
 
-/** Der Satz in der Glocke: der Name des Ereignisses, ohne Fachdaten (bei der Vertretung: erteilt oder beendet). */
+/** Der Titel eines Ereignisses: der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten. */
+export function ereignisTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, name: string): string {
+  return AKTION_TITEL[schluessel]?.[String(daten.aktion)] ?? name;
+}
+
+/** Der Satz in der Glocke: der Titel des Ereignisses, ohne Fachdaten (bei der Vertretung: erteilt oder beendet). */
 export function glockenTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string {
-  if (schluessel === 'kern.admin-vertretung') {
-    const titel = GLOCKE_VERTRETUNG[String(daten.aktion)];
-    if (titel !== undefined) {
-      return titel;
-    }
-  }
-  return KERN_KATALOG.find((art) => art.schluessel === schluessel)?.name ?? 'Sicherheitshinweis';
+  return ereignisTitel(schluessel, daten, KERN_KATALOG.find((art) => art.schluessel === schluessel)?.name ?? 'Sicherheitshinweis');
 }
 
 /** Wohin ein Sicherheitsereignis in der Glocke führt: die Seite „Anmeldung & Sicherheit" (`SICHERHEIT_PFAD`). */

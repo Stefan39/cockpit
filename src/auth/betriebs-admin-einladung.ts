@@ -60,18 +60,23 @@ export async function ohneAktivenAdminSicherstellen(client: pg.PoolClient): Prom
 export type Hinfaellig = 'aktiver-admin' | 'absender';
 
 /**
- * Darf der Absender einer Einladung mit erhöhter Rolle sie nicht mehr ausstellen (Review I2)? Eine Betreuer-Einladung verlangt eine
- * gültige Betreuer-Person (nicht gesperrt, abgelaufen, übergeben, gelöscht); eine Betriebs-Admin-Einladung eine gültige Betreuer-Person
- * oder einen Betriebs-Admin, der nicht gelöscht ist (I4: der Betriebs-Admin lädt selbst ein). Eine Einladung ohne Absender
- * (Server-Kommando) und eine Mitarbeiter-Einladung betrifft das nicht.
+ * Darf der Absender diese Einladung nicht mehr ausstellen (Review I2, N2, N4)? Geprüft werden Einladungen mit erhöhter Rolle und jede
+ * Einladung einer Betreuer-Person (auch eine Mitarbeiter-Einladung aus der Vertretung):
+ *   * eine Betreuer-Einladung verlangt den Hauptbetreuer (`betreuer_art = 'haupt'`) mit gültigem Zugang;
+ *   * jede andere verlangt eine gültige Betreuer-Person (nicht gesperrt, abgelaufen, übergeben, gelöscht) oder einen Betriebs-Admin, der
+ *     nicht gelöscht ist (I4: er lädt selbst Betriebs-Admins und Mitarbeiter ein).
+ * Eine Einladung ohne Absender (Server-Kommando) und die Mitarbeiter-Einladung eines Betriebs-Admins betrifft das nicht.
  */
 async function absenderUngueltig(db: Abfrager, einladungId: string, jetzt: Date): Promise<boolean> {
   const ergebnis = await db.query<{ gueltig: boolean }>(
-    `SELECT coalesce(u.geloescht_am IS NULL AND ((u.rolle = $2 AND ${betreuerGueltigSql('u', 'p', '$3')}) OR (e.rolle = $4 AND u.rolle = $4)), false) AS gueltig
+    `SELECT coalesce(u.geloescht_am IS NULL AND (
+              (u.rolle = $2 AND ${betreuerGueltigSql('u', 'p', '$3')} AND (e.rolle <> $2 OR u.betreuer_art = 'haupt'))
+              OR (e.rolle <> $2 AND u.rolle = $4)
+            ), false) AS gueltig
        FROM cockpit.einladung e
        LEFT JOIN cockpit."user" u ON u.id = e.eingeladen_von
        LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
-      WHERE e.id = $1 AND e.rolle IN ($2, $4) AND e.eingeladen_von IS NOT NULL`,
+      WHERE e.id = $1 AND e.eingeladen_von IS NOT NULL AND (e.rolle IN ($2, $4) OR u.rolle = $2 OR p.benutzer_id IS NOT NULL)`,
     [einladungId, ROLLE_BETREUER, jetzt, ROLLE_ADMIN],
   );
   const zeile = ergebnis.rows[0];

@@ -242,7 +242,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       await kaputt.close();
 
       expect(fertig.statusCode).toBe(502);
-      expect(fertig.body).toContain('Das Konto hat bis dahin keinen Zugang; die Betreuung stellt ihn über den Server wieder her.');
+      expect(fertig.body).toContain('Bis zu einem neuen Link hat das Konto keinen Zugang; bitte das Zurücksetzen später noch einmal auslösen.');
       expect(fertig.body).not.toContain('entsperren');
       expect(fertig.body).not.toContain('zugang-wiederherstellen/');
     });

@@ -195,16 +195,34 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
       expect((await pool.query('SELECT 1 FROM cockpit.eigene_rolle WHERE geloescht_am IS NOT NULL')).rowCount).toBe(1);
     });
 
-    it('lässt eine Rolle mit einem Modul, das der Handelnde nicht sieht, weder ändern noch löschen und zeigt kein Formular', async () => {
-      const id = await rolleDirekt('Verborgen', [], ['geheim']);
+    it('eine Rolle mit einem Modul nur der Betreuung gewährt es nicht, und der Betriebs-Admin kann sie ändern und löschen (N1)', async () => {
+      const id = await rolleDirekt('Verborgen', ['chat_nutzen'], ['geheim']);
+      await pool.query(`INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von) VALUES ($1, $2, $3)`, [ids.mitarbeiter, id, ids.admin]);
 
+      expect((await seite('mitarbeiter', '/module/geheim')).statusCode).toBe(404);
       const form = await seite('admin', `${SEITE}/${id}`);
-      expect(form.statusCode).toBe(200);
-      expect(form.body).not.toContain('<form method="post" action="/verwaltung/system/rollen');
-      expect((await senden('admin', `${SEITE}/${id}`, { name: 'Neu', recht: 'chat_nutzen' })).statusCode).toBe(422);
-      expect((await senden('admin', `${SEITE}/${id}/loeschen`)).statusCode).toBe(422);
-      expect(await anzahl('eigene_rolle_stand')).toBe(1);
-      expect((await pool.query('SELECT 1 FROM cockpit.eigene_rolle WHERE geloescht_am IS NOT NULL')).rowCount).toBe(0);
+      expect(form.body).toContain('<form method="post" action="/verwaltung/system/rollen');
+      expect(form.body).not.toContain('value="geheim"');
+      expect((await senden('admin', `${SEITE}/${id}`, { name: 'Neu', recht: 'chat_nutzen' })).statusCode).toBe(303);
+      const stand = (await pool.query<{ module: string[] }>('SELECT module FROM cockpit.eigene_rolle_stand ORDER BY id DESC LIMIT 1')).rows[0];
+      expect(stand).toEqual({ module: [] });
+      expect((await senden('admin', `${SEITE}/${id}/loeschen`)).statusCode).toBe(303);
+      expect((await pool.query('SELECT 1 FROM cockpit.eigene_rolle WHERE geloescht_am IS NOT NULL')).rowCount).toBe(1);
+    });
+
+    it('lässt die Vertretung kein Modul nur der Betreuung bündeln: 422, keine Zeile (N1)', async () => {
+      await vertretungErteilen();
+
+      expect((await seite('betreuer', `${SEITE}/neu`)).body).not.toContain('value="geheim"');
+      const antwort = await senden('betreuer', `${SEITE}/neu`, { name: 'Technik', recht: 'chat_nutzen', modul: 'geheim' });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(await anzahl('eigene_rolle')).toBe(0);
+    });
+
+    it('lässt niemanden betreuer_zugriff_freigeben bündeln (N1)', async () => {
+      expect((await senden('admin', `${SEITE}/neu`, { name: 'Freigabe', recht: 'betreuer_zugriff_freigeben' })).statusCode).toBe(422);
+      expect(await anzahl('eigene_rolle')).toBe(0);
     });
 
     it('lässt eine Rolle mit einem nicht mehr aktiven Modul änderbar, löschbar und vergebbar; beim Speichern fällt das Modul weg', async () => {
@@ -251,22 +269,25 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
       expect(arten).toEqual(['eigene_rolle_vergeben', 'eigene_rolle_entzogen']);
     });
 
-    it('lehnt eine Rolle mit Rechten ab, die der Betriebs-Admin nicht hat: 422, keine Zeile (Review Focus 1)', async () => {
-      const modulRolle = await rolleDirekt('Geheim', [], ['geheim']);
-      const modulRecht = await rolleDirekt('Geheim lesen', ['geheim.lesen']);
+    it('lehnt eine Rolle mit einem Modul ab, das der Handelnde nicht sieht: 422, keine Zeile (Review Focus 1)', async () => {
+      // Die Vertretung sieht das Fachmodul ohne Freigabe des Kunden nicht (COPI-134).
+      await vertretungErteilen();
+      const modulRolle = await rolleDirekt('Akquise', [], ['akquise']);
+      const modulRecht = await rolleDirekt('Akquise lesen', ['akquise.lesen']);
 
-      expect((await vergeben('admin', 'ziel-mitarbeiter', modulRolle)).statusCode).toBe(422);
-      expect((await vergeben('admin', 'ziel-mitarbeiter', modulRecht)).statusCode).toBe(422);
+      expect((await vergeben('betreuer', 'ziel-mitarbeiter', modulRolle)).statusCode).toBe(422);
+      expect((await vergeben('betreuer', 'ziel-mitarbeiter', modulRecht)).statusCode).toBe(422);
       expect((await vergeben('admin', 'ziel-mitarbeiter', 999_999)).statusCode).toBe(422);
       expect((await vergeben('admin', 'ziel-mitarbeiter', 'abc')).statusCode).toBe(422);
       expect(await anzahl('konto_eigene_rolle')).toBe(0);
     });
 
     it('bietet eine solche Rolle auf der Seite des Kontos gar nicht erst an', async () => {
-      await rolleDirekt('Verborgen', [], ['geheim']);
+      await vertretungErteilen();
+      await rolleDirekt('Verborgen', [], ['akquise']);
       await rolleDirekt('Vertrieb', ['chat_nutzen']);
 
-      const html = (await seite('admin', '/benutzer/ziel-mitarbeiter')).body;
+      const html = (await seite('betreuer', '/benutzer/ziel-mitarbeiter')).body;
       expect(html).toContain('Vertrieb');
       expect(html).not.toContain('Verborgen');
     });

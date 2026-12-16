@@ -265,10 +265,11 @@ const NIE_FUER_BETREUER: readonly Recht[] = ['betreuer_zugriff_freigeben', 'benu
 
 /**
  * Was ein eigenes Rollen-Bündel an Kernrechten enthalten darf: höchstens die Rechte des Betriebs-Admins, nie `rohbefunde_sehen`
- * (Rohbefunde gehen nur über den Koordinator an Kunden). Die Grenze gilt für jeden Handelnden, auch für die Betreuung auf der
+ * (Rohbefunde gehen nur über den Koordinator an Kunden) und nie `betreuer_zugriff_freigeben` (die Freigabe nach COPI-134 bleibt
+ * bei den Betriebs-Admins, N1). Die Grenze gilt für jeden Handelnden, auch für die Betreuung auf der
  * Betreiber-Instanz und in einer Admin-Vertretung: ein Bündel gibt nie mehr, als ein Betriebs-Admin haben kann (Review I1).
  */
-const BUENDELBAR: readonly Recht[] = RECHTE_JE_ROLLE.betriebs_admin.filter((recht) => recht !== 'rohbefunde_sehen');
+const BUENDELBAR: readonly Recht[] = RECHTE_JE_ROLLE.betriebs_admin.filter((recht) => recht !== 'rohbefunde_sehen' && recht !== 'betreuer_zugriff_freigeben');
 
 /** Rechte, die kein eigenes Rollen-Bündel enthalten darf; enthält eine Rolle sie doch, wirken sie nicht (`rechteBerechnen`). */
 export const NICHT_BUENDELBAR: readonly Recht[] = RECHTE.filter((recht) => !BUENDELBAR.includes(recht));
