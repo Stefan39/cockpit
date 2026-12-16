@@ -1239,6 +1239,22 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
     expect(html).not.toMatch(/<script/i);
   });
 
+  it('Zustand und Woche rendern als Widget ohne Inline-Stil und ohne Skript, jede id mit dem Präfix des Rahmens (Punkt 48)', async () => {
+    const dashboard = UEBERSICHT_DASHBOARD.dashboard;
+    const kacheln = [{ name: 'Server', farbe: 'gelb', statusWort: 'Achtung', text: 'Platte zu 85 % voll', geprueft: 'vor 1 Min. geprüft', ueberfaellig: false, kennung: 'server', kundensichtbar: false, kundenText: undefined }];
+    const zustand = await widgetFragment('widget-zustand', { zustand: dashboard.zustand, verfuegbarkeit: dashboard.kennzahlen, status: UEBERSICHT_BETREUER.status, sicht: 'betreuer', kacheln });
+    const woche = await widgetFragment('widget-woche', { woche: dashboard.woche, eigenerKopf: true });
+
+    for (const html of [zustand, woche]) {
+      expect(html).not.toMatch(/\sstyle\s*=/i);
+      expect(html).not.toMatch(/<script/i);
+    }
+    expect(zustand).toContain('id="widget-modul.uebersicht-status-satz"');
+    expect(zustand).toContain('Platte zu 85 % voll');
+    expect(zustand).toContain('aria-label="Alle Dienste, letzte 24 Stunden');
+    expect(woche).toContain('aria-labelledby="widget-modul.uebersicht-woche-titel"');
+  });
+
   it('das Widget der Modulübersicht zeigt die Marke auf der übernommenen Karte, nur dort (COPI-85)', async () => {
     const html = await widgetFragment('dashboard-bereich', { abschnitt: UEBERSICHT_DASHBOARD.dashboard.abschnitte[0], eigenerKopf: true });
 

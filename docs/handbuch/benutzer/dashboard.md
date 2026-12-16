@@ -55,7 +55,10 @@ Getestet in `test/status-uebersicht.test.ts` (die reinen Funktionen), `test/stat
 > **Seit COPI-259** ist die Übersicht eines Moduls ein Widget (`<modul>.uebersicht`), das auf einem Dashboard steht. Das
 > Kartenraster, die Bänder und die Messwerte unten gelten dort unverändert. Zustandsband, die vier Kennzahlen, das
 > Wochendiagramm und „Alle Wachen · nur Betreuer" gibt es auf `/` nicht mehr: die Statuskarte steht oben, die Wachen des
-> Betreuers zeigt das Widget „Server-Zustand".
+> Betreuers zeigt das Widget „Zustand“ (`kern.zustand`: Statuszeile oder Statuskarte, bei Modulen mit Karten dazu das
+> Band „Verfügbarkeit, letzte 24 Stunden“, darunter die Kacheln der Wachen). Das Wochendiagramm ist das Widget „Letzte 7
+> Tage“ (`kern.woche`). Beide sehen nur Konten mit dem Recht „Technik sehen“; Kunden-Konten sehen im Widget „Zustand“ nur
+> die Kundensicht. „Server-Zustand“ bleibt im Katalog, steht aber in keinem Kern-Standard mehr.
 
 Sieht ein Zugang mindestens ein aktives Modul mit dem Abschnitt `uebersicht:` im `cockpit:`-Block (Vertrag:
 `docs/modul-vertrag.md`; dieselbe Sichtbarkeit wie die Modulseiten), wurde `/` bis COPI-259 ein Dashboard. Ohne ein

@@ -75,6 +75,7 @@ describe('Registry-Lesefunktionen', () => {
     const schluessel = widgetKatalog(STAND, zugang('betreuer')).map((w) => w.schluessel);
     expect(schluessel).toContain('kern.freigaben-offen');
     expect(schluessel).toContain('kern.server-zustand');
+    expect(schluessel).toEqual(expect.arrayContaining(['kern.zustand', 'kern.woche']));
   });
 
   it('Kern-Widgets fehlen ohne Anmeldung oder ohne zweiten Faktor', () => {
@@ -125,7 +126,7 @@ describe('Registry-Lesefunktionen', () => {
   });
 
   it('Kern-Widgets mit technik_sehen fehlen dem Mitarbeiter, der Betreuer sieht sie', () => {
-    const technik = ['kern.ki-verbrauch', 'kern.server-zustand', 'kern.freigaben-offen'];
+    const technik = ['kern.ki-verbrauch', 'kern.server-zustand', 'kern.freigaben-offen', 'kern.zustand', 'kern.woche'];
     const mitarbeiter = widgetKatalog(STAND, zugang('betrieb_mitarbeiter')).map((w) => w.schluessel);
     for (const schluessel of technik) {
       expect(mitarbeiter).not.toContain(schluessel);

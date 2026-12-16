@@ -22,6 +22,7 @@ import { faktorenLesen } from '../../auth/faktoren.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { darstellungLesen } from '../darstellung-speicher.js';
 import { wegeAbschnitt, WEGE_HINWEISE } from './konto-wege.js';
+import { eigeneStartWahlTitel } from '../../dashboard/dashboard-speicher.js';
 
 /** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
@@ -370,7 +371,9 @@ export async function kontoSenden(
     abhaengigkeiten.pool === undefined
       ? undefined
       : await wegeAbschnitt(abhaengigkeiten.pool, zugang, { mail: abhaengigkeiten.mailMoeglich === true, push: abhaengigkeiten.pushOeffentlich !== undefined }, { hinweis: rueckmeldung.wegeHinweis, fehler: rueckmeldung.wegeFehler });
-  await seiteSenden(app, reply, 'konto.eta', { titel: 'Mein Konto', nav: navigationFuerZugang('konto', zugang, KONTO_PFAD), ansicht: ansichtVon(zugang), push, sicherheit, wege }, status);
+  // Hat das Konto selbst ein Start-Dashboard gewählt, bietet „Mein Konto“ den Weg zurück zum Standard (Punkt 66).
+  const startDashboard = abhaengigkeiten.pool === undefined || zugang === undefined ? undefined : await eigeneStartWahlTitel(abhaengigkeiten.pool, zugang);
+  await seiteSenden(app, reply, 'konto.eta', { titel: 'Mein Konto', nav: navigationFuerZugang('konto', zugang, KONTO_PFAD), ansicht: ansichtVon(zugang), push, sicherheit, wege, startDashboard }, status);
 }
 
 const festerText = (tabelle: Readonly<Record<string, string>>, wert: unknown): string | undefined => (typeof wert === 'string' && Object.hasOwn(tabelle, wert) ? tabelle[wert] : undefined);

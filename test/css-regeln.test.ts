@@ -19,7 +19,7 @@ describe('Regeln im Komponenten-CSS (COPI-259)', () => {
 
   it('richtet die Dienste-Karten im Widget nach der Zellenbreite, nicht nach dem Fenster', () => {
     const widgetRegel = regel('.widget .dienste');
-    expect(widgetRegel).toContain('grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]');
+    expect(widgetRegel).toContain('grid-cols-[repeat(auto-fit,minmax(min(18rem,100%),1fr))]');
     expect(widgetRegel).not.toMatch(/\b(md|lg|xl):/);
     expect(regel('.dienste')).toContain('xl:grid-cols-4');
   });

@@ -2,7 +2,8 @@
  * Der Posteingang im Kopf der Seiten (COPI-112): zwei Routen neben dem Badge, das jede Seite über ihre Navigation zeigt.
  *
  *   * `GET /posteingang` — nur das Badge samt Panel, als fertig escaptes HTML-Stück (`partials/posteingang.eta`). Das
- *     Skript (`pwa.js`) holt es jede Minute, damit die Zahl ohne Neuladen stimmt. Ohne Posteingang (keine Sitzung samt
+ *     Skript (`pwa.js`) holt es jede Minute, damit die Zahl ohne Neuladen stimmt; mit `?gelesene=1` (beim Öffnen der
+ *     Glocke) liegen die jüngsten gelesenen Einträge unter dem Ungelesenen, sonst liest niemand sie. Ohne Posteingang (keine Sitzung samt
  *     zweitem Faktor) die neutrale 404.
  *   * `POST /posteingang/gelesen` — „Alle als gelesen": Chat-Lesestand in jedem Kanal auf die jüngste Nachricht, die
  *     Stände der Meldungen und jedes sichtbaren Postfachs auf jetzt. Dieselben Rechte wie beim Lesen (`lesen.ts`).
@@ -15,7 +16,7 @@ import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { alleNachrichtenGelesen } from '../../chat/nachricht-speicher.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
-import { sichtbarePostfaecher } from '../../posteingang/lesen.js';
+import { posteingangMitGelesenenLesen, sichtbarePostfaecher } from '../../posteingang/lesen.js';
 import { modulQuelle, QUELLE_MELDUNGEN } from '../../posteingang/posteingang.js';
 import { standSetzen } from '../../posteingang/posteingang-speicher.js';
 import { nichtGefunden } from './neutral.js';
@@ -47,7 +48,10 @@ export function registrierePosteingangRouten(app: FastifyInstance, abhaengigkeit
     if (zugang.posteingang === undefined) {
       return nichtGefunden(app, reply);
     }
-    const html = await app.render('partials/posteingang.eta', { posteingang: zugang.posteingang });
+    // Mit `gelesene=1` (die Glocke beim Öffnen) kommen die gelesenen Einträge dazu, sonst nicht (Punkt 30).
+    const mitGelesenen = (request.query as { gelesene?: unknown }).gelesene === '1';
+    const posteingang = mitGelesenen ? ((await posteingangMitGelesenenLesen(pool, zugang, jetzt(), request.log)) ?? zugang.posteingang) : zugang.posteingang;
+    const html = await app.render('partials/posteingang.eta', { posteingang });
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });
 

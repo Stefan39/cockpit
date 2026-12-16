@@ -43,7 +43,8 @@ async function einesLaden(platzhalter, holen, zeitlimitMs) {
       platzhalter.remove();
       return;
     }
-    if (antwort.status !== 200) {
+    // Eine abgelaufene Sitzung leitet auf die Anmeldeseite um: deren HTML gehört nicht in ein Widget (Punkt 50).
+    if (antwort.status !== 200 || antwort.redirected) {
       throw new Error(`status ${antwort.status}`);
     }
     const html = await Promise.race([antwort.text(), ablauf]);

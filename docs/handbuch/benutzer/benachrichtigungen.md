@@ -13,8 +13,10 @@ Filtern.
 - **Die Zahl** an der Glocke zählt alles Ungelesene (über 99 steht „99+").
 - **Reiter:** „Alle", „Nachrichten" (Chat, Mails der Module, offene Freigaben) und „Meldungen". Die Zahl im Reiter ist das
   Ungelesene dort. Die Reiter erscheinen, sobald die Seite geladen ist; mit den Pfeiltasten wechseln Sie zwischen ihnen.
-- **Reihenfolge:** Ungelesenes steht oben (mit Punkt, Titel fett), darunter die jüngsten schon gelesenen Einträge. Gibt es
-  nichts Ungelesenes, zeigt die Glocke die letzten Einträge.
+- **Reihenfolge:** Ungelesenes steht oben (mit Punkt, Titel fett), darunter die jüngsten schon gelesenen Einträge. Die
+  gelesenen lädt die Glocke erst, wenn Sie sie öffnen; bis dahin enthält die Seite nur das Ungelesene. Gibt es nichts
+  Ungelesenes, zeigt die Glocke die letzten Einträge. Esc schließt nur das oberste Element: ist die Glocke offen, schließt
+  es sie und lässt die Navigation stehen.
 - **Alle als gelesen** setzt den Lesestand für Chat, Meldungen und alle Postfächer, die Sie sehen. Nur dieser Knopf und das
   Öffnen der jeweiligen Seite markieren etwas als gelesen; die Seite Benachrichtigungen tut es nie.
 - **Alle Benachrichtigungen** unten in der Glocke führt zur Seite; daneben stehen die Wege zu Chat und Meldungen.

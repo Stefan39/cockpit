@@ -1,8 +1,11 @@
 /**
  * Der Filter der Übersicht „Benachrichtigungen" (COPI-259) — rein, der Zeitpunkt ist ein Parameter.
  */
-import { describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { benachrichtigungFilterAus } from '../src/posteingang/benachrichtigungen.js';
+import { buildApp } from '../src/server/app.js';
+import { navigationFuerZugang } from '../src/server/navigation.js';
 
 const JETZT = new Date('2026-12-10T12:00:00.000Z');
 
@@ -40,5 +43,35 @@ describe('benachrichtigungFilterAus', () => {
     const filter = benachrichtigungFilterAus({ von: '2027-01-01', bis: '2030-05-05' }, JETZT);
     expect(filter.von).toEqual(JETZT);
     expect(filter.bis).toEqual(JETZT);
+  });
+});
+
+describe('Zeile der Benachrichtigungen (Punkt 99)', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    app = buildApp({ nodeEnv: 'test' });
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('nennt nur die Quelle, wenn Art und Herkunft dasselbe Wort sind', async () => {
+    const eintrag = (art: string, herkunft: string) => ({ titel: 'T', herkunft, art, zeit: 'vor 3 Min.', ungelesen: false, href: '/x' });
+    const html = await app.render('benachrichtigungen.eta', {
+      titel: 'Benachrichtigungen',
+      nav: navigationFuerZugang('benachrichtigungen', undefined, '/benachrichtigungen'),
+      filter: { art: '', quelle: '', modul: '', status: '', von: '', bis: '' },
+      arten: [],
+      quellen: [],
+      status: [],
+      module: [],
+      gefiltert: false,
+      eintraege: [eintrag('Meldung', 'Meldung'), eintrag('Nachricht', 'Kommunikation')],
+      stand: 'heute',
+    });
+    expect(html).not.toContain('Meldung · Meldung');
+    expect(html).toContain('Meldung · vor 3 Min.');
+    expect(html).toContain('Nachricht · Kommunikation · vor 3 Min.');
   });
 });

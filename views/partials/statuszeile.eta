@@ -2,14 +2,14 @@
   Die Statuszeile des Dashboards (COPI-122, ersetzt das hohe Zustandsband aus COPI-81): eine Zeile in der Zustandsfarbe
   mit Satz und Kurzfassung, aufklappbar (`<details>`, ohne Skript) mit jedem offenen Punkt einzeln; „Jetzt ansehen"
   steht daneben, nicht in der Zusammenfassung (ein Link in `<summary>` klappte sonst mit auf). Die Farbe steht nie
-  allein: Satz und Wort je Punkt sagen, was los ist. Alles wird escaped. Angabe: `zustand` (aus `dashboardAnsicht`).
+  allein: Satz und Wort je Punkt sagen, was los ist. Alles wird escaped. Angabe: `zustand` (aus `dashboardAnsicht`), optional `idPraefix` (steht die Zeile in einem Widget, bleibt die `id` eindeutig).
 */%>
-<% const z = it.zustand; const knopf = z.farbe === 'rot' || z.farbe === 'gelb'; %>
-<section class="statuszeile statuszeile-<%= z.farbe %>" aria-labelledby="status-satz">
+<% const z = it.zustand; const knopf = z.farbe === 'rot' || z.farbe === 'gelb'; const satzId = `${it.idPraefix ?? ''}status-satz`; %>
+<section class="statuszeile statuszeile-<%= z.farbe %>" aria-labelledby="<%= satzId %>">
   <details class="statuszeile-details">
     <summary class="statuszeile-kopf">
       <span class="statuszeile-symbol" aria-hidden="true"><%~ include('./symbol', { name: knopf ? 'warnung' : z.farbe === 'gruen' ? 'haken' : 'uhr' }) %></span>
-      <span id="status-satz" class="statuszeile-satz"><%= z.satz %></span>
+      <span id="<%= satzId %>" class="statuszeile-satz"><%= z.satz %></span>
       <span class="statuszeile-kurz"><%= z.detail %></span>
       <span class="aufklapp-pfeil">Details</span>
     </summary>

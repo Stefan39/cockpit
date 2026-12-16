@@ -96,7 +96,7 @@
 </div>
 <% } else if (it.bereich === 'chats') { %>
 <% if (!it.chats || it.chats.liste.length === 0) { %>
-<%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Noch keine Gespräche', detail: it.technik ? 'Sobald dieser Agent mit anderen Agenten oder im Chat schreibt, erscheint es hier.' : 'Sobald dieser Agent in deinem Chat antwortet, erscheint es hier.' } }) %>
+<%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Noch keine Gespräche', detail: it.technik ? 'Sobald dieser Agent mit anderen Agenten oder im Chat schreibt, erscheint es hier.' : 'Sobald dieser Agent in Ihrem Chat antwortet, erscheint es hier.' } }) %>
 <% } else { %>
 <div class="agent-chats">
   <nav class="agent-gespraeche" aria-label="Gespräche">
@@ -119,7 +119,7 @@
 <% } %>
 <% } else if (it.bereich === 'mails') { %>
 <% if (it.mails.length === 0) { %>
-<%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Kein Postfach', detail: 'Diesem Agenten ist kein Modul mit Posteingang zugeordnet, das du sehen darfst.' } }) %>
+<%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Kein Postfach', detail: 'Diesem Agenten ist kein Modul mit Posteingang zugeordnet, das Sie sehen dürfen.' } }) %>
 <% } %>
 <% for (const fach of it.mails) { %>
 <section class="agent-postfach" aria-label="<%= fach.name %>">

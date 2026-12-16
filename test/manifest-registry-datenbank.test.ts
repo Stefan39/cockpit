@@ -174,7 +174,7 @@ describe.skipIf(!datenbankUrl)('Registry liest Manifeste (echte Datenbank)', () 
   it('betriebs_admin-Katalog enthält keine Widgets mit technik_sehen', async () => {
     const katalog = widgetKatalog(await registryLesen(pool), zugang('betriebs_admin')).map((w) => w.schluessel);
     expect(katalog).toEqual(expect.arrayContaining(['kern.agenten-status']));
-    for (const technik of ['kern.ki-verbrauch', 'kern.server-zustand', 'kern.freigaben-offen']) {
+    for (const technik of ['kern.ki-verbrauch', 'kern.server-zustand', 'kern.freigaben-offen', 'kern.zustand', 'kern.woche']) {
       expect(katalog).not.toContain(technik);
     }
   });

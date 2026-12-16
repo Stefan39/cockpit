@@ -30,7 +30,7 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
     titel: 'Betreuung',
     widgets: [
       { schluessel: 'kern.freigaben-offen', groesse: '1x1' },
-      { schluessel: 'kern.server-zustand', groesse: '1x1' },
+      { schluessel: 'kern.zustand', groesse: '2x1' },
       { schluessel: 'kern.ki-verbrauch', groesse: '1x1' },
       { schluessel: 'kern.agenten-status', groesse: '1x1' },
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },

@@ -1,0 +1,13 @@
+<%/*
+  Kern-Widget „Letzte 7 Tage" (COPI-259, nur mit `technik_sehen`): das Wochendiagramm der alten Übersicht
+  (`partials/woche-diagramm`), gerechnet über alle Karten der sichtbaren Module. Ohne Karten (`woche` fehlt) ein Hinweis statt
+  eines leeren Diagramms. Bringt seinen Kopf selbst mit (`eigenerKopf`). Angaben: `woche`, `idPraefix` (vom Rahmen).
+*/%>
+<% if (it.woche) { %>
+<%~ include('./woche-diagramm', { woche: it.woche, idPraefix: it.idPraefix }) %>
+<% } else { %>
+<section class="grid gap-2.5" aria-labelledby="<%= it.idPraefix %>woche-titel">
+  <div class="abschnitt-zeile"><h2 id="<%= it.idPraefix %>woche-titel">Letzte 7 Tage</h2></div>
+  <p class="hilfe">Noch keine Verlaufsdaten: Sobald Module mit Übersicht melden, erscheint hier der Zustand der Woche.</p>
+</section>
+<% } %>

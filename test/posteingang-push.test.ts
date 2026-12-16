@@ -83,7 +83,7 @@ describe('pushAuswerten', () => {
       text: 'Freigabe nötig – insgesamt 2 neue Einträge im Posteingang.',
       neu: 2,
     });
-    expect(pushAuswerten(teile([...alt, eintrag('freigabe', 6)]), stand).push?.text).toBe('Freigabe nötig: eine Antwort wartet auf dich.');
+    expect(pushAuswerten(teile([...alt, eintrag('freigabe', 6)]), stand).push?.text).toBe('Freigabe nötig: eine Antwort wartet auf Sie.');
   });
 
   it('merkt sich höchstens 200 Kennzeichen, die jüngsten zuerst', () => {

@@ -188,6 +188,14 @@ describe('Vorlage des Badges', () => {
     expect(html).toMatch(/data-reiter="alle"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-reiter="alle"/);
   });
 
+  it('verbindet jeden Reiter mit der Liste als Tabpanel (aria-controls, aria-labelledby)', async () => {
+    const html = await app.render('partials/posteingang.eta', { posteingang: POSTEINGANG });
+    for (const reiter of ['alle', 'nachrichten', 'meldungen']) {
+      expect(html).toMatch(new RegExp(`id="posteingang-reiter-${reiter}"[^>]*aria-controls="posteingang-liste"|aria-controls="posteingang-liste"[^>]*id="posteingang-reiter-${reiter}"`));
+    }
+    expect(html).toMatch(/<ul class="posteingang-liste" id="posteingang-liste" role="tabpanel" aria-labelledby="posteingang-reiter-alle"/);
+  });
+
   it('ordnet jeden Eintrag einem Reiter zu: Chat, Mails und Freigaben zu Nachrichten, Befunde zu Meldungen', async () => {
     const eintrag = (quelle: PosteingangAnsicht['eintraege'][number]['quelle']) => ({ quelle, herkunft: 'x', titel: quelle, anriss: '', zeit: 'vor 1 Min.', href: '/x', rot: false });
     const html = await app.render('partials/posteingang.eta', {

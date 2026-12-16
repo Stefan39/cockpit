@@ -41,7 +41,7 @@
         <span class="benachrichtigungen-punkt<% if (eintrag.ungelesen) { %> benachrichtigungen-punkt-neu<% } %>" aria-hidden="true"></span>
         <span class="min-w-0">
           <span class="benachrichtigungen-titel<% if (eintrag.ungelesen) { %> benachrichtigungen-titel-neu<% } %>"><%= eintrag.titel %></span>
-          <span class="meldungen-meta"><%= eintrag.art %> · <%= eintrag.herkunft %> · <%= eintrag.zeit %><% if (eintrag.ungelesen) { %><span class="sr-only"> · ungelesen</span><% } %></span>
+          <span class="meldungen-meta"><%= eintrag.art %><% if (eintrag.herkunft !== eintrag.art) { %> · <%= eintrag.herkunft %><% } %> · <%= eintrag.zeit %><% if (eintrag.ungelesen) { %><span class="sr-only"> · ungelesen</span><% } %></span>
         </span>
       </a>
     </li>

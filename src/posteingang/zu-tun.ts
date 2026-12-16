@@ -159,7 +159,7 @@ export function zuTunAnsicht(eingabe: ZuTunEingabe): ZuTunSpalte[] {
         .filter((eintrag) => eintrag.quelle === 'freigabe')
         .slice(0, ZU_TUN_HOECHSTENS)
         .map((eintrag) => ({ titel: eintrag.titel, meta: eintrag.herkunft, zeit: eintrag.zeit, href: eintrag.href, neu: false })),
-      leer: 'Nichts wartet auf deine Freigabe.',
+      leer: 'Nichts wartet auf Ihre Freigabe.',
       fuss: undefined,
     });
   }

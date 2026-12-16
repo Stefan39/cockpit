@@ -1,7 +1,7 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Mein Konto (COPI-259; zuvor die Einstellungen): Anmeldung & Sicherheit (Link `/sicherheit`), Benachrichtigungen (Push) und
-  Darstellung (Dark Mode). Angaben: `ansicht` (optional), `sicherheit` (optional), `push`, `wege` (optional: Meldungen an Sie); die Felder erklären die Partials unter
+  Darstellung (Dark Mode). Angaben: `ansicht` (optional), `sicherheit` (optional), `push`, `wege` (optional: Meldungen an Sie), `startDashboard` (Titel der eigenen Startwahl, optional); die Felder erklären die Partials unter
   `partials/einstellungen/`.
 */%>
 <div class="seite-schmal">
@@ -10,6 +10,21 @@
 <%~ include('partials/einstellungen/benachrichtigungen', { push: it.push }) %>
 <% if (it.wege) { %>
 <%~ include('partials/einstellungen/wege', { wege: it.wege }) %>
+<% } %>
+<% if (it.startDashboard) { %>
+<section class="einstellungen-abschnitt" aria-labelledby="start-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="start-titel">Start-Dashboard</h2>
+  </div>
+  <div class="bereich">
+    <p class="bereich-satz">Sie starten mit Ihrem Dashboard „<%= it.startDashboard %>“. Das Standard-Dashboard ist das Ihrer Rolle, sonst das des Cockpits.</p>
+    <form method="post" action="/dashboard/start" class="formular">
+      <input type="hidden" name="dashboard" value="" />
+      <input type="hidden" name="zurueck" value="/konto" />
+      <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Zurück zum Standard', art: 'sekundaer' }) %></div>
+    </form>
+  </div>
+</section>
 <% } %>
 <section class="einstellungen-abschnitt" aria-labelledby="darstellung-titel">
   <div class="abschnitt-kopf">

@@ -12,7 +12,11 @@
  *   * `POST /dashboard` (`titel`) legt ein eigenes an; `POST /dashboard/:id/widget` (`schluessel`, `groesse`, leer = der
  *     Standard des Widgets); `POST /dashboard/:id/widget/:wid` (`aktion` = `hoch`|`runter`|`verschieben` mit `nach`|
  *     `groesse` mit `groesse`|`entfernen`|`einstellen`); `POST /dashboard/:id/teilen` (`rollen[]`, ersetzt die Auswahl);
- *     `POST /dashboard/:id/entfernen`; `POST /dashboard/start` (`dashboard`, leer = das der Rolle).
+ *     `POST /dashboard/:id/entfernen`; `POST /dashboard/start` (`dashboard`, leer = das der Rolle; `zurueck` = Rücksprung,
+ *     z. B. von Mein Konto).
+ *   * Grenzen (Punkt 67): höchstens 30 Widgets je Dashboard, 20 eigene Dashboards je Konto — jenseits davon 422 mit
+ *     Hinweis. Legen zwei Anfragen das Rollen-Dashboard gleichzeitig an, fängt die Route die Eindeutigkeitsverletzung
+ *     (23505) als 422 ab statt als 500 (Punkt 51).
  *   * `GET`/`POST /verwaltung/system/dashboards` — die Rollen-Dashboards; Anlegen kopiert den Kern-Standard der Rolle.
  *     Recht `erscheinungsbild_aendern` (E4). Eine eigene kleine Seite statt eines Abschnitts der Navigation: Task 8 verlinkt
  *     „Dashboards" aus der Verwaltung, und die 422 braucht eine Seite, die nur das zeigt.
@@ -28,12 +32,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { ALLE_ROLLEN, hatRecht, istRolle, ROLLEN_NAMEN, type Rolle, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { htmlSenden } from '../../auth/antwort.js';
+import { zurueckPfad } from '../darstellung.js';
 import { inTransaktion } from '../../datenbank/transaktion.js';
 import { bearbeitenKatalog, dashboardZumBearbeiten, darfBearbeiten, groesseErlaubt, zugangFuerRolle } from '../../dashboard/dashboard-rechte.js';
 import {
   dashboardAnlegen,
   dashboardEntfernen,
   dashboardsFuerKonto,
+  EIGENE_DASHBOARDS_JE_KONTO,
+  eigeneDashboardsZaehlen,
+  WIDGETS_JE_DASHBOARD,
   dashboardTeilen,
   rollenDashboardsLesen,
   startDashboardLesen,
@@ -83,6 +91,12 @@ const istGroesse = (wert: string): wert is WidgetGroesse => (WIDGET_GROESSEN as 
 
 const TITEL_HOECHSTENS = 60;
 
+/** Der Titel eines Widgets, das der Katalog des Zugangs nicht kennt: nie der rohe Schlüssel (Punkt 97). */
+const WIDGET_OHNE_TITEL = 'Widget nicht verfügbar';
+
+/** Die Unique-Verletzung von PostgreSQL: das Rollen-Dashboard gibt es schon (Punkt 51). */
+const EINDEUTIGKEIT_VERLETZT = '23505';
+
 /** Ein Platzhalter im Raster: wohin `dashboard.js` ihn lädt, wie er heißt und wie groß er ist. */
 export interface WidgetPlatzhalter {
   readonly src: string;
@@ -102,7 +116,7 @@ export interface DashboardBereich {
 }
 
 function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[]): WidgetPlatzhalter {
-  const titel = katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.titel ?? widget.schluessel;
+  const titel = katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.titel ?? WIDGET_OHNE_TITEL;
   const src = `/widget/${encodeURIComponent(widget.schluessel)}${widget.id === undefined ? '' : `?w=${String(widget.id)}`}`;
   return { src, titel, groesse: widget.groesse };
 }
@@ -116,12 +130,17 @@ export async function dashboardBereich(pool: pg.Pool, request: FastifyRequest, z
   const registry = () => registryJeAnfrage(request, pool);
   const [stand, sichtbar, start] = await Promise.all([registry(), dashboardsFuerKonto(pool, zugang), startDashboardLesen(pool, zugang, registry)]);
   const katalog = widgetKatalog(stand, zugang);
-  const auswahl = [{ titel: 'Start', href: '/' }, ...sichtbar.map((eintrag) => ({ titel: eintrag.titel, href: `/dashboard/${String(eintrag.id)}` }))];
+  // Das Start-Dashboard steht schon als „Start“ in der Auswahl, nicht ein zweites Mal unter seinem Titel (Punkt 97).
+  const auswahl = [
+    { titel: 'Start', href: '/' },
+    ...sichtbar.filter((eintrag) => eintrag.id !== start.id).map((eintrag) => ({ titel: eintrag.titel, href: `/dashboard/${String(eintrag.id)}` })),
+  ];
+  const startPfad = start.id === undefined ? '/' : `/dashboard/${String(start.id)}`;
   return {
     titel: dashboard.titel,
     id: dashboard.id,
     widgets: sichtbareWidgets(dashboard, katalog).map((widget) => platzhalter(widget, katalog)),
-    auswahl: auswahl.map((eintrag) => ({ ...eintrag, aktuell: eintrag.href === aktuellerPfad })),
+    auswahl: auswahl.map((eintrag) => ({ ...eintrag, aktuell: eintrag.href === aktuellerPfad || (eintrag.href === '/' && aktuellerPfad === startPfad) })),
     bearbeitenHref: darfBearbeiten(zugang, dashboard) ? `/dashboard/${String(dashboard.id)}/bearbeiten` : undefined,
     istStart: start.id === dashboard.id,
   };
@@ -133,7 +152,7 @@ function bearbeitenAnsicht(dashboard: Dashboard, katalog: readonly WidgetEintrag
     const eintrag = katalog.find((kandidat) => kandidat.schluessel === widget.schluessel);
     return {
       id: widget.id,
-      titel: eintrag?.titel ?? widget.schluessel,
+      titel: eintrag?.titel ?? WIDGET_OHNE_TITEL,
       groesse: widget.groesse,
       position: index,
       groessen: WIDGET_GROESSEN.filter((groesse) => eintrag === undefined || groesseErlaubt(groesse, eintrag.groessen.min)),
@@ -236,6 +255,10 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
       const zugang = await zugangLesen(request);
       return dashboardSeite(reply, zugang, await startDashboardLesen(pool, zugang, () => registryJeAnfrage(request, pool)), '/', 422, `Der Titel braucht 1 bis ${String(TITEL_HOECHSTENS)} Zeichen.`);
     }
+    if ((await eigeneDashboardsZaehlen(pool, konto)) >= EIGENE_DASHBOARDS_JE_KONTO) {
+      const zugang = await zugangLesen(request);
+      return dashboardSeite(reply, zugang, await startDashboardLesen(pool, zugang, () => registryJeAnfrage(request, pool)), '/', 422, `Sie können höchstens ${String(EIGENE_DASHBOARDS_JE_KONTO)} eigene Dashboards anlegen. Entfernen Sie zuerst eines.`);
+    }
     const id = await dashboardAnlegen(pool, { titel, besitzerId: konto, von: konto });
     request.log.info({ dashboard: id }, 'Dashboard: angelegt');
     return weiter(reply, `/dashboard/${String(id)}/bearbeiten`);
@@ -253,7 +276,8 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
       return nichtGefunden(app, reply);
     }
     await startWaehlen(pool, konto, id ?? null);
-    return weiter(reply, '/');
+    // „Zurück zum Standard“ auf Mein Konto kehrt dorthin zurück; `zurueckPfad` lässt nur eigene Seiten zu.
+    return weiter(reply, zurueckPfad(textLesen(request.body, 'zurueck')));
   });
 
   app.post<{ Params: { id: string }; Body: Formular }>('/dashboard/:id/widget', async (request, reply) => {
@@ -263,6 +287,9 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     }
     const { zugang, dashboard } = gefunden;
     const fehler: Seite = (antwort, status, meldung) => bearbeitenSeite(antwort, zugang, dashboard, status, meldung);
+    if (dashboard.widgets.length >= WIDGETS_JE_DASHBOARD) {
+      return fehler(reply, 422, `Ein Dashboard hat höchstens ${String(WIDGETS_JE_DASHBOARD)} Widgets. Entfernen Sie zuerst eines.`);
+    }
     const schluessel = textLesen(request.body, 'schluessel') ?? '';
     const eintrag = bearbeitenKatalog(await registryJeAnfrage(request, pool), zugang, dashboard).find((kandidat) => kandidat.schluessel === schluessel);
     if (eintrag === undefined) {
@@ -353,10 +380,20 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     if (!istRolle(rolle)) {
       return verwaltungSeite(reply, zugang, 422, 'Diese Rolle gibt es nicht.');
     }
+    const schonDa = `Für die Rolle „${ROLLEN_NAMEN[rolle]}“ gibt es schon ein Dashboard.`;
     if ((await rollenDashboardsLesen(pool)).some((dashboard) => dashboard.rolle === rolle)) {
-      return verwaltungSeite(reply, zugang, 422, `Für die Rolle „${ROLLEN_NAMEN[rolle]}“ gibt es schon ein Dashboard.`);
+      return verwaltungSeite(reply, zugang, 422, schonDa);
     }
-    const id = await rollenDashboardAnlegen(pool, rolle, konto, zugang.betreiberInstanz === true);
+    let id: number | undefined;
+    try {
+      id = await rollenDashboardAnlegen(pool, rolle, konto, zugang.betreiberInstanz === true);
+    } catch (fehler) {
+      // Zwei Anlegen zugleich: das zweite scheitert am Unique-Index, nicht an der Prüfung davor (Punkt 51).
+      if ((fehler as { code?: unknown }).code !== EINDEUTIGKEIT_VERLETZT) {
+        throw fehler;
+      }
+      return verwaltungSeite(reply, zugang, 422, schonDa);
+    }
     request.log.info({ dashboard: id, rolle }, 'Dashboard: Rollen-Dashboard angelegt');
     return weiter(reply, `/dashboard/${String(id)}/bearbeiten`);
   });

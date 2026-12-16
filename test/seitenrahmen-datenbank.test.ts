@@ -102,7 +102,7 @@ describe.skipIf(!testDatenbankUrl)('Seitenrahmen nur für ganze Seiten (echte Ke
     const antwort = await holen('/');
 
     expect(antwort.statusCode).toBe(200);
-    expect(antwort.body).toContain('data-widget-src="/widget/kern.server-zustand"');
+    expect(antwort.body).toContain('data-widget-src="/widget/kern.zustand"');
     expect(await lesestaende()).toBeGreaterThan(0);
     expect(navEinstellungenLesen).toHaveBeenCalledTimes(1);
     expect(betreuerVersionenLesen).toHaveBeenCalled();

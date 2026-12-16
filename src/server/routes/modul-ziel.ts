@@ -114,7 +114,7 @@ export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielF
 
 /** Die Antwort auf eine Aktion des Betreuers, dem der Kunde nur Lesen freigegeben hat (COPI-134). */
 export const NUR_LESEN_FEHLER =
-  'Für dieses Modul hat der Betriebs-Admin dir nur Lesen freigegeben. Es wurde nichts geändert; entscheiden kannst du erst, wenn er unter Einstellungen „Lesen und entscheiden“ wählt.';
+  'Für dieses Modul hat der Betriebs-Admin Ihnen nur Lesen freigegeben. Es wurde nichts geändert; entscheiden können Sie erst, wenn er unter Einstellungen „Lesen und entscheiden“ wählt.';
 
 /** Die Antwort auf eine Aktion ohne belegte Herkunft. */
 export const HERKUNFT_FEHLER = 'Die Anfrage kam nicht von dieser Seite. Es wurde nichts geändert.';

@@ -807,7 +807,7 @@
 
   /* Im Widget zählt die Breite der Zelle, nicht die des Fensters (COPI-259): sonst brechen die Titel in ~170 px breiten Karten buchstabenweise um. */
   .widget .dienste {
-    @apply grid-cols-[repeat(auto-fit,minmax(18rem,1fr))];
+    @apply grid-cols-[repeat(auto-fit,minmax(min(18rem,100%),1fr))];
   }
 
   /* Die ganze Karte ist ein Link: ohne Unterstreichung und Linkfarbe, der Fokus bleibt sichtbar (`:focus-visible` oben). */
@@ -1573,6 +1573,11 @@
   .agent,
   .konto {
     @apply grid content-start gap-3 rounded-2xl border border-line bg-surface p-4;
+  }
+
+  /* Lange Namen und Kennungen in schmalen Karten (im Widget ~170 px) brechen um, mit Trennstrich wo möglich. */
+  .agent {
+    @apply min-w-0 [overflow-wrap:anywhere] hyphens-auto;
   }
 
   /* Benutzer (COPI-45): Name und Stand in einer Zeile, darunter die Adresse; Adressen brechen um statt überzulaufen. */
@@ -2509,6 +2514,19 @@
   }
 
   :root[data-theme] .nur-gewaehlt {
+    @apply flex;
+  }
+
+  /* Hat die Instanz einen festen Standard, gibt es „Wie System“ nicht (Punkt 82), dafür „Wie Instanz“ (Punkt 81) bei eigener Wahl. */
+  :root[data-standard] .nur-gewaehlt {
+    @apply hidden;
+  }
+
+  .nur-eigene {
+    @apply hidden;
+  }
+
+  :root[data-standard][data-eigene] .nur-eigene {
     @apply flex;
   }
 

@@ -37,6 +37,7 @@ import { eingangEinspielen } from './demo-eingang.js';
 import { DEMO_PRAEFIX, wachenDefinitionen } from './demo-wachen.js';
 import { demoOberflaecheAbraeumen, demoOberflaecheEinspielen } from './demo-oberflaeche.js';
 import { direktStarten } from './direkt-starten.js';
+import { festeZeit } from './feste-zeit.js';
 import { sicherstellenLokaleDatenbankUrl } from './lokal-schutz.js';
 
 const VIEW_SCHEMA = 'cockpit';
@@ -200,7 +201,7 @@ async function main(): Promise<void> {
   const pool = new pg.Pool({ connectionString: databaseUrl });
   try {
     // eslint-disable-next-line no-console
-    await demoDatenEinspielen(pool, new Date(), (zeile) => console.log(zeile));
+    await demoDatenEinspielen(pool, festeZeit(process.env.VORSCHAU_JETZT) ?? new Date(), (zeile) => console.log(zeile));
   } finally {
     await pool.end();
   }

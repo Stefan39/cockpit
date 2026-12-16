@@ -19,7 +19,8 @@
  *    Fehlerseite statt des alten Stands da) oder ein Formular bearbeitet wird.
  *
  * 5. Der Posteingang im Kopf (COPI-112): blendet die Filter ein (Alle, Chat, Mails, Meldungen), schließt das Panel mit
- *    Escape, einem Klick daneben oder dem Schließen-Knopf, und holt den Posteingang jede Minute neu (`GET /posteingang`,
+ *    Escape (nur sie, nicht zugleich die Schublade), einem Klick daneben oder dem Schließen-Knopf, lädt die gelesenen
+ *    Einträge erst beim ersten Öffnen nach (`GET /posteingang?gelesene=1`) und holt den Posteingang jede Minute neu (`GET /posteingang`,
  *    ein fertig escaptes HTML-Stück vom Server) — nur, solange er zugeklappt und die Seite sichtbar ist. Eine Seite mit
  *    offenem Posteingang lädt sich nicht von selbst neu (4.).
  *
@@ -263,6 +264,10 @@ export function glockeReiterWaehlen(reiter, liste, wahl) {
     eintrag.setAttribute('aria-selected', String(eintrag === gewaehlt));
     eintrag.setAttribute('tabindex', eintrag === gewaehlt ? '0' : '-1');
   }
+  // Die Liste ist das Tabpanel aller Reiter (Punkt 34): sie nennt den gewählten als Beschriftung.
+  if (gewaehlt.id) {
+    liste.setAttribute?.('aria-labelledby', gewaehlt.id);
+  }
   if (wahl === 'alle') {
     delete liste.dataset.reiter;
   } else {
@@ -287,10 +292,10 @@ export function naechsterReiter(index, taste, anzahl) {
   }
 }
 
-/** Reiter und Schließen eines (neu eingesetzten) Posteingangs. */
-function posteingangVerdrahten(posteingang) {
-  const leiste = posteingang.querySelector('[data-posteingang-reiter]');
-  const liste = posteingang.querySelector('[data-posteingang-liste]');
+/** Die Reiter und der Schließen-Knopf im Panel eines Posteingangs (neu eingesetzt oder nachgeladen). */
+function panelVerdrahten(panel) {
+  const leiste = panel.querySelector('[data-posteingang-reiter]');
+  const liste = panel.querySelector('[data-posteingang-liste]');
   if (leiste && liste) {
     leiste.hidden = false;
     const reiter = [...leiste.querySelectorAll('[data-reiter]')];
@@ -307,11 +312,62 @@ function posteingangVerdrahten(posteingang) {
       });
     }
   }
-  for (const knopf of posteingang.querySelectorAll('[data-posteingang-schliessen]')) {
+  for (const knopf of panel.querySelectorAll('[data-posteingang-schliessen]')) {
     knopf.addEventListener('click', () => {
-      posteingang.open = false;
+      const posteingang = knopf.closest('[data-posteingang]');
+      if (posteingang) {
+        posteingang.open = false;
+      }
     });
   }
+}
+
+/** Die Adresse des Panels samt den gelesenen Einträgen (Punkt 30); der Takt holt sie ohne. */
+const GELESEN_ADRESSE = '/posteingang?gelesene=1';
+
+/**
+ * Die gelesenen Einträge der Glocke (Punkt 30): erst beim ersten Öffnen holt das Skript das Panel samt ihnen und setzt es
+ * anstelle des alten ein (`parsen` macht aus dem HTML das neue Panel, `verdrahten` hängt seine Reiter an). Schlägt das fehl
+ * oder ist die Glocke inzwischen zu, bleibt alles, wie es war, und das nächste Öffnen versucht es noch einmal. Gibt zurück,
+ * ob das Panel ersetzt wurde.
+ */
+export async function gelesenNachladen(posteingang, holen, parsen, verdrahten) {
+  if (posteingang.dataset.gelesen === 'geladen') {
+    return false;
+  }
+  posteingang.dataset.gelesen = 'geladen';
+  try {
+    const antwort = await holen(GELESEN_ADRESSE, { credentials: 'same-origin', headers: { accept: 'text/html' } });
+    if (!antwort.ok) {
+      throw new Error('status');
+    }
+    const neu = parsen(await antwort.text());
+    const alt = posteingang.querySelector('.posteingang-panel');
+    if (!neu || !alt || !posteingang.open) {
+      throw new Error('verworfen');
+    }
+    alt.replaceWith(neu);
+    verdrahten(neu);
+    return true;
+  } catch {
+    delete posteingang.dataset.gelesen;
+    return false;
+  }
+}
+
+/**
+ * Escape für die Glocke (Punkt 26): schließt sie, wenn sie offen ist, nimmt den Tastendruck (`preventDefault`) und gibt den
+ * Fokus an den Knopf zurück. Die Schublade schließt bei einem genommenen Tastendruck nicht mit: Escape schließt nur das
+ * oberste Element. Gibt zurück, ob die Glocke geschlossen wurde.
+ */
+export function glockeEscape(ereignis, offen) {
+  if (ereignis.key !== 'Escape' || !offen) {
+    return false;
+  }
+  ereignis.preventDefault();
+  offen.open = false;
+  offen.querySelector('summary')?.focus();
+  return true;
 }
 
 function posteingangEinrichten() {
@@ -319,20 +375,30 @@ function posteingangEinrichten() {
   if (!erster) {
     return;
   }
-  posteingangVerdrahten(erster);
+  panelVerdrahten(erster);
   symbolZahlSetzen(erster);
   // Ziel eines Push (COPI-116): den Posteingang aufklappen, die Marke aus der Adresse nehmen.
   if (window.location.hash === '#posteingang') {
     erster.open = true;
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
-  document.addEventListener('keydown', (ereignis) => {
-    const offen = document.querySelector('[data-posteingang][open]');
-    if (ereignis.key === 'Escape' && offen) {
-      offen.open = false;
-      offen.querySelector('summary')?.focus();
-    }
-  });
+  // In der Erfassungsphase, damit die Glocke den Tastendruck vor der Schublade nimmt (Punkt 26).
+  document.addEventListener('keydown', (ereignis) => glockeEscape(ereignis, document.querySelector('[data-posteingang][open]')), true);
+  const panelParsen = (html) => {
+    const vorlage = document.createElement('template');
+    vorlage.innerHTML = html.trim();
+    return vorlage.content.querySelector('.posteingang-panel');
+  };
+  document.addEventListener(
+    'toggle',
+    (ereignis) => {
+      const glocke = ereignis.target;
+      if (glocke?.matches?.('details[data-posteingang]') && glocke.open) {
+        gelesenNachladen(glocke, (adresse, optionen) => fetch(adresse, optionen), panelParsen, panelVerdrahten).catch(() => undefined);
+      }
+    },
+    true,
+  );
   document.addEventListener('click', (ereignis) => {
     const offen = document.querySelector('[data-posteingang][open]');
     if (offen && ereignis.target && !offen.contains(ereignis.target)) {
@@ -354,7 +420,7 @@ function posteingangEinrichten() {
       const neu = vorlage.content.querySelector('[data-posteingang]');
       if (neu) {
         aktuell.replaceWith(neu);
-        posteingangVerdrahten(neu);
+        panelVerdrahten(neu);
         symbolZahlSetzen(neu);
       }
     } catch {
@@ -486,7 +552,7 @@ export function schubladeVerdrahten(dokument) {
     }
   });
   dokument.addEventListener('keydown', (ereignis) => {
-    if (ereignis.key === 'Escape' && offen) {
+    if (ereignis.key === 'Escape' && offen && !ereignis.defaultPrevented) {
       setzen(false);
     }
   });

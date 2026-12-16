@@ -58,7 +58,7 @@ export interface PushAuswertung {
 
 /** Ein Satz je Quelle, wenn genau ein Eintrag neu ist — ohne Inhalt. */
 const EINZELN: Readonly<Record<PosteingangQuelle, string>> = {
-  freigabe: 'Freigabe nötig: eine Antwort wartet auf dich.',
+  freigabe: 'Freigabe nötig: eine Antwort wartet auf Sie.',
   chat: 'Neue Nachricht im Chat.',
   postfach: 'Neuer Eintrag im Posteingang.',
   meldung: 'Neue Meldung: ein Dienst braucht Aufmerksamkeit.',

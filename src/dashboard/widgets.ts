@@ -21,7 +21,7 @@ import { standText } from '../chat/ansicht.js';
 import { berlinerTag } from '../chat/tageslimit.js';
 import { leseTransaktion } from '../module/liste-detail.js';
 import type { WidgetEintrag } from '../module/manifest/registry.js';
-import { dashboardAnsicht } from '../module/uebersicht-karten.js';
+import { dashboardAnsicht, type Dashboard as ModulAnsicht } from '../module/uebersicht-karten.js';
 import { dashboardModuleLesen, kennzahlenKartenLesen } from '../module/uebersicht-lesen.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
 import { pipelineSpalte } from '../posteingang/zu-tun.js';
@@ -29,8 +29,8 @@ import { agentenLesen } from '../status/agenten-speicher.js';
 import { agentenAnsicht } from '../status/agenten.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { meldungenAnsicht } from '../status/meldungen.js';
-import { betreuerUebersicht } from '../status/uebersicht.js';
-import { betreuerWachenLesen } from '../status/uebersicht-speicher.js';
+import { betreuerUebersicht, kundenUebersicht } from '../status/uebersicht.js';
+import { betreuerWachenLesen, kundenWachenLesen } from '../status/uebersicht-speicher.js';
 import type { Dashboard, DashboardWidget } from './dashboard-speicher.js';
 
 const { escapeIdentifier } = pg;
@@ -106,6 +106,36 @@ async function kiVerbrauch(pool: pg.Pool, jetzt: Date): Promise<WidgetDaten> {
   });
 }
 
+/** Die Karten aller sichtbaren Bestandsmodule als Ansicht, für die Widgets „Zustand" und „Woche"; Fachmodule nur mit Freigabe. */
+async function modulAnsicht(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<{ ansicht: ModulAnsicht; hatKarten: boolean }> {
+  const ansicht = dashboardAnsicht(await dashboardModuleLesen(pool, zugang, jetzt), jetzt);
+  return { ansicht, hatKarten: ansicht.abschnitte.some((abschnitt) => abschnitt.karten.length > 0) };
+}
+
+/**
+ * Zustand (Punkt 48): die Statuszeile und das Verfügbarkeitsband der Modulkarten, dazu die Wachen als Kacheln — für den
+ * Betreuer mit Rohbefund, sonst in der Kundensicht (dieselbe Trennung wie `meldungen-letzte`). Melden keine Module, steht
+ * die Statuskarte der Wachen an der Stelle der Statuszeile.
+ */
+async function zustandLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<WidgetDaten> {
+  const sicht = hatRecht(zugang, 'rohbefunde_sehen') ? 'betreuer' : 'kunde';
+  const wachen = sicht === 'betreuer' ? betreuerUebersicht(await betreuerWachenLesen(pool), jetzt) : kundenUebersicht(await kundenWachenLesen(pool), jetzt);
+  const { ansicht, hatKarten } = await modulAnsicht(pool, zugang, jetzt);
+  return ok('widget-zustand', {
+    zustand: hatKarten ? ansicht.zustand : undefined,
+    verfuegbarkeit: hatKarten ? ansicht.kennzahlen : undefined,
+    status: wachen.status,
+    sicht,
+    kacheln: wachen.kacheln,
+  });
+}
+
+/** Woche (Punkt 48): der Verlauf der letzten sieben Tage über alle Karten der sichtbaren Module; ohne Karten ein Hinweis. */
+async function wocheLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<WidgetDaten> {
+  const { ansicht, hatKarten } = await modulAnsicht(pool, zugang, jetzt);
+  return ok('widget-woche', { woche: hatKarten ? ansicht.woche : undefined, eigenerKopf: true });
+}
+
 type KernLeser = (pool: pg.Pool, zugang: Zugang, jetzt: Date) => Promise<WidgetDaten>;
 
 const KERN_LESER: Readonly<Record<string, KernLeser>> = {
@@ -123,6 +153,8 @@ const KERN_LESER: Readonly<Record<string, KernLeser>> = {
     const sicht = hatRecht(zugang, 'technik_sehen') ? 'betreuer' : 'kunde';
     return ok('widget-agenten-status', { agenten: agentenAnsicht(await agentenLesen(pool), sicht, jetzt), sicht, href: '/agenten' });
   },
+  zustand: (pool, zugang, jetzt) => zustandLesen(pool, zugang, jetzt),
+  woche: (pool, zugang, jetzt) => wocheLesen(pool, zugang, jetzt),
   'server-zustand': async (pool, _zugang, jetzt) => ok('widget-server-zustand', { uebersicht: betreuerUebersicht(await betreuerWachenLesen(pool), jetzt), href: '/meldungen' }),
 };
 

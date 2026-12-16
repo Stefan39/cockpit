@@ -7,11 +7,18 @@
 import type { FastifyInstance } from 'fastify';
 import { Writable } from 'node:stream';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
+import type * as DashboardSpeicher from '../src/dashboard/dashboard-speicher.js';
+import { EIGENE_DASHBOARDS_JE_KONTO, rollenDashboardsLesen, WIDGETS_JE_DASHBOARD } from '../src/dashboard/dashboard-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, DASHBOARD_TEST_VIEW, dashboardModulEinfuegen, dashboardsAbraeumen, FORMULAR_KOPF } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
+
+vi.mock('../src/dashboard/dashboard-speicher.js', async (original) => {
+  const echt = await original<typeof DashboardSpeicher>();
+  return { ...echt, rollenDashboardsLesen: vi.fn(echt.rollenDashboardsLesen) };
+});
 
 const ICH = 'dashboard-route-ich';
 const ANDERE = 'dashboard-route-andere';
@@ -99,19 +106,19 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
   });
 
   describe('GET / zeigt das Start-Dashboard', () => {
-    it('ohne Rollen-Dashboard den Kern-Standard der Rolle: je Widget ein Platzhalter; die Statuskarte nur im Widget „Server-Zustand"', async () => {
+    it('ohne Rollen-Dashboard den Kern-Standard der Rolle: je Widget ein Platzhalter; die Statuskarte nur im Widget „Zustand"', async () => {
       const antwort = await holen('/');
       expect(antwort.statusCode).toBe(200);
       expect(antwort.headers['cache-control']).toBe('no-store');
-      expect(quellen(antwort.body)).toEqual(['/widget/kern.freigaben-offen', '/widget/kern.server-zustand', '/widget/kern.ki-verbrauch', '/widget/kern.agenten-status', '/widget/kern.meldungen-letzte']);
+      expect(quellen(antwort.body)).toEqual(['/widget/kern.freigaben-offen', '/widget/kern.zustand', '/widget/kern.ki-verbrauch', '/widget/kern.agenten-status', '/widget/kern.meldungen-letzte']);
       expect(antwort.body).not.toContain('status-satz');
-      expect((await holen('/widget/kern.server-zustand')).body).toContain('id="widget-kern.server-zustand-status-satz"');
+      expect((await holen('/widget/kern.zustand')).body).toContain('id="widget-kern.zustand-status-satz"');
       expect(antwort.body).toContain('<script type="module" src="/dashboard.js"></script>');
       expect(antwort.body).toMatch(/<noscript><a href="\/widget\/kern\.meldungen-letzte">/);
       expect(antwort.body).toContain('class="widget widget-2x1"');
     });
 
-    it('ohne „Server-Zustand" auf dem Dashboard steht die Statuskarte oben, einmal', async () => {
+    it('ohne „Zustand" auf dem Dashboard steht die Statuskarte oben, einmal', async () => {
       const rollenDashboard = await dashboardAnlegen({ rolle: 'betreuer', titel: 'Betreuung' });
       await widgetAnlegen(rollenDashboard, 'kern.ki-verbrauch', 0);
       const seite = (await holen('/')).body;
@@ -162,6 +169,39 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect((await pool.query('SELECT 1 FROM cockpit.start_dashboard WHERE benutzer_id = $1', [ICH])).rowCount).toBe(2);
     });
 
+    it('der Kern-Standard heißt „Dashboard“, nicht „Übersicht“ (Punkt 95)', async () => {
+      const seite = (await holen('/')).body;
+      expect(seite).toContain('<h2 id="dashboard-titel">Dashboard</h2>');
+      expect(seite).not.toContain('<h2 id="dashboard-titel">Übersicht</h2>');
+    });
+
+    it('das Start-Dashboard steht nicht noch einmal neben „Start“ in der Auswahl (Punkt 97)', async () => {
+      const rollenDashboard = await dashboardAnlegen({ rolle: 'betreuer', titel: 'Betreuung' });
+      await widgetAnlegen(rollenDashboard, 'kern.ki-verbrauch', 0);
+      await dashboardAnlegen({ besitzer: ICH, titel: 'Mein Blick' });
+
+      const reiter = [...(await holen('/')).body.matchAll(/class="dashboard-reiter"[^>]*>([^<]*)</g)].map((treffer) => treffer[1]);
+
+      expect(reiter).toEqual(['Start', 'Mein Blick']);
+    });
+
+    it('„Zurück zum Standard“ unter Mein Konto nur mit eigener Startwahl, und es führt zurück auf Mein Konto (Punkt 66)', async () => {
+      const eigenes = await dashboardAnlegen({ besitzer: ICH, titel: 'Mein Blick' });
+      await widgetAnlegen(eigenes, 'kern.agenten-status', 0);
+      expect((await holen('/konto')).body).not.toContain('Zurück zum Standard');
+
+      await senden('/dashboard/start', [['dashboard', String(eigenes)]]);
+      const konto = (await holen('/konto')).body;
+      expect(konto).toContain('Zurück zum Standard');
+      expect(konto).toContain('Mein Blick');
+
+      const zurueck = await senden('/dashboard/start', [['dashboard', ''], ['zurueck', '/konto']]);
+      expect(zurueck.statusCode).toBe(303);
+      expect(zurueck.headers.location).toBe('/konto');
+      expect((await holen('/konto')).body).not.toContain('Zurück zum Standard');
+      expect((await senden('/dashboard/start', [['dashboard', ''], ['zurueck', 'https://fremd.example']])).headers.location).toBe('/');
+    });
+
     it('eine Startwahl auf ein fremdes Dashboard gibt die neutrale 404 und schreibt nichts', async () => {
       const fremd = await dashboardAnlegen({ besitzer: ANDERE, titel: 'Fremd' });
       expect((await senden('/dashboard/start', [['dashboard', String(fremd)]])).statusCode).toBe(404);
@@ -204,6 +244,43 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       const seite = await holen(`/dashboard/${String(id)}`);
       expect(seite.statusCode).toBe(200);
       expect(quellen(seite.body)).toHaveLength(2);
+    });
+
+    it('ein Widget, das der Katalog nicht kennt, steht im Bearbeiten-Modus nie mit dem rohen Schlüssel als Titel (Punkt 97)', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      await widgetAnlegen(id, 'kern.gibt-es-nicht', 0);
+
+      const seite = await holen(`/dashboard/${String(id)}/bearbeiten`);
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).not.toContain('kern.gibt-es-nicht');
+      expect(seite.body).toContain('Widget nicht verfügbar');
+    });
+
+    it('höchstens 30 Widgets je Dashboard: das 31. gibt 422 mit Hinweis und schreibt nichts (Punkt 67)', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      for (let position = 0; position < WIDGETS_JE_DASHBOARD; position += 1) {
+        await widgetAnlegen(id, 'kern.agenten-status', position);
+      }
+
+      const antwort = await senden(`/dashboard/${String(id)}/widget`, [['schluessel', 'kern.agenten-status'], ['groesse', '1x1']]);
+
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.body).toContain('höchstens 30 Widgets');
+      expect(await aktiveWidgets(id)).toHaveLength(WIDGETS_JE_DASHBOARD);
+    });
+
+    it('höchstens 20 eigene Dashboards je Konto: das 21. gibt 422 mit Hinweis und schreibt nichts, ein fremdes zählt nicht (Punkt 67)', async () => {
+      await dashboardAnlegen({ besitzer: ANDERE });
+      for (let nummer = 0; nummer < EIGENE_DASHBOARDS_JE_KONTO; nummer += 1) {
+        await dashboardAnlegen({ besitzer: ICH, titel: `Eigenes ${String(nummer)}` });
+      }
+
+      const antwort = await senden('/dashboard', [['titel', 'Noch eins']]);
+
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.body).toContain('höchstens 20 eigene Dashboards');
+      expect((await pool.query('SELECT 1 FROM cockpit.dashboard WHERE besitzer_id = $1', [ICH])).rowCount).toBe(EIGENE_DASHBOARDS_JE_KONTO);
     });
 
     it('ein unbekannter Widget-Schlüssel, eine unbekannte Größe oder ein leerer Titel geben 422 und schreiben nichts', async () => {
@@ -380,6 +457,19 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       konto = ANDERE;
       const start = await holen('/');
       expect(quellen(start.body)).toEqual([`/widget/kern.meldungen-letzte?w=${String((await aktiveWidgets(id))[0]?.id)}`]);
+    });
+
+    it('legen zwei Betreuer dasselbe Rollen-Dashboard zugleich an, gibt der zweite 422 statt 500 (Punkt 51)', async () => {
+      rolle = 'betriebs_admin';
+      await dashboardAnlegen({ rolle: 'betrieb_mitarbeiter', titel: 'Schneller war der andere' });
+      // Der zweite hat vor dem Anlegen noch „keins“ gelesen: die Prüfung geht ins Leere, der Unique-Index (23505) hält die Regel.
+      vi.mocked(rollenDashboardsLesen).mockResolvedValueOnce([]);
+
+      const antwort = await senden('/verwaltung/system/dashboards', [['rolle', 'betrieb_mitarbeiter']]);
+
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.body).toContain('gibt es schon ein Dashboard');
+      expect((await pool.query("SELECT 1 FROM cockpit.dashboard WHERE rolle = 'betrieb_mitarbeiter' AND geloescht_am IS NULL")).rowCount).toBe(1);
     });
 
     it('das Rollen-Dashboard einer anderen Rolle führt aus dem Bearbeiten zurück in die Verwaltung, nie in eine 404', async () => {
