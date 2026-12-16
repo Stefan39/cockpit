@@ -34,6 +34,7 @@ const NACHWEISTABELLEN = [
   'api_token',
   'app_symbol',
   'befund',
+  'betreuer_person',
   'chat_mail',
   'chat_verbrauch',
   'darstellung_standard',

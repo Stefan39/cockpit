@@ -13,7 +13,7 @@ import { befundMelden } from '../src/status/befund-speicher.js';
 import { freigabeModusSetzen, type FreigabeBereich, type FreigabeModus } from '../src/status/freigabe-modus.js';
 import { instanzMelden } from '../src/status/instanz-speicher.js';
 import { modulUpdateBeantragen } from '../src/status/update-antrag-speicher.js';
-import { updatePlanerLaufen } from '../src/status/update-planer.js';
+import { automatikKontoLesen, updatePlanerLaufen } from '../src/status/update-planer.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -68,6 +68,7 @@ describe.skipIf(!datenbankUrl)('Update-Planer (COPI-142, echte Datenbank)', () =
   async function abraeumen(): Promise<void> {
     await pool.query('DELETE FROM cockpit.eingriff');
     await pool.query('DELETE FROM cockpit.update_freigabemodus');
+    await pool.query('DELETE FROM cockpit.betreuer_person');
     await pool.query('DELETE FROM cockpit.instanz');
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DELETE FROM cockpit.befund WHERE wache = ANY($1)', [WACHEN]);
@@ -332,6 +333,41 @@ describe.skipIf(!datenbankUrl)('Update-Planer (COPI-142, echte Datenbank)', () =
       await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = $1`, [KONTO]);
 
       expect(await updatePlanerLaufen(pool, new Date())).toEqual([]);
+    });
+
+    describe('weitere Betreuer (COPI-259, Review Focus 3)', () => {
+      async function weitererBetreuer(spalten: string, werte: string): Promise<void> {
+        await pool.query(`UPDATE cockpit."user" SET betreuer_art = 'weitere' WHERE id = $1`, [KONTO]);
+        await pool.query(`INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von, ${spalten}) VALUES ($1, $1, ${werte})`, [KONTO]);
+      }
+
+      it('stellt für einen weiteren Betreuer mit gültigem Zugang den Antrag', async () => {
+        await modus('module', 'automatisch');
+        await modulMeldet(ZIEL_A);
+        await weitererBetreuer('gueltig_bis', "now() + interval '1 day'");
+
+        expect(await updatePlanerLaufen(pool, new Date())).toHaveLength(1);
+      });
+
+      it.each([
+        ['abgelaufen', 'gueltig_bis', "now() - interval '1 minute'"],
+        ['gesperrt', 'gesperrt_am, gesperrt_von', 'now(), $1'],
+      ])('stellt nichts, wenn der weitere Betreuer, der umgestellt hat, %s ist', async (_name, spalten, werte) => {
+        await modus('module', 'automatisch');
+        await modulMeldet(ZIEL_A);
+        await weitererBetreuer(spalten, werte);
+
+        expect(await automatikKontoLesen(pool, 'module')).toBeUndefined();
+        expect(await updatePlanerLaufen(pool, new Date())).toEqual([]);
+        expect(await antraege()).toEqual([]);
+      });
+
+      it('stellt nichts für einen weiteren Betreuer ohne Zeile in betreuer_person', async () => {
+        await modus('module', 'automatisch');
+        await pool.query(`UPDATE cockpit."user" SET betreuer_art = 'weitere' WHERE id = $1`, [KONTO]);
+
+        expect(await automatikKontoLesen(pool, 'module')).toBeUndefined();
+      });
     });
 
     it('hält den Freigabemodus des Antrags fest: automatisch lässt sich nachträglich nicht ändern', async () => {

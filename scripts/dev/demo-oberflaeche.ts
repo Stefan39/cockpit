@@ -4,7 +4,7 @@
  * zweiter Lauf es wieder abräumen kann, ohne fremde Einstellungen zu berühren.
  *
  * `demo-admin` ist ein Betriebs-Admin, nie ein Betreuer: es darf höchstens einen Betreuer geben
- * (`user_hoechstens_ein_betreuer`), und die Dev-Datenbank hat ihren vielleicht schon.
+ * (`user_hoechstens_ein_hauptbetreuer`), und die Dev-Datenbank hat ihren vielleicht schon.
  *
  * Eine Rolle, für die die Instanz schon ein aktives Rollen-Dashboard hat, behält es (je Rolle höchstens eines).
  */

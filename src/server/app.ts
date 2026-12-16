@@ -29,6 +29,7 @@ import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navig
 import { SymbolQuelle } from '../pwa/symbol-speicher.js';
 import { registriereBenutzerBearbeitenRouten } from './routes/benutzer-bearbeiten.js';
 import { registriereBenutzerRollenRouten } from './routes/benutzer-rollen.js';
+import { registriereBetreuungPersonenRouten } from './routes/betreuung-personen.js';
 import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-admins.js';
 import { registriereVerwaltungRollenRouten } from './routes/verwaltung-rollen.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
@@ -406,6 +407,14 @@ export function buildApp(
     // Eigene Rollen (COPI-259): vergeben am Konto und anlegen unter Verwaltung › System › Rollen.
     registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt });
     registriereVerwaltungRollenRouten(app, { pool, zugangLesen });
+    // Weitere Betreuer-Personen (COPI-259, E4): Liste und Einladung (Hauptbetreuer), Sperren (unter Betrieb und Daten).
+    registriereBetreuungPersonenRouten(app, {
+      pool,
+      zugangLesen,
+      jetzt,
+      ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
+      ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
+    });
     // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
     registriereBetriebsAdminsRouten(app, {
       pool,
@@ -464,7 +473,7 @@ export function buildApp(
         ...(versand ? { versand } : {}),
       });
       registriereErststartRoute(app, { pool, auth });
-      registriereEinladungEinloesenRoute(app, { pool, auth });
+      registriereEinladungEinloesenRoute(app, { pool, auth, jetzt, ...(versand ? { versand } : {}) });
       registriereWiederherstellungRoute(app, { pool, auth, jetzt });
 
       if (versand && basisUrl) {

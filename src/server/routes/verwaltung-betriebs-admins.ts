@@ -25,6 +25,7 @@ import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaeti
 import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS } from '../../auth/entsperrung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { betriebsAdminZugangMailBauen } from '../../mail/betriebs-admin-zugang-mail.js';
+import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
@@ -48,19 +49,7 @@ export interface BetriebsAdminsAbhaengigkeiten {
 
 /** Die Sicherheitsmail an alle Betriebs-Admins. Ein Fehler hier macht die Wiederherstellung nicht rückgängig. */
 async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdminsAbhaengigkeiten, name: string): Promise<void> {
-  if (abh.versand === undefined) {
-    request.log.info('Betriebs-Admins: Sicherheitsmail übersprungen, kein Mailversand eingerichtet');
-    return;
-  }
-  const adressen = await abh.pool.query<{ email: string }>('SELECT email FROM cockpit."user" WHERE rolle = $1 AND geloescht_am IS NULL', [ROLLE_ADMIN]);
-  const inhalt = betriebsAdminZugangMailBauen({ name }, abh.jetzt());
-  for (const { email } of adressen.rows) {
-    try {
-      await abh.versand.senden({ an: email, ...inhalt });
-    } catch (fehler) {
-      request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Betriebs-Admins: Sicherheitsmail nicht verschickt');
-    }
-  }
+  await sicherheitsMailAnAdmins(abh.versand, abh.pool, betriebsAdminZugangMailBauen({ name }, abh.jetzt()), request.log);
 }
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {

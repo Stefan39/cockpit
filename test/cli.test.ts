@@ -68,7 +68,7 @@ describe('befehlLesen — gültige Aufrufe', () => {
     });
   });
 
-  it.each(['betriebs_admin', 'betrieb_mitarbeiter'] as const)(
+  it.each(['betriebs_admin', 'betrieb_mitarbeiter', 'weitere'] as const)(
     'liest betreuer-uebergeben mit --bisheriger-wird %s',
     (rolle) => {
       expect(

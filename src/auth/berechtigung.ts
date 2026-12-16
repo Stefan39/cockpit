@@ -33,6 +33,7 @@ import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import type { NavGruppe } from '../module/manifest/navigation-gruppen.js';
 import type { PosteingangAnsicht } from '../posteingang/posteingang.js';
+import { betreuerGueltig, istBetreuerArt, type BetreuerArt } from './betreuer-gueltig.js';
 import { SITZUNGS_COOKIE_NAME, type CockpitAuth } from './konfiguration.js';
 
 /** Die Rolle mit vollständigen Rechten. Höchstens ein Konto, nie vergebbar (siehe Kopf). */
@@ -83,6 +84,8 @@ export function istVergebbareRolle(wert: unknown): wert is VergebbareRolle {
 export interface Zugang {
   readonly angemeldet: boolean;
   readonly rolle: Rolle | undefined;
+  /** Nur für die Rolle `betreuer` (COPI-259, E4): Hauptbetreuer oder weitere Betreuer-Person. */
+  readonly betreuerArt?: BetreuerArt;
   readonly zweiterFaktorAktiv: boolean;
   /** Konto-ID der Sitzung — nur für die Zuordnung „wer hat eingeladen". */
   readonly benutzerId: string | undefined;
@@ -305,9 +308,11 @@ export function darfEinladen(zugang: Zugang, zielRolle: VergebbareRolle): boolea
 
 /** Rolle und zweiter Faktor eines Kontos, wie sie gerade in der Datenbank stehen. */
 export interface ZugangsZustand {
-  /** `undefined` bei unbekanntem Konto oder einem Wert, der keine Rolle ist. */
+  /** `undefined` bei unbekanntem Konto, einem Wert, der keine Rolle ist, und einem abgelaufenen oder gesperrten weiteren Betreuer. */
   readonly rolle: Rolle | undefined;
   readonly zweiterFaktorAktiv: boolean;
+  /** Nur beim Betreuer mit Zugang. */
+  readonly betreuerArt?: BetreuerArt | undefined;
 }
 
 /**
@@ -317,17 +322,31 @@ export interface ZugangsZustand {
 export async function zugangsZustandLesen(
   pool: pg.Pool,
   benutzerId: string,
+  jetzt: Date = new Date(),
 ): Promise<ZugangsZustand> {
-  const ergebnis = await pool.query<{ rolle: string; aktiv: boolean }>(
-    // Ein als gelöscht markiertes Konto hat keine Rolle und keinen Zugang mehr (COPI-62).
-    'SELECT rolle, cockpit.zweiter_faktor_aktiv(u) AS aktiv FROM cockpit."user" u WHERE u.id = $1 AND u.geloescht_am IS NULL',
+  const ergebnis = await pool.query<{ rolle: string; aktiv: boolean; betreuer_art: string | null; person: string | null; gueltig_bis: Date | null; gesperrt_am: Date | null }>(
+    // Ein als gelöscht markiertes Konto hat keine Rolle und keinen Zugang mehr (COPI-62). Ablauf und Sperre eines weiteren
+    // Betreuers kommen mit derselben Abfrage (COPI-259): keine zweite Anfrage je Seitenaufruf.
+    `SELECT u.rolle, cockpit.zweiter_faktor_aktiv(u) AS aktiv, u.betreuer_art, p.id::text AS person, p.gueltig_bis, p.gesperrt_am
+       FROM cockpit."user" u LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
+      WHERE u.id = $1 AND u.geloescht_am IS NULL`,
     [benutzerId],
   );
   const zeile = ergebnis.rows[0];
-  return {
-    rolle: istRolle(zeile?.rolle) ? zeile.rolle : undefined,
-    zweiterFaktorAktiv: zeile?.aktiv === true,
-  };
+  const rolle = istRolle(zeile?.rolle) ? zeile.rolle : undefined;
+  if (zeile === undefined || rolle === undefined) {
+    return { rolle: undefined, zweiterFaktorAktiv: zeile?.aktiv === true };
+  }
+  if (rolle !== ROLLE_BETREUER) {
+    return { rolle, zweiterFaktorAktiv: zeile.aktiv === true };
+  }
+  const art = istBetreuerArt(zeile.betreuer_art) ? zeile.betreuer_art : undefined;
+  // Ein Betreuer ohne bekannte Art oder ein weiterer ohne Zeile in `betreuer_person` gilt nicht (im Zweifel zu).
+  const stand = art === undefined || (art === 'weitere' && zeile.person === null) ? undefined : { art, gueltigBis: zeile.gueltig_bis ?? undefined, gesperrtAm: zeile.gesperrt_am ?? undefined };
+  if (stand === undefined || !betreuerGueltig(stand, jetzt)) {
+    return { rolle: undefined, zweiterFaktorAktiv: false };
+  }
+  return { rolle, zweiterFaktorAktiv: zeile.aktiv === true, betreuerArt: art };
 }
 
 export type ZugangLesen = (request: FastifyRequest) => Promise<Zugang>;
@@ -365,6 +384,7 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
     return {
       angemeldet: true,
       rolle: zustand.rolle,
+      ...(zustand.betreuerArt ? { betreuerArt: zustand.betreuerArt } : {}),
       zweiterFaktorAktiv: zustand.zweiterFaktorAktiv,
       benutzerId: sitzung.user.id,
       angemeldetSeit: sitzung.session.createdAt,

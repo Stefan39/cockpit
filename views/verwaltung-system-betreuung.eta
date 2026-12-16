@@ -1,0 +1,28 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Betreuer-Personen (COPI-259, E4): die Betreuer-Personen der Instanz mit Ablauf und Stand. Jede Betreuer-Person
+  sieht die Liste; „Einladen" gibt es nur für den Hauptbetreuer. Angaben: `personen` (aus `personenZeilen`), `einladen`
+  (darf einladen), `hinweis` (Ergebnis der letzten Einladung), `pfad`, `gueltigStunden`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<section class="seiten-abschnitt" aria-labelledby="personen-titel">
+  <h2 id="personen-titel">Personen der Betreuung</h2>
+  <p class="bereich-satz">Wer Ihre Instanz betreut: der Hauptbetreuer und weitere Personen, die er eingeladen hat. Eine weitere Person verliert den Zugang mit dem Ablauf oder wenn der Betriebs-Admin sie sperrt.</p>
+  <%~ include('partials/betreuer-personen-liste', { personen: it.personen }) %>
+</section>
+<% if (it.einladen) { %>
+<section class="seiten-abschnitt" aria-labelledby="einladen-titel">
+  <h2 id="einladen-titel">Weitere Person einladen</h2>
+  <% if (it.hinweis) { %>
+  <%~ include('partials/hinweis', { art: it.hinweis.art, text: it.hinweis.text }) %>
+  <% } %>
+  <p class="bereich-satz">Die Person richtet Passwort und zweiten Faktor selbst ein; die Einladung gilt <%= it.gueltigStunden %> Stunden. Alle Betriebs-Admins erfahren per Mail, dass eine neue Person dazukommt.</p>
+  <form method="post" action="<%= it.pfad %>/einladen" class="formular">
+    <%~ include('partials/feld', { id: 'betreuer-email', name: 'email', typ: 'email', label: 'E-Mail-Adresse', autocomplete: 'off' }) %>
+    <%~ include('partials/feld', { id: 'betreuer-bis', name: 'bis', typ: 'date', label: 'Zugang bis (optional)', pflicht: false, hilfe: 'Ohne Datum gilt der Zugang unbefristet. Am genannten Tag gilt er noch den ganzen Tag.' }) %>
+    <%~ include('partials/knopf', { text: 'Einladung verschicken' }) %>
+  </form>
+</section>
+<% } %>
+</div>

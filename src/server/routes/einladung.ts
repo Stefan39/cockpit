@@ -43,6 +43,7 @@ import {
   darfEinladen,
   einladbareRollen,
   istVergebbareRolle,
+  ROLLE_BETREUER,
   ROLLE_DEFAULT,
   ROLLEN_NAMEN,
   type VergebbareRolle,
@@ -51,22 +52,34 @@ import {
 } from '../../auth/berechtigung.js';
 import { EINLADUNG_GUELTIGKEIT_MS } from '../../auth/einladung-token.js';
 import { kontoAngelegtNotieren } from '../../auth/protokoll.js';
+import { weitererBetreuerAnlegen } from '../../auth/betreuer-personen.js';
 import {
   einladungAnlegen,
   einladungEinloesen,
   einladungPruefen,
   emailNormalisieren,
   kontoVorhanden,
+  type EingeloesteEinladung,
   rolleSetzen,
 } from '../../auth/einladung-speicher.js';
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { betreuerNeuMailBauen } from '../../mail/betreuer-neu-mail.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
+import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { emailPlausibel, namePruefen, passwortFehler, text } from './formular.js';
 import { nichtGefunden } from './neutral.js';
 
 export const EINLADUNG_PFAD = '/einladung';
+
+/** Eine Betreuer-Einladung ohne Absender (nur ein Eingriff von Hand in die Datenbank erzeugt sie): sie wird nicht eingelöst. */
+class EinladungOhneAbsenderFehler extends Error {
+  constructor() {
+    super('Eine Betreuer-Einladung braucht den einladenden Hauptbetreuer.');
+    this.name = 'EinladungOhneAbsenderFehler';
+  }
+}
 
 const GUELTIG_STUNDEN = EINLADUNG_GUELTIGKEIT_MS / (60 * 60 * 1000);
 
@@ -82,6 +95,9 @@ export interface EinladungAbhaengigkeiten {
 export interface EinloesenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly auth: CockpitAuth;
+  /** Für die Sicherheitsmail „Neue Person in der Betreuung"; ohne Mailversand entfällt sie. */
+  readonly versand?: Mailversand;
+  readonly jetzt?: () => Date;
 }
 
 interface EinladungFormular {
@@ -248,7 +264,24 @@ export function registriereEinladungEinloesenRoute(
   app: FastifyInstance,
   abhaengigkeiten: EinloesenAbhaengigkeiten,
 ): void {
-  const { pool, auth } = abhaengigkeiten;
+  const { pool, auth, versand } = abhaengigkeiten;
+  const jetzt = abhaengigkeiten.jetzt ?? (() => new Date());
+
+  /**
+   * Die Rolle der Einladung am neuen Konto, aus der Datenbank: nie ein Formularfeld. Ein weiterer Betreuer (COPI-259) bekommt
+   * Rolle, Art und Ablauf in einer Transaktion; danach bekommen alle Betriebs-Admins eine Sicherheitsmail.
+   */
+  async function rolleVergeben(request: FastifyRequest, benutzerId: string, name: string, eingeloest: EingeloesteEinladung): Promise<void> {
+    if (eingeloest.rolle !== ROLLE_BETREUER) {
+      await rolleSetzen(pool, benutzerId, eingeloest.rolle);
+      return;
+    }
+    if (eingeloest.eingeladenVon === undefined) {
+      throw new EinladungOhneAbsenderFehler();
+    }
+    await weitererBetreuerAnlegen(pool, benutzerId, { eingeladenVon: eingeloest.eingeladenVon, gueltigBis: eingeloest.gueltigBis });
+    await sicherheitsMailAnAdmins(versand, pool, betreuerNeuMailBauen({ name, gueltigBis: eingeloest.gueltigBis }, jetzt()), request.log);
+  }
 
   async function einloesenFormular(
     reply: FastifyReply,
@@ -334,9 +367,8 @@ export function registriereEinladungEinloesenRoute(
             returnHeaders: true,
           }),
         );
-        // Die Rolle der Einladung, aus der Datenbank: nie ein Formularfeld,
-        // und nie `betreuer` (die Einladung kennt sie nicht).
-        await rolleSetzen(pool, response.user.id, rolle);
+        // Die Rolle der Einladung, aus der Datenbank: nie ein Formularfeld. `betreuer` trägt nur eine Einladung des Hauptbetreuers.
+        await rolleVergeben(request, response.user.id, name, eingeloest);
         await kontoAngelegtNotieren(pool, request.log, {
           weg: 'einladung',
           kontoId: response.user.id,

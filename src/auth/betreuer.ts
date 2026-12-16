@@ -1,10 +1,11 @@
 /**
  * Betreuerwechsel (COPI-22).
  *
- * Es gibt höchstens einen Betreuer (partieller Unique-Index in Migration 0008),
- * und ein aktivierter Betreuer bleibt bestehen: die Datenbank lässt ihn weder
- * löschen noch herabstufen (Trigger `user_betreuer_bleibt_bestehen`). Wechseln
- * kann die Rolle nur hier — wenn jemand anderes die Betreuung übernimmt.
+ * Es gibt höchstens einen Hauptbetreuer (partieller Unique-Index, seit Migration 0066 auf `betreuer_art = 'haupt'`; vorher
+ * auf jeden Betreuer, 0008), dazu beliebig viele weitere Betreuer (COPI-259). Der aktivierte Hauptbetreuer bleibt bestehen:
+ * die Datenbank lässt ihn weder löschen noch herabstufen (Trigger `user_betreuer_bleibt_bestehen`). Wechseln kann die
+ * Rolle nur hier — wenn jemand anderes die Betreuung übernimmt. Das Ziel wird Hauptbetreuer, auch ein weiterer Betreuer
+ * (er verliert dabei seinen Ablauf); der bisherige wird Kundenrolle oder, mit `weitere`, ein weiterer Betreuer.
  *
  * Ausgelöst wird die Übergabe **nicht in der Oberfläche**: `betreuer` ist dort
  * nicht vergebbar, sonst könnte sich der Betriebs-Admin selbst befördern
@@ -38,6 +39,7 @@ const UEBERGABE_SPERRE = 6220220001;
 export type UebergabeGrund =
   | 'ziel-unbekannt'
   | 'ziel-ist-betreuer'
+  | 'ziel-gesperrt'
   | 'ziel-nicht-aktiv'
   | 'rolle-ungueltig';
 
@@ -52,11 +54,20 @@ export class BetreuerUebergabeFehler extends Error {
   }
 }
 
+export type BisherigerWird = VergebbareRolle | 'weitere';
+
+export function istBisherigerWird(wert: unknown): wert is BisherigerWird {
+  return wert === 'weitere' || istVergebbareRolle(wert);
+}
+
 export interface UebergabeAuftrag {
   /** Konto-ID des neuen Betreuers. */
   readonly an: string;
-  /** Rolle, die der bisherige Betreuer behält. Default `betrieb_mitarbeiter` (kleinstes Recht). */
-  readonly bisherigerWirdRolle?: VergebbareRolle;
+  /**
+   * Was der bisherige Hauptbetreuer danach ist: eine Kundenrolle oder `weitere` (ein weiterer Betreuer, unbefristet).
+   * Default `betrieb_mitarbeiter` (kleinstes Recht).
+   */
+  readonly bisherigerWirdRolle?: BisherigerWird;
   /** Wer die Übergabe auslöst, fürs Protokoll. Default `konsole`: sie ist für ein Server-Kommando gedacht. */
   readonly akteur?: string;
 }
@@ -67,8 +78,22 @@ export interface UebergabeErgebnis {
   readonly an: string;
 }
 
+/** Der bisherige Hauptbetreuer wird Kundenrolle oder weiterer Betreuer (ohne Ablauf, eingeladen vom neuen Hauptbetreuer). */
+async function bisherigenHerabstufen(client: pg.PoolClient, von: string, wird: BisherigerWird, neuerHaupt: string): Promise<void> {
+  if (wird !== 'weitere') {
+    await client.query('UPDATE cockpit."user" SET rolle = $2 WHERE id = $1', [von, wird]);
+    return;
+  }
+  await client.query(`UPDATE cockpit."user" SET betreuer_art = 'weitere' WHERE id = $1`, [von]);
+  await client.query(
+    `INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von) VALUES ($1, $2)
+     ON CONFLICT (benutzer_id) DO UPDATE SET gueltig_bis = NULL WHERE cockpit.betreuer_person.gesperrt_am IS NULL`,
+    [von, neuerHaupt],
+  );
+}
+
 /**
- * Macht das Zielkonto zum Betreuer und stuft den bisherigen herab.
+ * Macht das Zielkonto zum Hauptbetreuer und stuft den bisherigen herab.
  *
  * Das Zielkonto muss existieren, darf nicht schon Betreuer sein und muss einen
  * aktiven zweiten Faktor haben (aktiviert): ein Konto mit vollständigen Rechten
@@ -84,10 +109,10 @@ export async function betreuerUebergeben(
   auftrag: UebergabeAuftrag,
 ): Promise<UebergabeErgebnis> {
   const rolleDesBisherigen = auftrag.bisherigerWirdRolle ?? ROLLE_DEFAULT;
-  if (!istVergebbareRolle(rolleDesBisherigen)) {
+  if (!istBisherigerWird(rolleDesBisherigen)) {
     throw new BetreuerUebergabeFehler(
       'rolle-ungueltig',
-      'Der bisherige Betreuer kann nur Betriebs-Admin oder Mitarbeiter werden.',
+      'Der bisherige Betreuer kann nur Betriebs-Admin, Mitarbeiter oder weiterer Betreuer werden.',
     );
   }
 
@@ -98,22 +123,27 @@ export async function betreuerUebergeben(
     await client.query("SELECT set_config('cockpit.betreuer_aenderung', 'ja', true)");
 
     const bisheriger = await client.query<{ id: string }>(
-      `SELECT id FROM cockpit."user" WHERE rolle = $1 FOR UPDATE`,
+      `SELECT id FROM cockpit."user" WHERE rolle = $1 AND betreuer_art = 'haupt' FOR UPDATE`,
       [ROLLE_BETREUER],
     );
     const von = bisheriger.rows[0]?.id;
 
-    const ziel = await client.query<{ rolle: string; aktiv: boolean }>(
-      `SELECT u.rolle, (cockpit.zweiter_faktor_aktiv(u) AND u.aktiviert_am IS NOT NULL) AS aktiv
-         FROM cockpit."user" u WHERE u.id = $1 AND u.geloescht_am IS NULL FOR UPDATE`,
+    const ziel = await client.query<{ rolle: string; betreuer_art: string | null; gesperrt: boolean; aktiv: boolean }>(
+      `SELECT u.rolle, u.betreuer_art, (p.gesperrt_am IS NOT NULL) AS gesperrt,
+              (cockpit.zweiter_faktor_aktiv(u) AND u.aktiviert_am IS NOT NULL) AS aktiv
+         FROM cockpit."user" u LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
+        WHERE u.id = $1 AND u.geloescht_am IS NULL FOR UPDATE OF u`,
       [auftrag.an],
     );
     const zielzeile = ziel.rows[0];
     if (!zielzeile) {
       throw new BetreuerUebergabeFehler('ziel-unbekannt', 'Das Zielkonto gibt es nicht.');
     }
-    if (zielzeile.rolle === ROLLE_BETREUER) {
+    if (zielzeile.betreuer_art === 'haupt') {
       throw new BetreuerUebergabeFehler('ziel-ist-betreuer', 'Das Zielkonto ist schon der Betreuer.');
+    }
+    if (zielzeile.gesperrt) {
+      throw new BetreuerUebergabeFehler('ziel-gesperrt', 'Das Zielkonto ist als Betreuer gesperrt.');
     }
     if (!zielzeile.aktiv) {
       throw new BetreuerUebergabeFehler(
@@ -127,15 +157,11 @@ export async function betreuerUebergeben(
 
     // Erst herabstufen, dann befördern: der Index prüft sofort.
     if (von !== undefined) {
-      await client.query('UPDATE cockpit."user" SET rolle = $2 WHERE id = $1', [
-        von,
-        rolleDesBisherigen,
-      ]);
+      await bisherigenHerabstufen(client, von, rolleDesBisherigen, auftrag.an);
     }
-    await client.query('UPDATE cockpit."user" SET rolle = $2 WHERE id = $1', [
-      auftrag.an,
-      ROLLE_BETREUER,
-    ]);
+    await client.query(`UPDATE cockpit."user" SET rolle = $2, betreuer_art = 'haupt' WHERE id = $1`, [auftrag.an, ROLLE_BETREUER]);
+    // Wer als weiterer Betreuer kam, verliert seinen Ablauf (die Zeile bleibt: nie löschen).
+    await client.query('UPDATE cockpit.betreuer_person SET gueltig_bis = NULL WHERE benutzer_id = $1 AND gesperrt_am IS NULL', [auftrag.an]);
     // Der Eintrag gehört zur Transaktion (COPI-23): keine Übergabe ohne Eintrag.
     await protokollSchreiben(client, {
       art: 'betreuer_uebergeben',

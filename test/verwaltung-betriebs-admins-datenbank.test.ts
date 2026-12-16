@@ -184,6 +184,16 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       }
     });
 
+    it('schickt nichts an einen Betriebs-Admin, der sein Konto noch nicht aktiviert hat', async () => {
+      await ziel('ziel-neu', 'betriebs_admin');
+      await pool.query(`UPDATE cockpit."user" SET aktiviert_am = NULL WHERE id = 'ziel-neu'`);
+      const { felder } = await vorbereiten('betreuer', 'ziel-admin');
+
+      await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
+
+      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org']);
+    });
+
     it('geht auch ohne Mailversand und schickt dann nichts', async () => {
       const { felder } = await vorbereiten('betreuer', 'ziel-admin', appOhneMail);
 

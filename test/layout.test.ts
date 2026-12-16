@@ -575,10 +575,18 @@ const ERSCHEINUNGSBILD = {
 };
 
 /** Verwaltung → Betreuung (COPI-134): ein Modul je Stufe, mit Formular. */
+/** Zwei Zeilen der Betreuer-Personen (COPI-259): der Hauptbetreuer und eine weitere Person mit Ablauf. */
+const BETREUER_PERSONEN = [
+  { id: 'haupt-1', name: 'Hanna', email: 'hanna@example.org', art: 'Hauptbetreuer', stand: { text: 'aktiv', farbe: 'gruen' }, gilt: '', selbst: true, sperrbar: false },
+  { id: 'weitere-1', name: 'Wim', email: 'wim@example.org', art: 'Weitere Betreuer-Person', stand: { text: 'aktiv', farbe: 'gruen' }, gilt: 'bis 31.12.2026', selbst: false, sperrbar: true },
+  { id: 'weitere-2', name: 'Willa', email: 'willa@example.org', art: 'Weitere Betreuer-Person', stand: { text: 'gesperrt', farbe: 'rot' }, gilt: 'unbefristet', selbst: false, sperrbar: false },
+];
+
 const BETREUUNG = {
   titel: 'Betreuung',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betriebs-Admin',
+  betreuerPersonen: { hinweis: { art: 'ok', text: 'Die Person ist gesperrt.' }, personen: BETREUER_PERSONEN },
   betreuerZugriff: {
     aendern: true,
     hinweis: { art: 'ok', text: 'Gespeichert. Der Betreuer sieht das Modul ab sofort so.' },
@@ -743,6 +751,15 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'konto.eta': KONTO,
   'verwaltung.eta': VERWALTUNG,
   'verwaltung-betrieb-betreuung.eta': BETREUUNG,
+  'verwaltung-system-betreuung.eta': {
+    titel: 'Betreuer-Personen',
+    nav: navBeispiel('verwaltung'),
+    personen: BETREUER_PERSONEN,
+    einladen: true,
+    hinweis: { art: 'ok', text: 'Die Einladung ist verschickt.' },
+    pfad: '/verwaltung/system/betreuung',
+    gueltigStunden: 3,
+  },
   'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
   'verwaltung-system-updates.eta': UPDATES_BETREUER,
   'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
@@ -1529,6 +1546,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
         'verwaltung-navigation.eta',
+        'verwaltung-system-betreuung.eta',
         'verwaltung-system-betriebs-admins.eta',
         'verwaltung-system-erscheinungsbild.eta',
         'verwaltung-system-rolle.eta',

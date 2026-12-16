@@ -40,6 +40,7 @@ import {
   type AutomatikZiel,
   type AutomatischerAntrag,
 } from './update-antrag-speicher.js';
+import { betreuerGueltigSql } from '../auth/betreuer-gueltig.js';
 import { gemeldetesZielLesen } from './versionen-speicher.js';
 import { commitPasst, herkunftCommit, herkunftUnterModule, modulVersionsWache, VERSIONS_WACHE } from './versionen.js';
 
@@ -60,15 +61,17 @@ export function imWartungsfenster(jetzt: Date): boolean {
  * Das Konto, in dessen Namen der Planer beantragt: wer den Bereich zuletzt umgestellt hat — nur wenn er jetzt auf
  * `automatisch` steht und das Konto ein aktiver Betreuer ist.
  */
-export async function automatikKontoLesen(db: Abfrager, bereich: FreigabeBereich): Promise<string | undefined> {
+export async function automatikKontoLesen(db: Abfrager, bereich: FreigabeBereich, jetzt: Date = new Date()): Promise<string | undefined> {
   const ergebnis = await db.query<{ modus: string; konto: string | null }>(
-    `SELECT f.modus, u.id AS konto
+    // Ein weiterer Betreuer, der inzwischen abgelaufen oder gesperrt ist, setzt nichts mehr in Gang (COPI-259).
+    `SELECT f.modus, CASE WHEN u.id IS NOT NULL AND ${betreuerGueltigSql('u', 'p', '$2')} THEN u.id END AS konto
        FROM cockpit.update_freigabemodus f
        LEFT JOIN cockpit."user" u ON u.id = f.gesetzt_von AND u.geloescht_am IS NULL AND u.rolle = 'betreuer'
+       LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
       WHERE f.bereich = $1
       ORDER BY f.id DESC
       LIMIT 1`,
-    [bereich],
+    [bereich, jetzt],
   );
   const zeile = ergebnis.rows[0];
   return zeile?.modus === 'automatisch' ? (zeile.konto ?? undefined) : undefined;
@@ -97,7 +100,7 @@ async function versuchen(ziel: AutomatikZiel, stellen: () => Promise<AntragErgeb
 }
 
 async function cockpitPlanen(pool: pg.Pool, jetzt: Date, fenster: Wartungsfenster): Promise<PlanerVersuch | undefined> {
-  const konto = await automatikKontoLesen(pool, 'cockpit');
+  const konto = await automatikKontoLesen(pool, 'cockpit', jetzt);
   const jederzeit = fenster === 'jederzeit';
   if (konto === undefined || !(jederzeit || imWartungsfenster(jetzt))) {
     return undefined;
@@ -122,7 +125,7 @@ async function cockpitPlanen(pool: pg.Pool, jetzt: Date, fenster: Wartungsfenste
 }
 
 async function modulePlanen(pool: pg.Pool, jetzt: Date): Promise<PlanerVersuch[]> {
-  const konto = await automatikKontoLesen(pool, 'module');
+  const konto = await automatikKontoLesen(pool, 'module', jetzt);
   if (konto === undefined) {
     return [];
   }

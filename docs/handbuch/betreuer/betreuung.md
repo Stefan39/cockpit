@@ -1,0 +1,44 @@
+# Weitere Betreuer-Personen (für Betreuer)
+
+Eine Instanz hat genau einen **Hauptbetreuer**. Er kann weitere Personen einladen, die mit ihm betreuen, zum Beispiel eine Vertretung im Urlaub. Eine weitere Person hat dieselben Rechte wie der Hauptbetreuer, mit einer Ausnahme: Einladen und Wechseln der Betreuung bleibt dem Hauptbetreuer. Wie bei jedem Betreuer sieht sie Fachdaten eines Moduls nur nach Freigabe durch den Betriebs-Admin ([Betreuer-Zugriff](../admin/betreuer-zugriff.md)).
+
+[Zurück zum Handbuch für Betreuer](README.md)
+
+## Die Seite Betreuer-Personen
+
+**Verwaltung → System → Betreuer-Personen** (`/verwaltung/system/betreuung`) zeigt alle Betreuer-Personen mit Rolle, Zugang und Stand:
+
+| Stand | Bedeutung |
+| --- | --- |
+| aktiv | Die Person hat Zugang (kein Ablauf oder der Ablauf liegt in der Zukunft, nicht gesperrt). |
+| abgelaufen | Das Datum „Zugang bis“ ist vorbei. |
+| gesperrt | Der Betriebs-Admin hat die Person gesperrt. |
+
+Jede Betreuer-Person sieht die Liste. Das Formular **Weitere Person einladen** gibt es nur für den Hauptbetreuer.
+
+## Eine Person einladen
+
+1. Unter **Weitere Person einladen** die E-Mail-Adresse eintragen und, wenn der Zugang enden soll, das Datum „Zugang bis“. Am genannten Tag gilt der Zugang noch den ganzen Tag (bis Mitternacht in der Zeit des Betriebs). Ohne Datum ist er unbefristet.
+2. Die Seite verlangt eine frische Anmeldung (höchstens 15 Minuten alt), wie bei den übrigen sensiblen Schritten.
+3. Die Person bekommt eine Mail mit dem Link; er gilt 3 Stunden und lässt sich einmal einlösen. Sie legt Passwort und zweiten Faktor selbst fest. Ohne zweiten Faktor hat sie keine Rechte.
+4. Beim Einlösen bekommen **alle Betriebs-Admins** die Sicherheitsmail „Neue Person in der Betreuung“ (ohne Link, ohne Adresse). Ohne eingerichteten Mailversand entfällt sie.
+
+Die Rolle Betreuer lässt sich nur hier vergeben, nie über das allgemeine Einladungsformular.
+
+## Ablauf und Sperre
+
+- **Ablauf:** Es gibt keinen Takt, der Konten abräumt. Die Prüfung geschieht bei jeder Anfrage: Ist der Ablauf erreicht, hat die Person mit der nächsten Anfrage keinen Zugang mehr, auch mit offener Sitzung. Die Sitzung bleibt bestehen, sie öffnet nur nichts mehr. Dasselbe gilt für den Update-Planer: Hat eine solche Person den Freigabemodus auf „automatisch“ gestellt, stellt der Planer nach Ablauf oder Sperre keine Anträge mehr in ihrem Namen.
+- **Sperre:** Der Betriebs-Admin sperrt eine weitere Person unter **Verwaltung → Betrieb und Daten → Betreuung** im Abschnitt „Personen der Betreuung“ (Recht `betreuer_zugriff_freigeben`; auf der Betreiber-Instanz der Betreuer, aber nie sich selbst). Die Sperre gilt dauerhaft und wird nicht zurückgenommen; eine neue Einladung legt ein neues Konto an. Der Hauptbetreuer lässt sich nicht sperren.
+- Beides steht im Protokoll: `betreuer_eingeladen` (mit dem Ablauf als Zahl `bis`, Sekunden seit 1970) und `betreuer_gesperrt`.
+
+## Hauptbetreuer wechseln
+
+Der Hauptbetreuer wechselt nur am Server ([`betreuer-uebergeben`](befehle.md)). Das Ziel wird Hauptbetreuer, auch eine weitere Person (sie verliert dabei ihren Ablauf; eine gesperrte Person nimmt der Befehl nicht). Der bisherige Hauptbetreuer wird Mitarbeiter, Betriebs-Admin oder mit `--bisheriger-wird weitere` selbst eine weitere Person ohne Ablauf. Weitere Betreuer, die nicht beteiligt sind, bleiben unberührt.
+
+## Technik
+
+- Migration `0066`: `user.betreuer_art` (`haupt`/`weitere`; die Art wird aus der Rolle abgeleitet, ein Betreuer ohne Angabe ist der Hauptbetreuer), Index `user_hoechstens_ein_hauptbetreuer`, Tabelle `cockpit.betreuer_person` (Ablauf, Sperre, nie gelöscht) und `einladung.gueltig_bis`.
+- Die Regel „gilt dieser Betreuer?“ steht einmal in `src/auth/betreuer-gueltig.ts` und wird beim Lesen des Zugangs (`zugangsZustandLesen`, eine Abfrage) und im Update-Planer angewandt.
+- Der Schutz „ein aktivierter Betreuer bleibt bestehen“ gilt weiter für den Hauptbetreuer; eine weitere Person darf herabgestuft werden.
+
+Getestet in `test/betreuer-personen-datenbank.test.ts`, `test/betreuer-datenbank.test.ts` (Übergabe), `test/update-planer-datenbank.test.ts` und `test/betreuer-gueltig.test.ts`.

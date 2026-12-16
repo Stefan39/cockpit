@@ -76,6 +76,9 @@ const ARTEN = [
   'eigene_rolle_geaendert',
   'eigene_rolle_vergeben',
   'eigene_rolle_entzogen',
+  // Weitere Betreuer (COPI-259, Migration 0066).
+  'betreuer_eingeladen',
+  'betreuer_gesperrt',
 ];
 
 describe.skipIf(!datenbankUrl)('Protokoll (echte Datenbank)', () => {
@@ -367,11 +370,11 @@ describe.skipIf(!datenbankUrl)('Migration 0019: Protokollarten als Tabelle (echt
     return ergebnis.rows.map((zeile) => zeile.art);
   }
 
-  it('übernimmt die 19 Arten der bisherigen Bedingung, dazu die späterer Migrationen (0020, 0022, 0023, 0027, 0030, 0035, 0038, 0042, 0044, 0045, 0048, 0050, 0065)', async () => {
+  it('übernimmt die 19 Arten der bisherigen Bedingung, dazu die späterer Migrationen (0020, 0022, 0023, 0027, 0030, 0035, 0038, 0042, 0044, 0045, 0048, 0050, 0065, 0066)', async () => {
     await migrationenAnwenden(pool);
 
     expect(await arten()).toEqual([...PROTOKOLL_ARTEN].sort());
-    expect(await arten()).toHaveLength(46);
+    expect(await arten()).toHaveLength(48);
   });
 
   it('übernimmt auch eine Art, die ein Eintrag nutzt, aber nicht mehr in der Bedingung steht', async () => {

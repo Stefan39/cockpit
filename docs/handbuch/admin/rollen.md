@@ -80,9 +80,10 @@ entzogene Vergabe zählen für niemanden. Das Protokoll kennt `eigene_rolle_geae
 Diese Regeln stehen in der Datenbank (Migration `0008_betreuer`), nicht nur im
 Anwendungscode:
 
-- **Nie zwei Betreuer.** Ein partieller Unique-Index (`user_hoechstens_ein_betreuer`)
-  lässt keine zweite Zeile mit der Rolle zu, weder bei `INSERT` noch bei `UPDATE`.
-- **Ein aktivierter Betreuer** (`aktiviert_am` gesetzt, also mit eingerichtetem
+- **Nie zwei Hauptbetreuer.** Ein partieller Unique-Index (`user_hoechstens_ein_hauptbetreuer`, Migration `0066`)
+  lässt keine zweite Zeile mit der Art `haupt` zu, weder bei `INSERT` noch bei `UPDATE`. Weitere Betreuer-Personen
+  (Art `weitere`, mit Ablauf und Sperre) gibt es beliebig viele ([Weitere Betreuer-Personen](../betreuer/betreuung.md)).
+- **Ein aktivierter Hauptbetreuer** (`aktiviert_am` gesetzt, also mit eingerichtetem
   zweitem Faktor) lässt sich weder löschen noch herabstufen noch „deaktivieren"
   (Trigger `user_betreuer_bleibt_bestehen`), außer in der Übergabe. Ein Erststart-Konto, das nie
   aktiviert wurde, ist nicht geschützt: der 72-h-Verfall entfernt es weiter, sonst könnte ein

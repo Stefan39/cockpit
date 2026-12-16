@@ -14,8 +14,9 @@
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.
  */
 import type { FastifyInstance } from 'fastify';
-import { hatRecht, type Zugang } from '../../auth/berechtigung.js';
+import { hatRecht, ROLLE_BETREUER, type Zugang } from '../../auth/berechtigung.js';
 import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
+import { festerHinweis, SPERREN_HINWEISE } from '../../auth/betreuer-personen-ansicht.js';
 import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -47,6 +48,7 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
     ...eintrag('/module', 'Module', 'module', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),
+    ...eintrag('/verwaltung/system/betreuung', 'Betreuer-Personen', 'schloss', zugang !== undefined && zugang.rolle === ROLLE_BETREUER && hatRecht(zugang, 'betriebs_admins_betreuen')),
     ...eintrag('/verwaltung/system/betriebs-admins', 'Betriebs-Admins', 'personen', zugang !== undefined && hatRecht(zugang, 'betriebs_admins_betreuen')),
   ];
   const betrieb: VerwaltungEintrag[] = [
@@ -94,9 +96,10 @@ export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: 
     return reply;
   });
 
-  app.get<{ Querystring: { zugriff?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
+  app.get<{ Querystring: { zugriff?: unknown; person?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
     const zugang = await zugangVon(request);
-    if (!(await betreuungSenden(app, reply, zugang, abhaengigkeiten, zugriffHinweis(request.query.zugriff)))) {
+    const hinweise = { zugriff: zugriffHinweis(request.query.zugriff), person: festerHinweis(SPERREN_HINWEISE, request.query.person) };
+    if (!(await betreuungSenden(app, reply, zugang, abhaengigkeiten, hinweise))) {
       return nichtGefunden(app, reply);
     }
     return reply;

@@ -81,6 +81,9 @@ export const PROTOKOLL_ARTEN = [
   'eigene_rolle_geaendert',
   'eigene_rolle_vergeben',
   'eigene_rolle_entzogen',
+  // COPI-259, Migration 0066: ein weiterer Betreuer eingeladen oder gesperrt.
+  'betreuer_eingeladen',
+  'betreuer_gesperrt',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -129,6 +132,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   'update_freigabemodus_id',
   // Eigene Rollen (COPI-259): die Nummer der Rolle. Name, Rechte und Module stehen unveränderlich in ihrem Stand.
   'rolle_id',
+  // Weitere Betreuer (COPI-259): bis wann die Einladung eine Person zulässt, als Zahl (Epoch-Sekunden).
+  'bis',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];

@@ -38,7 +38,7 @@ import {
   ROLLEN_NAMEN,
   type VergebbareRolle,
 } from '../auth/berechtigung.js';
-import { BetreuerUebergabeFehler, betreuerUebergeben } from '../auth/betreuer.js';
+import { BetreuerUebergabeFehler, betreuerUebergeben, type BisherigerWird } from '../auth/betreuer.js';
 import { vapidErzeugen } from '../chat/push.js';
 import {
   einladungAnlegen,
@@ -84,7 +84,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Legt eine Einladung ohne Mail an. Der Link kommt auf stdout und ist 3
       Stunden gültig, einmal einlösbar. Die Rolle betreuer ist nie einladbar.
 
-  betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin|betrieb_mitarbeiter>]
+  betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin|betrieb_mitarbeiter|weitere>]
       Übergibt die Betreuer-Rolle an ein anderes Konto (aktiviert, mit zweitem
       Faktor). Der bisherige Betreuer wird Mitarbeiter, auf Wunsch Betriebs-Admin.
 
@@ -175,7 +175,7 @@ export type Befehl =
   | {
       readonly befehl: 'betreuer-uebergeben';
       readonly an: string;
-      readonly bisherigerWirdRolle?: VergebbareRolle;
+      readonly bisherigerWirdRolle?: BisherigerWird;
     }
   | { readonly befehl: 'entsperren'; readonly konto: string }
   | { readonly befehl: 'migrieren'; readonly modus: 'anwenden' | 'status' | 'zurueck' }
@@ -326,7 +326,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
       if (optionen['bisheriger-wird'] === undefined) {
         return { befehl: 'betreuer-uebergeben', an };
       }
-      const rolle = rolleLesen(optionen['bisheriger-wird'], 'bisheriger-wird');
+      const rolle = optionen['bisheriger-wird'] === 'weitere' ? 'weitere' : rolleLesen(optionen['bisheriger-wird'], 'bisheriger-wird');
       return typeof rolle === 'string'
         ? { befehl: 'betreuer-uebergeben', an, bisherigerWirdRolle: rolle }
         : rolle;
@@ -502,7 +502,7 @@ async function einladungAusfuehren(
 async function uebergabeAusfuehren(
   umgebung: CliUmgebung,
   an: string,
-  bisherigerWirdRolle: VergebbareRolle | undefined,
+  bisherigerWirdRolle: BisherigerWird | undefined,
 ): Promise<number> {
   const zielId = await benutzerIdZuEmail(umgebung.pool, an);
   if (zielId === undefined) {
@@ -523,7 +523,7 @@ async function uebergabeAusfuehren(
         'SELECT email FROM cockpit."user" WHERE id = $1',
         [ergebnis.von],
       );
-      const rolle = ROLLEN_NAMEN[bisherigerWirdRolle ?? 'betrieb_mitarbeiter'];
+      const rolle = bisherigerWirdRolle === 'weitere' ? 'Weiterer Betreuer' : ROLLEN_NAMEN[bisherigerWirdRolle ?? 'betrieb_mitarbeiter'];
       umgebung.ausgabe(
         `Der bisherige Betreuer (${alt.rows[0]?.email ?? 'unbekannt'}) hat jetzt die Rolle „${rolle}".`,
       );

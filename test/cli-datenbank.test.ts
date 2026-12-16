@@ -337,6 +337,16 @@ describe.skipIf(!datenbankUrl)('Server-Kommando gegen echte Datenbank', () => {
       expect(await rolleVon('cli_alt@example.org')).toBe('betriebs_admin');
     });
 
+    it('macht auf Wunsch den bisherigen zum weiteren Betreuer', async () => {
+      const lauf = await laufen('betreuer-uebergeben', '--an', 'cli_neu@example.org', '--bisheriger-wird', 'weitere');
+
+      expect(lauf.code).toBe(0);
+      expect(lauf.stdout).toContain('Weiterer Betreuer');
+      expect(await rolleVon('cli_alt@example.org')).toBe('betreuer');
+      const art = await pool.query<{ id: string; betreuer_art: string }>(`SELECT id, betreuer_art FROM cockpit."user" WHERE rolle = 'betreuer' ORDER BY id`);
+      expect(art.rows).toEqual([{ id: 'cli_alt', betreuer_art: 'weitere' }, { id: 'cli_neu', betreuer_art: 'haupt' }]);
+    });
+
     it('hält die Übergabe im Protokoll fest: Akteur konsole', async () => {
       const marke = await protokollMarke(pool);
 

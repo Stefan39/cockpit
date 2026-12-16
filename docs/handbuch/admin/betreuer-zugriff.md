@@ -29,3 +29,7 @@ Moduls sieht, legt der Betriebs-Admin fest** — je Modul, Standard „kein Zugr
 
 Getestet in `test/modul-sichtbarkeit.test.ts` (alle Rollen und Stufen), `test/betreuer-zugriff-datenbank.test.ts`
 (Speicher, Seiten, Aktionen, Einstellungen), `test/cli-modul-datenbank.test.ts` und `test/berechtigung.test.ts`.
+
+## Personen der Betreuung sperren (COPI-259)
+
+Unter derselben Seite (**Verwaltung → Betrieb und Daten → Betreuung**) steht oberhalb der Modulfreigaben der Abschnitt „Personen der Betreuung“: der Hauptbetreuer und weitere Personen, die er eingeladen hat, mit Zugang und Stand. Bei einer weiteren Person bieten Sie **Sperren** an (`POST /verwaltung/betrieb/betreuung/personen/:id/sperren`, Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Die Person hat dann mit der nächsten Anfrage keinen Zugang mehr, auch nicht mit offener Sitzung; die Sperre gilt dauerhaft und steht im Protokoll (`betreuer_gesperrt`). Der Hauptbetreuer lässt sich hier nicht sperren; er wechselt nur über die Übergabe am Server. Kommt eine neue Person dazu, erfahren Sie es per Sicherheitsmail „Neue Person in der Betreuung“ ([Weitere Betreuer-Personen](../betreuer/betreuung.md)).

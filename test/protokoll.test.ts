@@ -29,6 +29,8 @@ describe('PROTOKOLL_ARTEN', () => {
         'api_token_erzeugt',
         'api_token_widerrufen',
         'api_zugriff_abgelehnt',
+        'betreuer_eingeladen',
+        'betreuer_gesperrt',
         'anmeldung_erfolgreich',
         'anmeldung_fehlgeschlagen',
         'betreuer_uebergeben',

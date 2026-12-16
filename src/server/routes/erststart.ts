@@ -105,7 +105,7 @@ export function registriereErststartRoute(
    * Das Erststart-Konto ist der Betreuer (ADR 13.2, COPI-22): die eine Rolle mit
    * vollständigen Rechten, in der Datenbank auf ein Konto begrenzt. Better Auth
    * legt das Konto mit dem Spalten-Default an, die Rolle folgt unmittelbar
-   * danach. Scheitert sie, wird das Konto zurückgenommen — sonst bliebe ein Konto
+   * danach; die Art (`haupt`) leitet die Datenbank aus der Rolle ab (Migration 0066). Scheitert sie, wird das Konto zurückgenommen — sonst bliebe ein Konto
    * ohne Betreuerrolle stehen, das niemanden einladen kann, und der Erststart
    * ließe sich erst nach 72 Stunden wiederholen. Der Fehler geht weiter nach oben
    * (Fehlerseite), das Token bleibt wie immer verbraucht.
