@@ -155,7 +155,7 @@ async function kontoPruefen(
   if (!hatRecht(zugang, 'chat_nutzen')) {
     return false;
   }
-  const teile = await posteingangTeileLesen(pool, zugang, jetzt, abhaengigkeiten.log, module);
+  const teile = await posteingangTeileLesen(pool, zugang, jetzt, abhaengigkeiten.log, module, stand === undefined ? undefined : () => Promise.resolve(stand));
   if (teile === undefined) {
     return false;
   }

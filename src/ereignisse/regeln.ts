@@ -93,16 +93,28 @@ export function ereignisSichtbar(art: EreignisArt, zugang: Zugang, sichtbareModu
 }
 
 /**
- * Gilt ein persönlicher Weg für dieses Ereignis und dieses Konto? Sicherheit: nur Push, nur das eigene; sonst die Sichtbarkeit.
- * Ein Modul-Ereignis mit `betrifft` (COPI-260) richtet sich an genau dieses Konto: nur dessen Wege gelten, andere Konten bekommen
- * es auch dann nicht, wenn sie den Weg eingeschaltet haben und es sehen dürften. Die Ereignisse des Kerns bleiben, wie sie sind.
+ * Die eine Regel für ein Modul-Ereignis (COPI-260, E6), für Glocke, Übersicht und persönliche Wege. Mit `betrifft` richtet es sich
+ * an genau dieses Konto: nur dieses bekommt es, und nur, solange es das Modul sieht — das Recht der Ereignisart gilt hier nicht
+ * (etwa „Deine Idee wurde entschieden" an den Ersteller). Ohne `betrifft` gilt `ereignisSichtbar` (Modul sichtbar, Recht der Art).
+ */
+export function modulEreignisFuerKonto(art: EreignisArt, zugang: Zugang, sichtbareModule: ReadonlySet<string>, betrifft: string | undefined): boolean {
+  if (betrifft === undefined) {
+    return ereignisSichtbar(art, zugang, sichtbareModule);
+  }
+  return angemeldetMitFaktor(zugang) && betrifft === zugang.benutzerId && sichtbareModule.has(art.modul);
+}
+
+/**
+ * Gilt ein persönlicher Weg für dieses Ereignis und dieses Konto? Sicherheit: nur Push, nur das eigene. Ein Modul-Ereignis nach
+ * `modulEreignisFuerKonto` (mit `betrifft` nur dessen Wege, auch ohne das Recht der Art — wie die Glocke). Die Ereignisse des Kerns
+ * nach der Sichtbarkeit, wie sie sind.
  */
 export function wegErlaubt(art: EreignisArt, weg: PersoenlicherWeg, zugang: Zugang, sichtbareModule: ReadonlySet<string>, betrifft: string | undefined): boolean {
   if (art.schwere === 'sicherheit') {
     return weg === 'push' && betrifft !== undefined && angemeldetMitFaktor(zugang) && betrifft === zugang.benutzerId;
   }
-  if (art.modul !== KERN_KENNUNG && betrifft !== undefined && betrifft !== zugang.benutzerId) {
-    return false;
+  if (art.modul !== KERN_KENNUNG) {
+    return modulEreignisFuerKonto(art, zugang, sichtbareModule, betrifft);
   }
   return ereignisSichtbar(art, zugang, sichtbareModule, betrifft);
 }

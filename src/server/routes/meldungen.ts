@@ -5,6 +5,7 @@ import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../../status/meldu
 import { filterAus, filterChips, meldungenAnsicht } from '../../status/meldungen.js';
 import { standText } from '../../chat/ansicht.js';
 import { navigationFuerZugang } from '../navigation.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { mitFrischemPosteingang } from '../../posteingang/lesen.js';
 import { QUELLE_MELDUNGEN } from '../../posteingang/posteingang.js';
 import { standSetzen } from '../../posteingang/posteingang-speicher.js';
@@ -44,7 +45,7 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
     if (pool && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined && zugang.vorschau === undefined) {
       try {
         await standSetzen(pool, zugang.benutzerId, QUELLE_MELDUNGEN, jetzt());
-        navZugang = await mitFrischemPosteingang(pool, zugang, jetzt(), request.log);
+        navZugang = await mitFrischemPosteingang(pool, zugang, jetzt(), request.log, () => registryJeAnfrage(request, pool));
       } catch (fehler) {
         request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: Meldungen nicht als gelesen markiert');
       }

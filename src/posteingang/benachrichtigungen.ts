@@ -22,7 +22,7 @@ import { hatRecht, type Zugang } from '../auth/berechtigung.js';
 import { absenderText, zeitText } from '../chat/ansicht.js';
 import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
 import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
-import { modulGlockeLesen } from '../ereignisse/glocke.js';
+import { modulGlockeLesen, type RegistryQuelle } from '../ereignisse/glocke.js';
 import { nachrichtenMitStand } from '../chat/nachricht-speicher.js';
 import { inHauptnavigation } from '../module/block.js';
 import type { Meldung } from '../module/liste-detail.js';
@@ -73,6 +73,8 @@ export interface BenachrichtigungenOptionen {
   readonly hoechstens?: number;
   readonly module?: readonly AktivesModul[];
   readonly log?: Meldung;
+  /** Die Registry der Anfrage für die Modul-Ereignisse (`registryJeAnfrage`); ohne Angabe frisch gelesen. */
+  readonly registry?: RegistryQuelle;
 }
 
 function wertAus<T extends string>(erlaubt: readonly T[], wert: string | undefined): T | undefined {
@@ -169,9 +171,9 @@ async function meldungenLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string,
  * Die Modul-Ereignisse der Glocke (COPI-260, E6, `modulGlockeLesen`): Quelle `modul`, Art `meldung`, ungelesen nach dem Lesestand
  * der Meldungen (wie in der Glocke). Nur die letzten 7 Tage — wie die Glocke.
  */
-async function modulEreignisseLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string, jetzt: Date): Promise<Benachrichtigung[]> {
+async function modulEreignisseLesen(pool: pg.Pool, zugang: Zugang, benutzerId: string, jetzt: Date, registry: RegistryQuelle | undefined): Promise<Benachrichtigung[]> {
   const bis = await standSichern(pool, benutzerId, QUELLE_MELDUNGEN, jetzt);
-  return (await modulGlockeLesen(pool, zugang, jetzt, MELDUNGEN_FENSTER)).map((eintrag) => ({
+  return (await modulGlockeLesen(pool, zugang, jetzt, MELDUNGEN_FENSTER, registry)).map((eintrag) => ({
     art: 'meldung',
     quelle: 'modul',
     modul: eintrag.modul,
@@ -239,7 +241,7 @@ export async function benachrichtigungenLesen(
     mitNachrichten ? nachrichtenLesen(pool, benutzerId, filter, hoechstens) : [],
     mitMeldungen ? meldungenLesen(pool, zugang, benutzerId, jetzt) : [],
     mitPostfaechern ? postfaecherLesen(pool, zugang, benutzerId, optionen.module ?? (await aktiveModule(pool)), filter, jetzt, optionen.log) : [],
-    mitModulEreignissen ? modulEreignisseLesen(pool, zugang, benutzerId, jetzt) : [],
+    mitModulEreignissen ? modulEreignisseLesen(pool, zugang, benutzerId, jetzt, optionen.registry) : [],
   ]);
   return [...nachrichten, ...meldungen, ...postfaecher, ...modulEreignisse]
     .filter((eintrag) => passt(eintrag, filter))

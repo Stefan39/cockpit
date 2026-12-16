@@ -3,7 +3,8 @@
  * letzten 7 Tagen, die dieses Konto sehen darf. Die Glocke (`posteingang/lesen.ts`, unter den Meldungen) und die Übersicht
  * „Benachrichtigungen" (`posteingang/benachrichtigungen.ts`) lesen beide hier, damit sie dasselbe zeigen.
  *
- * **Wer was sieht** (geprüft hier mit dem Zugang, nicht der Abfrage vertraut):
+ * **Wer was sieht** (geprüft hier mit dem Zugang, nicht der Abfrage vertraut) regelt `modulEreignisFuerKonto` — dieselbe Regel wie
+ * für die persönlichen Wege (`wegErlaubt`):
  *
  *   * mit `betrifft`: nur dieses Konto — und nur, solange es das Modul sieht (`modulZugriffErlaubt`). Ein Fachmodul, das ein
  *     Betreuer ohne Freigabe nicht sieht (COPI-134), meldet ihm auch nichts; das Recht der Ereignisart gilt hier nicht, denn das
@@ -20,10 +21,10 @@ import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
 import type { Zugang } from '../auth/berechtigung.js';
 import type { Abfrager } from '../auth/protokoll.js';
 import { KERN_KENNUNG } from '../module/manifest/kern.js';
-import { ereignisArten, registryLesen } from '../module/manifest/registry.js';
+import { ereignisArten, registryLesen, type RegistryStand } from '../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { TITEL_FELD, type EreignisDaten } from './ausloesen.js';
-import { ereignisSichtbar } from './regeln.js';
+import { modulEreignisFuerKonto } from './regeln.js';
 import { modulGlockenEreignisseLesen, type GespeichertesEreignis } from './speicher.js';
 
 /** So viele Tage bleibt ein Modul-Ereignis in der Glocke. */
@@ -51,11 +52,20 @@ export function modulEreignisText(name: string, daten: EreignisDaten): string {
   return typeof titel === 'string' && titel.length > 0 ? `${name}: ${titel}` : name;
 }
 
+/** Woher die Glocke die Registry nimmt: auf einer Seite die eine der Anfrage (`registryJeAnfrage`), sonst frisch gelesen. */
+export type RegistryQuelle = () => Promise<RegistryStand>;
+
+/** Liest die Registry höchstens einmal, egal wie oft gefragt wird (etwa Posteingang und gelesene Einträge derselben Anfrage). */
+export function registryEinmal(db: Abfrager): RegistryQuelle {
+  let stand: Promise<RegistryStand> | undefined;
+  return () => (stand ??= registryLesen(db));
+}
+
 /**
  * Die Modul-Ereignisse der Glocke dieses Zugangs, neueste zuerst, aus höchstens `hoechstens` Kandidaten. Ohne Sitzung samt zweitem
- * Faktor leer. Die Registry wird nur gelesen, wenn es Kandidaten gibt.
+ * Faktor leer. Die Registry kommt aus `registry` (ohne Angabe frisch gelesen) und wird nur gefragt, wenn es Kandidaten gibt.
  */
-export async function modulGlockeLesen(db: Abfrager, zugang: Zugang, jetzt: Date, hoechstens: number): Promise<ModulGlockenEintrag[]> {
+export async function modulGlockeLesen(db: Abfrager, zugang: Zugang, jetzt: Date, hoechstens: number, registry: RegistryQuelle = registryEinmal(db)): Promise<ModulGlockenEintrag[]> {
   const benutzerId = zugang.benutzerId;
   if (!angemeldetMitFaktor(zugang) || benutzerId === undefined) {
     return [];
@@ -64,7 +74,7 @@ export async function modulGlockeLesen(db: Abfrager, zugang: Zugang, jetzt: Date
   if (kandidaten.length === 0) {
     return [];
   }
-  const stand = await registryLesen(db);
+  const stand = await registry();
   const katalog = ereignisArten(stand);
   const sichtbar = sichtbareModulKennungen(stand, zugang);
   return kandidaten.flatMap((ereignis): ModulGlockenEintrag[] => {
@@ -72,8 +82,7 @@ export async function modulGlockeLesen(db: Abfrager, zugang: Zugang, jetzt: Date
     if (art === undefined || art.modul === KERN_KENNUNG) {
       return [];
     }
-    const darf = ereignis.betrifft === undefined ? ereignisSichtbar(art, zugang, sichtbar) : ereignis.betrifft === benutzerId && sichtbar.has(art.modul);
-    if (!darf) {
+    if (!modulEreignisFuerKonto(art, zugang, sichtbar, ereignis.betrifft)) {
       return [];
     }
     const herkunft = stand.module.find((modul) => modul.kennung === art.modul)?.manifest.name ?? art.modul;

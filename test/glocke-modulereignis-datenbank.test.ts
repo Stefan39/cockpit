@@ -219,6 +219,23 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
     expect((await pool.query('SELECT weg, ziel FROM cockpit.ereignis_zustellung ORDER BY ziel')).rows).toEqual([{ weg: 'push', ziel: MIA.id }]);
   });
 
+  it('persönliche Wege: ein Modul-Ereignis mit betrifft einer Art mit Recht erreicht das Konto auch ohne das Recht, wie die Glocke', async () => {
+    for (const person of [MIA, OLE]) {
+      await wegSetzen(pool, person.id, 'wissen.konflikt', 'push', true);
+    }
+    await ausloesen('konflikt', { titel: 'ideen/dark-mode.md' }, MIA.id);
+
+    expect((await sichtbarBei(MIA)).glocke).toEqual(['Konflikt im Abgleich: ideen/dark-mode.md']);
+    expect((await pool.query('SELECT weg, ziel FROM cockpit.ereignis_zustellung ORDER BY ziel')).rows).toEqual([{ weg: 'push', ziel: MIA.id }]);
+  });
+
+  it('persönliche Wege: ein Modul-Ereignis mit betrifft an ein Konto, das das Modul nicht sieht, wird nicht zugestellt', async () => {
+    await wegSetzen(pool, BEN.id, 'wissen.konflikt', 'push', true);
+    await ausloesen('konflikt', {}, BEN.id);
+
+    expect((await pool.query('SELECT weg, ziel FROM cockpit.ereignis_zustellung')).rows).toEqual([]);
+  });
+
   it('persönliche Wege: ein Kern-Ereignis mit betrifft geht weiter an alle, die den Weg eingeschaltet haben und es sehen', async () => {
     // `kern.freigabe-offen` verlangt `technik_sehen`: das hat der Betreuer.
     await wegSetzen(pool, BEN.id, 'kern.freigabe-offen', 'push', true);
