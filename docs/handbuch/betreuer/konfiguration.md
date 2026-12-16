@@ -30,6 +30,7 @@
 | `COCKPIT_CHAT_MAIL_NACH_MINUTEN` | nein | Nach wie vielen Minuten eine dringende, ungelesene Nachricht per E-Mail gemeldet wird (Standard 15, COPI-60) |
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | für Push | Das Paar aus `vapid-erzeugen` (COPI-59), beide oder keins. Ohne sie gibt es keinen Push, dringende Nachrichten kommen per E-Mail |
 | `COCKPIT_VAPID_KONTAKT` | nein | `mailto:` oder `https:` für die Push-Dienste; ohne Angabe die Adresse des Cockpits |
+| `COCKPIT_SCHLUESSEL` | nein | Schlüssel für die Geheimnisse der Benachrichtigungskanäle (COPI-259): 32 Byte als base64, `openssl rand -base64 32`. Ohne ihn sind Slack und Telegram nicht wählbar; in falscher Form startet das Cockpit nicht. Siehe [Geheimnisse](geheimnisse.md) |
 | `COCKPIT_INSTANZ_NAME` | nein | Name der Instanz, etwa der des Betriebs (COPI-43). Steht wie im Prototyp unter der Wortmarke und mobil über dem Seitentitel; höchstens 40 Zeichen, ohne Angabe keiner |
 | `COCKPIT_WARTUNGSFENSTER` | nein | Wann das Cockpit im Modus `automatisch` ein Image-Update beantragt (COPI-235): `di 07-09` (Standard, auch ohne Angabe oder leer) oder `jederzeit` (ohne Fenster, ohne Tagesgrenze; der Schutz je Ziel bleibt). Jeder andere Wert verhindert den Start. Module sind davon unberührt |
 | `COCKPIT_VERSION`, `COCKPIT_COMMIT` | nein | Werden **beim Bauen** gesetzt (Build-Argumente), nicht in der Instanz. Ohne sie meldet sich das Cockpit mit der Version aus `package.json` und „lokal" |

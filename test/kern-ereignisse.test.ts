@@ -75,7 +75,8 @@ describe('Kern-Ereignisse', () => {
     await ereignisAusloesen(db as never, { schluessel: 'kern.update-verfuegbar', daten: { ziel: 'abc123' } }, KERN_KATALOG);
     await ereignisAusloesen(db as never, { schluessel: 'kern.anmeldung-neu', betrifft: 'a' }, KERN_KATALOG, { mail: false });
     await ereignisAusloesen(db as never, { schluessel: 'kern.anmeldung-neu', betrifft: 'a' }, KERN_KATALOG);
-    const werte = db.query.mock.calls.map((aufruf) => (aufruf as unknown as [string, unknown[]])[1].slice(4, 6));
+    const speichern = db.query.mock.calls.map((aufruf) => aufruf as unknown as [string, unknown[]]).filter(([sql]) => sql.includes('INSERT INTO cockpit.ereignis '));
+    const werte = speichern.map(([, parameter]) => parameter.slice(4, 6));
     expect(werte).toEqual([
       [false, false],
       [false, false],

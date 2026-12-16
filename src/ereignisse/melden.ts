@@ -1,6 +1,6 @@
 /**
- * Die Stellen des Kerns lösen Ereignisse über diese Funktionen aus (COPI-259, E9): speichern, Mail-Zustellungen anlegen und sofort
- * versuchen. Alles ist eine Randnotiz der Handlung — es wirft nie und kostet sie nichts.
+ * Die Stellen des Kerns lösen Ereignisse über diese Funktionen aus (COPI-259, E9): speichern, Zustellungen anlegen und die Mail eines
+ * Sicherheitsereignisses sofort versuchen (alles andere stellt der Takt zu, `zustellung.ts`). Alles ist eine Randnotiz der Handlung — es wirft nie und kostet sie nichts.
  *
  * **Ohne Mailversand (kein SMTP)** entstehen keine Mail-Zustellungen: das Ereignis wird gespeichert und in der Glocke gezeigt, mehr
  * nicht (E9). Eine später eingerichtete Mail holt Vergangenes nicht nach.
@@ -14,7 +14,7 @@ import type { Mailversand } from '../mail/versand.js';
 import { ereignisAusloesen, type NeuesEreignis } from './ausloesen.js';
 import { KERN_KATALOG } from './kern-ereignisse.js';
 import { juengstesEreignisLesen } from './speicher.js';
-import { ereignisMailsZustellen } from './zustellen.js';
+import { ereignisZustellen, sofortAbhaengigkeiten } from './zustellung.js';
 
 export interface MeldeLog {
   error(objekt: { grund: string }, nachricht: string): void;
@@ -25,6 +25,8 @@ export interface MeldeUmgebung {
   readonly versand: Mailversand | undefined;
   readonly jetzt: Date;
   readonly log: MeldeLog;
+  /** Die Instanz des Betreibers: gilt für die Sichtbarkeit persönlicher Wege wie im Zugangsleser (Standard: nein). */
+  readonly betreiberInstanz?: boolean;
 }
 
 /** Die gerade laufenden Zustellungen: nur damit Tests und das geordnete Beenden auf sie warten können. */
@@ -41,9 +43,11 @@ export async function zustellungenAbwarten(): Promise<void> {
  * geworfen. Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde.
  */
 export async function kernEreignisMelden(umgebung: MeldeUmgebung, ereignis: NeuesEreignis): Promise<number | undefined> {
-  const id = await ereignisAusloesen(umgebung.pool, ereignis, KERN_KATALOG, { mail: umgebung.versand !== undefined, log: umgebung.log });
+  const id = await ereignisAusloesen(umgebung.pool, ereignis, KERN_KATALOG, { mail: umgebung.versand !== undefined, log: umgebung.log, betreiberInstanz: umgebung.betreiberInstanz === true });
   if (id !== undefined && umgebung.versand !== undefined) {
-    const zustellung = ereignisMailsZustellen({ pool: umgebung.pool, versand: umgebung.versand, jetzt: umgebung.jetzt, log: umgebung.log }, id).catch((fehler: unknown) => {
+    const zustellung = ereignisZustellen(sofortAbhaengigkeiten(umgebung.pool, umgebung.versand, umgebung.log), id, umgebung.jetzt)
+      .then(() => undefined)
+      .catch((fehler: unknown) => {
       umgebung.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Ereignis: Zustellung abgebrochen');
     });
     laufend.add(zustellung);

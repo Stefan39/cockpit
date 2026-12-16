@@ -6,7 +6,9 @@
 --     das Konto, das es angeht (die Glocke zeigt nur diese).
 --   * `ereignis_zustellung`: je Weg und Ziel eine Zeile. Bei `weg = 'mail'` ist `ziel` die Konto-ID, nie die Adresse: sie wird erst
 --     bei der Zustellung aufgelöst. Geändert werden nur `zustand`, `versuche`, `naechster_versuch_am` und `letzter_fehler`;
---     `zugestellt` ist endgültig. `letzter_fehler` ist ein kurzer Code, nie ein Text des Transports.
+--     `zugestellt` und `fehlgeschlagen` sind endgültig, `versuche` sinkt nie. `letzter_fehler` ist ein kurzer Code, nie ein Text
+--     des Transports. `naechster_versuch_am` ist zugleich die Beanspruchung: wer eine Zeile zustellt, setzt ihn mit
+--     `FOR UPDATE SKIP LOCKED` auf das Ende seiner Frist (die Anwendung, `ereignisse/speicher.ts`).
 
 CREATE TABLE "cockpit"."ereignis" (
     id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -69,6 +71,12 @@ BEGIN
     END IF;
     IF OLD.zustand = 'zugestellt' AND NEW.zustand IS DISTINCT FROM OLD.zustand THEN
         RAISE EXCEPTION 'ereignis_zustellung_nur_stand: Eine zugestellte Zustellung bleibt zugestellt';
+    END IF;
+    IF OLD.zustand = 'fehlgeschlagen' AND NEW.zustand IS DISTINCT FROM OLD.zustand THEN
+        RAISE EXCEPTION 'ereignis_zustellung_nur_stand: Eine fehlgeschlagene Zustellung bleibt fehlgeschlagen';
+    END IF;
+    IF NEW.versuche < OLD.versuche THEN
+        RAISE EXCEPTION 'ereignis_zustellung_nur_stand: Die Zahl der Versuche sinkt nie';
     END IF;
     RETURN NEW;
 END;

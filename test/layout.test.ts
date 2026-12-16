@@ -561,6 +561,16 @@ const KONTO = {
     hinweis: undefined,
   },
   sicherheit: { plakette: '2 Passkeys', passkeys: 'iPhone, Mac', totp: 'eingerichtet', ersatzcodes: 8 },
+  wege: {
+    zeilen: [
+      { schluessel: 'kern.update-verfuegbar', name: 'Update verfügbar', mail: 'waehlbar', mailAn: true, pushAn: false },
+      { schluessel: 'kern.anmeldung-neu', name: 'Neue Anmeldung', mail: 'fest', mailAn: false, pushAn: true },
+    ],
+    mailMoeglich: true,
+    pushMoeglich: true,
+    hinweis: 'Ihre Auswahl ist gespeichert.',
+    fehler: undefined,
+  },
 };
 
 /** Mein Konto ohne VAPID-Paar (COPI-59) und ohne Anmeldung (keine Zusammenfassung). */
@@ -714,6 +724,24 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     meldung: 'Die Rolle enthält ein Recht, das Sie selbst nicht haben. Es wurde nichts gespeichert.',
     kern: [{ wert: 'einladen', name: 'Mitarbeiter einladen', gewaehlt: true }],
     module: [{ kennung: 'akquise', name: 'Akquise', gewaehlt: true, rechte: [{ wert: 'akquise.lesen', name: 'Lesen', gewaehlt: false }] }],
+  },
+  'verwaltung-system-kanaele.eta': {
+    titel: 'Kanäle',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/kanaele',
+    mail: { eingerichtet: true },
+    tresorDa: false,
+    arten: [
+      { wert: 'mail', name: 'Mail', gesperrt: false },
+      { wert: 'slack', name: 'Slack', gesperrt: true },
+    ],
+    kanaele: [{ id: 3, art: 'mail', artName: 'Mail', name: 'Postfach', ziel: 'team@example.org', zielName: 'Adresse', geheimnisHinterlegt: false }],
+    regeln: {
+      kanaele: [{ id: 3, name: 'Postfach' }],
+      zeilen: [{ schluessel: 'kern.update-verfuegbar', name: 'Update verfügbar', zellen: [{ kanalId: 3, kanalName: 'Postfach', an: true }] }],
+    },
+    meldung: { art: 'ok', text: 'Der Kanal ist angelegt.' },
+    eingabe: { art: 'mail', name: 'Postfach', ziel: 'team@example.org' },
   },
   'benutzer.eta': BENUTZER,
   'benutzer-bearbeiten.eta': BENUTZER_BEARBEITEN,
@@ -1563,6 +1591,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-system-betreuung.eta',
         'verwaltung-system-betriebs-admins.eta',
         'verwaltung-system-erscheinungsbild.eta',
+        'verwaltung-system-kanaele.eta',
         'verwaltung-system-rolle.eta',
         'verwaltung-system-rollen.eta',
         'verwaltung-system-updates.eta',

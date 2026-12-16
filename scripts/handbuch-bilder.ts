@@ -65,6 +65,8 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/rollen', datei: 'verwaltung-rollen-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/betrieb/betreuung', datei: 'verwaltung-vertretung-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: START, datei: 'admin-vorschau-desktop.png', geraet: 'desktop', vorher: 'vorschau-mitarbeiter' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/kanaele', datei: 'admin-kanaele-desktop.png', geraet: 'desktop' },
+  { rolle: 'betrieb_mitarbeiter', pfad: '/konto', datei: 'benutzer-konto-wege-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel' },
 ];

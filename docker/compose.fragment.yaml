@@ -61,5 +61,7 @@ services:
       COCKPIT_VAPID_PUBLIC_KEY: "${COCKPIT_VAPID_PUBLIC_KEY}"
       COCKPIT_VAPID_PRIVATE_KEY: "${COCKPIT_VAPID_PRIVATE_KEY}"
       COCKPIT_VAPID_KONTAKT: "${COCKPIT_VAPID_KONTAKT}"
+      # Schlüssel für die Geheimnisse der Kanäle (COPI-259): 32 Byte base64, `openssl rand -base64 32`. Leer: Slack und Telegram nicht wählbar.
+      COCKPIT_SCHLUESSEL: "${COCKPIT_SCHLUESSEL}"
     # Kein `ports`-Eintrag — Caddy erreicht den Dienst nur über das
     # `frontend`-Netz (Architektur-Vorschlag Abschnitt 3).

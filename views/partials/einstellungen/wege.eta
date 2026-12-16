@@ -1,0 +1,63 @@
+<%/*
+  Meldungen an Sie (COPI-259, E8/E9), Abschnitt von Mein Konto: je Ereignis, das das Konto sehen darf, „Mail an mich“ und „Push“.
+  `wege` mit `zeilen` (`schluessel`, `name`, `mail` = `fest`, `waehlbar` oder `nein`, `mailAn`, `pushAn`), `mailMoeglich` (SMTP da),
+  `pushMoeglich` (Push eingerichtet und erlaubt), `hinweis` und `fehler` (die Rückmeldung der letzten Wahl).
+*/%>
+<section class="einstellungen-abschnitt" aria-labelledby="wege-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="wege-titel">Meldungen an Sie</h2>
+  </div>
+  <% if (it.wege.hinweis) { %>
+  <%~ include('../hinweis', { art: 'ok', text: it.wege.hinweis }) %>
+  <% } %>
+  <% if (it.wege.fehler) { %>
+  <%~ include('../hinweis', { art: 'fehler', text: it.wege.fehler }) %>
+  <% } %>
+  <div class="bereich">
+    <p class="bereich-satz">Wählen Sie, bei welchem Ereignis Sie eine Mail oder einen Push bekommen. Es erscheint nur, was Sie im Cockpit auch sehen dürfen. Die Meldung nennt das Ereignis und führt ins Cockpit, ohne Fachdaten.</p>
+    <% if (it.wege.zeilen.length === 0) { %>
+    <p>Für Ihr Konto gibt es keine Ereignisse zur Auswahl.</p>
+    <% } else { %>
+    <form method="post" action="/konto/wege" class="formular">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left">
+              <th scope="col">Ereignis</th>
+              <th scope="col">Mail an mich</th>
+              <th scope="col">Push</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% for (const zeile of it.wege.zeilen) { %>
+            <tr>
+              <th scope="row" class="text-left font-normal"><%= zeile.name %></th>
+              <td>
+                <% if (zeile.mail === 'fest') { %>
+                immer
+                <% } else if (zeile.mail === 'waehlbar' && it.wege.mailMoeglich) { %>
+                <input type="checkbox" id="weg-<%= zeile.schluessel %>-mail" name="weg" value="<%= zeile.schluessel %>|mail"<% if (zeile.mailAn) { %> checked<% } %> />
+                <label for="weg-<%= zeile.schluessel %>-mail" class="sr-only">Mail an mich: <%= zeile.name %></label>
+                <% } else { %>
+                –
+                <% } %>
+              </td>
+              <td>
+                <% if (it.wege.pushMoeglich) { %>
+                <input type="checkbox" id="weg-<%= zeile.schluessel %>-push" name="weg" value="<%= zeile.schluessel %>|push"<% if (zeile.pushAn) { %> checked<% } %> />
+                <label for="weg-<%= zeile.schluessel %>-push" class="sr-only">Push: <%= zeile.name %></label>
+                <% } else { %>
+                –
+                <% } %>
+              </td>
+            </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+      <p class="hilfe">„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% if (!it.wege.mailMoeglich) { %> Ohne Mailversand auf dieser Instanz gibt es keine weiteren Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push richten Sie oben unter „Benachrichtigungen“ ein.<% } %></p>
+      <div class="knopf-reihe"><%~ include('../knopf', { text: 'Speichern' }) %></div>
+    </form>
+    <% } %>
+  </div>
+</section>

@@ -12,7 +12,7 @@ export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert'
 export type KernSchluessel = `kern.${KernEreignis}`;
 
 /** Die Ereignisarten des Kerns, wie `ereignisArten` sie ohne Module liefert: der Katalog für `ereignisAusloesen`. */
-export const KERN_KATALOG: readonly EreignisArt[] = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: `kern.${e.kennung}`, modul: 'kern', name: e.name, schwere: e.schwere }));
+export const KERN_KATALOG: readonly EreignisArt[] = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: `kern.${e.kennung}`, modul: 'kern', name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) }));
 
 /** Was `kern.admin-vertretung` meldet (Feld `aktion`): die Vertretung selbst, Aktionen der Vertretung, Zugang eines Betriebs-Admins. */
 export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung'] as const;
@@ -65,3 +65,13 @@ export function glockenTitel(schluessel: string, daten: Readonly<Record<string, 
 
 /** Wohin ein Sicherheitsereignis in der Glocke führt: die Seite „Anmeldung & Sicherheit" (`SICHERHEIT_PFAD`). */
 export const GLOCKE_ZIEL = '/sicherheit';
+
+/**
+ * Wen ein Sicherheitsereignis als Konto betreffen kann (Liste unter „Mein Konto"): jedes Konto (`alle`) oder nur eine Betreuer-
+ * Person. Ohne Eintrag betrifft es nie das eigene Konto: „Neuer Betreuer" geht nur an die Betriebs-Admins.
+ */
+export const SICHERHEIT_BETROFFENE: Readonly<Record<string, 'alle' | 'betreuer'>> = {
+  'kern.anmeldung-neu': 'alle',
+  'kern.faktor-geaendert': 'alle',
+  'kern.admin-vertretung': 'betreuer',
+};

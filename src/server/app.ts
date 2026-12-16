@@ -37,7 +37,11 @@ import { registriereVorschauRouten } from './routes/vorschau.js';
 import { registriereVorschauSperre } from './vorschau-sperre.js';
 import { vorschauGeheimnisAbleiten, zugangLesenMitVorschau } from '../auth/vorschau.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
-import { registerEinstellungenRoute } from './routes/einstellungen.js';
+import { kontoSenden, registerEinstellungenRoute } from './routes/einstellungen.js';
+import { registriereKontoWegeRoute } from './routes/konto-wege.js';
+import { registriereVerwaltungKanaeleRouten } from './routes/verwaltung-kanaele.js';
+import type { Senden } from '../ereignisse/kanaele.js';
+import type { Tresor } from '../geheimnisse/tresor.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
 import { registerMehrRoute } from './routes/mehr.js';
 import { registerVerwaltungRoutes } from './routes/verwaltung.js';
@@ -150,6 +154,10 @@ export interface AppAbhaengigkeiten {
   readonly push?: PushKonfiguration;
   /** Nur für Tests: statt `web-push` an einen Fake-Push-Dienst. */
   readonly pushVersender?: Versender;
+  /** Der Schlüssel für Geheimnisse der Kanäle (COPI-259, `COCKPIT_SCHLUESSEL`); ohne ihn sind Slack und Telegram nicht wählbar. */
+  readonly tresor?: Tresor;
+  /** Nur für Tests: statt `fetch` für Slack und Telegram (Testnachrichten der Seite Kanäle). */
+  readonly senden?: Senden;
   /**
    * Takt des Posteingang-Push (COPI-116) in Millisekunden. Ohne Angabe eine Minute — außer in Tests: dort läuft er nur,
    * wenn ein Test ihn ausdrücklich setzt; sonst prüfen die Tests den einzelnen Lauf direkt.
@@ -342,6 +350,7 @@ export function buildApp(
     symbole,
     ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}),
     ...(abhaengigkeiten.push ? { pushOeffentlich: abhaengigkeiten.push.oeffentlich } : {}),
+    ...(abhaengigkeiten.versand ? { mailMoeglich: true } : {}),
     ...(pool ? { pool } : {}),
     ...(zugangLesen ? { zugangLesen } : {}),
   };
@@ -370,6 +379,9 @@ export function buildApp(
     // Die Gruppen der Seitennavigation (COPI-259): Verwaltung → Navigation.
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
+    // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
+    registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
+    registriereKontoWegeRoute(app, { pool, zugangLesen, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
     // Die Übersicht „Benachrichtigungen“ (COPI-259): alles, was die Glocke kennt.

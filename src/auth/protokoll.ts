@@ -87,6 +87,10 @@ export const PROTOKOLL_ARTEN = [
   // COPI-259, Migration 0067: eine Admin-Vertretung auf Zeit erteilt oder vorzeitig beendet.
   'admin_vertretung_erteilt',
   'admin_vertretung_beendet',
+  // COPI-259, Migration 0069: ein Kanal der Instanz angelegt oder entfernt, eine Regel (Ereignisart × Kanal) geändert.
+  'kanal_angelegt',
+  'kanal_entfernt',
+  'regel_geaendert',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -137,6 +141,9 @@ const EINZELHEITEN_SCHLUESSEL = [
   'rolle_id',
   // Weitere Betreuer (COPI-259): bis wann die Einladung eine Person zulässt, als Zahl (Epoch-Sekunden).
   'bis',
+  // Kanäle und Regeln (COPI-259): die Nummer des Kanals und der Regelzeile. Name, Ziel und Geheimnis stehen nie im Protokoll.
+  'kanal_id',
+  'regel_id',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];

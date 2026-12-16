@@ -48,6 +48,7 @@ services:
       COCKPIT_VAPID_PUBLIC_KEY: ${COCKPIT_VAPID_PUBLIC_KEY}
       COCKPIT_VAPID_PRIVATE_KEY: ${COCKPIT_VAPID_PRIVATE_KEY}
       COCKPIT_VAPID_KONTAKT: mailto:<ABSENDER>
+      COCKPIT_SCHLUESSEL: ${COCKPIT_SCHLUESSEL}
     # Kein `ports`-Eintrag: Traefik (coolify-proxy) erreicht den Dienst über das Netz des Service.
     networks:
       - agenten

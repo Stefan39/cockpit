@@ -12,6 +12,7 @@ import { zugangsZustandLesen } from '../src/auth/berechtigung.js';
 import { einladungAnlegen } from '../src/auth/einladung-speicher.js';
 import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betreuerSperren } from '../src/auth/betreuer-personen.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
 import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
@@ -375,6 +376,7 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
       expect(person.rows[0]?.eingeladen_von).toBe(ids.haupt);
       expect(person.rows[0]?.gueltig_bis.toISOString()).toBe('2099-12-31T23:00:00.000Z');
       expect((await protokollSeit(pool, marke)).map((eintrag) => eintrag.art)).toEqual(['einladung_eingeloest', 'konto_angelegt']);
+      await zustellungenAbwarten();
       expect(gesendet.map((mail) => mail.an)).toEqual(['admin@example.org']);
       expect(gesendet[0]?.betreff).toBe('Neue Person in der Betreuung');
       expect(gesendet[0]?.text).toContain('Neue Person');

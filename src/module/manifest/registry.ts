@@ -191,13 +191,15 @@ export interface EreignisArt {
   readonly modul: string;
   readonly name: string;
   readonly schwere: string;
+  /** Wer das Ereignis sehen darf (ein Kernrecht oder ein Modulrecht); ohne Angabe jeder, der das Modul sieht. */
+  readonly recht?: string;
 }
 
 /** Alle Ereignisarten, die der Kern und die aktiven Module melden können — unabhängig vom Zugang. */
 export function ereignisArten(stand: RegistryStand): EreignisArt[] {
-  const kern = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: schluessel(KERN_KENNUNG, e.kennung), modul: KERN_KENNUNG, name: e.name, schwere: e.schwere }));
+  const kern = KERN_MANIFEST.ereignisse.map((e) => ({ schluessel: schluessel(KERN_KENNUNG, e.kennung), modul: KERN_KENNUNG, name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) }));
   const module = stand.module.flatMap((modul) =>
-    modul.manifest.ereignisse.map((e) => ({ schluessel: schluessel(modul.kennung, e.kennung), modul: modul.kennung, name: e.name, schwere: e.schwere })),
+    modul.manifest.ereignisse.map((e) => ({ schluessel: schluessel(modul.kennung, e.kennung), modul: modul.kennung, name: e.name, schwere: e.schwere, ...(e.recht === undefined ? {} : { recht: e.recht }) })),
   );
   return [...kern, ...module];
 }

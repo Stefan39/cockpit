@@ -185,6 +185,14 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/rollen/:id': 'geschuetzt',
   'POST /verwaltung/system/rollen/:id': 'geschuetzt',
   'POST /verwaltung/system/rollen/:id/loeschen': 'geschuetzt',
+  // Verwaltung → Kanäle und Regeln, Mein Konto → Meldungen an Sie (COPI-259, E7–E9).
+  'GET /verwaltung/system/kanaele': 'geschuetzt',
+  'POST /verwaltung/system/kanaele': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/testmail': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/:id/test': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/:id/entfernen': 'geschuetzt',
+  'POST /verwaltung/system/kanaele/regeln': 'geschuetzt',
+  'POST /konto/wege': 'geschuetzt',
   // Ansicht als Rolle (COPI-259, E6): die Rechte prüft der Handler, die Sperre der Vorschau steht davor (Haken, nicht Route).
   'POST /vorschau': 'geschuetzt',
   'POST /vorschau/beenden': 'geschuetzt',

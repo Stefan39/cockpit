@@ -17,7 +17,10 @@ import { verfalleneKontenMarkieren } from '../auth/konto-verfall.js';
 import { startpruefung } from '../datenbank/migrationen.js';
 import { repowacheAusUmgebung } from '../freigaben/repowache.js';
 import { koordinatorAusUmgebung } from '../chat/koordinator.js';
-import { pushAusUmgebung } from '../chat/push.js';
+import { pushAusUmgebung, WEB_PUSH } from '../chat/push.js';
+import { ZEITLIMIT_MS } from '../ereignisse/kanaele.js';
+import { ZUSTELL_TAKT_MS, zustellungLaufen } from '../ereignisse/zustellung.js';
+import { tresorAusUmgebung, type Tresor } from '../geheimnisse/tresor.js';
 import { pipelineAusUmgebung } from '../pipeline/signatur.js';
 import { ZWEITKANAL_FRIST_MINUTEN_STANDARD, ZWEITKANAL_TAKT_MS, zweitkanalLaufen } from '../chat/zweitkanal.js';
 import { mailversandAusEnv } from '../mail/versand.js';
@@ -66,9 +69,19 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
   /** Die Pipeline-API (COPI-145): ein zu kurzes Geheimnis hält den Start an, ohne Geheimnis nimmt sie nichts an. */
   const pipeline = pipelineAusUmgebung(env);
 
+  /** Der Tresor für die Geheimnisse der Kanäle (COPI-259): in falscher Form startet das Cockpit nicht und sagt es klar. */
+  let tresor: Tresor | undefined;
+  try {
+    tresor = tresorAusUmgebung(env.cockpitSchluessel);
+  } catch (fehler) {
+    process.stderr.write(`\nCOCKPIT STARTET NICHT\n${fehler instanceof Error ? fehler.message : 'COCKPIT_SCHLUESSEL ist ungültig.'}\n\n`);
+    process.exit(1);
+  }
+
   const app = buildApp(env, {
     auth,
     pool,
+    ...(tresor ? { tresor } : {}),
     ...(koordinator ? { koordinator } : {}),
     ...(repowache ? { repowache } : {}),
     ...(push ? { push } : {}),
@@ -176,6 +189,34 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
   }
 
   /**
+   * Die Zustellung der Ereignisse (COPI-259) im Takt von 30 Sekunden: Kanäle der Regeln, persönliche Wege und was der sofortige
+   * Versuch nicht geschafft hat, mit den Wiederholungen aus `zustellung.ts`.
+   */
+  function zustellungStarten(): void {
+    const abh = {
+      pool,
+      ...(versand ? { versand } : {}),
+      senden: (url: string, init: RequestInit) => fetch(url, init),
+      ...(tresor ? { tresor } : {}),
+      zeitlimitMs: ZEITLIMIT_MS,
+      basisUrl: basisUrl(env),
+      betreiberInstanz: env.betreiberInstanz,
+      ...(push ? { push: { konfiguration: push, versender: WEB_PUSH } } : {}),
+      log: app.log,
+    };
+    imTakt(
+      'Zustellung',
+      async () => {
+        const ergebnis = await zustellungLaufen(abh, new Date());
+        if (ergebnis.zugestellt + ergebnis.fehlgeschlagen > 0) {
+          app.log.info({ zugestellt: ergebnis.zugestellt, fehlgeschlagen: ergebnis.fehlgeschlagen }, 'Zustellung: Ereignisse bearbeitet');
+        }
+      },
+      ZUSTELL_TAKT_MS,
+    );
+  }
+
+  /**
    * Der Update-Planer (COPI-142) im Takt einer Minute: im Freigabemodus `automatisch` stellt er Anträge selbst. Im Log
    * stehen gestellte Anträge und Fehler; ein Versuch, den der Schleifenschutz abweist, bleibt still (er käme jede Minute).
    */
@@ -258,6 +299,7 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
       }, AUFRAEUM_INTERVALL_MS);
       zweitkanalStarten();
       updatePlanerStarten();
+      zustellungStarten();
     })
     .catch((error: unknown) => {
       app.log.error(error);

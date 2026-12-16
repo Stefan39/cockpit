@@ -73,6 +73,11 @@ export interface CockpitEnv {
    * der Betreuer hat deshalb alle Rechte. Nur der Wert `ja` gilt; in der Oberfläche ist das nicht umschaltbar.
    */
   readonly betreiberInstanz: boolean;
+  /**
+   * Der Schlüssel für die Geheimnisse der Kanäle (COPI-259, `COCKPIT_SCHLUESSEL`, 32 Byte base64, `src/geheimnisse/tresor.ts`). Ohne ihn
+   * gibt es keinen Tresor: Slack und Telegram sind nicht wählbar; in falscher Form startet das Cockpit nicht.
+   */
+  readonly cockpitSchluessel?: string | undefined;
   /** Das gemeinsame Geheimnis des Pipeline-Runners (COPI-145); ohne Wert ist jede Anfrage an `/pipeline` 401. */
   readonly pipelineGeheimnis: string | undefined;
 }
@@ -137,6 +142,7 @@ export function loadEnv(): CockpitEnv {
     wartungsfenster: wartungsfensterAus(process.env.COCKPIT_WARTUNGSFENSTER),
     betreiberInstanz: process.env.COCKPIT_BETREIBER_INSTANZ === 'ja',
     pipelineGeheimnis: process.env.COCKPIT_PIPELINE_SECRET,
+    cockpitSchluessel: process.env.COCKPIT_SCHLUESSEL,
   };
 }
 

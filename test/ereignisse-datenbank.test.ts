@@ -12,8 +12,7 @@ import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { ereignisAusloesen } from '../src/ereignisse/ausloesen.js';
 import { KERN_KATALOG } from '../src/ereignisse/kern-ereignisse.js';
 import { freigabenZaehlen, freigabeOffenMelden, kernEreignisMelden, updateVerfuegbarMelden, zustellungenAbwarten, type MeldeUmgebung } from '../src/ereignisse/melden.js';
-import { offeneZustellungenLesen } from '../src/ereignisse/speicher.js';
-import { MAIL_VERSUCHE_HOECHSTENS, mailZustellen } from '../src/ereignisse/zustellen.js';
+import { ereignisZustellen, sofortAbhaengigkeiten, ZUSTELL_VERSUCHE, zustellungLaufen } from '../src/ereignisse/zustellung.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { benachrichtigungenLesen, benachrichtigungFilterAus } from '../src/posteingang/benachrichtigungen.js';
 import { posteingangLesen } from '../src/posteingang/lesen.js';
@@ -160,7 +159,7 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       await zustellungenAbwarten();
       const z = await zeilen<{ zustand: string; versuche: number; letzter_fehler: string; naechster_versuch_am: Date }>('SELECT zustand, versuche, letzter_fehler, naechster_versuch_am FROM cockpit.ereignis_zustellung');
       expect(z[0]).toMatchObject({ zustand: 'offen', versuche: 1, letzter_fehler: 'versand-fehler' });
-      expect(z[0]?.naechster_versuch_am.getTime()).toBe(JETZT.getTime() + 5 * 60_000);
+      expect(z[0]?.naechster_versuch_am.getTime()).toBe(JETZT.getTime() + 60_000);
       expect(JSON.stringify(z)).not.toContain('example.org');
     });
 
@@ -168,22 +167,19 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       ausfall = true;
       const id = (await kernEreignisMelden(umgebung(), { schluessel: 'kern.anmeldung-neu', betrifft: anna.id })) ?? 0;
       await zustellungenAbwarten();
-      for (let versuch = 1; versuch < MAIL_VERSUCHE_HOECHSTENS; versuch++) {
-        for (const zustellung of await offeneZustellungenLesen(pool, id, 'mail')) {
-          await mailZustellen({ pool, versand, jetzt: JETZT, log: LOG }, zustellung);
-        }
-      }
+      const takt = sofortAbhaengigkeiten(pool, versand, LOG);
+      await zustellungLaufen(takt, new Date(JETZT.getTime() + 60_000));
+      await zustellungLaufen(takt, new Date(JETZT.getTime() + 6 * 60_000));
       const z = await zeilen<{ zustand: string; versuche: number; letzter_fehler: string }>('SELECT zustand, versuche, letzter_fehler FROM cockpit.ereignis_zustellung');
-      expect(z).toEqual([{ zustand: 'fehlgeschlagen', versuche: MAIL_VERSUCHE_HOECHSTENS, letzter_fehler: 'versand-fehler' }]);
-      expect(await offeneZustellungenLesen(pool, id, 'mail')).toHaveLength(0);
+      expect(z).toEqual([{ zustand: 'fehlgeschlagen', versuche: ZUSTELL_VERSUCHE, letzter_fehler: 'versand-fehler' }]);
+      expect(await zustellungLaufen(takt, new Date(JETZT.getTime() + 60 * 60_000))).toEqual({ zugestellt: 0, fehlgeschlagen: 0 });
+      expect(id).toBeGreaterThan(0);
     });
 
     it('vermerkt eine Zustellung an ein unbekanntes Konto sofort als „fehlgeschlagen“ mit dem Code „kein-ziel“', async () => {
       const id = (await ereignisAusloesen(pool, { schluessel: 'kern.anmeldung-neu', betrifft: bert.id }, KERN_KATALOG, { mail: false })) ?? 0;
       await pool.query(`INSERT INTO cockpit.ereignis_zustellung (ereignis_id, weg, ziel) VALUES ($1, 'mail', 'gibt-es-nicht')`, [id]);
-      for (const zustellung of await offeneZustellungenLesen(pool, id, 'mail')) {
-        await mailZustellen({ pool, versand, jetzt: JETZT, log: LOG }, zustellung);
-      }
+      await ereignisZustellen(sofortAbhaengigkeiten(pool, versand, LOG), id, JETZT);
       expect(await zeilen('SELECT zustand, letzter_fehler FROM cockpit.ereignis_zustellung WHERE ereignis_id = $1', [id])).toEqual([{ zustand: 'fehlgeschlagen', letzter_fehler: 'kein-ziel' }]);
       expect(gesendet).toHaveLength(0);
     });
