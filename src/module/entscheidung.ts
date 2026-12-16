@@ -17,9 +17,10 @@ import pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { ENTSCHEIDUNG_OFFEN, type EntscheidungOption, type ModulBlock } from './block.js';
+import { freitextZeichenGueltig } from './freitext.js';
 import { modulLesen, type Meldung, type ModulLeseErgebnis } from './liste-detail.js';
 import { modulViewPruefen } from './registry.js';
-import { EHEMALIGES_KONTO } from './vorgang-sperre.js';
+import { kontoAnzeigename } from './vorgang-sperre.js';
 
 const { escapeIdentifier } = pg;
 
@@ -48,13 +49,12 @@ interface EntscheidungZeile {
 }
 
 function entscheidungAus(zeile: EntscheidungZeile): Entscheidung {
-  const name = zeile.name?.trim() ?? '';
   return {
     id: zeile.id,
     vorgangId: zeile.vorgang_id,
     wert: zeile.wert,
     vonId: zeile.entschieden_von,
-    von: zeile.geloescht === false && name !== '' ? name : EHEMALIGES_KONTO,
+    von: kontoAnzeigename(zeile.name, zeile.geloescht),
     am: zeile.entschieden_am,
     begruendung: zeile.begruendung ?? undefined,
   };
@@ -109,12 +109,16 @@ export interface EntscheidungVorgang {
 /** Höchstzahl Zeichen einer Begründung (COPI-260, wie die Prüfung der Tabelle in Migration 0073). */
 export const BEGRUENDUNG_HOECHSTENS = 2000;
 
-export type BegruendungErgebnis = { readonly ok: true; readonly text: string | undefined } | { readonly ok: false; readonly grund: 'fehlt' | 'zu_lang' };
+/** Warum eine Begründung abgelehnt wurde: leer bei Pflicht, zu lang oder mit ungültigen Zeichen (`freitextZeichenGueltig`). */
+export type BegruendungFehler = 'fehlt' | 'zu_lang' | 'ungueltig';
+
+export type BegruendungErgebnis = { readonly ok: true; readonly text: string | undefined } | { readonly ok: false; readonly grund: BegruendungFehler };
 
 /**
  * Prüft die Eingabe des Formulars gegen die tatsächlich gewählte Option (COPI-260): ohne `begruendung` an der Option wird
  * sie ignoriert, bei `pflicht` muss echter Text da sein, bei `moeglich` darf er fehlen. Gekürzt, Zeilenumbrüche als `\n`,
- * höchstens `BEGRUENDUNG_HOECHSTENS` Zeichen (Zeichen, nicht UTF-16-Einheiten wie die Datenbank).
+ * keine Steuer-, Bidi- oder unsichtbaren Zeichen (der gemeinsame Freitext-Prüfer; U+0000 wäre sonst ein Serverfehler),
+ * höchstens `BEGRUENDUNG_HOECHSTENS` Zeichen.
  */
 export function begruendungPruefen(option: Pick<EntscheidungOption, 'begruendung'> | undefined, roh: unknown): BegruendungErgebnis {
   if (option?.begruendung === undefined) {
@@ -124,6 +128,10 @@ export function begruendungPruefen(option: Pick<EntscheidungOption, 'begruendung
   if (text === '') {
     return option.begruendung === 'pflicht' ? { ok: false, grund: 'fehlt' } : { ok: true, text: undefined };
   }
+  if (!freitextZeichenGueltig(text, true)) {
+    return { ok: false, grund: 'ungueltig' };
+  }
+  // Codepunkte zählen wie `char_length` in der Datenbank (Migration 0073), nicht UTF-16-Einheiten wie `text.length`.
   return [...text].length > BEGRUENDUNG_HOECHSTENS ? { ok: false, grund: 'zu_lang' } : { ok: true, text };
 }
 
@@ -218,13 +226,10 @@ interface VerlaufZeile {
   readonly zurueckgenommen_am: Date | null;
 }
 
-/** Anzeigename aus dem Konto; gelöscht oder fehlend: `EHEMALIGES_KONTO`. Nie die E-Mail. */
-function kontoName(name: string | null, geloescht: boolean | null): string {
-  const text = name?.trim() ?? '';
-  return geloescht === false && text !== '' ? text : EHEMALIGES_KONTO;
-}
+/** Höchstens so viele Einträge zeigt der Verlauf einer Zeile (die jüngsten); ältere bleiben gespeichert, nur nicht angezeigt. */
+export const VERLAUF_HOECHSTENS = 100;
 
-/** Alle Entscheidungen einer Zeile, neueste zuerst, auch zurückgenommene (COPI-260). */
+/** Die Entscheidungen einer Zeile, neueste zuerst, auch zurückgenommene (COPI-260), höchstens `VERLAUF_HOECHSTENS`. */
 export async function entscheidungsVerlauf(db: Abfrager, vorgang: EntscheidungVorgang, optionen: readonly EntscheidungOption[]): Promise<VerlaufEintrag[]> {
   const ergebnis = await db.query<VerlaufZeile>(
     `SELECT e.wert, u.name AS von, u.geloescht_am IS NOT NULL AS von_geloescht, e.entschieden_am, b.text AS begruendung,
@@ -234,15 +239,16 @@ export async function entscheidungsVerlauf(db: Abfrager, vorgang: EntscheidungVo
        LEFT JOIN cockpit."user" z ON z.id = e.zurueckgenommen_von
        LEFT JOIN cockpit.entscheidung_begruendung b ON b.entscheidung_id = e.id
       WHERE e.modul_kennung = $1 AND e.vorgang_id = $2
-      ORDER BY e.id DESC`,
+      ORDER BY e.id DESC
+      LIMIT ${String(VERLAUF_HOECHSTENS)}`,
     [vorgang.modul, vorgang.vorgangId],
   );
   return ergebnis.rows.map((zeile) => ({
     wert: zeile.wert,
     kurz: optionen.find((option) => option.wert === zeile.wert)?.kurz ?? zeile.wert,
-    von: kontoName(zeile.von, zeile.von_geloescht),
+    von: kontoAnzeigename(zeile.von, zeile.von_geloescht),
     am: zeile.entschieden_am,
     ...(zeile.begruendung === null ? {} : { begruendung: zeile.begruendung }),
-    ...(zeile.zurueckgenommen_am === null ? {} : { zurueckgenommenVon: kontoName(zeile.zurueck_von, zeile.zurueck_geloescht), zurueckgenommenAm: zeile.zurueckgenommen_am }),
+    ...(zeile.zurueckgenommen_am === null ? {} : { zurueckgenommenVon: kontoAnzeigename(zeile.zurueck_von, zeile.zurueck_geloescht), zurueckgenommenAm: zeile.zurueckgenommen_am }),
   }));
 }

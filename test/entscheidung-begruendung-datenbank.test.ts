@@ -6,15 +6,17 @@
  * Läuft nur mit `TEST_DATABASE_URL`. Niemals gegen eine Kundendatenbank laufen lassen.
  */
 import { readFileSync } from 'node:fs';
-import type { FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { entscheidungsVerlauf } from '../src/module/entscheidung.js';
-import { modulEinspielen } from '../src/module/modul-speicher.js';
+import { aktiveModule, modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
+import { registerModulEntscheidungRoutes } from '../src/server/routes/modul-entscheidung.js';
+import { detailPfad, type VorgangAktionPruefen } from '../src/server/routes/modul-ziel.js';
 import { fachMigrationenEinspielen } from '../scripts/dev/fach-migrationen.js';
 import { formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -219,6 +221,24 @@ describe.skipIf(!datenbankUrl)('Begründung und Verlauf (echte Datenbank)', () =
       expect(antwort.html).toContain('Passt nicht</button>');
     });
 
+    it.each([
+      ['U+0000', 'Zu weit\u0000 weg.'],
+      ['ein Steuerzeichen', 'Zu weit\u0007 weg.'],
+      ['ein Bidi-Steuerzeichen', 'Zu weit ‮gew uz.'],
+      ['ein unsichtbares Zeichen', 'Zu​ weit weg.'],
+    ])('weist eine Begründung mit %s ab: 422 statt 500, nichts gespeichert, Eingabe erhalten (ohne U+0000)', async (_name, text) => {
+      const marke = await protokollMarke(pool);
+
+      const antwort = await entscheiden('passt_nicht', text);
+
+      expect(antwort.status).toBe(422);
+      expect(await anzahlEntscheidungen()).toBe(0);
+      expect(await protokollSeit(pool, marke)).toEqual([]);
+      expect(antwort.html).toContain('Die Begründung enthält ungültige Zeichen');
+      expect(antwort.html).toContain('Zu');
+      expect(antwort.html).not.toContain('\u0000');
+    });
+
     it('weist bei „möglich" einen zu langen Text ab', async () => {
       expect((await entscheiden('interessant', ZU_LANG)).status).toBe(422);
       expect(await anzahlEntscheidungen()).toBe(0);
@@ -289,6 +309,33 @@ describe.skipIf(!datenbankUrl)('Begründung und Verlauf (echte Datenbank)', () =
 
       expect(verlauf).toEqual([expect.objectContaining({ wert: 'passt_nicht', kurz: 'passt_nicht', von: 'Ben Beispiel', begruendung: 'Grund' })]);
       expect(verlauf[0]?.zurueckgenommenVon).toBeUndefined();
+    });
+  });
+
+  describe('registerModulEntscheidungRoutes ohne detailNeuSenden (Paket-API wie 2.0)', () => {
+    it('führt eine abgelehnte Begründung per 303 mit Hinweis auf die Detailseite, nichts gespeichert', async () => {
+      const nackt = Fastify();
+      const modul = (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === 'auswahl');
+      if (modul === undefined) {
+        throw new Error('Modul auswahl fehlt');
+      }
+      const zugang: Zugang = { angemeldet: true, rolle: BEN.rolle, zweiterFaktorAktiv: true, benutzerId: BEN.id };
+      const pruefen: VorgangAktionPruefen = (request) => Promise.resolve({ zugang, modul, db: pool, konto: BEN.id, id: request.params.id, detail: detailPfad('auswahl', request.params.id) });
+      const routen = registerModulEntscheidungRoutes(nackt, () => new Date(), pruefen);
+      await nackt.ready();
+      const knopf = routen.ansicht(zugang, modul, vorgang, undefined, undefined, undefined)?.begruendung?.optionen.find((option) => option.wert === 'passt_nicht');
+
+      const antwort = await nackt.inject({
+        method: 'POST',
+        url: `${detail()}/entscheiden`,
+        payload: { wert: 'passt_nicht', erwartet: 'offen', bis_passt_nicht: knopf?.bis, token_passt_nicht: knopf?.token, begruendung: '  ' },
+      });
+      await nackt.close();
+
+      expect(antwort.statusCode).toBe(303);
+      expect(antwort.headers.location).toBe(`${detail()}?hinweis=begruendung-fehlt`);
+      expect(await anzahlEntscheidungen()).toBe(0);
+      expect(routen.ansicht(zugang, modul, vorgang, undefined, undefined, 'begruendung-fehlt')?.meldung).toContain('Bitte begründen Sie die Entscheidung');
     });
   });
 

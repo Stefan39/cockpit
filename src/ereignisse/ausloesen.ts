@@ -13,6 +13,7 @@ import { istKennung, type Abfrager } from '../auth/protokoll.js';
 import { ROLLE_ADMIN, type Zugang } from '../auth/berechtigung.js';
 import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
 import { registryLesen, type EreignisArt } from '../module/manifest/registry.js';
+import { freitextZeichenGueltig } from '../module/freitext.js';
 import { KERN_KENNUNG } from '../module/manifest/kern.js';
 import { mailEmpfaenger, type KernEreignis } from './kern-ereignisse.js';
 import { kontoZugangLesen } from './konto-zugang.js';
@@ -46,11 +47,12 @@ export const TITEL_FELD = 'titel';
 export const TITEL_HOECHSTENS = 120;
 
 /**
- * Ob `wert` ein gültiger Titel ist: Text ohne Leerraum am Rand, 1–120 Zeichen, ohne U+0000 (Postgres nimmt es in jsonb nicht an).
- * Gespeichert wird er unverändert; jede Ansicht maskiert ihn (Glocke, Übersicht), Kanäle und Push nennen ihn nie.
+ * Ob `wert` ein gültiger Titel ist: Text ohne Leerraum am Rand, 1–120 Zeichen, eine Zeile, ohne Steuer-, Bidi- oder unsichtbare
+ * Zeichen (`freitextZeichenGueltig`; U+0000 nimmt Postgres in jsonb nicht an). Gespeichert wird er unverändert; jede Ansicht
+ * maskiert ihn (Glocke, Übersicht), Kanäle und Push nennen ihn nie.
  */
 export function titelGueltig(wert: unknown): boolean {
-  if (typeof wert !== 'string' || wert !== wert.trim() || wert.includes('\u0000')) {
+  if (typeof wert !== 'string' || wert !== wert.trim() || !freitextZeichenGueltig(wert, false)) {
     return false;
   }
   const zeichen = [...wert].length;

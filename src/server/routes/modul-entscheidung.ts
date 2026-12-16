@@ -28,6 +28,7 @@ import {
   geltendeEntscheidungen,
   moeglicheOptionen,
   type BegruendungErgebnis,
+  type BegruendungFehler,
   type Entscheidung,
   type EntscheidungEntwurf,
   type VerlaufEintrag,
@@ -41,24 +42,32 @@ import { nichtGefunden } from './neutral.js';
 /** Der Zweck der signierten Bestätigung: getrennt von Sperre, Freigabe und Download. */
 const ENTSCHEIDUNG_ZWECK = 'entscheidung';
 
+/** Die Antworten auf eine abgelehnte Begründung (COPI-260), je Grund. */
+const BEGRUENDUNG_FEHLER: Readonly<Record<BegruendungFehler, string>> = {
+  fehlt: `Bitte begründen Sie die Entscheidung (1 bis ${String(BEGRUENDUNG_HOECHSTENS)} Zeichen). Es wurde nichts gespeichert.`,
+  zu_lang: `Die Begründung ist zu lang (höchstens ${String(BEGRUENDUNG_HOECHSTENS)} Zeichen). Es wurde nichts gespeichert.`,
+  ungueltig: 'Die Begründung enthält ungültige Zeichen (Steuerzeichen oder unsichtbare Zeichen). Es wurde nichts gespeichert.',
+};
+
+/** Der Hinweis (`?hinweis=`) zu einer abgelehnten Begründung, wenn kein `detailNeuSenden` gereicht ist (wie 2.0: Redirect). */
+const BEGRUENDUNG_HINWEIS: Readonly<Record<BegruendungFehler, string>> = { fehlt: 'begruendung-fehlt', zu_lang: 'begruendung-zu-lang', ungueltig: 'begruendung-ungueltig' };
+
 /** Hinweise der Detailseite nach einer Entscheidung (`?hinweis=`), nur diese festen Werte. */
 export const ENTSCHEIDUNG_HINWEISE: Readonly<Record<string, string>> = {
   'entscheidung-geaendert': 'Die Entscheidung wurde inzwischen geändert. Es wurde nichts gespeichert; bitte den Stand unten prüfen.',
-};
-
-/** Die Antworten auf eine abgelehnte Begründung (COPI-260), je Grund. */
-const BEGRUENDUNG_FEHLER: Readonly<Record<'fehlt' | 'zu_lang', string>> = {
-  fehlt: `Bitte begründen Sie die Entscheidung (1 bis ${String(BEGRUENDUNG_HOECHSTENS)} Zeichen). Es wurde nichts gespeichert.`,
-  zu_lang: `Die Begründung ist zu lang (höchstens ${String(BEGRUENDUNG_HOECHSTENS)} Zeichen). Es wurde nichts gespeichert.`,
+  ...Object.fromEntries(Object.entries(BEGRUENDUNG_HINWEIS).map(([grund, hinweis]) => [hinweis, BEGRUENDUNG_FEHLER[grund as BegruendungFehler]])),
 };
 
 /** Was der Mensch ins Begründungsfeld geschrieben hat, wenn das Formular abgelehnt wurde — die Seite zeigt es wieder. */
 export interface BegruendungEingabe {
   readonly text: string;
-  readonly fehler: 'fehlt' | 'zu_lang';
+  readonly fehler: BegruendungFehler;
 }
 
-/** Die Detailseite noch einmal senden, mit `422` und der erhaltenen Eingabe (`module.ts`). */
+/**
+ * Die Detailseite noch einmal senden, mit `422` und der erhaltenen Eingabe (`module.ts`). Optional (Paket-API 2.0): ohne ihn
+ * führt eine abgelehnte Begründung wie jede andere Ablehnung per `303` auf die Detailseite, mit dem Hinweis als `?hinweis=`.
+ */
 export type DetailNeuSenden = (request: FastifyRequest<{ Params: { kennung: string; id: string } }>, reply: FastifyReply, eingabe: BegruendungEingabe) => Promise<FastifyReply>;
 
 const NICHT_VERFUEGBAR = 'Dieses Modul ist gerade nicht verfügbar. Es wurde nichts geändert.';
@@ -146,7 +155,7 @@ function vorname(name: string): string {
   return name.split(/\s+/)[0] ?? name;
 }
 
-export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () => Date, vorgangAktionPruefen: VorgangAktionPruefen, detailNeuSenden: DetailNeuSenden): EntscheidungRouten {
+export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () => Date, vorgangAktionPruefen: VorgangAktionPruefen, detailNeuSenden?: DetailNeuSenden): EntscheidungRouten {
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
@@ -175,6 +184,13 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
     const option = entscheidung.optionen.find((kandidat) => kandidat.wert === geltend?.wert);
     const angeboten = konto === undefined ? [] : moeglicheOptionen(entscheidung.optionen, geltend?.wert, entwurf !== undefined);
     const mitBegruendung = angeboten.filter((moeglich) => moeglich.begruendung !== undefined);
+    const begruendungsKnoepfe =
+      konto === undefined
+        ? []
+        : mitBegruendung.map((moeglich) => {
+            const { bis, token } = formular(konto, modul.kennung, id, 'entscheiden', [moeglich.wert, erwartet]);
+            return { label: moeglich.label, primaer: moeglich.primaer === true, wert: moeglich.wert, bis, token };
+          });
     return {
       titel: entscheidung.titel,
       hinweis: entscheidung.hinweis,
@@ -211,12 +227,7 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
               beschriftung: begruendungBeschriftung(mitBegruendung),
               text: eingabe?.text ?? '',
               hoechstens: BEGRUENDUNG_HOECHSTENS,
-              optionen: mitBegruendung.map((moeglich) => ({
-                label: moeglich.label,
-                primaer: moeglich.primaer === true,
-                wert: moeglich.wert,
-                ...(({ bis, token }) => ({ bis, token }))(formular(konto, modul.kennung, id, 'entscheiden', [moeglich.wert, erwartet])),
-              })),
+              optionen: begruendungsKnoepfe,
             },
       fehler: eingabe === undefined ? undefined : BEGRUENDUNG_FEHLER[eingabe.fehler],
       zuruecknehmen:
@@ -310,7 +321,11 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
       );
       if (!begruendung.ok) {
         request.log.warn({ grund: begruendung.grund }, 'Entscheidung: Begründung abgelehnt');
-        return detailNeuSenden(request, reply, { text: typeof body.begruendung === 'string' ? body.begruendung : '', fehler: begruendung.grund });
+        if (detailNeuSenden === undefined) {
+          return reply.redirect(`${detail}?hinweis=${BEGRUENDUNG_HINWEIS[begruendung.grund]}`, 303);
+        }
+        // Die Seite zeigt die Eingabe wieder, ohne U+0000 (wie beim Erfassen).
+        return detailNeuSenden(request, reply, { text: typeof body.begruendung === 'string' ? body.begruendung.replaceAll('\u0000', '') : '', fehler: begruendung.grund });
       }
       const gespeichert = await entscheiden(db, { modul: modul.kennung, vorgangId: id }, wert, erwartet, konto, begruendung.text);
       request.log.info({ gespeichert }, 'Entscheidung');

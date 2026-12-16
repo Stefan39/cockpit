@@ -175,6 +175,13 @@ describe('erfassungPruefen (Review Focus 3)', () => {
     expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('titel')]: ['a', 'b'] })).toMatchObject({ ok: false, fehler: { titel: 'ungueltig' } });
   });
 
+  it('lehnt Steuer-, Bidi- und unsichtbare Zeichen in text und langtext ab (gemeinsamer Freitext-Prüfer)', () => {
+    for (const zeichen of ['\t', '\u0007', '‮', '⁦', '​', '﻿']) {
+      expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('titel')]: `a${zeichen}b` })).toMatchObject({ ok: false, fehler: { titel: 'ungueltig' } });
+      expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('beschreibung')]: `a${zeichen}b` })).toMatchObject({ ok: false, fehler: { beschreibung: 'ungueltig' } });
+    }
+  });
+
   it('gibt die Eingabe zurück, damit das Formular sie wieder zeigt (ohne U+0000)', () => {
     const ergebnis = erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('bereich')]: 'marketing', [feld('titel')]: '<b>x</b>\u0000' });
 

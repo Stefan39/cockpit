@@ -35,6 +35,9 @@ describe('Modul-Ereignisse (COPI-260, E6)', () => {
     expect(datenGueltig({ titel: ' x' }, true)).toBe(false);
     expect(datenGueltig({ titel: '' }, true)).toBe(false);
     expect(datenGueltig({ titel: 'a\u0000b' }, true)).toBe(false);
+    for (const zeichen of ['\n', '\t', '\u0007', '‮', '⁦', '​', '﻿']) {
+      expect(datenGueltig({ titel: `a${zeichen}b` }, true)).toBe(false);
+    }
     expect(datenGueltig({ titel: 3 }, true)).toBe(false);
     expect(datenGueltig({ titel: 'Ein Satz' })).toBe(false);
     expect(datenGueltig({ notiz: 'Ein Satz' }, true)).toBe(false);

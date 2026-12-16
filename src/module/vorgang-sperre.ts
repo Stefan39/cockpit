@@ -30,6 +30,12 @@ import { inTransaktion } from '../datenbank/transaktion.js';
 /** So heißt ein als gelöscht markiertes (oder fehlendes) Konto in der Oberfläche und in der Agenten-API. */
 export const EHEMALIGES_KONTO = 'ehemaliges Konto';
 
+/** Der Anzeigename eines Kontos aus `name` und „gelöscht"; gelöscht, fehlend oder ohne Namen: `EHEMALIGES_KONTO`. Nie die E-Mail. */
+export function kontoAnzeigename(name: string | null, geloescht: boolean | null): string {
+  const text = name?.trim() ?? '';
+  return geloescht === false && text !== '' ? text : EHEMALIGES_KONTO;
+}
+
 /** Höchstlänge einer Vorgangs-`id` — wie die Adresse der Detailseite (COPI-78) und die Bedingung in Migration 0030. */
 export const VORGANG_ID_HOECHSTENS = 200;
 
@@ -84,12 +90,11 @@ const AKTIVE_SPERREN_SQL = `
    WHERE s.modul_kennung = $1 AND s.vorgang_id = ANY($2::text[]) AND s.zurueckgegeben_am IS NULL`;
 
 function sperreAus(zeile: SperrZeile): VorgangSperre {
-  const name = zeile.name?.trim() ?? '';
   return {
     id: zeile.id,
     vorgangId: zeile.vorgang_id,
     uebernommenVon: zeile.uebernommen_von,
-    anzeigename: zeile.geloescht === false && name !== '' ? name : EHEMALIGES_KONTO,
+    anzeigename: kontoAnzeigename(zeile.name, zeile.geloescht),
     uebernommenAm: zeile.uebernommen_am,
   };
 }

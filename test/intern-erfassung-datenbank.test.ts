@@ -41,9 +41,9 @@ describe.skipIf(!datenbankUrl)('Agenten-API zu erfassen (echte Datenbank)', () =
   let schreiben: string;
   let schreibenId: number;
 
-  async function anlegen(titel: string, modul = 'ideen', erfasstAm = 'now()'): Promise<string> {
+  async function anlegen(titel: string, modul = 'ideen'): Promise<string> {
     const ergebnis = await pool.query<{ id: string }>(
-      `INSERT INTO cockpit.erfassung (modul_kennung, werte, erfasst_von, erfasst_am) VALUES ($1, $2::jsonb, $3, ${erfasstAm}) RETURNING id::text AS id`,
+      `INSERT INTO cockpit.erfassung (modul_kennung, werte, erfasst_von) VALUES ($1, $2::jsonb, $3) RETURNING id::text AS id`,
       [modul, JSON.stringify({ titel }), ANNA.id],
     );
     return ergebnis.rows[0]?.id ?? '';
@@ -108,8 +108,8 @@ describe.skipIf(!datenbankUrl)('Agenten-API zu erfassen (echte Datenbank)', () =
 
   describe('GET /intern/vorgaenge/erfassungen', () => {
     it('liefert die offenen Erfassungen des Moduls, älteste zuerst, ohne übernommene, verworfene und fremde', async () => {
+      const alt = await anlegen('Ältere Idee');
       const jung = await anlegen('Jüngere <b>Idee</b>');
-      const alt = await anlegen('Ältere Idee', 'ideen', "now() - interval '1 hour'");
       const uebernommen = await anlegen('Übernommen');
       await pool.query(`UPDATE cockpit.erfassung SET uebernommen_am = now(), vorgang_id = 'x' WHERE id = $1`, [uebernommen]);
       const verworfen = await anlegen('Verworfen');

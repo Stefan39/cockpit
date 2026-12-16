@@ -15,7 +15,8 @@ import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import type pg from 'pg';
 import type { ErfassenFeld, ModulErfassen } from './block.js';
-import { EHEMALIGES_KONTO } from './vorgang-sperre.js';
+import { freitextZeichenGueltig } from './freitext.js';
+import { kontoAnzeigename } from './vorgang-sperre.js';
 
 /** Das Präfix der Formularfelder: `feld_<name>`, damit kein Feldname mit `bis` oder `token` der Bestätigung kollidiert. */
 export const ERFASSUNG_FELD_PRAEFIX = 'feld_';
@@ -59,7 +60,8 @@ function feldPruefen(feld: ErfassenFeld, roh: unknown): { readonly wert: string 
   if (feld.typ === 'auswahl') {
     return feld.werte?.includes(text) === true ? { wert: text } : { fehler: 'ungueltig' };
   }
-  if (feld.typ === 'text' && /[\r\n]/.test(text)) {
+  // Der gemeinsame Freitext-Prüfer: `text` einzeilig, `langtext` mit `\n`.
+  if (!freitextZeichenGueltig(text, feld.typ === 'langtext')) {
     return { fehler: 'ungueltig' };
   }
   return [...text].length > ERFASSUNG_HOECHSTENS[feld.typ] ? { fehler: 'zu_lang' } : { wert: text };
@@ -67,8 +69,8 @@ function feldPruefen(feld: ErfassenFeld, roh: unknown): { readonly wert: string 
 
 /**
  * Prüft ein abgeschicktes Formular gegen den Abschnitt `erfassen` des Blocks — der Server, nicht die Seite (E3, Review
- * Focus 3): nur deklarierte Felder, Pflichtfelder gefüllt, Längen, Auswahl aus der Liste, kein U+0000. Leere freiwillige
- * Felder fehlen in `werte`.
+ * Focus 3): nur deklarierte Felder, Pflichtfelder gefüllt, Längen, Auswahl aus der Liste, keine Steuer-, Bidi- oder unsichtbaren Zeichen
+ * (`freitextZeichenGueltig`). Leere freiwillige Felder fehlen in `werte`.
  */
 export function erfassungPruefen(erfassen: ModulErfassen, rumpf: Readonly<Record<string, unknown>>): ErfassungPruefung {
   const deklariert = new Set(erfassen.felder.map((feld) => `${ERFASSUNG_FELD_PRAEFIX}${feld.name}`));
@@ -112,8 +114,8 @@ interface ErfassungZeile {
 export const ERFASSUNGEN_HOECHSTENS = 200;
 
 /**
- * Die offenen (weder übernommenen noch verworfenen) Erfassungen eines Moduls, älteste zuerst; mit `von` nur die dieses
- * Kontos (der Kasten eines Mitarbeiters).
+ * Die offenen (weder übernommenen noch verworfenen) Erfassungen eines Moduls, älteste zuerst (nach Nummer, passend zum Index
+ * `erfassung_offen`); mit `von` nur die dieses Kontos (der Kasten eines Mitarbeiters).
  */
 export async function offeneErfassungen(db: Abfrager, modul: string, von?: string): Promise<Erfassung[]> {
   const ergebnis = await db.query<ErfassungZeile>(
@@ -121,14 +123,11 @@ export async function offeneErfassungen(db: Abfrager, modul: string, von?: strin
        FROM cockpit.erfassung e
        LEFT JOIN cockpit."user" u ON u.id = e.erfasst_von
       WHERE e.modul_kennung = $1 AND e.uebernommen_am IS NULL AND e.geloescht_am IS NULL AND ($2::text IS NULL OR e.erfasst_von = $2)
-      ORDER BY e.erfasst_am, e.id
+      ORDER BY e.id
       LIMIT ${String(ERFASSUNGEN_HOECHSTENS)}`,
     [modul, von ?? null],
   );
-  return ergebnis.rows.map((zeile) => {
-    const name = zeile.name?.trim() ?? '';
-    return { id: zeile.id, werte: zeile.werte, vonId: zeile.erfasst_von, von: zeile.geloescht === false && name !== '' ? name : EHEMALIGES_KONTO, am: zeile.erfasst_am };
-  });
+  return ergebnis.rows.map((zeile) => ({ id: zeile.id, werte: zeile.werte, vonId: zeile.erfasst_von, von: kontoAnzeigename(zeile.name, zeile.geloescht), am: zeile.erfasst_am }));
 }
 
 /** Legt eine Erfassung an, mit ihrem Eintrag `erfassung_angelegt` in einer Transaktion. Liefert die Nummer. */
