@@ -8,7 +8,7 @@
  * bei der Zustellung selbst (Rechte können sich ändern). Die Mail eines Sicherheitsereignisses an das betroffene Konto ist fest
  * und kein Weg: sie steht nicht zur Wahl (E9).
  */
-import { hatRecht, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
+import { hatModulRecht, hatRecht, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
 import { istKernRecht } from '../auth/eigene-rollen.js';
 import type { EreignisArt } from '../module/manifest/registry.js';
 import { KERN_KENNUNG } from '../module/manifest/kern.js';
@@ -74,7 +74,7 @@ export function aktiveWege(zeilen: readonly WegZeile[], schluessel: string): { r
 /**
  * Darf dieser Zugang das Ereignis sehen? Ohne Sitzung und zweiten Faktor nie. Ein Sicherheitsereignis nur das eigene (`betrifft`);
  * ohne `betrifft` (die Liste unter „Mein Konto") zählt es als das eigene. Sonst: das Modul sichtbar (`sichtbareModule`, Kennungen;
- * der Kern immer) und, wenn die Ereignisart ein Kernrecht verlangt, dieses Recht; ein Modulrecht gilt mit dem sichtbaren Modul.
+ * der Kern immer) und, wenn die Ereignisart ein Recht verlangt, dieses Recht: ein Kernrecht per `hatRecht`, ein Modulrecht per `hatModulRecht` (COPI-260).
  */
 export function ereignisSichtbar(art: EreignisArt, zugang: Zugang, sichtbareModule: ReadonlySet<string>, betrifft?: string): boolean {
   if (!angemeldetMitFaktor(zugang)) {
@@ -86,13 +86,35 @@ export function ereignisSichtbar(art: EreignisArt, zugang: Zugang, sichtbareModu
   if (art.modul !== KERN_KENNUNG && !sichtbareModule.has(art.modul)) {
     return false;
   }
-  return art.recht === undefined || !istKernRecht(art.recht) || hatRecht(zugang, art.recht);
+  if (art.recht === undefined) {
+    return true;
+  }
+  return istKernRecht(art.recht) ? hatRecht(zugang, art.recht) : hatModulRecht(zugang, art.modul, art.recht);
 }
 
-/** Gilt ein persönlicher Weg für dieses Ereignis und dieses Konto? Sicherheit: nur Push, nur das eigene; sonst die Sichtbarkeit. */
+/**
+ * Die eine Regel für ein Modul-Ereignis (COPI-260, E6), für Glocke, Übersicht und persönliche Wege. Mit `betrifft` richtet es sich
+ * an genau dieses Konto: nur dieses bekommt es, und nur, solange es das Modul sieht — das Recht der Ereignisart gilt hier nicht
+ * (etwa „Deine Idee wurde entschieden" an den Ersteller). Ohne `betrifft` gilt `ereignisSichtbar` (Modul sichtbar, Recht der Art).
+ */
+export function modulEreignisFuerKonto(art: EreignisArt, zugang: Zugang, sichtbareModule: ReadonlySet<string>, betrifft: string | undefined): boolean {
+  if (betrifft === undefined) {
+    return ereignisSichtbar(art, zugang, sichtbareModule);
+  }
+  return angemeldetMitFaktor(zugang) && betrifft === zugang.benutzerId && sichtbareModule.has(art.modul);
+}
+
+/**
+ * Gilt ein persönlicher Weg für dieses Ereignis und dieses Konto? Sicherheit: nur Push, nur das eigene. Ein Modul-Ereignis nach
+ * `modulEreignisFuerKonto` (mit `betrifft` nur dessen Wege, auch ohne das Recht der Art — wie die Glocke). Die Ereignisse des Kerns
+ * nach der Sichtbarkeit, wie sie sind.
+ */
 export function wegErlaubt(art: EreignisArt, weg: PersoenlicherWeg, zugang: Zugang, sichtbareModule: ReadonlySet<string>, betrifft: string | undefined): boolean {
   if (art.schwere === 'sicherheit') {
     return weg === 'push' && betrifft !== undefined && angemeldetMitFaktor(zugang) && betrifft === zugang.benutzerId;
+  }
+  if (art.modul !== KERN_KENNUNG) {
+    return modulEreignisFuerKonto(art, zugang, sichtbareModule, betrifft);
   }
   return ereignisSichtbar(art, zugang, sichtbareModule, betrifft);
 }

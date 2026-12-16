@@ -21,7 +21,7 @@ import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
-import { MODUL_ARTEN, modulBlockPruefen } from '../block.js';
+import { blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
@@ -39,7 +39,6 @@ export const WIDGET_GROESSEN = ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'] as con
 /** Kennung wie `modul_kennung_form` (Migration 0028) und `block.ts`. */
 const KENNUNG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const AGENT_KENNUNG = /^[a-z0-9][a-z0-9_.-]{0,62}$/;
-const RECHT_KENNUNG = /^[a-z][a-z0-9_]{0,40}$/;
 const VIEW_NAME = /^v_modul_[a-z0-9_]{1,55}$/;
 
 /** Die Meldung, wenn ein Modul die Kennung des Kerns trägt (Manifest und Block). */
@@ -113,7 +112,7 @@ const WIDGET_SCHEMA = z.strictObject({
 export type ManifestWidget = z.infer<typeof WIDGET_SCHEMA>;
 
 const RECHT_SCHEMA = z.strictObject({
-  kennung: z.string().regex(RECHT_KENNUNG, 'erwartet: Kleinbuchstaben, Ziffern und „_“, beginnt mit einem Buchstaben, höchstens 41 Zeichen.'),
+  kennung: z.string().regex(MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT),
   name: text(1, 60),
   beschreibung: text(1, 200),
 });
@@ -217,6 +216,7 @@ export const MANIFEST_SCHEMA = z
       }
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
+    eingriffRechtePruefen(manifest, melden);
     for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse'] as const) {
       eindeutigPruefen(manifest[liste], [liste], melden);
     }
@@ -232,6 +232,16 @@ function menuePfadGueltig(pfad: string, kennung: string): boolean {
 }
 
 type Melden = (pfad: (string | number)[], message: string) => void;
+
+/** Jedes Recht, das ein Eingriff der `ansicht` verlangt (`blockRechte`), ist ein in `rechte` deklariertes Modulrecht (COPI-260, E4). */
+function eingriffRechtePruefen(manifest: { readonly rechte: readonly ManifestRecht[]; readonly ansicht?: Parameters<typeof blockRechte>[0] | undefined }, melden: Melden): void {
+  const deklariert = new Set(manifest.rechte.map((recht) => recht.kennung));
+  for (const { pfad, recht } of blockRechte(manifest.ansicht ?? {})) {
+    if (!deklariert.has(recht)) {
+      melden(['ansicht', ...pfad], `Das Modulrecht „${recht}“ ist nicht in rechte deklariert.`);
+    }
+  }
+}
 
 /** Jede Kennung einer Liste nur einmal. */
 function eindeutigPruefen(eintraege: readonly { readonly kennung: string }[], pfad: (string | number)[], melden: Melden): void {

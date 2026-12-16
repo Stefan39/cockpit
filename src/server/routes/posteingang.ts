@@ -17,6 +17,7 @@ import { herkunftBelegt } from '../../auth/herkunft.js';
 import { alleNachrichtenGelesen } from '../../chat/nachricht-speicher.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
 import { posteingangMitGelesenenLesen, sichtbarePostfaecher } from '../../posteingang/lesen.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { modulQuelle, QUELLE_MELDUNGEN } from '../../posteingang/posteingang.js';
 import { standSetzen } from '../../posteingang/posteingang-speicher.js';
 import { nichtGefunden } from './neutral.js';
@@ -50,7 +51,7 @@ export function registrierePosteingangRouten(app: FastifyInstance, abhaengigkeit
     }
     // Mit `gelesene=1` (die Glocke beim Öffnen) kommen die gelesenen Einträge dazu, sonst nicht (Punkt 30).
     const mitGelesenen = (request.query as { gelesene?: unknown }).gelesene === '1';
-    const posteingang = mitGelesenen ? ((await posteingangMitGelesenenLesen(pool, zugang, jetzt(), request.log)) ?? zugang.posteingang) : zugang.posteingang;
+    const posteingang = mitGelesenen ? ((await posteingangMitGelesenenLesen(pool, zugang, jetzt(), request.log, () => registryJeAnfrage(request, pool))) ?? zugang.posteingang) : zugang.posteingang;
     const html = await app.render('partials/posteingang.eta', { posteingang });
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });

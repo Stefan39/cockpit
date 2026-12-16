@@ -28,7 +28,7 @@ Folgt mit Cockpit 2.0.
 
 ## Freigaben
 
-- [Antwort freigeben, Auswahl treffen, Anhänge](freigaben.md)
+- [Antwort freigeben, Auswahl treffen, Einträge erfassen, Anhänge](freigaben.md)
 
 ## Agenten
 

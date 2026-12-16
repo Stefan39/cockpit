@@ -246,7 +246,7 @@ describe.skipIf(!datenbankUrl)('Entscheiden (echte Datenbank)', () => {
       await senden('entscheiden', await felder('entscheiden', 'interessant'));
       const { status, body } = await abfragen();
       expect(status).toBe(200);
-      expect(body).toEqual({ entscheidungen: [{ id: vorgang, wert: 'interessant', von: 'Ben Beispiel', am: expect.any(String) as unknown }] });
+      expect(body).toEqual({ entscheidungen: [{ id: vorgang, wert: 'interessant', von: 'Ben Beispiel', am: expect.any(String) as unknown, begruendung: null }] });
 
       await senden('entscheidung-zuruecknehmen', await felder('entscheidung-zuruecknehmen'));
       expect((await abfragen()).body).toEqual({ entscheidungen: [] });

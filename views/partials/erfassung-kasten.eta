@@ -1,0 +1,36 @@
+<%/*
+  Der Kasten „Erfasst, wird übernommen" der Modulseite (COPI-260, E3). Angaben: `kasten` (aus `ErfassungRouten.kasten`,
+  `routes/modul-erfassung.ts`): `hinweis` (nach einer abgewiesenen Aktion, etwa abgelaufener Bestätigung beim Verwerfen),
+  `knopf` (zum Formular, nur mit dem Recht), `eigene` (die eigenen noch nicht übernommenen
+  Erfassungen) und `andere` (nur für den Betriebs-Admin: die offenen der anderen); ein Eintrag mit `verwerfen` trägt das
+  Formular dazu. Alles Freitext eines Menschen: maskiert, nie verlinkt.
+*/%>
+<% const k = it.kasten; %>
+<% if (k.hinweis) { %><%~ include('./hinweis', { art: 'fehler', text: k.hinweis }) %><% } %>
+<% if (k.knopf) { %>
+<p class="erfassung-knopf"><a href="<%= k.knopf.href %>" class="knopf knopf-primaer"><%= k.knopf.text %></a></p>
+<% } %>
+<% for (const gruppe of [{ titel: 'Erfasst, wird übernommen', id: 'erfassung-eigene', eintraege: k.eigene }, { titel: 'Offene Erfassungen anderer', id: 'erfassung-andere', eintraege: k.andere }]) { %>
+<% if (gruppe.eintraege.length > 0) { %>
+<section class="freigabe-karte erfassung-kasten" aria-labelledby="<%= gruppe.id %>">
+  <div class="freigabe-kopf">
+    <span class="freigabe-titel" id="<%= gruppe.id %>"><%= gruppe.titel %></span>
+  </div>
+  <ul class="entscheidung-verlauf-liste">
+    <% for (const eintrag of gruppe.eintraege) { %>
+    <li class="entscheidung-verlauf-eintrag erfassung-eintrag">
+      <p><strong><%= eintrag.text %></strong></p>
+      <p class="entscheidung-verlauf-hinweis">Erfasst <%= eintrag.am %><% if (eintrag.von) { %> von <%= eintrag.von %><% } %> · wartet auf den Agenten</p>
+      <% if (eintrag.verwerfen) { %>
+      <form method="post" action="<%= eintrag.verwerfen.href %>">
+        <input type="hidden" name="bis" value="<%= eintrag.verwerfen.bis %>">
+        <input type="hidden" name="token" value="<%= eintrag.verwerfen.token %>">
+        <button type="submit" class="knopf knopf-sekundaer knopf-gefahr">Verwerfen</button>
+      </form>
+      <% } %>
+    </li>
+    <% } %>
+  </ul>
+</section>
+<% } %>
+<% } %>

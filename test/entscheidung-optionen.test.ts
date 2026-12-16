@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ENTSCHEIDUNG_OFFEN, type EntscheidungOption } from '../src/module/block.js';
-import { moeglicheOptionen } from '../src/module/entscheidung.js';
+import { BEGRUENDUNG_HOECHSTENS, begruendungPruefen, moeglicheOptionen } from '../src/module/entscheidung.js';
 
 function option(wert: string, rest: Partial<EntscheidungOption> = {}): EntscheidungOption {
   return { wert, label: wert, kurz: wert, ...rest };
@@ -51,5 +51,38 @@ describe('moeglicheOptionen', () => {
 
   it('liefert bei leerer Eingabe eine leere Liste', () => {
     expect(moeglicheOptionen([], undefined, true)).toEqual([]);
+  });
+});
+
+describe('begruendungPruefen', () => {
+  const pflicht = option('a', { begruendung: 'pflicht' });
+  const moeglich = option('b', { begruendung: 'moeglich' });
+  const ohne = option('c');
+
+  it('ignoriert Text an einer Option ohne Begründung', () => {
+    expect(begruendungPruefen(ohne, 'egal')).toEqual({ ok: true, text: undefined });
+    expect(begruendungPruefen(undefined, 'egal')).toEqual({ ok: true, text: undefined });
+  });
+
+  it('verlangt bei pflicht echten Text: leer, nur Leerraum und fehlendes Feld fehlen', () => {
+    for (const roh of ['', '   \n\t ', undefined, 42]) {
+      expect(begruendungPruefen(pflicht, roh)).toEqual({ ok: false, grund: 'fehlt' });
+    }
+  });
+
+  it('lässt bei moeglich leeren Text zu und speichert dann nichts', () => {
+    expect(begruendungPruefen(moeglich, '  ')).toEqual({ ok: true, text: undefined });
+    expect(begruendungPruefen(moeglich, undefined)).toEqual({ ok: true, text: undefined });
+  });
+
+  it('kürzt Leerraum, vereinheitlicht Zeilenumbrüche und akzeptiert genau 2000 Zeichen', () => {
+    expect(begruendungPruefen(pflicht, '  Erste\r\nZweite \n')).toEqual({ ok: true, text: 'Erste\nZweite' });
+    expect(begruendungPruefen(pflicht, ` ${'x'.repeat(BEGRUENDUNG_HOECHSTENS)} `)).toEqual({ ok: true, text: 'x'.repeat(BEGRUENDUNG_HOECHSTENS) });
+  });
+
+  it('weist 2001 Zeichen ab, auch bei moeglich, und zählt Zeichen statt UTF-16-Einheiten', () => {
+    expect(begruendungPruefen(pflicht, 'x'.repeat(BEGRUENDUNG_HOECHSTENS + 1))).toEqual({ ok: false, grund: 'zu_lang' });
+    expect(begruendungPruefen(moeglich, 'x'.repeat(BEGRUENDUNG_HOECHSTENS + 1))).toEqual({ ok: false, grund: 'zu_lang' });
+    expect(begruendungPruefen(pflicht, '😀'.repeat(BEGRUENDUNG_HOECHSTENS)).ok).toBe(true);
   });
 });

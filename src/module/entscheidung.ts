@@ -17,9 +17,10 @@ import pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { ENTSCHEIDUNG_OFFEN, type EntscheidungOption, type ModulBlock } from './block.js';
+import { freitextZeichenGueltig } from './freitext.js';
 import { modulLesen, type Meldung, type ModulLeseErgebnis } from './liste-detail.js';
 import { modulViewPruefen } from './registry.js';
-import { EHEMALIGES_KONTO } from './vorgang-sperre.js';
+import { kontoAnzeigename } from './vorgang-sperre.js';
 
 const { escapeIdentifier } = pg;
 
@@ -32,6 +33,8 @@ export interface Entscheidung {
   /** Aus dem Konto; gelöscht oder fehlend: `EHEMALIGES_KONTO`. Nie die E-Mail. */
   readonly von: string;
   readonly am: Date;
+  /** Die Begründung (COPI-260), falls eine gespeichert wurde. */
+  readonly begruendung: string | undefined;
 }
 
 interface EntscheidungZeile {
@@ -42,26 +45,28 @@ interface EntscheidungZeile {
   readonly name: string | null;
   readonly geloescht: boolean | null;
   readonly entschieden_am: Date;
+  readonly begruendung: string | null;
 }
 
 function entscheidungAus(zeile: EntscheidungZeile): Entscheidung {
-  const name = zeile.name?.trim() ?? '';
   return {
     id: zeile.id,
     vorgangId: zeile.vorgang_id,
     wert: zeile.wert,
     vonId: zeile.entschieden_von,
-    von: zeile.geloescht === false && name !== '' ? name : EHEMALIGES_KONTO,
+    von: kontoAnzeigename(zeile.name, zeile.geloescht),
     am: zeile.entschieden_am,
+    begruendung: zeile.begruendung ?? undefined,
   };
 }
 
 /** Die geltenden Entscheidungen eines Moduls, je Vorgang die jüngste nicht zurückgenommene. */
 const GELTENDE_SQL = `
   SELECT DISTINCT ON (e.vorgang_id) e.id::int AS id, e.vorgang_id, e.wert, e.entschieden_von, u.name,
-         u.geloescht_am IS NOT NULL AS geloescht, e.entschieden_am
+         u.geloescht_am IS NOT NULL AS geloescht, e.entschieden_am, b.text AS begruendung
     FROM cockpit.entscheidung e
     LEFT JOIN cockpit."user" u ON u.id = e.entschieden_von
+    LEFT JOIN cockpit.entscheidung_begruendung b ON b.entscheidung_id = e.id
    WHERE e.modul_kennung = $1 AND e.zurueckgenommen_am IS NULL`;
 
 /** Die geltende Entscheidung je Vorgang für diese `ids` (Liste und Detailseite); ohne Eintrag: offen. */
@@ -101,12 +106,41 @@ export interface EntscheidungVorgang {
   readonly vorgangId: string;
 }
 
+/** Höchstzahl Zeichen einer Begründung (COPI-260, wie die Prüfung der Tabelle in Migration 0073). */
+export const BEGRUENDUNG_HOECHSTENS = 2000;
+
+/** Warum eine Begründung abgelehnt wurde: leer bei Pflicht, zu lang oder mit ungültigen Zeichen (`freitextZeichenGueltig`). */
+export type BegruendungFehler = 'fehlt' | 'zu_lang' | 'ungueltig';
+
+export type BegruendungErgebnis = { readonly ok: true; readonly text: string | undefined } | { readonly ok: false; readonly grund: BegruendungFehler };
+
+/**
+ * Prüft die Eingabe des Formulars gegen die tatsächlich gewählte Option (COPI-260): ohne `begruendung` an der Option wird
+ * sie ignoriert, bei `pflicht` muss echter Text da sein, bei `moeglich` darf er fehlen. Gekürzt, Zeilenumbrüche als `\n`,
+ * keine Steuer-, Bidi- oder unsichtbaren Zeichen (der gemeinsame Freitext-Prüfer; U+0000 wäre sonst ein Serverfehler),
+ * höchstens `BEGRUENDUNG_HOECHSTENS` Zeichen.
+ */
+export function begruendungPruefen(option: Pick<EntscheidungOption, 'begruendung'> | undefined, roh: unknown): BegruendungErgebnis {
+  if (option?.begruendung === undefined) {
+    return { ok: true, text: undefined };
+  }
+  const text = (typeof roh === 'string' ? roh : '').replace(/\r\n?/g, '\n').trim();
+  if (text === '') {
+    return option.begruendung === 'pflicht' ? { ok: false, grund: 'fehlt' } : { ok: true, text: undefined };
+  }
+  if (!freitextZeichenGueltig(text, true)) {
+    return { ok: false, grund: 'ungueltig' };
+  }
+  // Codepunkte zählen wie `char_length` in der Datenbank (Migration 0073), nicht UTF-16-Einheiten wie `text.length`.
+  return [...text].length > BEGRUENDUNG_HOECHSTENS ? { ok: false, grund: 'zu_lang' } : { ok: true, text };
+}
+
 /**
  * Trifft eine Entscheidung: neue Zeile und Eintrag `entscheidung_getroffen` in einer Transaktion. Der Stand wird in
  * derselben Transaktion gelesen (gesperrt) und muss der sein, den die Seite gezeigt hat (`erwartet`, `offen` ohne
  * Entscheidung) — sonst nichts. So entscheiden zwei gleichzeitige Klicks nicht zweimal.
  */
-export async function entscheiden(pool: pg.Pool, vorgang: EntscheidungVorgang, wert: string, erwartet: string, kontoId: string): Promise<boolean> {
+export async function entscheiden(pool: pg.Pool, vorgang: EntscheidungVorgang, wert: string, erwartet: string, kontoId: string, begruendung?: string): Promise<boolean> {
   const ergebnis = await inTransaktion(pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`entscheidung:${vorgang.modul}:${vorgang.vorgangId}`]);
     const geltend = (await geltendeEntscheidungen(client, vorgang.modul, [vorgang.vorgangId])).get(vorgang.vorgangId);
@@ -120,6 +154,10 @@ export async function entscheiden(pool: pg.Pool, vorgang: EntscheidungVorgang, w
     const id = zeile.rows[0]?.id;
     if (id === undefined) {
       return undefined;
+    }
+    if (begruendung !== undefined) {
+      // Freier Text gehört nicht ins Protokoll (nur Kennungen), sondern in die eigene Tabelle — in derselben Transaktion.
+      await client.query('INSERT INTO cockpit.entscheidung_begruendung (entscheidung_id, text) VALUES ($1, $2)', [id, begruendung]);
     }
     await protokollSchreiben(client, { art: 'entscheidung_getroffen', akteur: kontoId, einzelheiten: { entscheidung_id: id } });
     return true;
@@ -163,4 +201,54 @@ export function entscheidungEntwurfLesen(pool: pg.Pool, kennung: string, block: 
     const zeile = ergebnis.rows[0];
     return zeile?.text === null || zeile?.text === undefined || zeile.text.trim() === '' ? undefined : { text: zeile.text, fassung: zeile.fassung ?? undefined };
   });
+}
+
+/** Ein Eintrag im Verlauf einer Zeile (COPI-260): auch zurückgenommene Entscheidungen, mit Begründung. */
+export interface VerlaufEintrag {
+  readonly wert: string;
+  /** Das Wort der Option (`kurz`); gibt es sie im Block nicht mehr, der gespeicherte Wert. */
+  readonly kurz: string;
+  readonly von: string;
+  readonly am: Date;
+  readonly begruendung?: string;
+  readonly zurueckgenommenVon?: string;
+  readonly zurueckgenommenAm?: Date;
+}
+
+interface VerlaufZeile {
+  readonly wert: string;
+  readonly von: string | null;
+  readonly von_geloescht: boolean | null;
+  readonly entschieden_am: Date;
+  readonly begruendung: string | null;
+  readonly zurueck_von: string | null;
+  readonly zurueck_geloescht: boolean | null;
+  readonly zurueckgenommen_am: Date | null;
+}
+
+/** Höchstens so viele Einträge zeigt der Verlauf einer Zeile (die jüngsten); ältere bleiben gespeichert, nur nicht angezeigt. */
+export const VERLAUF_HOECHSTENS = 100;
+
+/** Die Entscheidungen einer Zeile, neueste zuerst, auch zurückgenommene (COPI-260), höchstens `VERLAUF_HOECHSTENS`. */
+export async function entscheidungsVerlauf(db: Abfrager, vorgang: EntscheidungVorgang, optionen: readonly EntscheidungOption[]): Promise<VerlaufEintrag[]> {
+  const ergebnis = await db.query<VerlaufZeile>(
+    `SELECT e.wert, u.name AS von, u.geloescht_am IS NOT NULL AS von_geloescht, e.entschieden_am, b.text AS begruendung,
+            z.name AS zurueck_von, z.geloescht_am IS NOT NULL AS zurueck_geloescht, e.zurueckgenommen_am
+       FROM cockpit.entscheidung e
+       LEFT JOIN cockpit."user" u ON u.id = e.entschieden_von
+       LEFT JOIN cockpit."user" z ON z.id = e.zurueckgenommen_von
+       LEFT JOIN cockpit.entscheidung_begruendung b ON b.entscheidung_id = e.id
+      WHERE e.modul_kennung = $1 AND e.vorgang_id = $2
+      ORDER BY e.id DESC
+      LIMIT ${String(VERLAUF_HOECHSTENS)}`,
+    [vorgang.modul, vorgang.vorgangId],
+  );
+  return ergebnis.rows.map((zeile) => ({
+    wert: zeile.wert,
+    kurz: optionen.find((option) => option.wert === zeile.wert)?.kurz ?? zeile.wert,
+    von: kontoAnzeigename(zeile.von, zeile.von_geloescht),
+    am: zeile.entschieden_am,
+    ...(zeile.begruendung === null ? {} : { begruendung: zeile.begruendung }),
+    ...(zeile.zurueckgenommen_am === null ? {} : { zurueckgenommenVon: kontoAnzeigename(zeile.zurueck_von, zeile.zurueck_geloescht), zurueckgenommenAm: zeile.zurueckgenommen_am }),
+  }));
 }

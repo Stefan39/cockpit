@@ -27,7 +27,44 @@ Optionen je Stand (`wenn`), dem Entwurf des Agenten zum Kopieren und „Zurückn
 `cockpit.entscheidung` (Migration 0045, nie löschen, Protokoll), abgefragt vom Agenten über
 `GET /intern/vorgaenge/entscheidungen` (Recht `vorgang_lesen`). In der Liste die Marke „Vorgemerkt · Name".
 
-Getestet in `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts` und `test/betreuer-zugriff-datenbank.test.ts`.
+**Begründung und Verlauf** (ab Cockpit 2.1, COPI-260): Verlangt oder erlaubt das Modul bei einer Option eine Begründung
+(`optionen[].begruendung`), steht in der Karte ein Textfeld „Begründung (Pflicht)" bzw. „(freiwillig)"; es gilt für die
+Knöpfe darunter. Ist die Begründung Pflicht und das Feld leer oder nur Leerzeichen, ist sie länger als 2000 Zeichen oder
+enthält sie Steuerzeichen oder unsichtbare Zeichen (Zeilenumbrüche und Tabulatoren sind erlaubt), bleibt die Seite stehen, nennt den
+Grund und behält Ihren Text; gespeichert wird nichts, Sie wählen den Knopf noch einmal. Die Begründung steht nicht im
+Protokoll. Unter der Karte zeigt der **Verlauf der Entscheidungen** die bisherigen Entscheidungen der Zeile (die jüngsten
+100), die neueste oben, auch zurückgenommene (mit „Zurückgenommen von …") samt Begründung.
+
+**Wer Begründungen und Verlauf sieht:** jeder, der die Detailseite sieht — auch wer selbst nicht entscheiden darf, und auch
+der Betreuer, dem der Betriebs-Admin das Modul nur mit „Lesen" freigegeben hat. Dazu der Agent des Moduls.
+
+Verlangt ein Modul für das Entscheiden ein eigenes Recht (`entscheidung.recht`, ab Cockpit 2.1), sehen Sie ohne dieses Recht
+die Karte mit dem geltenden Stand, aber keine Knöpfe, und offene Zeilen erscheinen bei Ihnen nicht als Aufgabe unter
+„Freigaben". Das Recht gibt Ihnen ein Betriebs-Admin über eine eigene Rolle.
+
+Getestet in `test/entscheidung-begruendung-datenbank.test.ts`, `test/modul-ansicht.test.ts`, `test/modul-block.test.ts`, `test/modul-entscheidung-datenbank.test.ts`, `test/betreuer-zugriff-datenbank.test.ts` und `test/modulrechte-datenbank.test.ts`.
+
+## Einträge erfassen (ab Cockpit 2.1, COPI-260)
+
+Module mit dem Eingriff `erfassen` (etwa „Wissen" für Ideen) zeigen auf der Modulseite über der Liste einen Knopf, etwa
+„Idee erfassen". Er führt zu einem Formular mit den Feldern, die das Modul festlegt: einzeiliger Text (höchstens 200
+Zeichen), längerer Text (höchstens 10.000 Zeichen) oder eine Auswahl. Felder mit „(freiwillig)" dürfen leer bleiben.
+
+Nach dem Absenden kehren Sie zur Modulseite zurück. Ihr Eintrag steht dort im Kasten **„Erfasst, wird übernommen"**, bis
+der Agent des Moduls ihn übernommen hat — dann erscheint er als gewöhnliche Zeile in der Liste. Im Kasten sehen Sie nur
+Ihre eigenen Einträge. Ändern oder löschen lässt sich ein erfasster Eintrag im Cockpit nicht.
+
+Fehlt ein Pflichtfeld, ist ein Text zu lang, enthält er Steuerzeichen oder unsichtbare Zeichen (im längeren Text sind Zeilenumbrüche und Tabulatoren erlaubt) oder passt ein Wert nicht, bleibt das Formular mit einem Hinweis am Feld und
+Ihren Eingaben stehen; gespeichert wird nichts. War die Seite zu lange offen, senden Sie das Formular noch einmal ab.
+
+Ein **Betriebs-Admin** sieht im Kasten zusätzlich die noch nicht übernommenen Einträge der anderen und kann jeden offenen
+Eintrag **verwerfen**: er wird markiert (nicht gelöscht, protokolliert) und vom Agenten nicht mehr übernommen. Ein schon
+übernommener Eintrag lässt sich nicht mehr verwerfen. War die Seite zu lange offen, verwirft der Knopf nichts; die Modulseite
+sagt es oben im Kasten, dann noch einmal wählen. Verlangt
+das Modul für das Erfassen ein eigenes Recht (`erfassen.recht`), sehen Sie den Knopf nur mit diesem Recht; es gibt Ihnen
+ein Betriebs-Admin über eine eigene Rolle.
+
+Getestet in `test/erfassung.test.ts`, `test/erfassung-datenbank.test.ts` und `test/intern-erfassung-datenbank.test.ts`.
 
 ## Anhänge (COPI-110)
 

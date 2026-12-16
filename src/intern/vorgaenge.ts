@@ -26,19 +26,33 @@
  *
  * `GET /intern/vorgaenge/entscheidungen?modul=<kennung>` (COPI-91): die geltenden Entscheidungen eines Moduls mit Eingriff
  * `entscheiden`, jüngste zuerst (höchstens `ENTSCHEIDUNGEN_HOECHSTENS`) — je Vorgang `id`, `wert`, `von` (Anzeigename) und
- * `am`. Der Agent gleicht sie mit seinem eigenen Stand ab (etwa: „interessant" ohne Bewerbungsentwurf → entwerfen) und
+ * `am` und `begruendung` (COPI-260: der Text der Begründung oder `null`). Der Agent gleicht sie mit seinem eigenen Stand ab (etwa: „interessant" ohne Bewerbungsentwurf → entwerfen) und
  * handelt; das Cockpit schickt ihm nichts. Dasselbe Recht `vorgang_lesen`; unbekanntes Modul oder eines ohne den Eingriff
  * `404`.
+ *
+ * `GET /intern/vorgaenge/erfassungen?modul=<kennung>` (COPI-260, E3): die offenen Erfassungen eines Moduls mit Eingriff
+ * `erfassen` — weder übernommen noch verworfen —, älteste zuerst, höchstens `ERFASSUNGEN_HOECHSTENS`, je `id`, `werte`
+ * (nur die deklarierten Felder, Freitext des Menschen), `von` (`id` und Anzeigename des Kontos) und `am`. Recht
+ * `vorgang_lesen`; unbekanntes Modul oder eines ohne den Eingriff `404`.
+ *
+ * `POST /intern/vorgaenge/erfassungen/:id/uebernommen?modul=<kennung>` mit `{ "vorgang_id": "…" }` (E5, Recht
+ * `modul_schreiben`): Der Agent hat die Erfassung in sein Schema geschrieben und quittiert mit seiner Vorgangs-ID (dieselbe
+ * Form wie die `id` einer Zeile der View, 1–200 Zeichen). Genau einmal: ein zweites Mal `409 schon_uebernommen`, eine
+ * verworfene `409 verworfen`; unbekannt oder aus einem anderen Modul `404` — nichts geändert.
  */
 import * as z from 'zod';
 import { istModulKennung } from '../module/block.js';
 import { aktiveModule } from '../module/modul-speicher.js';
 import { entscheidenErlaubt, freigabeErlaubt } from '../module/block.js';
 import { alleGeltendenEntscheidungen } from '../module/entscheidung.js';
+import { ERFASSUNG_NUMMER, erfassungUebernehmen, offeneErfassungen } from '../module/erfassung.js';
+import { erfassenErlaubt } from '../module/block.js';
+import type { AktivesModul } from '../module/modul-speicher.js';
 import { entwurfLesen, freigabenLesen, passendeFreigabe } from '../module/freigabe.js';
 import { sperreLesen, VORGANG_ID_HOECHSTENS } from '../module/vorgang-sperre.js';
 import { antworten } from './antwort.js';
-import { abfrageLesen } from './eingabe.js';
+import { abfrageLesen, fehlerhafteFelder } from './eingabe.js';
+import { zugangKennung } from './token-speicher.js';
 import type { InternAbhaengigkeiten, InternerRouter } from './zugang.js';
 
 const ABFRAGE = z.strictObject({
@@ -56,6 +70,23 @@ const FREIGABE_ABFRAGE = z.strictObject({
 const ENTSCHEIDUNGEN_ABFRAGE = z.strictObject({
   modul: z.string().refine(istModulKennung),
 });
+
+const ERFASSUNG_PFAD = z.strictObject({ id: z.string().regex(ERFASSUNG_NUMMER) });
+
+/** Die Quittung des Agenten: nur die Vorgangs-ID. U+0000 nimmt Postgres nicht an, es wäre sonst ein Serverfehler. */
+const QUITTUNG_RUMPF = z.strictObject({
+  vorgang_id: z
+    .string()
+    .min(1)
+    .max(VORGANG_ID_HOECHSTENS)
+    .refine((wert) => !wert.includes('\u0000')),
+});
+
+/** Das aktive Modul mit dem Eingriff `erfassen` — sonst `undefined` (die Routen antworten dann `404`). */
+async function erfassungsModul(pool: InternAbhaengigkeiten['pool'], kennung: string): Promise<AktivesModul | undefined> {
+  const aktiv = (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === kennung);
+  return aktiv !== undefined && erfassenErlaubt(aktiv.block) ? aktiv : undefined;
+}
 
 export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten: InternAbhaengigkeiten): void {
   const { pool } = abhaengigkeiten;
@@ -124,7 +155,54 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
         return antworten(reply, 404, 'nicht_gefunden');
       }
       const entscheidungen = await alleGeltendenEntscheidungen(pool, abfrage.modul);
-      return { entscheidungen: entscheidungen.map((e) => ({ id: e.vorgangId, wert: e.wert, von: e.von, am: e.am.toISOString() })) };
+      return { entscheidungen: entscheidungen.map((e) => ({ id: e.vorgangId, wert: e.wert, von: e.von, am: e.am.toISOString(), begruendung: e.begruendung ?? null })) };
+    },
+  });
+
+  router.route({
+    methode: 'GET',
+    url: '/vorgaenge/erfassungen',
+    scope: 'vorgang_lesen',
+    handler: async (request, reply) => {
+      const abfrage = abfrageLesen(ENTSCHEIDUNGEN_ABFRAGE, request.query, reply);
+      if (abfrage === undefined) {
+        return reply;
+      }
+      if ((await erfassungsModul(pool, abfrage.modul)) === undefined) {
+        return antworten(reply, 404, 'nicht_gefunden');
+      }
+      const erfassungen = await offeneErfassungen(pool, abfrage.modul);
+      return { erfassungen: erfassungen.map((e) => ({ id: e.id, werte: e.werte, von: { id: e.vonId, name: e.von }, am: e.am.toISOString() })) };
+    },
+  });
+
+  router.route({
+    methode: 'POST',
+    url: '/vorgaenge/erfassungen/:id/uebernommen',
+    scope: 'modul_schreiben',
+    handler: async (request, reply) => {
+      const abfrage = abfrageLesen(ENTSCHEIDUNGEN_ABFRAGE, request.query, reply);
+      const pfad = abfrage === undefined ? undefined : abfrageLesen(ERFASSUNG_PFAD, request.params, reply);
+      if (abfrage === undefined || pfad === undefined) {
+        return reply;
+      }
+      const rumpf = QUITTUNG_RUMPF.safeParse(request.body);
+      if (!rumpf.success) {
+        return antworten(reply, 400, 'ungueltige_anfrage', {}, { felder: fehlerhafteFelder(rumpf.error) });
+      }
+      const zugang = request.internerZugang;
+      if (zugang === null || (await erfassungsModul(pool, abfrage.modul)) === undefined) {
+        return antworten(reply, 404, 'nicht_gefunden');
+      }
+      const ergebnis = await erfassungUebernehmen(pool, { modul: abfrage.modul, id: pfad.id, vorgangId: rumpf.data.vorgang_id, akteur: zugangKennung(zugang.id) });
+      if (ergebnis === 'unbekannt') {
+        return antworten(reply, 404, 'nicht_gefunden');
+      }
+      if (ergebnis !== 'ok') {
+        return ergebnis === 'verworfen' ? antworten(reply, 409, 'verworfen') : antworten(reply, 409, 'schon_uebernommen');
+      }
+      request.log.info({ modul: abfrage.modul, erfassung: pfad.id }, 'Erfassung übernommen');
+      return { id: pfad.id, vorgang_id: rumpf.data.vorgang_id };
     },
   });
 }

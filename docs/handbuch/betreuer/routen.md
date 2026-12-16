@@ -70,6 +70,9 @@ HEAD verhält sich wie GET.
 | `GET /module/:kennung/:id/anhang/:anhang/bild` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/entscheiden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/entscheidung-zuruecknehmen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /module/:kennung/erfassen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /module/:kennung/erfassen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /module/:kennung/erfassungen/:id/verwerfen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /einstellungen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /konto` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /einstellungen/update` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -190,6 +193,7 @@ HEAD verhält sich wie GET.
 | `GET /intern/eingriffe` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/eingriffe/:id` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `POST /intern/eingriffe/:id/status` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
+| `POST /intern/ereignis` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `POST /intern/chat/antwort` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `POST /intern/chat/agenten` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `POST /intern/agenten/ereignis` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
@@ -198,6 +202,8 @@ HEAD verhält sich wie GET.
 | `GET /intern/vorgaenge/sperre` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/vorgaenge/freigabe` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/vorgaenge/entscheidungen` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
+| `GET /intern/vorgaenge/erfassungen` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
+| `POST /intern/vorgaenge/erfassungen/:id/uebernommen` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `POST /intern/verbrauch` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/verbrauch/tickets` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `POST /intern/wechselkurs` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |

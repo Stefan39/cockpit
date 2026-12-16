@@ -10,15 +10,15 @@
  *
  * Die Lesefunktionen sind rein. **Sichtbarkeit** gilt nach der bestehenden Regel `modulZugriffErlaubt`
  * (`../sichtbarkeit.ts`), keiner zweiten: ein Modul, das der Zugang nicht sehen darf, steuert nichts bei. Ein Eintrag mit
- * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht gilt mit dem sichtbaren Modul.
+ * `recht` braucht zusätzlich das Recht: ein Kernrecht per `hatRecht`, ein eigenes Modulrecht per `hatModulRecht` (COPI-260).
  *
  * Der Kern steuert Widgets (`kern.<kennung>`) für jeden Zugang mit Sitzung und zweitem Faktor und seine Ereignisse
  * bei; sein Menü (Betrieb: Agenten, Zeitplan, Freigaben, E9) steht vor dem der Module.
  */
-import { hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
+import { hatModulRecht, hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from '../betreuer-zugriff.js';
-import { modulBlockPruefen, type ModulBlock } from '../block.js';
+import { blockOhneManifestPruefen, modulBlockPruefen, type ModulBlock } from '../block.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
@@ -65,7 +65,8 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
   const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
   const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff };
   if (zeile.manifest === null) {
-    return { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } };
+    const ohneManifest = blockOhneManifestPruefen(block.block);
+    return ohneManifest === undefined ? { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } } : { ok: false, grund: ohneManifest };
   }
   const manifest = manifestPruefen(zeile.manifest);
   if (!manifest.ok) {
@@ -99,9 +100,12 @@ function istKernrecht(recht: string): recht is Recht {
   return (RECHTE as readonly string[]).includes(recht);
 }
 
-/** Kein Recht verlangt, ein Kernrecht gehalten oder ein Modulrecht (gilt mit dem sichtbaren Modul). */
-function rechtErfuellt(zugang: Zugang, recht: string | undefined): boolean {
-  return recht === undefined || !istKernrecht(recht) || hatRecht(zugang, recht);
+/** Kein Recht verlangt, ein Kernrecht gehalten oder das Modulrecht dieses Moduls gehalten (`hatModulRecht`, COPI-260). */
+function rechtErfuellt(zugang: Zugang, modul: string, recht: string | undefined): boolean {
+  if (recht === undefined) {
+    return true;
+  }
+  return istKernrecht(recht) ? hatRecht(zugang, recht) : hatModulRecht(zugang, modul, recht);
 }
 
 /** Die Module, die der Zugang sehen darf (eine Regel: `modulZugriffErlaubt`). */
@@ -138,7 +142,7 @@ function kernMenue(zugang: Zugang): MenueEintrag[] {
 export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintrag[] {
   const module = sichtbareModule(stand, zugang).flatMap((modul) =>
     modul.manifest.menue
-      .filter((eintrag) => rechtErfuellt(zugang, eintrag.recht))
+      .filter((eintrag) => rechtErfuellt(zugang, modul.kennung, eintrag.recht))
       .map((eintrag) => ({
         schluessel: schluessel(modul.kennung, eintrag.kennung),
         modul: modul.kennung,
@@ -181,7 +185,7 @@ export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintr
     .filter((widget) => widget.recht === undefined || hatRecht(zugang, widget.recht))
     .map((widget): WidgetEintrag => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen, quelle: 'kern', modulArt: undefined }));
   const module = sichtbareModule(stand, zugang).flatMap((modul) =>
-    modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, widget.recht)).map((widget) => modulWidget(modul, widget)),
+    modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, modul.kennung, widget.recht)).map((widget) => modulWidget(modul, widget)),
   );
   return [...kern, ...module];
 }

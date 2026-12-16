@@ -20,6 +20,7 @@ import {
 } from '../../posteingang/benachrichtigungen.js';
 import { sichtbarePostfaecher } from '../../posteingang/postfaecher.js';
 import { navigationFuerZugang } from '../navigation.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { nichtGefunden } from './neutral.js';
 
 export interface BenachrichtigungenAbhaengigkeiten {
@@ -50,7 +51,7 @@ export function registriereBenachrichtigungenRoute(app: FastifyInstance, abhaeng
     const jetztZeit = jetzt();
     const filter = benachrichtigungFilterAus(texteAus(request.query), jetztZeit);
     const module = await aktiveModule(pool);
-    const liste = await benachrichtigungenLesen(pool, zugang, filter, jetztZeit, { module, log: request.log });
+    const liste = await benachrichtigungenLesen(pool, zugang, filter, jetztZeit, { module, log: request.log, registry: () => registryJeAnfrage(request, pool) });
     const html = await app.render('benachrichtigungen.eta', {
       titel: 'Benachrichtigungen',
       nav: navigationFuerZugang('benachrichtigungen', zugang, request.url),

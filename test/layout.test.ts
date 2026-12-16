@@ -896,6 +896,12 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     nav: navBeispiel('modul'),
     kennung: 'buchungen',
     verfuegbar: true,
+    // Erfassen (COPI-260): Knopf und Kasten, mit Verwerfen wie beim Betriebs-Admin.
+    kasten: {
+      knopf: { href: '/module/buchungen/erfassen', text: 'Buchung erfassen' },
+      eigene: [{ text: 'Familie <Albers>', am: 'heute, 09:12', von: undefined, verwerfen: { href: '/module/buchungen/erfassungen/1/verwerfen', bis: '1', token: 'a' } }],
+      andere: [{ text: 'Lena Vogt', am: 'gestern', von: 'Carl Clausen', verwerfen: undefined }],
+    },
     zeilen: [
       { id: '1', titel: 'Familie Brandt', status: { farbe: 'rot', wort: 'Störung' }, aktualisiertAm: '13:58', href: '/module/buchungen/1' },
       { id: '2', titel: 'Lena Vogt', status: { farbe: 'unbekannt', wort: 'Storniert' }, aktualisiertAm: 'vor 2 Tagen', href: '/module/buchungen/2' },
@@ -995,6 +1001,23 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'modul-update-bestaetigen.eta': MODUL_UPDATE_BESTAETIGEN,
   'freigabe-bestaetigen.eta': FREIGABE_BESTAETIGEN,
   'modul-anhang.eta': MODUL_ANHANG,
+  'modul-erfassen.eta': {
+    titel: 'Neue Buchung',
+    nav: navBeispiel('modul'),
+    krume: [{ text: 'Module', href: '/module' }],
+    zurueck: { href: '/module/buchungen', ziel: 'Buchungen' },
+    href: '/module/buchungen/erfassen',
+    knopf: 'Buchung erfassen',
+    abbrechen: '/module/buchungen',
+    bis: '1',
+    token: 'a',
+    hinweis: 'Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.',
+    felder: [
+      { id: 'erfassen-titel', name: 'feld_titel', label: 'Titel', typ: 'text', pflicht: true, werte: [], hoechstens: 200, wert: '<b>', fehler: 'Bitte füllen Sie „Titel“ aus.' },
+      { id: 'erfassen-text', name: 'feld_text', label: 'Text', typ: 'langtext', pflicht: false, werte: [], hoechstens: 10000, wert: '', fehler: undefined },
+      { id: 'erfassen-art', name: 'feld_art', label: 'Art', typ: 'auswahl', pflicht: true, werte: ['a', 'b'], hoechstens: undefined, wert: 'a', fehler: undefined },
+    ],
+  },
   'update-hinweis.eta': { titel: 'Nicht erlaubt', nav: navBeispiel('konto'), text: 'Diese Aktion ist für dieses Konto nicht erlaubt.' },
   'passkey-fertig.eta': { titel: 'Passkey eingerichtet', ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
   // Anmeldung & Sicherheit (COPI-94).
@@ -1605,6 +1628,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'meldungen.eta',
         'modul-anhang.eta',
         'modul-detail.eta',
+        'modul-erfassen.eta',
         'modul-kennzahlen.eta',
         'modul-update-bestaetigen.eta',
         'modul.eta',

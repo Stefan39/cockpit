@@ -103,7 +103,8 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       kommt einmalig auf stdout und steht nirgends sonst. Rechte: befund_schreiben,
       agenten_schreiben, eingriff_verwalten (Admin-Agent), chat_antworten, zustand_lesen
       (Koordinator-Agent), vorgang_lesen (Fachagenten), verbrauch_schreiben, verbrauch_lesen (KI-Verbrauch),
-      pipeline_verwalten (Koordinator: Jobs der Entwicklungspipeline anlegen und aufräumen). Der Name besteht aus Kleinbuchstaben, Ziffern,
+      pipeline_verwalten (Koordinator: Jobs der Entwicklungspipeline anlegen und aufräumen),
+      modul_schreiben (Modul-Agenten: Erfassungen quittieren). Der Name besteht aus Kleinbuchstaben, Ziffern,
       _ und - (höchstens 40 Zeichen). Für ein neues Token oder andere Rechte einen neuen
       Zugang anlegen; der alte gilt, bis er widerrufen ist.
 

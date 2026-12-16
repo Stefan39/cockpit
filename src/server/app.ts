@@ -480,7 +480,7 @@ export function buildApp(
   // Die Agenten-API (COPI-35) braucht die Datenbank: ohne sie gäbe es kein Token, das sich prüfen
   // ließe. Lieber keine Route als eine ohne Prüfung. Sie hängt nicht an `auth`: sie kennt keine Konten.
   if (pool) {
-    registriereInternApi(app, { pool, jetzt, chatEreignisse, chatTageslimit }, abhaengigkeiten.interneRoutenErgaenzen);
+    registriereInternApi(app, { pool, jetzt, chatEreignisse, chatTageslimit, mail: abhaengigkeiten.versand !== undefined }, abhaengigkeiten.interneRoutenErgaenzen);
     // Die Pipeline-API für den Runner (COPI-145): immer eingehängt, damit der Präfix nie auf eine andere Route fällt;
     // ohne Geheimnis nimmt sie keine Anfrage an.
     registrierePipelineApi(app, { pool, jetzt, konfiguration: abhaengigkeiten.pipeline });

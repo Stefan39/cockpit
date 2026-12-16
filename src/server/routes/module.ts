@@ -52,7 +52,7 @@ import { modulDetailAbschnitte, modulDetailAnsicht, modulListeAnsicht, modulZeil
 import { ANSICHT_KENNZAHLEN, DARSTELLUNG_STANDARD, entscheidenErlaubt, freigabeErlaubt, inHauptnavigation, uebernehmenErlaubt } from '../../module/block.js';
 import { anhangZeileAnsicht } from '../../module/anhang-ansicht.js';
 import { anhaengeLesen } from '../../module/anhaenge.js';
-import { entscheidungEntwurfLesen, type Entscheidung } from '../../module/entscheidung.js';
+import { entscheidungEntwurfLesen, entscheidungsVerlauf, type Entscheidung } from '../../module/entscheidung.js';
 import { entwurfLesen, freigabenLesen, freigabeZustand, freigabeZurueckziehen, freigeben, type Entwurf, type Freigabe } from '../../module/freigabe.js';
 import { zeitText } from '../../chat/ansicht.js';
 import { FILTER_LEER, kennzahlenSeite } from '../../module/kennzahlen-ansicht.js';
@@ -61,7 +61,7 @@ import { ZEITRAUM_STANDARD, istZeitraum, zeitraumAus } from '../../module/kennza
 import { modulListeLesen, modulListeUndZeileLesen, modulZeileVorhanden, type Meldung, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { kachelChips, kachelFilterAus, kachelnAnsicht, kachelnGefiltert } from '../../module/modul-kacheln.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
-import { modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { modulVerlaufLesen } from '../../module/uebersicht-lesen.js';
 import {
   aktiveSperren,
@@ -73,9 +73,11 @@ import {
   type VorgangSperre,
 } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { rueckwegMitHerkunft, ZURUECK_MODULE } from '../../module/rueckweg.js';
 import { anhangPfad, bildPfad } from './modul-anhaenge.js';
-import { entscheidungenFuer, registerModulEntscheidungRoutes } from './modul-entscheidung.js';
+import { entscheidungenFuer, registerModulEntscheidungRoutes, type BegruendungEingabe } from './modul-entscheidung.js';
+import { registerModulErfassungRoutes } from './modul-erfassung.js';
 import { detailPfad, modulHinweisSenden, modulZielFinder, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 import { mitFrischemPosteingang } from '../../posteingang/lesen.js';
@@ -132,6 +134,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
   const schluessel = randomBytes(32);
 
   const modulZiel = modulZielFinder(app, pool, zugangLesen);
+  // Erfassen (COPI-260): `/module/:kennung/erfassen` ist statisch und gewinnt gegen `/module/:kennung/:id`.
+  const erfassung = registerModulErfassungRoutes(app, jetzt, modulZiel);
 
   app.get('/module', async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
@@ -270,7 +274,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     return seiteSenden(reply, html);
   }
 
-  app.get<{ Params: { kennung: string }; Querystring: { status?: unknown; zeitraum?: unknown; filter?: unknown; von?: unknown } }>('/module/:kennung', async (request, reply) => {
+  app.get<{ Params: { kennung: string }; Querystring: { status?: unknown; zeitraum?: unknown; filter?: unknown; von?: unknown; hinweis?: unknown } }>('/module/:kennung', async (request, reply) => {
     const ziel = await modulZiel(request, reply);
     if (ziel === undefined) {
       return reply;
@@ -285,6 +289,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const nav = navigationFuerZugang('modul', zugang, request.url);
     const zurueck = rueckwegMitHerkunft(ZURUECK_MODULE, request.query.von);
     const sperren = gelesen.ok ? await aktiveSperren(db, modul.kennung, zeilenIds(gelesen.wert)) : new Map<string, VorgangSperre>();
+    const kasten = await erfassung.kasten(zugang, modul, db, request.query.hinweis);
 
     if (darstellung === 'kacheln') {
       const alle = gelesen.ok ? await kacheln(db, modul, gelesen.wert, sperren, jetztWert, request.log) : [];
@@ -302,6 +307,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
         chips: kachelChips(modul.kennung, alle, filter),
         kacheln: kachelnGefiltert(alle, filter),
         gefiltert: filter.status !== undefined,
+        kasten,
       });
       return seiteSenden(reply, html);
     }
@@ -314,12 +320,18 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       verfuegbar: gelesen.ok,
       darstellung,
       zurueck,
+      kasten,
       zeilen: gelesen.ok ? modulListeAnsicht(modul.kennung, gelesen.wert, jetztWert, sperren, modul.block.statuswoerter, entscheidung.marken(modul, await entscheidungenFuer(db, modul, zeilenIds(gelesen.wert)))) : [],
     });
     return seiteSenden(reply, html);
   });
 
-  app.get<{ Params: { kennung: string; id: string }; Querystring: { hinweis?: unknown; von?: unknown; bestaetigen?: unknown } }>('/module/:kennung/:id', async (request, reply) => {
+  /**
+   * Die Detailseite einer Zeile. Mit `eingabe` (COPI-260) ist es die Antwort auf ein abgelehntes Entscheidungsformular:
+   * `422`, derselbe Aufbau, aber Hinweis und Text des Begründungsfelds bleiben erhalten.
+   */
+  async function detailSenden(request: FastifyRequest<{ Params: { kennung: string; id: string } }>, reply: FastifyReply, eingabe?: BegruendungEingabe): Promise<FastifyReply> {
+    const query = request.query as { hinweis?: unknown; von?: unknown; bestaetigen?: unknown };
     const ziel = await modulZiel(request, reply);
     if (ziel === undefined) {
       return reply;
@@ -349,19 +361,20 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined && zugang.vorschau === undefined) {
       try {
         await zeileGelesen(db, konto, modul.kennung, id);
-        navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log);
+        navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log, () => registryJeAnfrage(request, db));
       } catch (fehler) {
         // Der Lesestand ist eine Randnotiz: scheitert er, zeigt die Seite trotzdem den Vorgang.
         request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: Zeile nicht als gelesen markiert');
       }
     }
     // Ein angeheftetes Modul (COPI-121) ist kein Postfach unter „Nachrichten": seine Detailseite bleibt eine Modulseite.
-    const ausNachrichten = postfach && request.query.von === VON_NACHRICHTEN && !inHauptnavigation(modul.block);
+    const ausNachrichten = postfach && query.von === VON_NACHRICHTEN && !inHauptnavigation(modul.block);
     // Antwort freigeben (COPI-90): Entwurf und Freigaben nur, wenn der Block den Eingriff trägt.
     const mitFreigabe = gelesen.ok && zeile !== undefined && freigabeErlaubt(modul.block);
     const entwurf = mitFreigabe ? await entwurfLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
     // Entscheiden (COPI-91): die geltenden Entscheidungen der Liste links und dieser Zeile, dazu der Entwurf des Agenten.
     const geltende = gelesen.ok ? await entscheidungenFuer(db, modul, [...zeilenIds(gelesen.wert.zeilen), id]) : new Map<string, Entscheidung>();
+    const verlauf = zeile !== undefined && entscheidenErlaubt(modul.block) ? await entscheidungsVerlauf(db, { modul: modul.kennung, vorgangId: id }, modul.block.entscheidung?.optionen ?? []) : [];
     const entscheidungEntwurf = gelesen.ok && zeile !== undefined && entscheidenErlaubt(modul.block) ? await entscheidungEntwurfLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
     // Anhänge (COPI-110): scheitert ihr Lesen, fehlt nur die Liste — die Zeile selbst erscheint trotzdem.
     const anhaenge = gelesen.ok && zeile !== undefined ? await anhaengeLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
@@ -369,6 +382,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     // Ohne Recht zu handeln (Betreuer mit nur lesendem Zugriff, COPI-134) bauen die Karten keine Formulare: ohne Zugang
     // gibt es kein Konto und damit keine Aktion — Inhalte, Sperre und geltende Entscheidung bleiben sichtbar.
     const handelnd = modulHandelnErlaubt(zugang, modul) ? zugang : undefined;
+    // Verlangt die Entscheidung ein Modulrecht (COPI-260), zeigt die Karte ohne das Recht nur den Stand, keine Knöpfe.
+    const entscheidend = modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht) ? zugang : undefined;
 
     const html = await app.render('modul-detail.eta', {
       titel: zeile ? modulZeilenTitel(zeile) || modul.block.menuename : modul.block.menuename,
@@ -377,15 +392,16 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       versionText: versionText(modul),
       zurueck: ausNachrichten
         ? { href: postfachPfad(modul.kennung), ziel: modul.block.menuename }
-        : rueckwegMitHerkunft({ href: `/module/${encodeURIComponent(modul.kennung)}`, ziel: 'Liste' }, request.query.von),
+        : rueckwegMitHerkunft({ href: `/module/${encodeURIComponent(modul.kennung)}`, ziel: 'Liste' }, query.von),
       id,
       verfuegbar: gelesen.ok,
       zeilen: gelesen.ok ? modulListeAnsicht(modul.kennung, gelesen.wert.zeilen, jetzt(), sperren, modul.block.statuswoerter, entscheidung.marken(modul, geltende)) : [],
       felder: zeile ? modulDetailAnsicht(modul.block.spalten, zeile, jetzt(), modul.block.statuswoerter) : [],
       abschnitte: zeile ? modulDetailAbschnitte(modul.block.spalten, zeile) : [],
-      uebernahme: uebernahmeAnsicht(handelnd, modul, id, sperren.get(id), request.query.hinweis),
-      freigabe: freigabeAnsicht(handelnd, modul, id, entwurf?.ok === true ? entwurf.wert : undefined, freigaben, sperren.has(id), request.query),
-      entscheidung: zeile ? entscheidung.ansicht(handelnd, modul, id, geltende.get(id), entscheidungEntwurf?.ok === true ? entscheidungEntwurf.wert : undefined, request.query.hinweis) : undefined,
+      uebernahme: uebernahmeAnsicht(handelnd, modul, id, sperren.get(id), query.hinweis),
+      freigabe: freigabeAnsicht(handelnd, modul, id, entwurf?.ok === true ? entwurf.wert : undefined, freigaben, sperren.has(id), query),
+      entscheidung: zeile ? entscheidung.ansicht(entscheidend, modul, id, geltende.get(id), entscheidungEntwurf?.ok === true ? entscheidungEntwurf.wert : undefined, query.hinweis, eingabe) : undefined,
+      verlauf: entscheidung.verlauf(verlauf),
       anhaenge: anhaenge?.ok === true ? anhaenge.wert.map((anhang) => anhangZeileAnsicht(anhang, anhangPfad(modul.kennung, id, anhang.id))) : [],
       // Bildvorschau (COPI-124): nur mit `bildvorschau: true` und nur erkannte Bilder (PNG, JPEG, WebP).
       bilder:
@@ -393,8 +409,10 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
           ? anhaenge.wert.filter((anhang) => anhang.einstufung.bild !== undefined).map((anhang) => ({ name: anhang.dateiname, src: bildPfad(modul.kennung, id, anhang.id) }))
           : [],
     });
-    return seiteSenden(reply, html);
-  });
+    return seiteSenden(eingabe === undefined ? reply : reply.code(422), html);
+  }
+
+  app.get<{ Params: { kennung: string; id: string }; Querystring: { hinweis?: unknown; von?: unknown; bestaetigen?: unknown } }>('/module/:kennung/:id', (request, reply) => detailSenden(request, reply));
 
   function sperrHinweis(reply: FastifyReply, zugang: Zugang | undefined, status: 403 | 503, text: string, zurueck: string): Promise<FastifyReply> {
     return modulHinweisSenden(app, reply, zugang, status, text, zurueck);
@@ -402,7 +420,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
 
   const vorgangAktionPruefen = vorgangAktionPruefer(app, modulZiel);
   // Entscheiden (COPI-91): eigene Routen, die Karte der Detailseite kommt von dort (dieselben Schlüssel).
-  const entscheidung = registerModulEntscheidungRoutes(app, jetzt, vorgangAktionPruefen);
+  const entscheidung = registerModulEntscheidungRoutes(app, jetzt, vorgangAktionPruefen, detailSenden);
 
   /** Beide Aktionen der Übernahme-Sperre (COPI-85): dieselben Prüfungen in derselben Reihenfolge (siehe Kopf). */
   async function sperrAktion(

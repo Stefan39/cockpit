@@ -10,11 +10,13 @@
 import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
+import { stringify as yamlText } from 'yaml';
 import { mitBenutzerAnlage } from '../src/auth/benutzer-anlage.js';
 import type { CockpitAuth } from '../src/auth/konfiguration.js';
 import { modulBlockAusText } from '../src/module/block.js';
 import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
-import { pruefsummeBerechnen } from '../src/module/modul-speicher.js';
+import { manifestPruefen } from '../src/module/manifest/schema.js';
+import { modulEinspielen, pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { betreuerZugriffSetzen, type BetreuerZugriff } from '../src/module/betreuer-zugriff.js';
 import { geheimnisAusUri } from '../src/server/routes/zwei-faktor.js';
 import type { EingriffStatus } from '../src/status/eingriff.js';
@@ -197,7 +199,10 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     // Und die Nachweise heruntergeladener Anhänge (COPI-110).
     await client.query('DELETE FROM cockpit.anhang_download');
     // Und Entscheidungen an Vorgängen (COPI-91).
+    await client.query('DELETE FROM cockpit.entscheidung_begruendung');
     await client.query('DELETE FROM cockpit.entscheidung');
+    // Und Erfassungen (COPI-260): sie verweisen auf das erfassende und das verwerfende Konto.
+    await client.query('DELETE FROM cockpit.erfassung');
     // Und Betreuer-Zugriffe, die ein Konto in der Oberfläche gesetzt hat (COPI-134); die per Server-Kommando bleiben.
     await client.query('DELETE FROM cockpit.modul_betreuer_zugriff WHERE gesetzt_von IS NOT NULL');
     // Und der Freigabemodus für Updates (COPI-141): ihn setzt immer ein Konto.
@@ -537,5 +542,50 @@ export async function betreuungZuruecksetzen(pool: pg.Pool, haupt: string, weite
     await client.query('COMMIT');
   } finally {
     client.release();
+  }
+}
+
+/**
+ * Das Modul `wissen` mit Manifest (COPI-260, Task 4): eine Liste+Detail-Seite auf `v_modul_test_<view>`, die der Test selbst
+ * anlegt, das Recht `ideen_entscheiden` und die Ereignisarten `idee-neu` (achtung), `konflikt` (stoerung, nur mit dem Recht)
+ * und `notiz` (info). Wirft, wenn das Einspielen scheitert.
+ */
+export async function wissenModulEinspielen(pool: pg.Pool, view: string): Promise<void> {
+  const manifest = {
+    manifest: 1,
+    kennung: 'wissen',
+    name: 'Wissen',
+    version: '1.0.0',
+    lizenz: 'Apache-2.0',
+    herausgeber: 'Beispiel',
+    kern: '>=1.0.0',
+    gruppe: { kennung: 'module', name: 'Module' },
+    menue: [{ kennung: 'start', text: 'Wissen', pfad: '/module/wissen' }],
+    widgets: [],
+    einstellungen: [],
+    rechte: [{ kennung: 'ideen_entscheiden', name: 'Ideen entscheiden', beschreibung: 'Darf über Ideen entscheiden' }],
+    agenten: [],
+    ereignisse: [
+      { kennung: 'idee-neu', name: 'Neue Idee', schwere: 'achtung' },
+      { kennung: 'konflikt', name: 'Konflikt im Abgleich', schwere: 'stoerung', recht: 'ideen_entscheiden' },
+      { kennung: 'notiz', name: 'Notiz', schwere: 'info' },
+    ],
+    ansicht: {
+      kennung: 'wissen',
+      menuename: 'Wissen',
+      ansicht: 'liste-detail',
+      view,
+      spalten: [{ name: 'titel', label: 'Titel' }],
+      rollen: ['betriebs_admin', 'betrieb_mitarbeiter'],
+      eingriffe: [],
+    },
+  };
+  const geprueft = manifestPruefen(manifest);
+  if (!geprueft.ok) {
+    throw new Error(geprueft.grund);
+  }
+  const eingespielt = await modulEinspielen(pool, { rohtext: yamlText(manifest), manifest: geprueft.manifest, akteur: 'konsole' });
+  if (!eingespielt.ok) {
+    throw new Error(eingespielt.grund);
   }
 }

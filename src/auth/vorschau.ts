@@ -4,7 +4,7 @@
  *
  *   * Das Cookie `__Host-cockpit-vorschau` hält das Ziel, den Ablauf und einen HMAC (`bestaetigung.ts`), gebunden an die Konto-ID.
  *     Ein fremdes, abgelaufenes oder verändertes Cookie gilt nicht und wird ignoriert.
- *   * `zugangLesenMitVorschau` ersetzt in der Zugang-Schicht `rolle`, `rechte` und `eigeneModule` durch die der Ansicht, geschnitten
+ *   * `zugangLesenMitVorschau` ersetzt in der Zugang-Schicht `rolle`, `rechte`, `eigeneModule` und `modulRechte` (COPI-260) durch die der Ansicht, geschnitten
  *     mit dem, was die Person selbst hat und sieht. Ein Betreuer bleibt dabei Betreuer: ein Fachmodul sieht er nur mit der Freigabe
  *     des Kunden, auch wenn die Rolle es zeigen würde (Review Focus 2). Nicht-Betreuer nehmen die Grundrolle der Ansicht nur, wenn
  *     sie nicht höher ist als ihre eigene.
@@ -15,11 +15,14 @@ import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { registryJeAnfrage } from '../server/registry-je-anfrage.js';
 import { signaturPruefen, signieren } from './bestaetigung.js';
-import { kernRechteAus, moduleAus, sichtbareModulKennungen, wirksameRolle, type EigeneRolle } from './eigene-rollen.js';
+import type { RegistryStand } from '../module/manifest/registry.js';
+import { kernRechteAus, modulRechteAus, modulRechteBerechnen, moduleAus, sichtbareModulKennungen, wirksameRolle, type EigeneRolle } from './eigene-rollen.js';
 import { eigeneRollenLesen } from './eigene-rollen-speicher.js';
 import {
+  hatModulRecht,
   hatRecht,
   istVergebbareRolle,
+  modulRechtTeile,
   kontoRolle,
   rechteBerechnen,
   ROLLE_BETREUER,
@@ -132,11 +135,17 @@ export interface VorschauSicht {
   readonly rolle: VergebbareRolle;
   readonly rechte: ReadonlySet<Recht>;
   readonly module: ReadonlySet<string>;
+  /** Die Modulrechte der Ansicht (`<modul>.<recht>`, COPI-260). */
+  readonly modulRechte: ReadonlySet<string>;
 }
 
-/** Die Sicht einer Grundrolle. */
-export function sichtGrundrolle(rolle: VergebbareRolle): VorschauSicht {
-  return { name: ROLLEN_NAMEN[rolle], rolle, rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false }), module: new Set() };
+const OHNE_MODULE: RegistryStand = { module: [], fehlerhafte: [] };
+
+/** Die Sicht einer Grundrolle; ihre Modulrechte sind der Standard dieser Rolle (F4) für die Module der Registry `stand`. */
+export function sichtGrundrolle(rolle: VergebbareRolle, stand: RegistryStand = OHNE_MODULE): VorschauSicht {
+  const rechte = rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false });
+  const modulRechte = modulRechteBerechnen({ angemeldet: true, zweiterFaktorAktiv: true, benutzerId: undefined, rolle, rechte }, [], stand);
+  return { name: ROLLEN_NAMEN[rolle], rolle, rechte, module: new Set(), modulRechte };
 }
 
 /** Die Sicht einer eigenen Rolle: ihre Kernrechte und Module auf der niedrigsten Grundrolle (ohne Module, die nicht mehr aktiv sind, `wirksameRolle`). */
@@ -146,11 +155,12 @@ export function sichtEigeneRolle(rolle: EigeneRolle): VorschauSicht {
     rolle: ROLLE_DEFAULT,
     rechte: rechteBerechnen({ rolle: ROLLE_DEFAULT, zweiterFaktorAktiv: true, betreiberInstanz: false, zusatz: kernRechteAus([rolle]) }),
     module: moduleAus([rolle]),
+    modulRechte: modulRechteAus([rolle]),
   };
 }
 
 /**
- * Der Zugang der Ansicht. Rechte: die der Ansicht, geschnitten mit den eigenen. Module: die der Ansicht, geschnitten mit denen, die
+ * Der Zugang der Ansicht. Rechte und Modulrechte: die der Ansicht, geschnitten mit den eigenen. Module: die der Ansicht, geschnitten mit denen, die
  * die Person selbst sieht (`sichtbar`). Ein Betreuer bleibt Betreuer und bekommt nie `eigeneModule`: Fachmodule bleiben ihm ohne
  * Freigabe zu.
  */
@@ -162,6 +172,13 @@ export function vorschauZugang(zugang: Zugang, sicht: VorschauSicht, sichtbar: R
     rolle: betreuer ? ROLLE_BETREUER : sicht.rolle,
     rechte: new Set([...sicht.rechte].filter((recht) => eigeneRechte.has(recht))),
     eigeneModule: new Set(betreuer ? [] : [...sicht.module].filter((kennung) => sichtbar.has(kennung))),
+    // Modulrechte der Ansicht nur für Module, die die Person sieht, und nur solche, die sie selbst hat (COPI-260).
+    modulRechte: new Set(
+      [...sicht.modulRechte].filter((schluessel) => {
+        const { modul, recht } = modulRechtTeile(schluessel);
+        return sichtbar.has(modul) && hatModulRecht(zugang, modul, recht);
+      }),
+    ),
     vorschau: { name: sicht.name },
     modulGrenze: sichtbar,
   };
@@ -178,7 +195,7 @@ async function sichtLesen(request: FastifyRequest, pool: pg.Pool, zugang: Zugang
   const stand = await registryJeAnfrage(request, pool);
   const sichtbar = sichtbareModulKennungen(stand, zugang);
   if (ziel.art === 'grundrolle') {
-    return { sicht: sichtGrundrolle(ziel.rolle), sichtbar };
+    return { sicht: sichtGrundrolle(ziel.rolle, stand), sichtbar };
   }
   const rolle = rollen.find((kandidat) => kandidat.id === ziel.rolleId);
   return rolle === undefined ? undefined : { sicht: sichtEigeneRolle(wirksameRolle(rolle, stand)), sichtbar };

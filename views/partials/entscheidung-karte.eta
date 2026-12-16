@@ -10,7 +10,7 @@
   Entscheidung zurück.
 */%>
 <% const e = it.entscheidung; %>
-<% const offen = e.optionen.length > 0; %>
+<% const offen = e.optionen.length > 0 || Boolean(e.begruendung); %>
 <section class="freigabe-karte<% if (offen) { %> freigabe-karte-offen<% } %>" aria-labelledby="entscheidung-titel">
   <div class="freigabe-kopf">
     <span class="freigabe-kopf-links"><%~ include('./symbol', { name: 'stift' }) %><span><span class="freigabe-titel" id="entscheidung-titel"><%= e.entwurf ? e.entwurf.titel : e.titel %></span><% if (e.entwurf && e.entwurf.fassung) { %><span class="freigabe-fassung">Fassung <%= e.entwurf.fassung %></span><% } %></span></span>
@@ -36,6 +36,25 @@
       <input type="hidden" name="bis" value="<%= option.bis %>">
       <input type="hidden" name="token" value="<%= option.token %>">
       <button type="submit" class="knopf <%= option.primaer ? 'knopf-primaer' : 'knopf-sekundaer' %>"><%= option.label %></button>
+    </form>
+    <% } %>
+    <% if (e.begruendung) { %>
+    <%/* Begründung (COPI-260): ein gemeinsames Feld für alle Optionen, die eine verlangen oder zulassen. Jeder Knopf trägt seine eigene Bestätigung (`bis_<wert>`, `token_<wert>`); der Server prüft die Pflicht gegen die gewählte Option. */%>
+    <form method="post" action="<%= e.begruendung.href %>">
+      <input type="hidden" name="erwartet" value="<%= e.begruendung.erwartet %>">
+      <% for (const option of e.begruendung.optionen) { %>
+      <input type="hidden" name="bis_<%= option.wert %>" value="<%= option.bis %>">
+      <input type="hidden" name="token_<%= option.wert %>" value="<%= option.token %>">
+      <% } %>
+      <div class="feld entscheidung-begruendung-feld">
+        <label for="entscheidung-begruendung"><%= e.begruendung.beschriftung %></label>
+        <textarea id="entscheidung-begruendung" name="begruendung" rows="3" class="eingabe"<% if (e.fehler) { %> aria-invalid="true"<% } %>>
+<%= e.begruendung.text %></textarea>
+        <span class="hilfe">Höchstens <%= e.begruendung.hoechstens %> Zeichen. Der Text bleibt im Verlauf dieser Zeile stehen.</span>
+      </div>
+      <% for (const option of e.begruendung.optionen) { %>
+      <button type="submit" name="wert" value="<%= option.wert %>" class="knopf <%= option.primaer ? 'knopf-primaer' : 'knopf-sekundaer' %>"><%= option.label %></button>
+      <% } %>
     </form>
     <% } %>
     <% if (e.entwurf) { %>

@@ -96,7 +96,19 @@ Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie 
 | `beschreibung` | ja | 1 bis 200 Zeichen | Was das Recht erlaubt |
 
 Wo ein Manifest ein Recht nennt (`menue[].recht`, `widgets[].recht`, `ereignisse[].recht`), muss es ein Kernrecht sein
-oder hier deklariert werden.
+oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`) muss hier deklariert sein; ein
+Kernrecht gilt dort nicht.
+
+**Wer ein Modulrecht hat** (ab Cockpit 2.1, COPI-260; vorher galt jedes Modulrecht mit dem sichtbaren Modul): nur für Module,
+die das Konto sieht, und zwar
+
+- der Betriebs-Admin jedes Modulrecht, ohne eigene Rolle;
+- der Betreuer die Modulrechte der Betriebsmodule und der Fachmodule, deren Betreuer-Zugriff „Lesen und entscheiden" ist
+  (bei „Lesen" keines). Eine Admin-Vertretung ändert daran nichts: die vertretende Person bleibt Betreuer;
+- ein Mitarbeiter nur über eine eigene Rolle, die das Recht bündelt (`<modul>.<recht>`).
+
+Ein Menüeintrag, ein Widget oder ein Ereignis mit Modulrecht erscheint nur Konten mit diesem Recht; ohne `recht` sieht ihn
+jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte der angesehenen Rolle, nie mehr als die eigenen.
 
 ### `agenten[]`
 
@@ -116,7 +128,7 @@ oder hier deklariert werden.
 | `schwere` | ja | `info`, `achtung` oder `stoerung`; `sicherheit` ist dem Kern vorbehalten | Schwere der Meldung |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
 
-Ereignisse eines Moduls sind **ab Etappe 3 auslösbar**: der Kern hat dafür noch keine API für Module, löst bisher nur seine eigenen sechs aus und speichert sie (`ereignis`, Migration 0068). Wie das geht, steht in [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
+Der Agent eines Moduls löst diese Ereignisse über die Agenten-API aus (`POST /intern/ereignis`, Recht `modul_schreiben`, [Agenten-API](agenten-api.md)), solange das Modul aktiv ist; andere Schlüssel nimmt der Kern nicht an. Ein Ereignis der Schwere `achtung` oder `stoerung` steht 7 Tage in der Glocke, `info` geht nur an Kanäle und persönliche Wege. `daten.titel` (bis 120 Zeichen) ist der einzige Freitext. Einzelheiten: [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
 
 ## Der Kern als Manifest
 

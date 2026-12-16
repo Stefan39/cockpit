@@ -274,7 +274,7 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       expect(modulZugriffErlaubt(zugang, fachmodul)).toBe(false);
     });
 
-    it('liest je Anfrage einmal', async () => {
+    it('liest je Anfrage einmal: Vertretung und Registry (Modulrechte, COPI-260) je eine Abfrage', async () => {
       await erteilen('weitere', inTagen(5));
       const anfrage = {} as FastifyRequest;
       const abfragen: string[] = [];
@@ -286,7 +286,8 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       await lesen(anfrage);
       await lesen(anfrage);
 
-      expect(abfragen).toHaveLength(1);
+      expect(abfragen).toHaveLength(2);
+      expect(abfragen.filter((sql) => sql.includes('admin_vertretung'))).toHaveLength(1);
     });
   });
 

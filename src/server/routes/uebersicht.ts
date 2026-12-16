@@ -4,11 +4,11 @@ import { standText } from '../../chat/ansicht.js';
 import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { betreuerUebersicht, kundenUebersicht } from '../../status/uebersicht.js';
 import { betreuerWachenLesen, kundenWachenLesen } from '../../status/uebersicht-speicher.js';
-import { entscheidungAlsAufgabe, freigabeErlaubt, inHauptnavigation } from '../../module/block.js';
+import { inHauptnavigation } from '../../module/block.js';
 import type { Meldung } from '../../module/liste-detail.js';
 import { offeneFreigaben } from '../../pipeline/freigaben.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
-import { angemeldetMitFaktor, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { angemeldetMitFaktor, freigabenZuErledigen, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { startDashboardLesen } from '../../dashboard/dashboard-speicher.js';
 import { dashboardBereich, type DashboardBereich } from './dashboard.js';
 import { sichtbarePostfaecher } from '../../posteingang/lesen.js';
@@ -74,7 +74,7 @@ async function zuTunLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log: Meldu
       posteingang: zugang.posteingang,
       module,
       nachrichten: hatRecht(zugang, 'chat_nutzen') || postfaecher.length > 0,
-      freigaben: sichtbar.some((modul) => freigabeErlaubt(modul.block) || entscheidungAlsAufgabe(modul.block)),
+      freigaben: freigabenZuErledigen(zugang, sichtbar),
       pipelineFreigaben: mitPipeline && hatRecht(zugang, 'technik_sehen') ? await offeneFreigaben(pool) : undefined,
       jetzt,
     });

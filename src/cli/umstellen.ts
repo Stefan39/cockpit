@@ -15,6 +15,7 @@
  */
 import type pg from 'pg';
 import { ALLE_ROLLEN, ROLLEN_NAMEN, type Rolle, type Zugang } from '../auth/berechtigung.js';
+import { modulRechteBerechnen } from '../auth/eigene-rollen.js';
 import type { Abfrager } from '../auth/protokoll.js';
 import { dashboardAnlegen, rollenDashboardsLesen } from '../dashboard/dashboard-speicher.js';
 import { KERN_STANDARD_DASHBOARD } from '../dashboard/kern-standard.js';
@@ -46,9 +47,10 @@ export async function hauptbetreuerLesen(db: Abfrager): Promise<string | undefin
   return ergebnis.rows[0]?.id;
 }
 
-/** Ein Zugang, der nur die Rolle trägt: reicht für die Sicht auf Module und Widgets (`modulZugriffErlaubt`). */
-function zugangDerRolle(rolle: Rolle): Zugang {
-  return { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: undefined };
+/** Ein Zugang, der nur die Rolle trägt: reicht für die Sicht auf Module und Widgets (`modulZugriffErlaubt`), mit den Modulrechten der Rolle (COPI-260, F4). */
+function zugangDerRolle(rolle: Rolle, registry: RegistryStand): Zugang {
+  const zugang: Zugang = { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: undefined };
+  return { ...zugang, modulRechte: modulRechteBerechnen(zugang, [], registry) };
 }
 
 function gruppenPlanen(vorhanden: ReadonlySet<string>, uebersprungen: string[]): UmstellPlan['gruppen'] {
@@ -88,7 +90,7 @@ function dashboardsPlanen(registry: RegistryStand, vorhandeneRollen: ReadonlySet
       uebersprungen.push(`Rollen-Dashboard ${rolle}: ist schon angelegt`);
       continue;
     }
-    const module = widgetKatalog(registry, zugangDerRolle(rolle))
+    const module = widgetKatalog(registry, zugangDerRolle(rolle, registry))
       .filter((eintrag) => eintrag.quelle === 'bestand' && eintrag.schluessel === `${eintrag.modul}.uebersicht` && angeheftet.has(eintrag.modul))
       .sort((a, b) => a.schluessel.localeCompare(b.schluessel))
       .map((eintrag) => ({ schluessel: eintrag.schluessel, groesse: eintrag.groessen.standard }));

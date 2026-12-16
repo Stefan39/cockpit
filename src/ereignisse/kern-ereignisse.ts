@@ -2,7 +2,7 @@
  * Die sechs Ereignisse des Kerns (COPI-259, F4): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
  * Katalog selbst (Name, Schwere) steht im Kern-Manifest (`module/manifest/kern.ts`); hier steht, was daraus folgt.
  *
- * Module lösen Ereignisse erst ab Etappe 3 aus, sobald es eine Kern-API dafür gibt.
+ * Module lösen ihre eigenen Ereignisse über `POST /intern/ereignis` aus (COPI-260, `intern/ereignis.ts`), nie eines des Kerns.
  */
 import { KERN_MANIFEST } from '../module/manifest/kern.js';
 import type { EreignisArt } from '../module/manifest/registry.js';

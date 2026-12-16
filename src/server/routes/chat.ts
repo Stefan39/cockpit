@@ -49,6 +49,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
+import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { eigeneStaende, eingabePruefen, nachrichtAnsicht, nachrichtStatus, neuTrennerVor, vorschau, zeitText } from '../../chat/ansicht.js';
 import { berlinerTag, naechsterTagesbeginn, restAnzeige } from '../../chat/tageslimit.js';
 import { verbrauchBuchen, verbrauchLesen, verbrauchZurueckgeben } from '../../chat/verbrauch-speicher.js';
@@ -190,7 +191,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
       aktiveModule(pool),
     ]);
-    const frisch = await mitFrischemPosteingang(pool, zugang, zeitpunkt, app.log);
+    const frisch = await mitFrischemPosteingang(pool, zugang, zeitpunkt, app.log, () => registryJeAnfrage(reply.request, pool));
     // Häkchen und Trenner gibt es nur im Assistenten-Kanal (COPI-69).
     const haken = assistent
       ? eigeneStaende(verlauf, benutzerId, juengste !== undefined && angaben.vor !== undefined && (await agentAntwortNach(pool, aktuell.kanal.id, juengste.id)))

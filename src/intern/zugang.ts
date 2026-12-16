@@ -43,6 +43,7 @@ import { registriereBefundRoute } from './befund.js';
 import type { ChatEreignisse } from '../chat/ereignisse.js';
 import { registriereChatAntwortRoute } from './chat.js';
 import { registriereEingriffRouten } from './eingriffe.js';
+import { registriereEreignisRoute } from './ereignis.js';
 import { registriereKiVerbrauchRoute } from './ki-verbrauch.js';
 import { registrierePipelineRouten } from './pipeline.js';
 import { registrierePipelineAufwandRouten } from './pipeline-aufwand.js';
@@ -106,6 +107,8 @@ export interface InternAbhaengigkeiten {
   readonly chatEreignisse: ChatEreignisse;
   /** Nachrichten an den Assistenten je Konto und Tag (COPI-57). */
   readonly chatTageslimit: number;
+  /** Ob es einen Mailversand gibt (COPI-260): sonst legen Modul-Ereignisse keine Mail-Zustellungen an (`ereignisAusloesen`). */
+  readonly mail?: boolean;
 }
 
 function nichtAngemeldet(reply: FastifyReply): FastifyReply {
@@ -316,6 +319,7 @@ export function registriereInternApi(
       registriereZustandRoute(router, abhaengigkeiten);
       registriereVerbrauchRoute(router, abhaengigkeiten);
       registriereVorgangRoute(router, abhaengigkeiten);
+      registriereEreignisRoute(router, abhaengigkeiten);
       registriereKiVerbrauchRoute(router, abhaengigkeiten);
       registriereWechselkursRoute(router, abhaengigkeiten);
       registrierePipelineRouten(router, abhaengigkeiten);

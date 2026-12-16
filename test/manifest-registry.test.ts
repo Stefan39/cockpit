@@ -96,8 +96,10 @@ describe('Registry-Lesefunktionen', () => {
     expect(mitarbeiter).not.toContain('alpha.streng');
   });
 
-  it('Eigenes Modulrecht gilt, sobald das Modul sichtbar ist', () => {
-    expect(menueEintraege(STAND, zugang('betrieb_mitarbeiter')).map((e) => e.schluessel)).toContain('alpha.eigen');
+  it('Eigenes Modulrecht gilt nur mit dem Recht: Betriebs-Admin ohne eigene Rolle, Mitarbeiter nur mit dem Modulrecht (COPI-260)', () => {
+    expect(menueEintraege(STAND, zugang('betrieb_mitarbeiter')).map((e) => e.schluessel)).not.toContain('alpha.eigen');
+    expect(menueEintraege(STAND, zugang('betrieb_mitarbeiter', { modulRechte: new Set(['alpha.lesen']) })).map((e) => e.schluessel)).toContain('alpha.eigen');
+    expect(menueEintraege(STAND, zugang('betriebs_admin')).map((e) => e.schluessel)).toContain('alpha.eigen');
   });
 
   it('Mitarbeiter sieht Betriebsmodul nicht', () => {

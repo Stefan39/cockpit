@@ -91,6 +91,10 @@ export const PROTOKOLL_ARTEN = [
   'kanal_angelegt',
   'kanal_entfernt',
   'regel_geaendert',
+  // COPI-260, Migration 0074: eine Erfassung angelegt, vom Agenten übernommen oder vom Betriebs-Admin verworfen.
+  'erfassung_angelegt',
+  'erfassung_uebernommen',
+  'erfassung_verworfen',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -144,6 +148,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   // Kanäle und Regeln (COPI-259): die Nummer des Kanals und der Regelzeile. Name, Ziel und Geheimnis stehen nie im Protokoll.
   'kanal_id',
   'regel_id',
+  // Erfassung (COPI-260): die Nummer der Erfassung. Modul, Werte und Vorgangs-ID stehen in deren Zeile — nie ein Feldwert.
+  'erfassung_id',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];
