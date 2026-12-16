@@ -51,6 +51,6 @@ describe.skipIf(!testDatenbankUrl)('Rücknahme von 0074', { timeout: LEERE_DATEN
     await zugang('modul_schreiben');
 
     await expect(bis0074Zuruecknehmen()).rejects.toThrow(/Migration 0074_erfassung fehlgeschlagen: .*api_token_scopes_bekannt/);
-    expect((await pool.query(`SELECT to_regclass('cockpit.erfassung')::text AS tabelle`)).rows[0]).toEqual({ tabelle: 'cockpit.erfassung' });
+    expect((await pool.query(`SELECT to_regclass('cockpit.erfassung') IS NOT NULL AS vorhanden`)).rows[0]).toEqual({ vorhanden: true });
   });
 });
