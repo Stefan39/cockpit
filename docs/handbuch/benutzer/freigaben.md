@@ -29,11 +29,14 @@ Optionen je Stand (`wenn`), dem Entwurf des Agenten zum Kopieren und „Zurückn
 
 **Begründung und Verlauf** (ab Cockpit 2.1, COPI-260): Verlangt oder erlaubt das Modul bei einer Option eine Begründung
 (`optionen[].begruendung`), steht in der Karte ein Textfeld „Begründung (Pflicht)" bzw. „(freiwillig)"; es gilt für die
-Knöpfe darunter. Ist die Begründung Pflicht und das Feld leer, nur Leerzeichen oder länger als 2000 Zeichen, bleibt die
-Seite stehen, nennt den Grund und behält Ihren Text; gespeichert wird nichts, Sie wählen den Knopf noch einmal. Die
-Begründung ist nur im Cockpit und für den Agenten des Moduls sichtbar, nicht im Protokoll. Unter der Karte zeigt der
-**Verlauf der Entscheidungen** alle bisherigen Entscheidungen der Zeile, die neueste oben, auch zurückgenommene (mit
-„Zurückgenommen von …") samt Begründung.
+Knöpfe darunter. Ist die Begründung Pflicht und das Feld leer oder nur Leerzeichen, ist sie länger als 2000 Zeichen oder
+enthält sie Steuerzeichen oder unsichtbare Zeichen (etwa aus einer kopierten Vorlage), bleibt die Seite stehen, nennt den
+Grund und behält Ihren Text; gespeichert wird nichts, Sie wählen den Knopf noch einmal. Die Begründung steht nicht im
+Protokoll. Unter der Karte zeigt der **Verlauf der Entscheidungen** die bisherigen Entscheidungen der Zeile (die jüngsten
+100), die neueste oben, auch zurückgenommene (mit „Zurückgenommen von …") samt Begründung.
+
+**Wer Begründungen und Verlauf sieht:** jeder, der die Detailseite sieht — auch wer selbst nicht entscheiden darf, und auch
+der Betreuer, dem der Betriebs-Admin das Modul nur mit „Lesen" freigegeben hat. Dazu der Agent des Moduls.
 
 Verlangt ein Modul für das Entscheiden ein eigenes Recht (`entscheidung.recht`, ab Cockpit 2.1), sehen Sie ohne dieses Recht
 die Karte mit dem geltenden Stand, aber keine Knöpfe, und offene Zeilen erscheinen bei Ihnen nicht als Aufgabe unter
@@ -51,11 +54,13 @@ Nach dem Absenden kehren Sie zur Modulseite zurück. Ihr Eintrag steht dort im K
 der Agent des Moduls ihn übernommen hat — dann erscheint er als gewöhnliche Zeile in der Liste. Im Kasten sehen Sie nur
 Ihre eigenen Einträge. Ändern oder löschen lässt sich ein erfasster Eintrag im Cockpit nicht.
 
-Fehlt ein Pflichtfeld, ist ein Text zu lang oder passt ein Wert nicht, bleibt das Formular mit einem Hinweis am Feld und
+Fehlt ein Pflichtfeld, ist ein Text zu lang, enthält er Steuerzeichen oder unsichtbare Zeichen oder passt ein Wert nicht, bleibt das Formular mit einem Hinweis am Feld und
 Ihren Eingaben stehen; gespeichert wird nichts. War die Seite zu lange offen, senden Sie das Formular noch einmal ab.
 
 Ein **Betriebs-Admin** sieht im Kasten zusätzlich die noch nicht übernommenen Einträge der anderen und kann jeden offenen
-Eintrag **verwerfen**: er wird markiert (nicht gelöscht, protokolliert) und vom Agenten nicht mehr übernommen. Verlangt
+Eintrag **verwerfen**: er wird markiert (nicht gelöscht, protokolliert) und vom Agenten nicht mehr übernommen. Ein schon
+übernommener Eintrag lässt sich nicht mehr verwerfen. War die Seite zu lange offen, verwirft der Knopf nichts; die Modulseite
+sagt es oben im Kasten, dann noch einmal wählen. Verlangt
 das Modul für das Erfassen ein eigenes Recht (`erfassen.recht`), sehen Sie den Knopf nur mit diesem Recht; es gibt Ihnen
 ein Betriebs-Admin über eine eigene Rolle.
 

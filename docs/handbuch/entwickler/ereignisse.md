@@ -68,20 +68,23 @@ sein. Danach läuft alles wie bei einem Kern-Ereignis: `ereignisAusloesen` legt 
 Takt stellt sie zu. Mail-Zustellungen entstehen nur mit Mailversand.
 
 **Persönliche Wege bei `betrifft`:** ein Modul-Ereignis mit `betrifft` richtet sich an genau dieses Konto. Nur dessen Wege (Mail,
-Push) bekommen eine Zustellung, und nur, wenn es den Weg eingeschaltet hat und das Ereignis sehen darf (`wegErlaubt`, beim
-Anlegen und noch einmal bei der Zustellung). Andere Konten bekommen es nicht, auch wenn sie denselben Weg gewählt haben. Die
-Regeln der Instanz (Kanäle) gelten unverändert. Für die Ereignisse des Kerns ändert sich nichts.
+Push) bekommen eine Zustellung, und nur, wenn es den Weg eingeschaltet hat und das Modul sieht — wie in der Glocke dieselbe Regel
+`modulEreignisFuerKonto` (`src/ereignisse/regeln.ts`), das Recht der Ereignisart gilt hier nicht (`wegErlaubt`, beim Anlegen und
+noch einmal bei der Zustellung). Andere Konten bekommen es nicht, auch wenn sie denselben Weg gewählt haben. Die Regeln der
+Instanz (Kanäle) gelten unverändert. Für die Ereignisse des Kerns ändert sich nichts.
 
 **Glocke (E6):** Modul-Ereignisse der Schwere `achtung` und `stoerung` erscheinen 7 Tage lang in der Glocke (unter den
 Meldungen, Herkunft der Name des Moduls, Link auf die Modulseite) und auf der Übersicht „Benachrichtigungen" (Quelle `modul`,
 Art „Meldung"), beide über `modulGlockeLesen` (`src/ereignisse/glocke.ts`). `info` erscheint nie in der Glocke, nur in Kanälen
-und auf persönlichen Wegen. Wer was sieht, prüft der Code mit dem Zugang des Kontos, nicht die Abfrage:
+und auf persönlichen Wegen. Wer was sieht, prüft der Code mit dem Zugang des Kontos, nicht die Abfrage — mit
+`modulEreignisFuerKonto`, derselben Regel wie für die persönlichen Wege:
 
 - mit `betrifft`: nur dieses Konto, und nur solange es das Modul sieht (das Recht der Ereignisart gilt hier nicht: das Ereignis
   richtet sich ausdrücklich an die Person);
 - ohne `betrifft`: jedes Konto, für das `ereignisSichtbar` gilt (Modul sichtbar, und das Recht, wenn die Ereignisart eines nennt).
 
-Die Abfrage (`modulGlockenEreignisseLesen`) liest höchstens 50 (Glocke) bzw. 200 (Übersicht) Kandidaten über den Teilindex
+Die Registry für diese Prüfung kommt auf einer Seite aus `registryJeAnfrage` (Navigation, Glocke und das Panel der Glocke lesen
+sie je Anfrage einmal), im Push-Lauf aus dem einen Stand des Laufs. Die Abfrage (`modulGlockenEreignisseLesen`) liest höchstens 50 (Glocke) bzw. 200 (Übersicht) Kandidaten über den Teilindex
 `ereignis_glocke_modul` (Migration 0075). Ungelesen heißt wie bei den Sicherheitsereignissen: neuer als der Lesestand der
 Meldungen. Der Text ist `name` der Ereignisart, mit `daten.titel` als „Neue Idee: Dark Mode"; die Vorlagen maskieren ihn.
 **Kanäle, Mails der Wege und Push nennen den Titel nie** — sie tragen wie bisher nur Name, eine feste Zeile und einen Link

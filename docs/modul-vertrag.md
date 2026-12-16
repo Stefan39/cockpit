@@ -342,12 +342,16 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 - **Begründung (COPI-260):** Gespeichert in `cockpit.entscheidung_begruendung` (Migration 0073, 1:1 zur Entscheidung,
   unveränderlich, nie löschen), in derselben Transaktion wie die Entscheidung. Der Text steht **nicht** im Protokoll
   (`einzelheiten` kennt nur Kennungen). Die Karte hat ein gemeinsames Feld für alle Optionen mit `begruendung`; der Server
-  prüft Pflicht und Länge gegen die tatsächlich gewählte Option aus dem Block, nicht gegen das Formular. Fehlt der Text
-  oder ist er zu lang, antwortet er mit `422` und derselben Seite samt Hinweis und erhaltener Eingabe; gespeichert wird nichts.
+  prüft Pflicht, Länge und Zeichen gegen die tatsächlich gewählte Option aus dem Block, nicht gegen das Formular. Fehlt der
+  Text, ist er zu lang oder enthält er Steuerzeichen außer dem Zeilenumbruch, Bidi-Steuerzeichen (U+202A–U+202E,
+  U+2066–U+2069) oder unsichtbare Zeichen (U+200B–U+200D, U+FEFF), antwortet er mit `422` und derselben Seite samt Hinweis
+  und erhaltener Eingabe; gespeichert wird nichts.
   Hat sich der Stand inzwischen geändert, wird auch die Begründung nicht gespeichert.
-- **Verlauf (COPI-260):** Unter der Karte listet die Detailseite alle Entscheidungen der Zeile, neueste zuerst, auch
+- **Verlauf (COPI-260):** Unter der Karte listet die Detailseite die Entscheidungen der Zeile, neueste zuerst, auch
   zurückgenommene (mit „Zurückgenommen von …, wann"), je mit `kurz` der Option (gibt es sie im Block nicht mehr, mit dem
-  gespeicherten Wert), Person, Zeit und Begründung. Alles maskiert.
+  gespeicherten Wert), Person, Zeit und Begründung. Alles maskiert. Gezeigt werden höchstens die jüngsten 100; ältere bleiben
+  gespeichert. Verlauf und Begründungen sieht jeder, der die Detailseite sieht, auch ohne `recht` und auch der Betreuer mit
+  Freigabe „Lesen".
 - Das Formular bindet Konto, Vorgang, Wert und den gezeigten Stand; der Server prüft `wenn` erneut. Hat inzwischen jemand
   anders entschieden, wird nichts gespeichert und die Seite sagt es.
 - In der Liste trägt eine Zeile mit geltender Entscheidung die Marke „<kurz> · <Vorname>".
@@ -392,7 +396,8 @@ Agent noch nicht übernommen hat. Ab Cockpit 2.1.
   Zeichenketten, nur die deklarierten Felder. Kein Bearbeiten, kein Löschen. Im Protokoll stehen nur die Nummern
   (`erfassung_angelegt`, `erfassung_uebernommen`, `erfassung_verworfen`), nie ein Feldwert.
 - **Der Server prüft beim Absenden jede Regel erneut:** ein Feld, das der Block nicht kennt, ein leeres Pflichtfeld, eine zu
-  lange Eingabe, ein Wert außerhalb der Auswahl oder ein Zeichen U+0000 lassen die ganze Erfassung scheitern — `422`,
+  lange Eingabe, ein Wert außerhalb der Auswahl oder ein unzulässiges Zeichen (Steuerzeichen außer dem Zeilenumbruch im
+  `langtext`, Bidi-Steuerzeichen, unsichtbare Zeichen; dieselbe Regel wie bei der Begründung) lassen die ganze Erfassung scheitern — `422`,
   dieselbe Seite mit Hinweis und erhaltener Eingabe, gespeichert wird nichts. Das Formular trägt eine signierte
   Bestätigung (an Konto und Modul gebunden) und braucht eine belegte Herkunft (sonst `403`); es geht ohne Skript.
 - **Übernahme:** Der Agent liest die offenen Erfassungen (`GET /intern/vorgaenge/erfassungen`, Recht `vorgang_lesen`),
@@ -401,7 +406,11 @@ Agent noch nicht übernommen hat. Ab Cockpit 2.1.
   dem Kasten. **Was der Agent tun muss:** `agenten-api.md`, „Erfassungen".
 - **Verwerfen:** Ein Betriebs-Admin (auch der vertretende Betreuer und auf der Betreiber-Instanz der Betreuer) sieht im
   Kasten zusätzlich die offenen Erfassungen der anderen und kann jede offene Erfassung verwerfen — sie wird markiert, nicht
-  gelöscht, und der Agent bekommt sie nicht mehr. Andere Rollen bekommen beim Verwerfen `403`.
+  gelöscht, und der Agent bekommt sie nicht mehr. Andere Rollen bekommen beim Verwerfen `403`. Eine verworfene Erfassung
+  lässt sich nicht mehr übernehmen und eine übernommene nicht mehr verwerfen (die Datenbank lehnt beides ab, Trigger in
+  Migration 0074). War die Seite zu lange geöffnet, verwirft der Knopf nichts; die Modulseite sagt es.
+- **Deaktiviertes Modul:** Offene Erfassungen bleiben liegen, bis das Modul wieder aktiv ist — der Agent bekommt sie solange
+  nicht (seine Abfrage bekommt `404` wie für ein unbekanntes Modul), der Kasten ist nicht zu sehen, nichts wird verworfen. Nach dem Aktivieren holt der Agent sie wie gewohnt ab.
 - Die Zeilen-`id` `erfassen` ist reserviert (siehe „Pflichtspalten").
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)

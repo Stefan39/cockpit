@@ -148,7 +148,7 @@ CHECK, zehn gleichzeitige Übernahmen → genau eine, Rückgaberechte, Protokoll
 
 Mit `eingriffe: [erfassen]` und dem Abschnitt `erfassen:` (`docs/modul-vertrag.md`, Abschnitt „Erfassen") legen Menschen im
 Cockpit neue Einträge an, etwa Ideen. Das Cockpit hält sie in `cockpit.erfassung` (Migration 0074, nie löschen,
-unveränderlich bis auf Übernahme und Verwerfen); der Agent des Moduls holt sie ab und quittiert die Übernahme.
+unveränderlich bis auf Übernahme oder Verwerfen, nie beides); der Agent des Moduls holt sie ab und quittiert die Übernahme.
 
 - **Zugang für den Agenten:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Das Recht
   `modul_schreiben` ist neu in 2.1 (Migration 0074); vor einem Rückweg unter 0074 müssen Zugänge mit diesem Recht
@@ -156,5 +156,6 @@ unveränderlich bis auf Übernahme und Verwerfen); der Agent des Moduls holt sie
 - **Verwerfen:** Als Betriebs-Admin sehen Sie auf der Modulseite neben Ihren eigenen auch die offenen Einträge der anderen
   und können jeden offenen Eintrag verwerfen (Protokoll `erfassung_verworfen`). Hängt ein Eintrag lange unter „Erfasst, wird
   übernommen", läuft meist der Agent nicht — erst dort nachsehen, dann verwerfen.
+- **Modul deaktiviert:** Offene Einträge bleiben liegen, bis das Modul wieder aktiv ist; der Agent holt sie dann ab.
 - **Wer erfassen darf:** jede Rolle, die das Modul sieht; mit `erfassen.recht` nur, wer das Modulrecht hat (Betriebs-Admin
   immer, Mitarbeiter über eine eigene Rolle, Abschnitt „Rollen").
