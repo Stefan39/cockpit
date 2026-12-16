@@ -15,6 +15,8 @@
  * (`hatRecht`, in der Registry `modulZugriffErlaubt`), nicht eine zweite.
  */
 import { hatRecht, type Recht, type Zugang } from '../auth/berechtigung.js';
+import { letzterTag } from '../auth/betreuer-gueltig.js';
+import { datumText } from '../chat/ansicht.js';
 import { KERN_KENNUNG } from '../module/manifest/kern.js';
 import type { MenueEintrag } from '../module/manifest/registry.js';
 import type { PosteingangAnsicht } from '../posteingang/posteingang.js';
@@ -52,6 +54,10 @@ export interface Navigation {
   readonly konto: NavEintragAnsicht;
   /** Der Pfad der Seite: dorthin kehrt der Dark-Mode-Schalter zurück. */
   readonly pfad: string;
+  /** Der Hinweis „Vertretung bis 10.01.2027“ für einen Betreuer, der gerade den Betriebs-Admin vertritt (COPI-259, E5); sonst nichts. */
+  readonly vertretungHinweis?: string | undefined;
+  /** Der Name der Rolle, die die Person gerade ansieht (Ansicht als Rolle, COPI-259, E6); sonst nichts. Das Band darüber trägt „Beenden“. */
+  readonly vorschau?: string | undefined;
   /** Ein Abmelden gibt es nur mit Sitzung: sonst gäbe es nichts, wovon man sich abmeldet. */
   readonly abmelden: boolean;
   /** Der Hinweis „Update verfügbar" mit dem Text der Wache; `undefined` ohne (auch für jede Kundenrolle). */
@@ -85,7 +91,7 @@ const GEHOERT_ZU: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Die Rechte, mit denen die Verwaltung etwas anbietet. */
-const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben'];
+const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben', 'betriebs_admins_betreuen', 'rollen_verwalten'];
 
 /** Ob die Verwaltung dem Konto etwas anbietet (mindestens ein Verwaltungsrecht); sonst gibt es weder Eintrag noch Seite. */
 export function verwaltungSichtbar(zugang: Zugang | undefined): zugang is Zugang {
@@ -157,5 +163,7 @@ export function navigationFuerZugang(aktuell: NavSeite, zugang: Zugang | undefin
     // Zusätzlich zum Laden (nur mit `technik_sehen`) hier noch einmal am Recht festgemacht: ein Hinweis erreicht nie eine Kundenrolle.
     updateHinweis: zugang?.updateVerfuegbar !== undefined && hatRecht(zugang, 'technik_sehen') ? zugang.updateVerfuegbar : undefined,
     glocke: zugang?.posteingang,
+    vorschau: zugang?.vorschau?.name,
+    vertretungHinweis: zugang?.vertretungBis ? `Vertretung bis ${datumText(letzterTag(zugang.vertretungBis))}` : undefined,
   };
 }

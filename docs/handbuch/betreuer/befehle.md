@@ -18,7 +18,7 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | --- | --- |
 | `erststart` | neues Erststart-Token (entwertet offene), **nur solange noch kein Benutzer existiert** |
 | `einladung --email <adresse> --rolle <betriebs_admin\|betrieb_mitarbeiter>` | Einladung **ohne Mail**, für Kunden ohne Mail oder mit heikler Adresse; der Link kommt auf stdout |
-| `betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin\|betrieb_mitarbeiter>]` | Betreuer-Rolle an ein anderes Konto übergeben (siehe „Rollen") |
+| `betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin\|betrieb_mitarbeiter\|weitere>]` | Betreuer-Rolle an ein anderes Konto übergeben (siehe „Rollen") |
 | `migrieren [--status \| --zurueck --bestaetigt]` | Schema anlegen und nachziehen (siehe „Schema und Migrationen"); **mit `docker compose run --rm`**, nicht `exec`, weil das Cockpit ohne Schema nicht startet |
 | `entsperren --konto <adresse>` | Zugang bei **verlorenem zweitem Faktor** wiederherstellen (siehe „Zweiter Faktor verloren"); der Link kommt auf stdout |
 | `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe „Agenten-API"); das Token kommt einmalig auf stdout |
@@ -26,7 +26,6 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
-| `modul-freigabe --modul <kennung> --stufe <aus\|lesen\|entscheiden>` | Betreuer-Zugriff auf ein Fachmodul setzen, für Instanzen ohne Betriebs-Admin (COPI-134) |
 | `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis, COPI-97). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
 
 `--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen
@@ -39,6 +38,8 @@ und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
 genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur der
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
 Bedienung (auch ein fehlendes `DATABASE_URL`).
+
+**`modul-freigabe` entfällt (COPI-259).** Den Betreuer-Zugriff auf ein Fachmodul setzt der Betriebs-Admin unter Verwaltung › Betrieb und Daten › Betreuung; auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) tut das der Betreuer dort selbst. Der alte Befehl antwortet mit Exit-Code 2 und einem Hinweis darauf.
 
 **Manifest einspielen.** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
 Schlüssel `manifest: 1`, mit `ansicht`); Einzelheiten und Fehlermeldungen in `docs/modul-vertrag.md`. `module-auflisten`
@@ -74,9 +75,11 @@ Neustart aus. `module-auflisten` zeigt, was gerade aktiv ist.
 1. `einladung --email <adresse> --rolle betriebs_admin` (oder `betrieb_mitarbeiter`),
    die Person löst den Link ein und richtet ihren zweiten Faktor ein.
 2. `betreuer-uebergeben --an <adresse>`. Der bisherige Betreuer wird Mitarbeiter,
-   mit `--bisheriger-wird betriebs_admin` Betriebs-Admin. Danach gibt es genau
-   einen Betreuer; lehnt das Kommando ab (Konto unbekannt, nicht aktiviert, schon
-   Betreuer), bleibt alles unverändert.
+   mit `--bisheriger-wird betriebs_admin` Betriebs-Admin, mit `--bisheriger-wird weitere`
+   ein weiterer Betreuer ohne Ablauf. Danach gibt es genau einen Hauptbetreuer; weitere
+   Betreuer bleiben, wie sie sind. Das Ziel darf auch ein weiterer Betreuer sein (er verliert
+   dabei seinen Ablauf), nicht aber ein gesperrter. Lehnt das Kommando ab (Konto unbekannt,
+   nicht aktiviert, schon Hauptbetreuer), bleibt alles unverändert.
 
 **Zweiter Faktor verloren (Runbook).** Wer sein Gerät verliert und keine Ersatzcodes mehr hat,
 kommt nicht mehr an. Es gibt bewusst **keinen E-Mail-Reset** (ADR Abschnitt 7): das Ende der

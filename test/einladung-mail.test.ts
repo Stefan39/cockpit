@@ -135,6 +135,7 @@ describe('SMTP-Einstellungen aus der Umgebung', () => {
     vapidPrivat: undefined,
     vapidKontakt: undefined,
     wartungsfenster: 'di 07-09',
+    betreiberInstanz: false,
     pipelineGeheimnis: undefined,
   };
 

@@ -109,8 +109,10 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
     const gruppen = await pool.query<{ kennung: string }>(`SELECT DISTINCT kennung FROM cockpit.nav_gruppe WHERE gesetzt_von = 'demo-admin'`);
     expect(gruppen.rowCount).toBeGreaterThanOrEqual(2);
     expect(gruppen.rows.every((zeile) => zeile.kennung.startsWith('demo-'))).toBe(true);
-    const konten = await pool.query<{ id: string; rolle: string }>(`SELECT id, rolle FROM cockpit."user" WHERE id LIKE 'demo-%'`);
-    expect(konten.rows.every((zeile) => zeile.rolle !== 'betreuer')).toBe(true);
+    // Es darf höchstens einen Hauptbetreuer geben, und die Dev-Datenbank hat ihren vielleicht schon: Demo-Konten sind nie einer.
+    // Eine weitere Betreuer-Person (COPI-259, E4) ist erlaubt: sie ist das Ziel der Vertretung auf den Handbuch-Bildern.
+    const konten = await pool.query<{ id: string; rolle: string; betreuer_art: string | null }>(`SELECT id, rolle, betreuer_art FROM cockpit."user" WHERE id LIKE 'demo-%'`);
+    expect(konten.rows.every((zeile) => zeile.rolle !== 'betreuer' || zeile.betreuer_art === 'weitere')).toBe(true);
   });
 
   it('nutzt auf den Demo-Dashboards nur Widgets, die jede Zielrolle im Katalog hat', async () => {

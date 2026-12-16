@@ -23,8 +23,15 @@ import { SoftwareAuthenticator } from './webauthn-authenticator.js';
 
 export const FORMULAR_KOPF = { 'content-type': 'application/x-www-form-urlencoded' };
 
-export function formular(daten: Record<string, string>): string {
-  return new URLSearchParams(daten).toString();
+/** Ein Formularkörper; eine Liste als Wert wird zu einem wiederholten Feld (Kontrollkästchen mit demselben Namen). */
+export function formular(daten: Record<string, string | readonly string[]>): string {
+  const parameter = new URLSearchParams();
+  for (const [name, wert] of Object.entries(daten)) {
+    for (const eintrag of typeof wert === 'string' ? [wert] : wert) {
+      parameter.append(name, eintrag);
+    }
+  }
+  return parameter.toString();
 }
 
 export function cookieKopf(setCookie: string | string[] | undefined): string {
@@ -198,6 +205,13 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     // Und die Einstellungen der Navigation (COPI-259).
     await client.query('DELETE FROM cockpit.nav_gruppe');
     await client.query('DELETE FROM cockpit.nav_modul_gruppe');
+    // Eigene Rollen (COPI-259): erst die Vergaben, dann Stände und Rollen, die alle auf Konten verweisen.
+    for (const tabelle of ['konto_eigene_rolle', 'eigene_rolle_stand', 'eigene_rolle']) {
+      await client.query(`DELETE FROM cockpit.${tabelle}`);
+    }
+    // Admin-Vertretungen (COPI-259, E5) und weitere Betreuer-Personen: ihre Zeilen verweisen auf Konten.
+    await client.query('DELETE FROM cockpit.admin_vertretung');
+    await client.query('DELETE FROM cockpit.betreuer_person');
     await client.query('DELETE FROM cockpit.konto_darstellung');
     await client.query('DELETE FROM cockpit.darstellung_standard');
     await dashboardsAbraeumen(client);
@@ -424,13 +438,13 @@ function navBlockText(kennung: string, art: string, rollen: string): string {
 }
 
 /** Ein Modul mit Manifest in einer Gruppe für die Navigationstests (die View `v_modul_nav_test` legt der Test an). */
-export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true, ohneMenue = false): Promise<void> {
+export async function navModulEinfuegen(pool: pg.Pool, kennung: string, art: string, rollen: string, gruppe = 'fachlich', aktiv = true, ohneMenue = false, manifestZusatz: Record<string, unknown> = {}): Promise<void> {
   const text = navBlockText(kennung, art, rollen);
   const geprueft = modulBlockAusText(text);
   if (!geprueft.ok) {
     throw new Error(geprueft.grund);
   }
-  const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe }, ...(ohneMenue ? { menue: [] } : {}) };
+  const manifest = { ...manifestAusBlock(geprueft.block), gruppe: { kennung: gruppe, name: gruppe }, ...(ohneMenue ? { menue: [] } : {}), ...manifestZusatz };
   await pool.query(
     `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
      VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', $6, CASE WHEN $6 THEN now() END)`,

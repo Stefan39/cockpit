@@ -15,8 +15,9 @@ import {
 
 const JETZT = new Date('2026-09-22T12:00:00.000Z');
 
+/** Der Betreuer ist hier der der Betreiber-Instanz (F2): nur dort bearbeitet er Konten des Kunden. */
 function akteur(rolle: Rolle | undefined, teil: Partial<Zugang> = {}): Zugang {
-  return { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'ich', angemeldetSeit: JETZT, ...teil };
+  return { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'ich', angemeldetSeit: JETZT, betreiberInstanz: rolle === 'betreuer', ...teil };
 }
 
 const ziel = (rolle: string, id = 'anderes-konto') => ({ id, rolle });
@@ -58,6 +59,15 @@ describe('erlaubteAktionen — die Matrix', () => {
     expect(erlaubteAktionen(akteur('betreuer', { angemeldet: false }), ziel('betrieb_mitarbeiter'))).toEqual([]);
     expect(erlaubteAktionen(akteur('betreuer', { zweiterFaktorAktiv: false }), ziel('betrieb_mitarbeiter'))).toEqual([]);
     expect(erlaubteAktionen(akteur('betreuer', { benutzerId: undefined }), ziel('betrieb_mitarbeiter'))).toEqual([]);
+  });
+});
+
+describe('Betreuer eines Kunden (nicht Betreiber-Instanz, COPI-259 F1)', () => {
+  it.each(['betriebs_admin', 'betrieb_mitarbeiter'])('bearbeitet keine Konten, auch nicht %s', (an) => {
+    const betreuer = akteur('betreuer', { betreiberInstanz: false });
+
+    expect(erlaubteAktionen(betreuer, ziel(an))).toEqual([]);
+    expect(hatRecht(betreuer, 'benutzer_bearbeiten')).toBe(false);
   });
 });
 

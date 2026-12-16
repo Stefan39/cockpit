@@ -68,6 +68,11 @@ export interface CockpitEnv {
   readonly vapidKontakt: string | undefined;
   /** Wann das Cockpit automatisch ein Image-Update beantragt (COPI-235, `COCKPIT_WARTUNGSFENSTER`); ohne Angabe Dienstag 07–09. */
   readonly wartungsfenster: Wartungsfenster;
+  /**
+   * Die Instanz des Betreibers (COPI-259, `COCKPIT_BETREIBER_INSTANZ=ja`): Betreuer und Betriebs-Admin sind dieselbe Person,
+   * der Betreuer hat deshalb alle Rechte. Nur der Wert `ja` gilt; in der Oberfläche ist das nicht umschaltbar.
+   */
+  readonly betreiberInstanz: boolean;
   /** Das gemeinsame Geheimnis des Pipeline-Runners (COPI-145); ohne Wert ist jede Anfrage an `/pipeline` 401. */
   readonly pipelineGeheimnis: string | undefined;
 }
@@ -130,6 +135,7 @@ export function loadEnv(): CockpitEnv {
     vapidPrivat: process.env.COCKPIT_VAPID_PRIVATE_KEY,
     vapidKontakt: process.env.COCKPIT_VAPID_KONTAKT,
     wartungsfenster: wartungsfensterAus(process.env.COCKPIT_WARTUNGSFENSTER),
+    betreiberInstanz: process.env.COCKPIT_BETREIBER_INSTANZ === 'ja',
     pipelineGeheimnis: process.env.COCKPIT_PIPELINE_SECRET,
   };
 }

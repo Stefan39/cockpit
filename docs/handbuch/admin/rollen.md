@@ -8,17 +8,30 @@ Jedes Konto hat genau **eine** Rolle:
 
 | Rolle | Wer | Rechte | Wie sie entsteht |
 | --- | --- | --- | --- |
-| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | vollständig, für das gesamte System; als einziger `rohbefunde_sehen` (Rohbefunde auf der Übersicht), `technik_sehen` (Kennung und Version der Agenten, Digests und Versionen des Cockpits) und `update_beantragen` (Update des Cockpits beantragen und zurückziehen, COPI-40) | nur durch den Erststart und die Übergabe |
-| `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter einladen; `benutzer_sehen` (Seite Benutzer, COPI-45); `benutzer_bearbeiten` an Mitarbeitern (COPI-46); `erscheinungsbild_aendern` (App-Symbol, COPI-101); als einziger `betreuer_zugriff_freigeben` (COPI-134) | Einladung durch den Betreuer oder Rollenwechsel durch ihn |
-| `betrieb_mitarbeiter` | alle weiteren Zugänge | keine besonderen | Einladung durch Betreuer oder Betriebs-Admin |
+| `betreuer` | Stefan bzw. wer die Betreuung übernimmt | alle Rechte **außer** den Fachdaten und der Benutzerverwaltung des Kunden: nicht `betreuer_zugriff_freigeben` (COPI-134), nicht `benutzer_sehen`, nicht `benutzer_bearbeiten` (COPI-259). Dazu als einziger `rohbefunde_sehen`, `technik_sehen`, `update_beantragen` und `betriebs_admins_betreuen`. Einladen darf er nur einen Betriebs-Admin, und nur, solange es keinen aktiven gibt (siehe unten). **Auf der Betreiber-Instanz** (`COCKPIT_BETREIBER_INSTANZ=ja`) hat er alle Rechte | nur durch den Erststart und die Übergabe |
+| `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter einladen; `benutzer_sehen` (Seite Benutzer, COPI-45); `benutzer_bearbeiten` an Mitarbeitern (COPI-46); `erscheinungsbild_aendern` (App-Symbol, COPI-101); `rollen_verwalten` (eigene Rollen, COPI-259); als einziger `betreuer_zugriff_freigeben` (COPI-134) | Einladung durch den Betreuer oder Rollenwechsel durch ihn |
+| `betrieb_mitarbeiter` | alle weiteren Zugänge | keine besonderen | Einladung durch Betriebs-Admin |
+
+Die Betreuung eines Kunden sieht dessen Mitarbeiter nicht. Damit sich kein Betrieb aussperrt, bleibt ihr ein
+Notweg: unter Verwaltung › System › **Betriebs-Admins** (`betriebs_admins_betreuen`) sieht sie die Betriebs-Admins,
+lädt einen neuen ein (nur, wenn es keinen aktiven Betriebs-Admin gibt) und stellt den Zugang eines Betriebs-Admins wieder her (zweiten Faktor zurücksetzen). Das
+verlangt frische Anmeldung und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
+löst eine Sicherheitsmail an alle Betriebs-Admins aus. Der Link zur Wiederherstellung geht **nur per Mail an die Adresse des Betriebs-Admins** und wird der Betreuung nie angezeigt, damit sie ihn nicht selbst einlösen und das Konto übernehmen kann. Ohne Mailversand (SMTP) ist das Wiederherstellen dort nicht möglich; am Server bleibt der Befehl `entsperren`.
+
+![Verwaltung › System › Betriebs-Admins](../bilder/verwaltung-betriebs-admins-desktop.png)
+
+Eine [Vertretung auf Zeit](vertretung.md) hat bei Konten die Reichweite des Betriebs-Admins: sie bearbeitet und lädt Mitarbeiter ein, nie Betriebs-Admins.
+
+**Einladung eines Betriebs-Admins durch die Betreuung (Entscheidung vom 16.12.2026):** Sie ist nur möglich, wenn es keinen **aktiven** Betriebs-Admin gibt, also keinen mit Rolle Betriebs-Admin, der aktiviert und nicht gelöscht ist. Ein Betriebs-Admin, der sich ausgesperrt hat, zählt als aktiv: sein Zugang kommt über „Zugang wiederherstellen“ zurück. Die Seite Betriebs-Admins zeigt den Knopf dann nicht, sondern einen erklärenden Satz; Formular und Einladung antworten mit der neutralen 404, und der Speicher prüft unter einer Sperre noch einmal. Beim Einlösen wird erneut geprüft: ist inzwischen ein Betriebs-Admin aktiv, wird nichts angelegt, die Person sieht eine Meldung, und die Einladung bleibt offen und verfällt nach 3 Stunden. Auf der Betreiber-Instanz und für den Betriebs-Admin ändert sich nichts. Zwei Einladungen, die gleichzeitig offen sind, lassen sich beide einlösen, bis der erste aktiviert ist; danach scheitert die zweite.
 
 Jedes Recht setzt **Sitzung und aktiven zweiten Faktor** voraus, auch beim
 Betreuer: „vollständige Rechte" heißt nicht „ohne Tor". Die Regeln stehen an
 einer Stelle, in reinen Funktionen (`hatRecht`, `einladbareRollen`,
 `darfEinladen` in `src/auth/berechtigung.ts`). Der Betreuer besteht jede
 Rechtsprüfung, auch jede künftige, per Konstruktion — dort gibt es keinen Eintrag
-je Recht, den man vergessen könnte. Einzige Ausnahme: `betreuer_zugriff_freigeben`
-(COPI-134) — ob der Betreuer Fachdaten sieht, entscheidet der Kunde. Die Rolle wird bei jeder Anfrage frisch aus
+je Recht, den man vergessen könnte. Ausnahmen (`NIE_FUER_BETREUER`): `betreuer_zugriff_freigeben`
+(COPI-134) — ob der Betreuer Fachdaten sieht, entscheidet der Kunde — sowie `benutzer_sehen` und `benutzer_bearbeiten`
+(COPI-259). Die Rechte eines Zugangs berechnet `rechteBerechnen` als Menge (`Zugang.rechte`); `hatRecht` liest sie. Die Rolle wird bei jeder Anfrage frisch aus
 der Datenbank gelesen, eine Änderung wirkt also sofort, auch für laufende
 Sitzungen.
 
@@ -26,7 +39,7 @@ Sitzungen.
 
 | Einladender | darf einladen |
 | --- | --- |
-| `betreuer` | `betriebs_admin`, `betrieb_mitarbeiter` |
+| `betreuer` | `betriebs_admin` (auf der Betreiber-Instanz auch `betrieb_mitarbeiter`) |
 | `betriebs_admin` | `betrieb_mitarbeiter` (kleinstes Recht; die ADR schweigt dazu) |
 | `betrieb_mitarbeiter` | niemanden |
 
@@ -36,14 +49,71 @@ befördern. Das Einladungsformular bietet nur an, was der Einladende vergeben
 darf; ein anderer Wert, auch ein von Hand manipulierter, wird wie fehlende
 Berechtigung mit der neutralen 404 beantwortet.
 
+### Eigene Rollen
+
+![Verwaltung › System › Rollen mit „Ansehen als“](../bilder/verwaltung-rollen-desktop.png)
+
+Jedes Konto hat genau eine **Grundrolle** (die Spalte `rolle`) und beliebig viele **eigene Rollen**. Eine eigene Rolle ist
+ein Bündel aus Rechten und Modulen, das die Grundrolle ergänzt, nie ersetzt. Sie entsteht unter Verwaltung › System ›
+**Rollen** (Recht `rollen_verwalten`: Betriebs-Admin und Betreuung) und wird auf der Seite eines Kontos unter Benutzer im
+Abschnitt „Eigene Rollen" vergeben und entzogen (Recht `benutzer_bearbeiten`, nur an Konten mit niedrigerer Rolle, frische
+Anmeldung wie bei jeder Kontoänderung).
+
+Ein Bündel enthält:
+
+- **Kernrechte**, außer `rohbefunde_sehen`: Rohbefunde gehen nur über den Koordinator an Kunden.
+- **Modul sehen** je Modul: wer die Rolle hat, sieht das Modul auch ohne die Grundrolle im Block des Moduls (Navigation,
+  Widget-Katalog, Modulseite).
+- **Modulrechte** (`<modul>.<recht>`), die das Manifest deklariert. Sie werden gespeichert und angezeigt; geprüft werden sie
+  erst von Modulen, die sie auswerten.
+
+**Keine Ausweitung der Rechte:** Wer ein Bündel schnürt, kann nur bündeln, was er selbst hat (jedes Kernrecht in seiner
+Rechtemenge, jedes Modul in dem, was er sehen darf). Wer eine Rolle vergibt, darf sie nur vergeben, wenn er alle ihre
+Rechte und Module selbst hat. Verstößt ein Formular dagegen, auch ein manipuliertes, antwortet die Seite mit `422` und
+schreibt nichts. Eine Rolle mit Rechten, die man selbst nicht hat, lässt sich weder ändern noch löschen; das Formular
+erscheint dann gar nicht erst. Module (und ihre Modulrechte), die nicht mehr aktiv sind, gewähren nichts und blockieren
+nichts: die Rolle bleibt änderbar, löschbar und vergebbar; beim nächsten Speichern fallen sie weg.
+
+**Der Betreuer bekommt nie eine eigene Rolle** (Trigger `konto_eigene_rolle_kein_betreuer` in der Datenbank, zusätzlich im
+Code). Bei der Betreuer-Übergabe werden die offenen eigenen Rollen des Zielkontos vorher entzogen (Protokoll
+`eigene_rolle_entzogen`); ein Trigger auf `user` verhindert die Beförderung zum Betreuer, solange noch eine offen ist. Ein
+Betreuer erreicht Fachmodule nur über die Freigabe des Kunden (`betreuer_zugriff_freigeben`), nie über ein Bündel.
+
+Gespeichert wird nur angehängt (Migration `0065`): `eigene_rolle`, `eigene_rolle_stand` (Name, Rechte, Module; die jüngste
+Zeile gilt) und `konto_eigene_rolle` (Vergabe, einmal entziehbar). Löschen markiert nur; eine gelöschte Rolle und eine
+entzogene Vergabe zählen für niemanden. Das Protokoll kennt `eigene_rolle_geaendert` (angelegt, geändert, gelöscht),
+`eigene_rolle_vergeben` und `eigene_rolle_entzogen`, jeweils mit der Nummer der Rolle.
+
+### Ansicht als Rolle
+
+Wer das Recht `rollen_verwalten` hat (Betriebs-Admin und Betreuung), sieht das Cockpit auf Wunsch so, wie eine Rolle es sieht:
+unter Verwaltung › System › Rollen am Knopf **Ansehen als** je eigener Rolle und je Grundrolle. Ein Band mit „Ansicht als …"
+und dem Knopf **Beenden** steht dann auf jeder Seite.
+
+![Die Startseite in der Ansicht als Mitarbeiter, mit Band](../bilder/admin-vorschau-desktop.png)
+
+- **Nur lesend, höchstens eine Stunde.** Das Cookie `__Host-cockpit-vorschau` (signiert, an das Konto gebunden, `Secure`,
+  `HttpOnly`, `SameSite=Lax`) hält das Ziel. Ein abgelaufenes, verändertes oder fremdes Cookie gilt nicht und wird gelöscht.
+  Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403`, noch bevor ein Handler läuft, auch an Erweiterungen
+  und an `/benutzer/:id/…`; es wird nichts geschrieben. Ausgenommen sind nur `POST /vorschau/beenden`, `/abmelden` und Better
+  Auth (`/api/auth/…`); Abmelden und Better Auth beenden die Ansicht dabei mit. Geprüft wird der rohe Pfad der Anfrage, ohne
+  Normalisierung: ein Umweg wie `/api/auth/../x` gilt nie als Ausnahme. Auch Lesemarken (Chat, Meldungen, Postfächer) setzt die
+  Ansicht nicht.
+- **Nie mehr als die eigenen Rechte.** Die Ansicht zeigt die Rechte der Rolle, geschnitten mit den eigenen, und Module nur,
+  wenn die Person sie selbst sehen darf (Obergrenze `modulGrenze` in `modulZugriffErlaubt`, auch wenn die Rolle ein Modul nennt). Als Grundrolle wählbar ist höchstens die eigene Stufe; „Betreuer" ist nie ein Ziel.
+- **Die Betreuung bleibt Betreuung.** Auch als Rolle mit Fachmodul sieht sie ein Fachmodul nur mit der Freigabe des Kunden
+  (`betreuer_zugriff_freigeben`), in Navigation, Widgets, Modulseite und per direkter Adresse.
+- Beginnen und Beenden schreiben keinen Protokolleintrag: die Ansicht ändert nichts und gibt nichts frei.
+
 ### Höchstens ein Betreuer, und er bleibt bestehen
 
 Diese Regeln stehen in der Datenbank (Migration `0008_betreuer`), nicht nur im
 Anwendungscode:
 
-- **Nie zwei Betreuer.** Ein partieller Unique-Index (`user_hoechstens_ein_betreuer`)
-  lässt keine zweite Zeile mit der Rolle zu, weder bei `INSERT` noch bei `UPDATE`.
-- **Ein aktivierter Betreuer** (`aktiviert_am` gesetzt, also mit eingerichtetem
+- **Nie zwei Hauptbetreuer.** Ein partieller Unique-Index (`user_hoechstens_ein_hauptbetreuer`, Migration `0066`)
+  lässt keine zweite Zeile mit der Art `haupt` zu, weder bei `INSERT` noch bei `UPDATE`. Weitere Betreuer-Personen
+  (Art `weitere`, mit Ablauf und Sperre) gibt es beliebig viele ([Weitere Betreuer-Personen](../betreuer/betreuung.md)).
+- **Ein aktivierter Hauptbetreuer** (`aktiviert_am` gesetzt, also mit eingerichtetem
   zweitem Faktor) lässt sich weder löschen noch herabstufen noch „deaktivieren"
   (Trigger `user_betreuer_bleibt_bestehen`), außer in der Übergabe. Ein Erststart-Konto, das nie
   aktiviert wurde, ist nicht geschützt: der 72-h-Verfall entfernt es weiter, sonst könnte ein

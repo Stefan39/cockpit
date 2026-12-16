@@ -41,6 +41,12 @@ export async function standSichern(db: Abfrager, benutzerId: string, quelle: str
 }
 
 /** Rückt den Stand einer Quelle auf `bis` vor — nie zurück. */
+/** Wie `standSichern`, ohne zu schreiben (Ansicht als Rolle): der Stand, sonst `jetzt`. */
+export async function standLesen(db: Abfrager, benutzerId: string, quelle: string, jetzt: Date): Promise<Date> {
+  const ergebnis = await db.query<{ gelesen_bis: Date }>('SELECT gelesen_bis FROM cockpit.posteingang_stand WHERE benutzer_id = $1 AND quelle = $2', [benutzerId, quelle]);
+  return ergebnis.rows[0]?.gelesen_bis ?? jetzt;
+}
+
 export async function standSetzen(db: Abfrager, benutzerId: string, quelle: string, bis: Date): Promise<void> {
   await db.query(
     `INSERT INTO cockpit.posteingang_stand (benutzer_id, quelle, gelesen_bis) VALUES ($1, $2, $3)

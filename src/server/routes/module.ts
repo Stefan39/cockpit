@@ -346,7 +346,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const postfach = modul.block.posteingang !== undefined;
     const konto = zugang?.benutzerId;
     let navZugang = zugang;
-    if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined) {
+    if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined && zugang.vorschau === undefined) {
       try {
         await zeileGelesen(db, konto, modul.kennung, id);
         navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log);

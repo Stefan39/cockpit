@@ -1,0 +1,48 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Betriebs-Admins (COPI-259, F1): die Betriebs-Admins der Instanz, mit dem Notweg „Zugang
+  wiederherstellen" (zweiten Faktor zurücksetzen), damit sich kein Betrieb aussperrt. Nur für das Recht
+  `betriebs_admins_betreuen`; Mitarbeiter und die übrigen Konten erscheinen nie. Angaben: `konten` (aus `benutzerListe`),
+  `frisch` (frische Anmeldung: sonst keine Formulare), `zuruecksetzenMoeglich` (Mailversand da: der Link geht nur per Mail), `einladen` (darf einen Betriebs-Admin einladen: dann der Link dazu), `einladenGesperrt` (darf es nur nicht, weil einer aktiv ist: dann der Satz dazu), `pfad`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<% if (!it.zuruecksetzenMoeglich) { %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Ohne Mailversand nicht möglich: der Link zur Wiederherstellung geht nur per Mail an den Betriebs-Admin.' }) %>
+<% } else if (!it.frisch) { %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Zum Wiederherstellen eines Zugangs bitte neu anmelden: die Anmeldung ist älter als 15 Minuten.' }) %>
+<% } %>
+<section class="seiten-abschnitt" aria-labelledby="admins-titel">
+  <h2 id="admins-titel">Betriebs-Admins</h2>
+  <p class="bereich-satz">Verliert ein Betriebs-Admin seinen zweiten Faktor, stellen Sie hier seinen Zugang wieder her. Die Betriebs-Admins erhalten dazu eine Sicherheitsmail.</p>
+  <% if (it.konten.length === 0) { %>
+  <p class="agent-leer">Noch kein Betriebs-Admin angelegt.</p>
+  <% } else { %>
+  <ul class="konten">
+    <% for (const konto of it.konten) { %>
+    <li class="konto">
+      <div class="konto-kopf">
+        <h3 class="agent-name"><%= konto.name %></h3>
+        <span class="plakette plakette-<%= konto.stand.farbe %>"><%= konto.stand.text %></span>
+      </div>
+      <p class="konto-adresse"><%= konto.email %></p>
+      <dl class="werte">
+        <div><dt>Zweiter Faktor</dt><dd><%= konto.faktor %></dd></div>
+        <div><dt>Zuletzt angemeldet</dt><dd><%= konto.zuletzt %></dd></div>
+      </dl>
+      <% if (it.frisch && it.zuruecksetzenMoeglich) { %>
+      <form method="post" action="<%= it.pfad %>/<%= konto.id %>/zuruecksetzen">
+        <%~ include('partials/knopf', { text: 'Zugang wiederherstellen', art: 'sekundaer' }) %>
+      </form>
+      <% } %>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+  <% if (it.einladen) { %>
+  <p><a href="/einladung" class="knopf knopf-sekundaer">Betriebs-Admin einladen</a></p>
+  <% } else if (it.einladenGesperrt) { %>
+  <p class="bereich-satz">Einen Betriebs-Admin laden Sie nur ein, solange es keinen aktiven gibt. Ein Betriebs-Admin ist da; verliert er seinen Zugang, stellen Sie ihn hier wieder her.</p>
+  <% } %>
+</section>
+</div>

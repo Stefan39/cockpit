@@ -41,7 +41,7 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
     const abfrage = { art: filter.art, suche: filter.suche, anzahl: MELDUNGEN_JE_SEITE };
     const zeilen = pool ? await (betreuer ? betreuerMeldungenLesen : kundenMeldungenLesen)(pool, abfrage) : [];
     let navZugang = zugang;
-    if (pool && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined) {
+    if (pool && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined && zugang.vorschau === undefined) {
       try {
         await standSetzen(pool, zugang.benutzerId, QUELLE_MELDUNGEN, jetzt());
         navZugang = await mitFrischemPosteingang(pool, zugang, jetzt(), request.log);

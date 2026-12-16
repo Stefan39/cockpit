@@ -356,15 +356,15 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     if ((await rollenDashboardsLesen(pool)).some((dashboard) => dashboard.rolle === rolle)) {
       return verwaltungSeite(reply, zugang, 422, `Für die Rolle „${ROLLEN_NAMEN[rolle]}“ gibt es schon ein Dashboard.`);
     }
-    const id = await rollenDashboardAnlegen(pool, rolle, konto);
+    const id = await rollenDashboardAnlegen(pool, rolle, konto, zugang.betreiberInstanz === true);
     request.log.info({ dashboard: id, rolle }, 'Dashboard: Rollen-Dashboard angelegt');
     return weiter(reply, `/dashboard/${String(id)}/bearbeiten`);
   });
 }
 
 /** Das Dashboard der Rolle als Kopie ihres Kern-Standards (mit den Übersichten der Module, die die Rolle sieht). */
-async function rollenDashboardAnlegen(pool: pg.Pool, rolle: Rolle, von: string): Promise<number | undefined> {
-  const standard = kernStandardDashboard(rolle, widgetKatalog(await registryLesen(pool), zugangFuerRolle(rolle)));
+async function rollenDashboardAnlegen(pool: pg.Pool, rolle: Rolle, von: string, betreiberInstanz: boolean): Promise<number | undefined> {
+  const standard = kernStandardDashboard(rolle, widgetKatalog(await registryLesen(pool), zugangFuerRolle(rolle, betreiberInstanz)));
   return inTransaktion(pool, (client) =>
     dashboardAnlegen(client, { titel: `Dashboard ${ROLLEN_NAMEN[rolle]}`, rolle, von, widgets: standard.widgets.map(({ schluessel, groesse }) => ({ schluessel, groesse })) }),
   );

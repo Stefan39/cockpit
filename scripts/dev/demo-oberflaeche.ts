@@ -4,7 +4,7 @@
  * zweiter Lauf es wieder abräumen kann, ohne fremde Einstellungen zu berühren.
  *
  * `demo-admin` ist ein Betriebs-Admin, nie ein Betreuer: es darf höchstens einen Betreuer geben
- * (`user_hoechstens_ein_betreuer`), und die Dev-Datenbank hat ihren vielleicht schon.
+ * (`user_hoechstens_ein_hauptbetreuer`), und die Dev-Datenbank hat ihren vielleicht schon.
  *
  * Eine Rolle, für die die Instanz schon ein aktives Rollen-Dashboard hat, behält es (je Rolle höchstens eines).
  */
@@ -16,6 +16,8 @@ import { navGruppeSetzen, navModulGruppeSetzen } from '../../src/module/manifest
 import { DEMO_PRAEFIX } from './demo-wachen.js';
 
 export const DEMO_KONTO = `${DEMO_PRAEFIX}admin`;
+/** Eine weitere Betreuer-Person (COPI-259, E4): damit die Seite Betreuung eine Person zeigt, der sich eine Vertretung erteilen lässt. */
+const DEMO_BETREUERIN = `${DEMO_PRAEFIX}betreuerin`;
 
 interface WidgetWahl {
   readonly schluessel: string;
@@ -76,6 +78,9 @@ export async function demoOberflaecheAbraeumen(pool: pg.Pool): Promise<void> {
     await client.query(`DELETE FROM cockpit.dashboard_teilen WHERE dashboard_id IN (${eigene})`, [DEMO_KONTO]);
     await client.query(`DELETE FROM cockpit.start_dashboard WHERE dashboard_id IN (${eigene}) OR benutzer_id = $1`, [DEMO_KONTO]);
     await client.query('DELETE FROM cockpit.dashboard WHERE erstellt_von = $1', [DEMO_KONTO]);
+    await client.query('DELETE FROM cockpit.admin_vertretung WHERE an = $1', [DEMO_BETREUERIN]);
+    await client.query('DELETE FROM cockpit.betreuer_person WHERE benutzer_id = $1', [DEMO_BETREUERIN]);
+    await client.query('DELETE FROM cockpit."user" WHERE id = $1', [DEMO_BETREUERIN]);
     await client.query('DELETE FROM cockpit.nav_gruppe WHERE gesetzt_von = $1', [DEMO_KONTO]);
     await client.query('DELETE FROM cockpit.nav_modul_gruppe WHERE gesetzt_von = $1', [DEMO_KONTO]);
     await client.query('DELETE FROM cockpit."user" WHERE id = $1', [DEMO_KONTO]);
@@ -101,6 +106,13 @@ export async function demoOberflaecheEinspielen(pool: pg.Pool): Promise<string> 
      ON CONFLICT (id) DO NOTHING`,
     [DEMO_KONTO, `${DEMO_KONTO}@demo.invalid`],
   );
+  await pool.query(
+    `INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle, betreuer_art, aktiviert_am)
+     VALUES ($1, 'Demo Betreuerin', $2, true, 'betreuer', 'weitere', now())
+     ON CONFLICT (id) DO NOTHING`,
+    [DEMO_BETREUERIN, `${DEMO_BETREUERIN}@demo.invalid`],
+  );
+  await pool.query('INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von) VALUES ($1, $2) ON CONFLICT DO NOTHING', [DEMO_BETREUERIN, DEMO_KONTO]);
   for (const gruppe of GRUPPEN) {
     await navGruppeSetzen(pool, { kennung: gruppe.kennung, name: gruppe.name, reihenfolge: gruppe.reihenfolge, standardOffen: true, von: DEMO_KONTO });
     for (const modul of gruppe.module) {

@@ -72,6 +72,16 @@ const ARTEN = [
   'betreuer_zugriff_geaendert',
   // Freigabemodus für Updates (COPI-141, Migration 0050).
   'update_freigabemodus_geaendert',
+  // Eigene Rollen (COPI-259, Migration 0065).
+  'eigene_rolle_geaendert',
+  'eigene_rolle_vergeben',
+  'eigene_rolle_entzogen',
+  // Weitere Betreuer (COPI-259, Migration 0066).
+  'betreuer_eingeladen',
+  'betreuer_gesperrt',
+  // Admin-Vertretung (COPI-259, Migration 0067).
+  'admin_vertretung_erteilt',
+  'admin_vertretung_beendet',
 ];
 
 describe.skipIf(!datenbankUrl)('Protokoll (echte Datenbank)', () => {
@@ -363,11 +373,11 @@ describe.skipIf(!datenbankUrl)('Migration 0019: Protokollarten als Tabelle (echt
     return ergebnis.rows.map((zeile) => zeile.art);
   }
 
-  it('übernimmt die 19 Arten der bisherigen Bedingung, dazu die späterer Migrationen (0020, 0022, 0023, 0027, 0030, 0035, 0038, 0042, 0044, 0045, 0048, 0050)', async () => {
+  it('übernimmt die 19 Arten der bisherigen Bedingung, dazu die späterer Migrationen (0020, 0022, 0023, 0027, 0030, 0035, 0038, 0042, 0044, 0045, 0048, 0050, 0065, 0066, 0067)', async () => {
     await migrationenAnwenden(pool);
 
     expect(await arten()).toEqual([...PROTOKOLL_ARTEN].sort());
-    expect(await arten()).toHaveLength(43);
+    expect(await arten()).toHaveLength(50);
   });
 
   it('übernimmt auch eine Art, die ein Eintrag nutzt, aber nicht mehr in der Bedingung steht', async () => {

@@ -14,6 +14,7 @@ import { modulHandelnErlaubt, modulZugriffErlaubt, type SichtbaresModul } from '
 
 function modul(rollen: ModulBlock['rollen'], betreuerZugriff: BetreuerZugriff = 'aus', art?: ModulBlock['art']): SichtbaresModul {
   return {
+    kennung: 'probe',
     betreuerZugriff,
     block: {
       kennung: 'probe',
@@ -41,6 +42,16 @@ describe('modulZugriffErlaubt', () => {
 
   it('weist eine Rolle ab, die nicht im Block steht', () => {
     expect(modulZugriffErlaubt(zugang({ rolle: 'betrieb_mitarbeiter' }), modul(['betreuer', 'betriebs_admin']))).toBe(false);
+  });
+
+  it('zeigt einem Mitarbeiter ein Modul, das seine eigene Rolle nennt, auch ohne Rolle im Block', () => {
+    const mitRolle = zugang({ rolle: 'betrieb_mitarbeiter', eigeneModule: new Set(['probe']) });
+    expect(modulZugriffErlaubt(mitRolle, modul(['betriebs_admin']))).toBe(true);
+    expect(modulZugriffErlaubt(zugang({ rolle: 'betrieb_mitarbeiter', eigeneModule: new Set(['anderes']) }), modul(['betriebs_admin']))).toBe(false);
+  });
+
+  it('lässt eigeneModule den Betreuer nie an ein Fachmodul ohne Freigabe', () => {
+    expect(modulZugriffErlaubt(zugang({ rolle: 'betreuer', eigeneModule: new Set(['probe']) }), modul(['betriebs_admin'], 'aus', 'fach'))).toBe(false);
   });
 
   it('weist eine unbekannte Rolle ab: im Zweifel sieht das Konto weniger', () => {

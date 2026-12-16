@@ -15,6 +15,7 @@ Die Seite **Verwaltung** (`/verwaltung`) bündelt, was Sie an der Instanz einste
 | Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | Betreuer, Betriebs-Admin |
 | Navigation | `/verwaltung/system/navigation` | Betreuer, Betriebs-Admin ([Navigation einrichten](navigation.md)) |
 | Dashboards | `/verwaltung/system/dashboards` | Betreuer, Betriebs-Admin ([Dashboards der Rollen](dashboards.md)) |
+| Rollen | `/verwaltung/system/rollen` | Betreuer, Betriebs-Admin ([Eigene Rollen](rollen.md#eigene-rollen)) |
 | Module | `/module` | wer System sieht ([Module](module.md)) |
 | Updates | `/verwaltung/system/updates` | wer System sieht; beantragen darf nur der Betreuer ([Updates](updates.md)) |
 

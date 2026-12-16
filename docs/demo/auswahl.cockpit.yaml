@@ -1,6 +1,6 @@
 # Demo-Modul „Auswahl" (COPI-91): Vorschläge eines Assistenten zur View `docs/demo/v_modul_auswahl.sql` über den
-# Fachtabellen aus `docs/demo/fach/auswahl/`. Für den Betriebs-Admin (Betreuer geben sich den Zugriff per
-# `modul-freigabe`, COPI-134). Der Link zum Vorschlag und zum Eintrag im Fremdsystem ist die einzige Ausnahme von
+# Fachtabellen aus `docs/demo/fach/auswahl/`. Für den Betriebs-Admin (Betreuer geben sich den Zugriff nur
+# auf der Betreiber-Instanz selbst, COPI-134, COPI-259). Der Link zum Vorschlag und zum Eintrag im Fremdsystem ist die einzige Ausnahme von
 # „nie verlinken" und gilt nur für die Domains der Liste (Entscheidung vom 06.10.2026).
 # Entscheiden (Eingriff `entscheiden`): Ein Mensch entscheidet im Cockpit, der Assistent fragt die Entscheidungen ab
 # (`GET /intern/vorgaenge/entscheidungen`), schreibt bei „Vormerken“ einen Entwurf (Schritt `bewerbung`)

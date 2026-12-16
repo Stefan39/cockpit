@@ -37,6 +37,18 @@ describe('loadEnv', () => {
   });
 });
 
+describe('COCKPIT_BETREIBER_INSTANZ (COPI-259)', () => {
+  it.each([[undefined, false], ['', false], ['nein', false], ['JA', false], ['true', false], ['ja', true]])('%j ergibt %s', (wert, erwartet) => {
+    if (wert === undefined) {
+      delete process.env.COCKPIT_BETREIBER_INSTANZ;
+    } else {
+      process.env.COCKPIT_BETREIBER_INSTANZ = wert;
+    }
+
+    expect(loadEnv().betreiberInstanz).toBe(erwartet);
+  });
+});
+
 describe('COCKPIT_WARTUNGSFENSTER (COPI-235)', () => {
   it.each([undefined, ''])('gilt als di 07-09 bei %j', (wert) => {
     if (wert === undefined) {

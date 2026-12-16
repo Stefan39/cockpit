@@ -24,6 +24,9 @@
     <div class="app">
       <%~ include('partials/rahmen', { nav: it.nav, instanz: it.instanz, cockpitVersion: it.cockpitVersion }) %>
       <div class="app-spalte">
+        <% if (it.nav.vorschau) { %>
+        <%~ include('partials/vorschau-band', { name: it.nav.vorschau }) %>
+        <% } %>
         <%~ include('partials/kopfzeile', { nav: it.nav, instanz: it.instanz }) %>
         <main id="inhalt" class="app-inhalt">
           <%~ it.body %>

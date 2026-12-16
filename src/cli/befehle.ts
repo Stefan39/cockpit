@@ -38,7 +38,7 @@ import {
   ROLLEN_NAMEN,
   type VergebbareRolle,
 } from '../auth/berechtigung.js';
-import { BetreuerUebergabeFehler, betreuerUebergeben } from '../auth/betreuer.js';
+import { BetreuerUebergabeFehler, betreuerUebergeben, type BisherigerWird } from '../auth/betreuer.js';
 import { vapidErzeugen } from '../chat/push.js';
 import {
   einladungAnlegen,
@@ -58,8 +58,7 @@ import {
 } from '../datenbank/migrationen.js';
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../intern/token-speicher.js';
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
-import { BETREUER_ZUGRIFF_TEXT, betreuerZugriffSetzen, istBetreuerZugriff, type BetreuerZugriff } from '../module/betreuer-zugriff.js';
-import { istBetriebsmodul, istModulKennung } from '../module/block.js';
+import { istBetriebsmodul } from '../module/block.js';
 import { manifestPruefen, istManifestDokument, type ModulManifest } from '../module/manifest/schema.js';
 import { aktiveModule, MANIFEST_OHNE_ANSICHT, modulEinspielen } from '../module/modul-speicher.js';
 import { kernVersion } from '../status/instanz.js';
@@ -85,7 +84,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Legt eine Einladung ohne Mail an. Der Link kommt auf stdout und ist 3
       Stunden gültig, einmal einlösbar. Die Rolle betreuer ist nie einladbar.
 
-  betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin|betrieb_mitarbeiter>]
+  betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin|betrieb_mitarbeiter|weitere>]
       Übergibt die Betreuer-Rolle an ein anderes Konto (aktiviert, mit zweitem
       Faktor). Der bisherige Betreuer wird Mitarbeiter, auf Wunsch Betriebs-Admin.
 
@@ -129,13 +128,6 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
   module-auflisten
       Zeigt die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens, dem Zugriff des
       Betreuers (technisches Modul: immer) und dem Format (Block oder Manifest mit Version).
-
-  modul-freigabe --modul <kennung> --stufe <aus|lesen|entscheiden>
-      Setzt, ob der Betreuer die Inhalte eines Fachmoduls sieht: aus (Standard), lesen oder lesen
-      und entscheiden (übernehmen, freigeben, entscheiden). Für eine Instanz ohne Betriebs-Admin des
-      Kunden; sonst entscheidet das der Betriebs-Admin unter Einstellungen. Steht im Protokoll
-      („konsole") und ist für den Betriebs-Admin sichtbar. Ein technisches Modul (art: betrieb)
-      sieht der Betreuer immer; dafür gibt es keine Stufe.
 
   pipeline-repo
       Liest die Einstellungen eines Repos der Entwicklungspipeline (YAML) von der Standardeingabe
@@ -183,7 +175,7 @@ export type Befehl =
   | {
       readonly befehl: 'betreuer-uebergeben';
       readonly an: string;
-      readonly bisherigerWirdRolle?: VergebbareRolle;
+      readonly bisherigerWirdRolle?: BisherigerWird;
     }
   | { readonly befehl: 'entsperren'; readonly konto: string }
   | { readonly befehl: 'migrieren'; readonly modus: 'anwenden' | 'status' | 'zurueck' }
@@ -197,7 +189,6 @@ export type Befehl =
   | { readonly befehl: 'vapid-erzeugen' }
   | { readonly befehl: 'modul-einspielen'; readonly herkunft?: string }
   | { readonly befehl: 'module-auflisten' }
-  | { readonly befehl: 'modul-freigabe'; readonly modul: string; readonly stufe: BetreuerZugriff }
   | { readonly befehl: 'pipeline-repo' }
   | { readonly befehl: 'pipeline-repos' }
   | { readonly befehl: 'pipeline-anbieter' }
@@ -218,8 +209,6 @@ const OPTIONEN = {
   'bisheriger-wird': { type: 'string' },
   name: { type: 'string' },
   herkunft: { type: 'string' },
-  modul: { type: 'string' },
-  stufe: { type: 'string' },
   anbieter: { type: 'string' },
   zustand: { type: 'string' },
   // Mehrfach erlaubt bzw. auf genau eine Angabe geprüft: `parseArgs` würde bei einer wiederholten
@@ -234,7 +223,7 @@ const OPTIONEN = {
 } as const;
 
 type Optionen = Readonly<
-  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'modul' | 'stufe' | 'anbieter' | 'zustand', string | undefined>
+  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand', string | undefined>
 >;
 
 /** Die Nummer eines Zugangs: eine positive ganze Zahl ohne führende Nullen, die in eine Datenbank-`int` passt. */
@@ -276,6 +265,9 @@ function unerlaubteOptionen(optionen: Optionen, erlaubt: readonly string[]): Bed
  * Befehl oder einen Bedienfehler.
  */
 export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler {
+  if (argumente[0] === 'modul-freigabe') {
+    return { fehler: 'Den Befehl modul-freigabe gibt es nicht mehr. Der Betreuer-Zugriff steht in der Oberfläche unter Verwaltung → Betrieb und Daten → Betreuung.' };
+  }
   let gelesen;
   try {
     gelesen = parseArgs({
@@ -309,8 +301,6 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     scope: values.scope?.join(','),
     id: values.id?.join(','),
     herkunft: values.herkunft,
-    modul: values.modul,
-    stufe: values.stufe,
     anbieter: values.anbieter,
     zustand: values.zustand,
   };
@@ -336,7 +326,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
       if (optionen['bisheriger-wird'] === undefined) {
         return { befehl: 'betreuer-uebergeben', an };
       }
-      const rolle = rolleLesen(optionen['bisheriger-wird'], 'bisheriger-wird');
+      const rolle = optionen['bisheriger-wird'] === 'weitere' ? 'weitere' : rolleLesen(optionen['bisheriger-wird'], 'bisheriger-wird');
       return typeof rolle === 'string'
         ? { befehl: 'betreuer-uebergeben', an, bisherigerWirdRolle: rolle }
         : rolle;
@@ -392,17 +382,6 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     }
     case 'module-auflisten': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'module-auflisten' };
-    }
-    case 'modul-freigabe': {
-      const fremd = unerlaubteOptionen(optionen, ['modul', 'stufe']);
-      if (fremd) return fremd;
-      if (optionen.modul === undefined || !istModulKennung(optionen.modul)) {
-        return { fehler: '--modul muss die Kennung eines Moduls sein (siehe module-auflisten).' };
-      }
-      if (!istBetreuerZugriff(optionen.stufe)) {
-        return { fehler: '--stufe muss aus, lesen oder entscheiden sein.' };
-      }
-      return { befehl: 'modul-freigabe', modul: optionen.modul, stufe: optionen.stufe };
     }
     case 'verbrauch-kosten-neu': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'verbrauch-kosten-neu' };
@@ -523,7 +502,7 @@ async function einladungAusfuehren(
 async function uebergabeAusfuehren(
   umgebung: CliUmgebung,
   an: string,
-  bisherigerWirdRolle: VergebbareRolle | undefined,
+  bisherigerWirdRolle: BisherigerWird | undefined,
 ): Promise<number> {
   const zielId = await benutzerIdZuEmail(umgebung.pool, an);
   if (zielId === undefined) {
@@ -544,7 +523,7 @@ async function uebergabeAusfuehren(
         'SELECT email FROM cockpit."user" WHERE id = $1',
         [ergebnis.von],
       );
-      const rolle = ROLLEN_NAMEN[bisherigerWirdRolle ?? 'betrieb_mitarbeiter'];
+      const rolle = bisherigerWirdRolle === 'weitere' ? 'Weiterer Betreuer' : ROLLEN_NAMEN[bisherigerWirdRolle ?? 'betrieb_mitarbeiter'];
       umgebung.ausgabe(
         `Der bisherige Betreuer (${alt.rows[0]?.email ?? 'unbekannt'}) hat jetzt die Rolle „${rolle}".`,
       );
@@ -767,21 +746,6 @@ async function moduleAuflistenAusfuehren(umgebung: CliUmgebung): Promise<number>
   return EXIT_ERLEDIGT;
 }
 
-/** Setzt den Betreuer-Zugriff auf ein Fachmodul (COPI-134) — für eine Instanz ohne Betriebs-Admin des Kunden. */
-async function modulFreigabeAusfuehren(umgebung: CliUmgebung, modul: string, stufe: BetreuerZugriff): Promise<number> {
-  const ergebnis = await betreuerZugriffSetzen(umgebung.pool, { kennung: modul, stufe });
-  if (!ergebnis.ok) {
-    umgebung.fehlerausgabe(ergebnis.grund);
-    return EXIT_ABGELEHNT;
-  }
-  umgebung.ausgabe(
-    ergebnis.status === 'gesetzt'
-      ? `Betreuer-Zugriff auf ${modul}: ${BETREUER_ZUGRIFF_TEXT[stufe]}. Steht im Protokoll.`
-      : `Betreuer-Zugriff auf ${modul} war schon ${BETREUER_ZUGRIFF_TEXT[stufe]}; nichts geändert.`,
-  );
-  return EXIT_ERLEDIGT;
-}
-
 /** Rechnet die Kosten des KI-Verbrauchsprotokolls neu (COPI-97) und sagt, wie viele Einträge ohne Preis bleiben. */
 async function verbrauchKostenNeuAusfuehren(umgebung: CliUmgebung): Promise<number> {
   const ergebnis = await kostenNeuBerechnen(umgebung.pool);
@@ -928,8 +892,6 @@ export async function cliAusfuehren(
         return await modulEinspielenAusfuehren(umgebung, gelesen.herkunft);
       case 'module-auflisten':
         return await moduleAuflistenAusfuehren(umgebung);
-      case 'modul-freigabe':
-        return await modulFreigabeAusfuehren(umgebung, gelesen.modul, gelesen.stufe);
       case 'verbrauch-kosten-neu':
         return await verbrauchKostenNeuAusfuehren(umgebung);
       case 'pipeline-repo':

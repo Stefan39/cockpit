@@ -11,6 +11,7 @@ Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früher
 | Übersicht | `/verwaltung` | mindestens eines von `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben` |
 | Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | `erscheinungsbild_aendern` |
 | Updates | `/verwaltung/system/updates` | `erscheinungsbild_aendern` oder `update_beantragen`; die Betreuersicht mit Digests und Antrag braucht `technik_sehen` und `update_beantragen` |
+| Betreuer-Personen | `/verwaltung/system/betreuung` | die Rolle Betreuer (Einladen nur der Hauptbetreuer, siehe [Weitere Betreuer-Personen](betreuung.md)) |
 | Betreuung | `/verwaltung/betrieb/betreuung` | `betreuer_zugriff_freigeben` (ändert) oder die Rolle Betreuer (sieht den Stand) |
 | Mein Konto | `/konto` | jedes angemeldete Konto |
 

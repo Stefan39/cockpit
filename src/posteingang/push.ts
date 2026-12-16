@@ -18,7 +18,7 @@
  */
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
-import { hatRecht, zugangsZustandLesen, type Zugang } from '../auth/berechtigung.js';
+import { hatRecht, rechteBerechnen, zugangsZustandLesen, type Zugang } from '../auth/berechtigung.js';
 import type { Abfrager } from '../auth/protokoll.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { anAbosZustellen, type PushKonfiguration, type PushLog, type Versender } from '../chat/push.js';
@@ -120,9 +120,16 @@ async function standSchreiben(db: Abfrager, benutzerId: string, stand: PushStand
 }
 
 /** Der Zugang eines Kontos ohne Anfrage: Rolle und zweiter Faktor frisch aus der Datenbank, wie beim Lesen einer Seite. */
-async function kontoZugang(pool: pg.Pool, benutzerId: string): Promise<Zugang> {
+async function kontoZugang(pool: pg.Pool, benutzerId: string, betreiberInstanz: boolean): Promise<Zugang> {
   const zustand = await zugangsZustandLesen(pool, benutzerId);
-  return { angemeldet: true, rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, benutzerId };
+  return {
+    angemeldet: true,
+    rolle: zustand.rolle,
+    zweiterFaktorAktiv: zustand.zweiterFaktorAktiv,
+    benutzerId,
+    betreiberInstanz,
+    rechte: rechteBerechnen({ rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, betreiberInstanz }),
+  };
 }
 
 /** Der Rumpf: nur Hinweis, Zahl und ein Ziel aus der Liste des Service Workers. */
@@ -135,6 +142,8 @@ export interface PushAbhaengigkeiten {
   readonly konfiguration: PushKonfiguration;
   readonly versender: Versender;
   readonly log: PushLog;
+  /** Die Instanz des Betreibers (COPI-259): wie im Zugangsleser, damit die Rechte dieselben sind. */
+  readonly betreiberInstanz?: boolean;
 }
 
 /**
@@ -150,7 +159,7 @@ async function kontoPruefen(
   module: readonly AktivesModul[] | undefined,
 ): Promise<boolean> {
   const { pool } = abhaengigkeiten;
-  const zugang = await kontoZugang(pool, benutzerId);
+  const zugang = await kontoZugang(pool, benutzerId, abhaengigkeiten.betreiberInstanz === true);
   if (!hatRecht(zugang, 'chat_nutzen')) {
     return false;
   }

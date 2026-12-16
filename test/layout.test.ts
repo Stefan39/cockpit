@@ -448,6 +448,7 @@ const BENUTZER_BEARBEITEN = {
   frisch: true,
   erledigt: 'Der Name ist geändert.',
   offeneAdresse: { email: 'lena.neu@example.org', ablauf: 'läuft ab in 23 Stunden' },
+  eigeneRollen: { zugewiesen: [{ id: 3, name: 'Vertrieb' }], verfuegbar: [{ id: 4, name: 'Einkauf' }] },
 };
 
 /** Es gibt ein Inventar, aber keinen einzigen Takt. */
@@ -574,10 +575,28 @@ const ERSCHEINUNGSBILD = {
 };
 
 /** Verwaltung → Betreuung (COPI-134): ein Modul je Stufe, mit Formular. */
+/** Zwei Zeilen der Betreuer-Personen (COPI-259): der Hauptbetreuer und eine weitere Person mit Ablauf. */
+const BETREUER_PERSONEN = [
+  { id: 'haupt-1', name: 'Hanna', email: 'hanna@example.org', art: 'Hauptbetreuer', stand: { text: 'aktiv', farbe: 'gruen' }, gilt: '', selbst: true, sperrbar: false },
+  { id: 'weitere-1', name: 'Wim', email: 'wim@example.org', art: 'Weitere Betreuer-Person', stand: { text: 'aktiv', farbe: 'gruen' }, gilt: 'bis 31.12.2026', selbst: false, sperrbar: true },
+  { id: 'weitere-2', name: 'Willa', email: 'willa@example.org', art: 'Weitere Betreuer-Person', stand: { text: 'gesperrt', farbe: 'rot' }, gilt: 'unbefristet', selbst: false, sperrbar: false },
+];
+
 const BETREUUNG = {
   titel: 'Betreuung',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betriebs-Admin',
+  betreuerPersonen: {
+    hinweis: { art: 'ok', text: 'Die Person ist gesperrt.' },
+    personen: BETREUER_PERSONEN,
+    vertretung: {
+      hinweis: { art: 'ok', text: 'Die Vertretung ist erteilt.' },
+      aktive: [{ id: 7, name: 'Wim', gilt: 'bis 10.01.2027' }],
+      kandidaten: [{ wert: 'haupt-1', text: 'Hanna' }],
+      hoechsterTag: '2027-01-14',
+      hoechstensTage: 30,
+    },
+  },
   betreuerZugriff: {
     aendern: true,
     hinweis: { art: 'ok', text: 'Gespeichert. Der Betreuer sieht das Modul ab sofort so.' },
@@ -656,6 +675,46 @@ const MODUL_ANHANG = {
 const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'agenten.eta': AGENTEN_KUNDE,
   'agent-detail.eta': AGENT_DETAIL,
+  'verwaltung-system-betriebs-admins.eta': {
+    titel: 'Betriebs-Admins',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/betriebs-admins',
+    frisch: true,
+    einladen: true,
+    konten: [
+      {
+        id: 'konto-3',
+        name: 'Lena',
+        email: 'lena@example.org',
+        rolle: 'Betriebs-Admin',
+        stand: { text: 'aktiv', farbe: 'gruen', hinweis: undefined },
+        faktor: 'Authenticator-App',
+        angelegt: 'vor 3 Wochen',
+        zuletzt: 'gestern',
+        selbst: false,
+        bearbeiten: undefined,
+      },
+    ],
+  },
+  'verwaltung-system-rollen.eta': {
+    titel: 'Rollen',
+    nav: navBeispiel('verwaltung'),
+    rollen: [{ id: 3, name: 'Vertrieb', rechte: 2, module: 1 }],
+    grundrollen: [
+      { wert: 'grundrolle:betriebs_admin', name: 'Betriebs-Admin' },
+      { wert: 'grundrolle:betrieb_mitarbeiter', name: 'Mitarbeiter' },
+    ],
+  },
+  'verwaltung-system-rolle.eta': {
+    titel: 'Rolle bearbeiten',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/rollen/3',
+    rolle: { id: 3, name: 'Vertrieb' },
+    aenderbar: true,
+    meldung: 'Die Rolle enthält ein Recht, das Sie selbst nicht haben. Es wurde nichts gespeichert.',
+    kern: [{ wert: 'einladen', name: 'Mitarbeiter einladen', gewaehlt: true }],
+    module: [{ kennung: 'akquise', name: 'Akquise', gewaehlt: true, rechte: [{ wert: 'akquise.lesen', name: 'Lesen', gewaehlt: false }] }],
+  },
   'benutzer.eta': BENUTZER,
   'benutzer-bearbeiten.eta': BENUTZER_BEARBEITEN,
   'benutzer-bestaetigen.eta': {
@@ -706,6 +765,15 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'konto.eta': KONTO,
   'verwaltung.eta': VERWALTUNG,
   'verwaltung-betrieb-betreuung.eta': BETREUUNG,
+  'verwaltung-system-betreuung.eta': {
+    titel: 'Betreuer-Personen',
+    nav: navBeispiel('verwaltung'),
+    personen: BETREUER_PERSONEN,
+    einladen: true,
+    hinweis: { art: 'ok', text: 'Die Einladung ist verschickt.' },
+    pfad: '/verwaltung/system/betreuung',
+    gueltigStunden: 3,
+  },
   'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
   'verwaltung-system-updates.eta': UPDATES_BETREUER,
   'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
@@ -1492,7 +1560,11 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
         'verwaltung-navigation.eta',
+        'verwaltung-system-betreuung.eta',
+        'verwaltung-system-betriebs-admins.eta',
         'verwaltung-system-erscheinungsbild.eta',
+        'verwaltung-system-rolle.eta',
+        'verwaltung-system-rollen.eta',
         'verwaltung-system-updates.eta',
         'verwaltung.eta',
         'zeitplan.eta',

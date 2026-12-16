@@ -44,8 +44,8 @@ describe.skipIf(!datenbankUrl)('Seite Benutzer mit echten Sitzungen je Rolle (ec
     pool = new pg.Pool({ connectionString: datenbankUrl });
     await aufraeumen();
     auth = erzeugeAuth({ databaseUrl: datenbankUrl ?? '', basisUrl: BASIS_URL, secret: 'test-geheimnis-mit-mehr-als-32-zeichen-laenge', pool });
-    app = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
-    einrichtung = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
+    app = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
+    einrichtung = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
     await app.ready();
 
     const rollen: Record<Name, Rolle> = { betreuer: 'betreuer', admin: 'betriebs_admin', mitarbeiter: 'betrieb_mitarbeiter' };

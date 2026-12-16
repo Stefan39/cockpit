@@ -25,7 +25,7 @@
  * **Frische Anmeldung:** jede dieser Aktionen verlangt eine Sitzung, die höchstens 15 Minuten alt ist. Wer eine fremde
  * Sitzung übernommen hat, hat sie meist nicht gerade erst mit Passwort und zweitem Faktor geöffnet.
  */
-import { hatRecht, istRolle, istVergebbareRolle, type Rolle, type VergebbareRolle, type Zugang } from './berechtigung.js';
+import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, type Rolle, type VergebbareRolle, type Zugang } from './berechtigung.js';
 
 export const BEARBEITEN_AKTIONEN = ['name', 'email', 'rolle', 'entfernen', 'zuruecksetzen'] as const;
 
@@ -54,7 +54,7 @@ export interface BearbeitenZiel {
 
 /** Steht der Handelnde über dem Ziel, und ist es nicht er selbst? */
 function darueber(akteur: Zugang, ziel: BearbeitenZiel): boolean {
-  const eigener = rang(akteur.rolle);
+  const eigener = rang(kontoRolle(akteur));
   const fremder = rang(ziel.rolle);
   return (
     akteur.benutzerId !== undefined &&
@@ -75,7 +75,7 @@ export function erlaubteAktionen(akteur: Zugang, ziel: BearbeitenZiel): readonly
 
 /** Die Rollen, die dieser Zugang diesem Konto geben darf: niedriger als die eigene, vergebbar, nicht die bisherige. */
 export function vergebbareRollenFuer(akteur: Zugang, ziel: BearbeitenZiel): readonly VergebbareRolle[] {
-  const eigener = rang(akteur.rolle);
+  const eigener = rang(kontoRolle(akteur));
   if (!erlaubteAktionen(akteur, ziel).includes('rolle') || eigener === undefined) {
     return [];
   }

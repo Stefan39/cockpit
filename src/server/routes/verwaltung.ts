@@ -2,19 +2,22 @@
  * Verwaltung (COPI-259, E5/E6): die Übersicht und die Unterseiten, die aus den Einstellungen hervorgegangen sind.
  *
  *   * `GET /verwaltung` — zwei Bereiche. **System** (Recht `erscheinungsbild_aendern` oder `update_beantragen`):
- *     Erscheinungsbild, Navigation, Dashboards, Module, Updates. **Betrieb und Daten** (Recht `benutzer_sehen` oder
- *     `betreuer_zugriff_freigeben`): Benutzer, Einladen, Betreuung.
+ *     Erscheinungsbild, Navigation, Dashboards, Rollen, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen` oder
+ *     `betreuer_zugriff_freigeben`): Benutzer, Einladen, Betreuung. Die Betreuung hat dort nur auf der Betreiber-Instanz etwas
+ *     (COPI-259, F1/F2); sonst hat sie unter System „Betriebs-Admins" (Recht `betriebs_admins_betreuen`).
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).
  *   * `GET /verwaltung/system/updates` — Versionen, Freigabemodus, Update-Antrag (wer im Bereich System etwas darf).
  *   * `GET /verwaltung/betrieb/betreuung` — der Betreuer-Zugriff auf Fachmodule (`betreuer_zugriff_freigeben` ändert, der
- *     Betreuer sieht den Stand).
+ *     der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz sieht und setzt sie).
  *
  * Die Rechte sind die der früheren Abschnitte der Einstellungen (E5); wer sie nicht hat, bekommt die neutrale 404. Das
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.
  */
 import type { FastifyInstance } from 'fastify';
-import { hatRecht, type Zugang } from '../../auth/berechtigung.js';
+import { hatRecht, ROLLE_BETREUER, type Zugang } from '../../auth/berechtigung.js';
 import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
+import { VERTRETUNG_HINWEISE } from '../../auth/admin-vertretung-ansicht.js';
+import { festerHinweis, SPERREN_HINWEISE } from '../../auth/betreuer-personen-ansicht.js';
 import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -43,12 +46,15 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/erscheinungsbild', 'Erscheinungsbild', 'stift', aenderer),
     ...eintrag('/verwaltung/system/navigation', 'Navigation', 'menue', aenderer),
     ...eintrag('/verwaltung/system/dashboards', 'Dashboards', 'haus', aenderer),
+    ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
     ...eintrag('/module', 'Module', 'module', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),
+    ...eintrag('/verwaltung/system/betreuung', 'Betreuer-Personen', 'schloss', zugang !== undefined && zugang.rolle === ROLLE_BETREUER && hatRecht(zugang, 'betriebs_admins_betreuen')),
+    ...eintrag('/verwaltung/system/betriebs-admins', 'Betriebs-Admins', 'personen', zugang !== undefined && hatRecht(zugang, 'betriebs_admins_betreuen')),
   ];
   const betrieb: VerwaltungEintrag[] = [
     ...eintrag('/benutzer', 'Benutzer', 'personen', darfBenutzer(zugang)),
-    ...eintrag('/einladung', 'Einladen', 'person', zugang !== undefined && hatRecht(zugang, 'einladen')),
+    ...eintrag('/einladung', 'Einladen', 'person', darfBenutzer(zugang) && zugang !== undefined && hatRecht(zugang, 'einladen')),
     ...eintrag('/verwaltung/betrieb/betreuung', 'Betreuung', 'schloss', darfBetreuung(zugang)),
   ];
   return [
@@ -91,9 +97,10 @@ export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: 
     return reply;
   });
 
-  app.get<{ Querystring: { zugriff?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
+  app.get<{ Querystring: { zugriff?: unknown; person?: unknown; vertretung?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
     const zugang = await zugangVon(request);
-    if (!(await betreuungSenden(app, reply, zugang, abhaengigkeiten, zugriffHinweis(request.query.zugriff)))) {
+    const hinweise = { zugriff: zugriffHinweis(request.query.zugriff), person: festerHinweis(SPERREN_HINWEISE, request.query.person), vertretung: festerHinweis(VERTRETUNG_HINWEISE, request.query.vertretung) };
+    if (!(await betreuungSenden(app, reply, zugang, abhaengigkeiten, hinweise))) {
       return nichtGefunden(app, reply);
     }
     return reply;

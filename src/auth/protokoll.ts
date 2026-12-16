@@ -77,6 +77,16 @@ export const PROTOKOLL_ARTEN = [
   'betreuer_zugriff_geaendert',
   // COPI-141, Migration 0050: der Betreuer schaltet den Freigabemodus für Updates um.
   'update_freigabemodus_geaendert',
+  // COPI-259, Migration 0065: eine eigene Rolle (Rechte-Bündel) angelegt, geändert oder gelöscht, einem Konto gegeben oder entzogen.
+  'eigene_rolle_geaendert',
+  'eigene_rolle_vergeben',
+  'eigene_rolle_entzogen',
+  // COPI-259, Migration 0066: ein weiterer Betreuer eingeladen oder gesperrt.
+  'betreuer_eingeladen',
+  'betreuer_gesperrt',
+  // COPI-259, Migration 0067: eine Admin-Vertretung auf Zeit erteilt oder vorzeitig beendet.
+  'admin_vertretung_erteilt',
+  'admin_vertretung_beendet',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -123,6 +133,10 @@ const EINZELHEITEN_SCHLUESSEL = [
   'betreuer_zugriff_id',
   // Freigabemodus (COPI-141): die Nummer der Zeile, Bereich und Modus stehen unveränderlich in ihr; dazu `von`/`an`.
   'update_freigabemodus_id',
+  // Eigene Rollen (COPI-259): die Nummer der Rolle. Name, Rechte und Module stehen unveränderlich in ihrem Stand.
+  'rolle_id',
+  // Weitere Betreuer (COPI-259): bis wann die Einladung eine Person zulässt, als Zahl (Epoch-Sekunden).
+  'bis',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];

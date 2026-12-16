@@ -20,6 +20,7 @@ Für den Betriebs-Admin einer Instanz.
 ## Freigabe für die Betreuung
 
 - [Betreuer-Zugriff auf Fachmodule](betreuer-zugriff.md)
+- [Vertretung auf Zeit](vertretung.md)
 
 ## Navigation
 

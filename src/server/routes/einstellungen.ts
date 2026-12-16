@@ -1,6 +1,10 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, istRolle, ROLLE_BETREUER, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, istRolle, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { vertretungenAktivLesen } from '../../auth/admin-vertretung.js';
+import { vertretungAnsicht } from '../../auth/admin-vertretung-ansicht.js';
+import { personenZeilen, type Hinweis } from '../../auth/betreuer-personen-ansicht.js';
+import { betreuerPersonenLesen } from '../../auth/betreuer-personen.js';
 import { BETREUER_ZUGRIFF_STANDARD, BETREUER_ZUGRIFF_STUFEN, BETREUER_ZUGRIFF_TEXT, betreuerZugriffeLesen, type BetreuerZugriffStand } from '../../module/betreuer-zugriff.js';
 import { istBetriebsmodul } from '../../module/block.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
@@ -137,14 +141,17 @@ function zugriffHerkunft(stand: BetreuerZugriffStand, jetzt: Date): string {
   return `${wer}, ${zeitText(stand.am, jetzt)}`;
 }
 
-/** Wer die Seite Betreuung sieht: der Betriebs-Admin (ändert) und der Betreuer (liest) — Link und Seite fragen dasselbe. */
+/**
+ * Wer die Seite Betreuung sieht: wer `betreuer_zugriff_freigeben` hat — der Betriebs-Admin des Kunden und der Betreuer der
+ * Betreiber-Instanz (COPI-259, F1/F2). Der Betreuer eines Kunden sieht „Betrieb und Daten" nicht. Link und Seite fragen dasselbe.
+ */
 export function darfBetreuung(zugang: Zugang | undefined): zugang is Zugang {
-  return zugang !== undefined && (hatRecht(zugang, 'betreuer_zugriff_freigeben') || zugang.rolle === ROLLE_BETREUER);
+  return zugang !== undefined && hatRecht(zugang, 'betreuer_zugriff_freigeben');
 }
 
 /**
  * Der Abschnitt Betreuer-Zugriff (COPI-134): je aktives Fachmodul die Stufe, die der Kunde dem Betreuer freigegeben hat.
- * Der Betriebs-Admin (Recht `betreuer_zugriff_freigeben`) ändert sie, der Betreuer sieht nur den Stand — was er sehen
+ * Der Betriebs-Admin (Recht `betreuer_zugriff_freigeben`) ändert sie; der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz sieht und setzt sie — was er sehen
  * darf, entscheidet der Kunde. Für den Mitarbeiter und ohne Datenbank kein Abschnitt. Technische Module (`art: betrieb`)
  * stehen nicht darin: die sieht der Betreuer immer.
  */
@@ -315,19 +322,33 @@ export async function erscheinungsbildSenden(
   return true;
 }
 
+/**
+ * Die Personen der Betreuung (COPI-259, E4): der Hauptbetreuer und die weiteren Betreuer mit Stand; wer die Seite sieht, darf eine
+ * weitere Person sperren. Nur mit Datenbank.
+ */
+async function betreuerPersonenAbschnitt(zugang: Zugang | undefined, pool: pg.Pool | undefined, jetzt: Date, hinweise: { readonly person?: Hinweis | undefined; readonly vertretung?: Hinweis | undefined }) {
+  if (pool === undefined || !darfBetreuung(zugang)) {
+    return undefined;
+  }
+  const personen = await betreuerPersonenLesen(pool);
+  const vertretung = vertretungAnsicht(personen, await vertretungenAktivLesen(pool, jetzt), { jetzt, selbst: zugang.benutzerId, hinweis: hinweise.vertretung });
+  return { hinweis: hinweise.person, personen: personenZeilen(personen, jetzt, zugang.benutzerId), vertretung };
+}
+
 /** Verwaltung → Betrieb und Daten → Betreuung (COPI-134); `false`, wenn die Seite für dieses Konto nichts zeigt. */
 export async function betreuungSenden(
   app: FastifyInstance,
   reply: FastifyReply,
   zugang: Zugang | undefined,
   abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt'>,
-  hinweis: ZugriffHinweis | undefined,
+  hinweise: { readonly zugriff: ZugriffHinweis | undefined; readonly person?: Hinweis | undefined; readonly vertretung?: Hinweis | undefined },
 ): Promise<boolean> {
-  const betreuerZugriff = await betreuerZugriffAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweis);
+  const betreuerZugriff = await betreuerZugriffAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweise.zugriff);
   if (betreuerZugriff === undefined) {
     return false;
   }
-  await seiteSenden(app, reply, 'verwaltung-betrieb-betreuung.eta', { titel: 'Betreuung', nav: navigationFuerZugang('verwaltung', zugang, BETREUUNG_PFAD), ansicht: ansichtVon(zugang), betreuerZugriff }, 200);
+  const betreuerPersonen = await betreuerPersonenAbschnitt(zugang, abhaengigkeiten.pool, abhaengigkeiten.jetzt(), hinweise);
+  await seiteSenden(app, reply, 'verwaltung-betrieb-betreuung.eta', { titel: 'Betreuung', nav: navigationFuerZugang('verwaltung', zugang, BETREUUNG_PFAD), ansicht: ansichtVon(zugang), betreuerZugriff, betreuerPersonen }, 200);
   return true;
 }
 

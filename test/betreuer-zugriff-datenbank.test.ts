@@ -218,11 +218,10 @@ describe.skipIf(!datenbankUrl)('Betreuer-Zugriff auf Fachmodule (echte Datenbank
       expect(danach.html).toContain('Zuletzt geändert von Carla Admin');
     });
 
-    it('zeigt dem Betreuer den Stand, aber kein Formular, und weist sein Speichern ab', async () => {
-      const { html } = await seite('/verwaltung/betrieb/betreuung', BEN);
-      expect(html).toContain('Betreuer-Zugriff');
-      expect(html).toContain('Kein Zugriff');
-      expect(html).not.toContain('action="/einstellungen/betreuer-zugriff"');
+    it('zeigt dem Betreuer eines Kunden die Seite nicht (COPI-259, F1) und weist sein Speichern ab', async () => {
+      const betreuung = await seite('/verwaltung/betrieb/betreuung', BEN);
+      expect(betreuung.status).toBe(404);
+      expect(betreuung.html).not.toContain('Betreuer-Zugriff');
 
       expect((await senden('/einstellungen/betreuer-zugriff', { kennung: 'auswahl', stufe: 'entscheiden' }, BEN)).status).toBe(404);
       expect((await stufe('auswahl'))?.stufe).toBe('aus');

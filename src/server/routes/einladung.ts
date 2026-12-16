@@ -40,9 +40,9 @@ import { cookiesUebernehmen, htmlSenden } from '../../auth/antwort.js';
 import { mitBenutzerAnlage } from '../../auth/benutzer-anlage.js';
 import { MINDEST_PASSWORTLAENGE, type CockpitAuth } from '../../auth/konfiguration.js';
 import {
-  darfEinladen,
-  einladbareRollen,
   istVergebbareRolle,
+  ROLLE_ADMIN,
+  ROLLE_BETREUER,
   ROLLE_DEFAULT,
   ROLLEN_NAMEN,
   type VergebbareRolle,
@@ -51,22 +51,37 @@ import {
 } from '../../auth/berechtigung.js';
 import { EINLADUNG_GUELTIGKEIT_MS } from '../../auth/einladung-token.js';
 import { kontoAngelegtNotieren } from '../../auth/protokoll.js';
+import { unfertigesKontoEntfernen } from '../../auth/erststart-speicher.js';
+import { weitererBetreuerAnlegen } from '../../auth/betreuer-personen.js';
 import {
   einladungAnlegen,
   einladungEinloesen,
   einladungPruefen,
   emailNormalisieren,
   kontoVorhanden,
+  type EingeloesteEinladung,
   rolleSetzen,
 } from '../../auth/einladung-speicher.js';
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { adminEinladungBeschraenkt, AktiverAdminVorhandenFehler, einladbareRollenFuer, einladungHinfaellig } from '../../auth/betriebs-admin-einladung.js';
+import { betreuerNeuMailBauen } from '../../mail/betreuer-neu-mail.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
+import { vertretungAktionMelden } from '../../mail/vertretung-aktion.js';
+import { sicherheitsMailAnAdmins } from '../../mail/sicherheit-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { emailPlausibel, namePruefen, passwortFehler, text } from './formular.js';
 import { nichtGefunden } from './neutral.js';
 
 export const EINLADUNG_PFAD = '/einladung';
+
+/** Eine Betreuer-Einladung ohne Absender (nur ein Eingriff von Hand in die Datenbank erzeugt sie): sie wird nicht eingelöst. */
+class EinladungOhneAbsenderFehler extends Error {
+  constructor() {
+    super('Eine Betreuer-Einladung braucht den einladenden Hauptbetreuer.');
+    this.name = 'EinladungOhneAbsenderFehler';
+  }
+}
 
 const GUELTIG_STUNDEN = EINLADUNG_GUELTIGKEIT_MS / (60 * 60 * 1000);
 
@@ -82,6 +97,11 @@ export interface EinladungAbhaengigkeiten {
 export interface EinloesenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly auth: CockpitAuth;
+  /** Für die Sicherheitsmail „Neue Person in der Betreuung"; ohne Mailversand entfällt sie. */
+  readonly versand?: Mailversand;
+  readonly jetzt?: () => Date;
+  /** Auf der Betreiber-Instanz gilt die Einschränkung der Betriebs-Admin-Einladung nicht (F1N). */
+  readonly betreiberInstanz?: boolean;
 }
 
 interface EinladungFormular {
@@ -145,7 +165,7 @@ export function registriereEinladungRouten(
     reply: FastifyReply,
   ): Promise<FastifyReply | undefined> {
     const zugang = await zugangLesen(request);
-    if (einladbareRollen(zugang).length > 0) {
+    if ((await einladbareRollenFuer(pool, zugang)).length > 0) {
       return undefined;
     }
     // Bewusst ohne Kennung im Log: abgewiesen wird hier auch jeder
@@ -157,7 +177,7 @@ export function registriereEinladungRouten(
 
   app.get(EINLADUNG_PFAD, { preHandler: nurEinladende }, async (request, reply) => {
     const zugang = await zugangLesen(request);
-    const rollen = einladbareRollen(zugang);
+    const rollen = await einladbareRollenFuer(pool, zugang);
     if (rollen.length === 0) {
       return nichtGefunden(app, reply);
     }
@@ -172,7 +192,7 @@ export function registriereEinladungRouten(
       // die etwas verändert. Sie kostet eine Abfrage und schließt das Fenster
       // zwischen Haken und Handler (z. B. zwischenzeitlich entzogene Rolle).
       const zugang = await zugangLesen(request);
-      const rollen = einladbareRollen(zugang);
+      const rollen = await einladbareRollenFuer(pool, zugang);
       if (rollen.length === 0) {
         return nichtGefunden(app, reply);
       }
@@ -183,7 +203,7 @@ export function registriereEinladungRouten(
       // er kommt also nur von Hand.
       const gewuenscht = text(request.body.rolle);
       const rolle = gewuenscht === '' ? ROLLE_DEFAULT : gewuenscht;
-      if (!istVergebbareRolle(rolle) || !darfEinladen(zugang, rolle)) {
+      if (!istVergebbareRolle(rolle) || !rollen.includes(rolle)) {
         request.log.warn('Einladung: nicht erlaubte Rolle abgewiesen');
         return nichtGefunden(app, reply);
       }
@@ -208,7 +228,16 @@ export function registriereEinladungRouten(
         );
       }
 
-      const token = await einladungAnlegen(pool, email, zugang.benutzerId, rolle);
+      let token;
+      try {
+        token = await einladungAnlegen(pool, email, zugang.benutzerId, rolle, { ohneAktivenAdmin: rolle === ROLLE_ADMIN && adminEinladungBeschraenkt(zugang) });
+      } catch (fehler) {
+        if (fehler instanceof AktiverAdminVorhandenFehler) {
+          request.log.warn('Einladung: Betriebs-Admin bei aktivem Betriebs-Admin abgewiesen');
+          return nichtGefunden(app, reply);
+        }
+        throw fehler;
+      }
       try {
         // Der Klartext-Token existiert nur in dieser Variablen und in der
         // Mail — er wird weder gespeichert noch protokolliert.
@@ -239,6 +268,7 @@ export function registriereEinladungRouten(
           502,
         );
       }
+      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log }, zugang, 'einladung', ROLLEN_NAMEN[rolle]);
       return formularZeigen(reply, zugang, rollen, { erfolgFuer: email, erfolgRolle: rolle });
     },
   );
@@ -248,7 +278,37 @@ export function registriereEinladungEinloesenRoute(
   app: FastifyInstance,
   abhaengigkeiten: EinloesenAbhaengigkeiten,
 ): void {
-  const { pool, auth } = abhaengigkeiten;
+  const { pool, auth, versand } = abhaengigkeiten;
+  const jetzt = abhaengigkeiten.jetzt ?? (() => new Date());
+
+  /**
+   * Die Rolle der Einladung am neuen Konto, aus der Datenbank: nie ein Formularfeld. Ein weiterer Betreuer (COPI-259) bekommt
+   * Rolle, Art und Ablauf in einer Transaktion; danach bekommen alle Betriebs-Admins eine Sicherheitsmail.
+   */
+  /** Ein Konto, das die Betreuer-Rolle nicht bekam, bliebe als Mitarbeiter zurück (sieht Module): wie beim Erststart als gelöscht markiert. */
+  async function kontoZuruecknehmen(request: FastifyRequest, benutzerId: string): Promise<void> {
+    await unfertigesKontoEntfernen(pool, benutzerId).catch((rueckfehler: unknown) => {
+      request.log.error({ grund: rueckfehler instanceof Error ? rueckfehler.message : 'unbekannt' }, 'Einladung: Konto ohne Betreuerrolle konnte nicht zurückgenommen werden');
+    });
+  }
+
+  async function rolleVergeben(request: FastifyRequest, benutzerId: string, name: string, eingeloest: EingeloesteEinladung): Promise<void> {
+    if (eingeloest.rolle !== ROLLE_BETREUER) {
+      await rolleSetzen(pool, benutzerId, eingeloest.rolle);
+      return;
+    }
+    if (eingeloest.eingeladenVon === undefined) {
+      await kontoZuruecknehmen(request, benutzerId);
+      throw new EinladungOhneAbsenderFehler();
+    }
+    try {
+      await weitererBetreuerAnlegen(pool, benutzerId, { eingeladenVon: eingeloest.eingeladenVon, gueltigBis: eingeloest.gueltigBis });
+    } catch (fehler) {
+      await kontoZuruecknehmen(request, benutzerId);
+      throw fehler;
+    }
+    await sicherheitsMailAnAdmins(versand, pool, betreuerNeuMailBauen({ name, gueltigBis: eingeloest.gueltigBis }, jetzt()), request.log);
+  }
 
   async function einloesenFormular(
     reply: FastifyReply,
@@ -319,6 +379,15 @@ export function registriereEinladungEinloesenRoute(
         );
       }
 
+      // Die Betreuung darf einen Betriebs-Admin nur einladen, solange keiner aktiv ist (F1N): inzwischen ist einer da.
+      if (await einladungHinfaellig(pool, pruefung.id, abhaengigkeiten.betreiberInstanz === true)) {
+        return einloesenFormular(
+          reply,
+          { token, email: pruefung.email, name, fehler: 'Diese Einladung gilt nicht mehr: Es gibt inzwischen einen aktiven Betriebs-Admin. Es wurde nichts angelegt.' },
+          403,
+        );
+      }
+
       // Ab hier ist die Einladung unwiderruflich verbraucht. Maßgeblich ist
       // die Adresse aus der Datenbank, nie ein Formularfeld.
       const eingeloest = await einladungEinloesen(pool, pruefung.id);
@@ -334,9 +403,8 @@ export function registriereEinladungEinloesenRoute(
             returnHeaders: true,
           }),
         );
-        // Die Rolle der Einladung, aus der Datenbank: nie ein Formularfeld,
-        // und nie `betreuer` (die Einladung kennt sie nicht).
-        await rolleSetzen(pool, response.user.id, rolle);
+        // Die Rolle der Einladung, aus der Datenbank: nie ein Formularfeld. `betreuer` trägt nur eine Einladung des Hauptbetreuers.
+        await rolleVergeben(request, response.user.id, name, eingeloest);
         await kontoAngelegtNotieren(pool, request.log, {
           weg: 'einladung',
           kontoId: response.user.id,

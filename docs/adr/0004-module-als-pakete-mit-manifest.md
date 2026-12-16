@@ -51,7 +51,7 @@ nicht für fremde Quellen. Major-Versionen des Kerns und von Modulen werden nie 
 | Cockpit schreibt keine Fachtabellen | Der Kern schreibt keine Fachtabellen; ein Modul schreibt nur in sein eigenes Schema. |
 | Registry lebt in der Datenbank, Module wirken ohne Image-Wechsel | Gilt weiter für deklarative Module; Code-Module brauchen einen Image-Neubau durch den Installer. |
 | Updates nur durch den Admin-Agenten mit `cockpit-update` | Updates und Installationen führt der offene Installer aus; der Admin-Agent nutzt ihn. Das Cockpit selbst lädt und führt weiterhin keinen Code nach. |
-| Fachmodul-Freigabe per Server-Kommando auf der Betreiber-Instanz | Entfällt: der Betreiber hat dort beide Rollen (Betreuer und Betriebs-Admin). |
+| Fachmodul-Freigabe per Server-Kommando auf der Betreiber-Instanz | Entfällt: der Betreiber hat dort beide Rollen (Betreuer und Betriebs-Admin). **Umgesetzt (COPI-259):** `COCKPIT_BETREIBER_INSTANZ=ja`, Befehl entfernt. |
 
 Unverändert: kein Docker-Socket und kein SSH im Cockpit; nie löschen; Domain bei Anlage fest; Erststart-Token; Gästeinhalte
 escapen; Betreuer nicht durch den Kunden vergebbar; Rohbefunde nur über den Koordinator an den Kunden; zweiter Faktor

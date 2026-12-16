@@ -1,0 +1,5 @@
+<%/* Der Knopf „Ansehen als“ (COPI-259, E6): ein POST-Formular an `/vorschau`. Angaben: `ziel` (`grundrolle:<rolle>` oder `eigene:<nummer>`), `name` (Rolle, für Screenreader). */%>
+<form method="post" action="/vorschau" class="inline">
+  <input type="hidden" name="ziel" value="<%= it.ziel %>" />
+  <button type="submit" class="knopf knopf-sekundaer">Ansehen als<span class="sr-only"> <%= it.name %></span></button>
+</form>
