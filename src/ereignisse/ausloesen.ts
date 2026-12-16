@@ -24,7 +24,7 @@ export interface NeuesEreignis {
 export interface AusloeseOptionen {
   /** Ob Mail-Zustellungen angelegt werden (Standard: ja). Ohne Mailversand (kein SMTP) `false`: dann wird nur gespeichert. */
   readonly mail?: boolean;
-  readonly log?: { error(objekt: { grund: string }, nachricht: string): void };
+  readonly log?: { error(objekt: { grund: string }, nachricht: string): void; warn?(objekt: { schluessel: string; grund: string }, nachricht: string): void };
 }
 
 const DATEN_SCHLUESSEL = /^[a-z][a-z0-9_]{0,30}$/;
@@ -66,10 +66,15 @@ async function speichern(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis
   return zeile === undefined ? undefined : Number(zeile.id);
 }
 
+const SCHLUESSEL_FORM = /^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}$/;
+
 export async function ereignisAusloesen(db: Abfrager, ereignis: NeuesEreignis, katalog: readonly EreignisArt[], optionen: AusloeseOptionen = {}): Promise<number | undefined> {
   const art = katalog.find((kandidat) => kandidat.schluessel === ereignis.schluessel);
   const daten = ereignis.daten ?? {};
-  if (art === undefined || !datenGueltig(daten) || (ereignis.betrifft !== undefined && !istKennung(ereignis.betrifft))) {
+  const abgelehnt = art === undefined ? 'schluessel-unbekannt' : !datenGueltig(daten) ? 'daten-ungueltig' : ereignis.betrifft !== undefined && !istKennung(ereignis.betrifft) ? 'betrifft-ungueltig' : undefined;
+  if (art === undefined || abgelehnt !== undefined) {
+    // Nur Schlüssel (wenn er wie einer aussieht) und Grundcode: weder Daten noch Konto, sie könnten fremd sein.
+    optionen.log?.warn?.({ schluessel: SCHLUESSEL_FORM.test(ereignis.schluessel) ? ereignis.schluessel : 'ungueltig', grund: abgelehnt ?? 'unbekannt' }, 'Ereignis abgelehnt');
     return undefined;
   }
   try {

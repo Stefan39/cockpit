@@ -6,12 +6,12 @@
  */
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rechteBerechnen, type Zugang } from '../src/auth/berechtigung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { ereignisAusloesen } from '../src/ereignisse/ausloesen.js';
 import { KERN_KATALOG } from '../src/ereignisse/kern-ereignisse.js';
-import { freigabenZaehlen, freigabeOffenMelden, kernEreignisMelden, updateVerfuegbarMelden, type MeldeUmgebung } from '../src/ereignisse/melden.js';
+import { freigabenZaehlen, freigabeOffenMelden, kernEreignisMelden, updateVerfuegbarMelden, zustellungenAbwarten, type MeldeUmgebung } from '../src/ereignisse/melden.js';
 import { offeneZustellungenLesen } from '../src/ereignisse/speicher.js';
 import { MAIL_VERSUCHE_HOECHSTENS, mailZustellen } from '../src/ereignisse/zustellen.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
@@ -124,8 +124,28 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
   });
 
   describe('Zustellung per Mail', () => {
+    it('wartet nicht auf einen hängenden Mailserver, und ein Fehler der Zustellung wird nie geworfen, nur gemeldet', async () => {
+      let freigeben: (() => void) | undefined;
+      const haengend: Mailversand = { senden: () => new Promise<void>((fertig) => (freigeben = fertig)) };
+      const start = Date.now();
+      const id = await kernEreignisMelden({ ...umgebung(), versand: haengend }, { schluessel: 'kern.anmeldung-neu', betrifft: anna.id });
+      expect(id).toBeDefined();
+      expect(Date.now() - start).toBeLessThan(2000);
+      expect(await zeilen('SELECT zustand FROM cockpit.ereignis_zustellung')).toEqual([{ zustand: 'offen' }]);
+      await vi.waitFor(() => expect(freigeben).toBeDefined());
+      freigeben?.();
+      await zustellungenAbwarten();
+
+      const fehler: string[] = [];
+      const kaputt = { query: (...argumente: Parameters<pg.Pool['query']>) => (String(argumente[0]).includes('FROM cockpit.ereignis_zustellung z') ? Promise.reject(new Error('Datenbank weg')) : (pool.query as (...a: unknown[]) => Promise<unknown>)(...argumente)) } as unknown as pg.Pool;
+      await expect(kernEreignisMelden({ pool: kaputt, versand, jetzt: JETZT, log: { error: (objekt) => fehler.push(objekt.grund) } }, { schluessel: 'kern.anmeldung-neu', betrifft: anna.id })).resolves.toBeDefined();
+      await zustellungenAbwarten();
+      expect(fehler).toEqual(['Datenbank weg']);
+    });
+
     it('stellt sofort zu, schreibt den Text aus den Daten und hält „zugestellt“ fest', async () => {
       await kernEreignisMelden(umgebung(), { schluessel: 'kern.faktor-geaendert', betrifft: anna.id, daten: { art: 'ersatzcodes_erneuert' } });
+      await zustellungenAbwarten();
       expect(gesendet).toHaveLength(1);
       expect(gesendet[0]?.an).toBe('anna@example.org');
       expect(gesendet[0]?.betreff).toBe('Neue Ersatzcodes für Ihren Cockpit-Zugang');
@@ -137,6 +157,7 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       ausfall = true;
       const id = await kernEreignisMelden(umgebung(), { schluessel: 'kern.anmeldung-neu', betrifft: anna.id });
       expect(id).toBeDefined();
+      await zustellungenAbwarten();
       const z = await zeilen<{ zustand: string; versuche: number; letzter_fehler: string; naechster_versuch_am: Date }>('SELECT zustand, versuche, letzter_fehler, naechster_versuch_am FROM cockpit.ereignis_zustellung');
       expect(z[0]).toMatchObject({ zustand: 'offen', versuche: 1, letzter_fehler: 'versand-fehler' });
       expect(z[0]?.naechster_versuch_am.getTime()).toBe(JETZT.getTime() + 5 * 60_000);
@@ -146,6 +167,7 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
     it('vermerkt nach dem letzten erlaubten Versuch „fehlgeschlagen“ und stellt nicht mehr zu', async () => {
       ausfall = true;
       const id = (await kernEreignisMelden(umgebung(), { schluessel: 'kern.anmeldung-neu', betrifft: anna.id })) ?? 0;
+      await zustellungenAbwarten();
       for (let versuch = 1; versuch < MAIL_VERSUCHE_HOECHSTENS; versuch++) {
         for (const zustellung of await offeneZustellungenLesen(pool, id, 'mail')) {
           await mailZustellen({ pool, versand, jetzt: JETZT, log: LOG }, zustellung);
@@ -181,9 +203,24 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       expect(await anzahl('kern.anmeldung-neu')).toBe(1);
       await app.inject({ method: 'GET', url: '/', headers: { cookie } });
       await app.inject({ method: 'GET', url: '/sicherheit', headers: { cookie } });
+      await zustellungenAbwarten();
       expect(await anzahl('kern.anmeldung-neu')).toBe(1);
       expect((await zeilen<{ betrifft: string }>('SELECT betrifft FROM cockpit.ereignis'))[0]?.betrifft).toBe(anna.id);
       expect(gesendet.filter((m) => m.betreff === 'Neue Anmeldung in Ihrem Cockpit-Zugang').map((m) => m.an)).toEqual(['anna@example.org']);
+    });
+
+    it('löst anmeldung-neu auch bei einer Anmeldung nur mit Passwort aus (Konto ohne zweiten Faktor), und beim ersten Faktor faktor-geaendert', async () => {
+      const ohne = await kontoEinrichten(app, auth, { email: 'ohne@example.org', passwort: PASSWORT, name: 'Ohne', mitZweitemFaktor: false });
+      const schritt = await app.inject({ method: 'POST', url: '/anmelden', headers: FORMULAR_KOPF, payload: formular({ email: 'ohne@example.org', passwort: PASSWORT }) });
+      expect(schritt.statusCode).toBe(303);
+      await zustellungenAbwarten();
+      expect(await zeilen('SELECT schluessel, betrifft FROM cockpit.ereignis')).toEqual([{ schluessel: 'kern.anmeldung-neu', betrifft: ohne.id }]);
+      expect(gesendet.map((m) => m.an)).toEqual(['ohne@example.org']);
+
+      await kontoEinrichten(app, auth, { email: 'neu@example.org', passwort: PASSWORT, name: 'Neu', mitZweitemFaktor: true });
+      await zustellungenAbwarten();
+      expect(await zeilen(`SELECT daten FROM cockpit.ereignis WHERE schluessel = 'kern.faktor-geaendert'`)).toEqual([{ daten: { art: 'totp_hinzugefuegt' } }]);
+      expect(gesendet.map((m) => m.betreff)).toContain('Authenticator-App für Ihren Cockpit-Zugang eingerichtet');
     });
 
     it('löst bei falschem Code keine Anmeldung aus', async () => {

@@ -512,6 +512,7 @@ export function registriereAnmeldenRouten(
           akteur: kontoId,
           einzelheiten: { schritt: 'passwort' },
         });
+        await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log }, { schluessel: 'kern.anmeldung-neu', betrifft: kontoId });
         return reply.redirect(ZWEI_FAKTOR_PFAD, 303);
       }
 

@@ -474,11 +474,11 @@ export function buildApp(
     registriereAuthEndpunkte(app, auth);
     if (pool) {
       const { versand, basisUrl } = abhaengigkeiten;
-      registriereZweiFaktorRouten(app, { auth, pool, passkeyAngeboten: basisUrl !== undefined });
+      registriereZweiFaktorRouten(app, { auth, pool, passkeyAngeboten: basisUrl !== undefined, ...(versand ? { versand } : {}) });
       // Der Passkey braucht die feste Basis-URL (rpID und Herkunft, ADR 13.3): ohne sie
       // keine Route, lieber keine als eine mit geratener Herkunft.
       if (basisUrl !== undefined) {
-        registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt });
+        registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt, ...(versand ? { versand } : {}) });
       }
       registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.

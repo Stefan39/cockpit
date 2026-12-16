@@ -48,6 +48,21 @@ describe('Kern-Ereignisse', () => {
     expect(db.query).not.toHaveBeenCalled();
   });
 
+  it('nennt eine Ablehnung im Log nur mit Schlüssel und Grundcode, nie mit Werten', async () => {
+    const log = { error: vi.fn(), warn: vi.fn() };
+    const db = { query: vi.fn() } as never;
+    await ereignisAusloesen(db, { schluessel: 'kern.faktor-geaendert', betrifft: 'a', daten: { art: 'Geheimer Satz' } }, KERN_KATALOG, { log });
+    await ereignisAusloesen(db, { schluessel: 'gibt.es-nicht' }, KERN_KATALOG, { log });
+    await ereignisAusloesen(db, { schluessel: 'Unsinn mit Leerzeichen.x' as never }, KERN_KATALOG, { log });
+    await ereignisAusloesen(db, { schluessel: 'kern.anmeldung-neu', betrifft: 'max@example.org' }, KERN_KATALOG, { log });
+    expect(log.warn.mock.calls).toEqual([
+      [{ schluessel: 'kern.faktor-geaendert', grund: 'daten-ungueltig' }, 'Ereignis abgelehnt'],
+      [{ schluessel: 'gibt.es-nicht', grund: 'schluessel-unbekannt' }, 'Ereignis abgelehnt'],
+      [{ schluessel: 'ungueltig', grund: 'schluessel-unbekannt' }, 'Ereignis abgelehnt'],
+      [{ schluessel: 'kern.anmeldung-neu', grund: 'betrifft-ungueltig' }, 'Ereignis abgelehnt'],
+    ]);
+  });
+
   it('wirft auch bei einem Fehler der Datenbank nicht und nennt ihn im Log', async () => {
     const log = { error: vi.fn() };
     const db = { query: vi.fn(() => Promise.reject(new Error('Verbindung weg'))) };

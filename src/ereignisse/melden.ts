@@ -27,11 +27,27 @@ export interface MeldeUmgebung {
   readonly log: MeldeLog;
 }
 
-/** Löst ein Kern-Ereignis aus und stellt seine Mails zu. Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde. */
+/** Die gerade laufenden Zustellungen: nur damit Tests und das geordnete Beenden auf sie warten können. */
+const laufend = new Set<Promise<void>>();
+
+/** Wartet, bis alle gestarteten Zustellungen durch sind (Tests, Herunterfahren). */
+export async function zustellungenAbwarten(): Promise<void> {
+  await Promise.all([...laufend]);
+}
+
+/**
+ * Löst ein Kern-Ereignis aus und startet die Zustellung seiner Mails, **ohne auf sie zu warten**: ein langsamer oder hängender
+ * Mailserver darf die Anfrage nicht aufhalten. Scheitert sie, bleibt die Zeile `offen` und das Log nennt es; ein Fehler wird nie
+ * geworfen. Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde.
+ */
 export async function kernEreignisMelden(umgebung: MeldeUmgebung, ereignis: NeuesEreignis): Promise<number | undefined> {
   const id = await ereignisAusloesen(umgebung.pool, ereignis, KERN_KATALOG, { mail: umgebung.versand !== undefined, log: umgebung.log });
   if (id !== undefined && umgebung.versand !== undefined) {
-    await ereignisMailsZustellen({ pool: umgebung.pool, versand: umgebung.versand, jetzt: umgebung.jetzt, log: umgebung.log }, id);
+    const zustellung = ereignisMailsZustellen({ pool: umgebung.pool, versand: umgebung.versand, jetzt: umgebung.jetzt, log: umgebung.log }, id).catch((fehler: unknown) => {
+      umgebung.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Ereignis: Zustellung abgebrochen');
+    });
+    laufend.add(zustellung);
+    void zustellung.finally(() => laufend.delete(zustellung));
   }
   return id;
 }

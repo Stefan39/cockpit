@@ -16,6 +16,7 @@ import { LEASE_MS } from '../src/pipeline/queue.js';
 import { repoConfigPruefen, repoConfigSpeichern } from '../src/pipeline/repo-config.js';
 import { SIGNATUR_KOPF, signaturKopfzeilen, ZEITPUNKT_KOPF } from '../src/pipeline/signatur.js';
 import { buildApp } from '../src/server/app.js';
+import { ereignisseAbraeumen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -196,6 +197,23 @@ describe.skipIf(!datenbankUrl)('Pipeline-API (echte Datenbank)', () => {
 
       expect(await runner('heartbeat', { runner: 'anderer', job_id: id })).toMatchObject({ status: 409, json: { fehler: 'lease_verloren' } });
       expect(await runner('complete', { runner: 'anderer', job_id: id, ergebnis: 'done' })).toMatchObject({ status: 409, json: { fehler: 'lease_verloren' } });
+    });
+
+    it('löst freigabe-offen nur aus, wenn eine Anfrage die Zahl offener Freigaben erhöht', async () => {
+      await ereignisseAbraeumen(pool);
+      const ersterJob = await jobAnlegen('COPI-1');
+      const zweiterJob = await jobAnlegen('COPI-2');
+      const anfrage = (job: string, eventId: string) => runner('event', { runner: 'mini-pc', job_id: job, event_id: eventId, type: 'merge.approval_requested', data: { pr: 1 } });
+      const meldungen = async (): Promise<unknown[]> => (await pool.query('SELECT daten FROM cockpit.ereignis WHERE schluessel = $1 ORDER BY id', ['kern.freigabe-offen'])).rows.map((zeile) => zeile.daten);
+
+      await runner('event', { runner: 'mini-pc', job_id: ersterJob, event_id: EVENT_ID, type: 'review.clean', data: {} });
+      expect(await meldungen()).toEqual([]);
+      await anfrage(ersterJob, '11111111-1111-4111-8111-111111111111');
+      expect(await meldungen()).toEqual([{ anzahl: 1 }]);
+      await anfrage(ersterJob, '22222222-2222-4222-8222-222222222222');
+      expect(await meldungen()).toHaveLength(1);
+      await anfrage(zweiterJob, '33333333-3333-4333-8333-333333333333');
+      expect(await meldungen()).toEqual([{ anzahl: 1 }, { anzahl: 2 }]);
     });
 
     it('antwortet 404 für einen unbekannten Job', async () => {

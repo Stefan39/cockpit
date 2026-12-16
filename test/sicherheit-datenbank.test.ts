@@ -15,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { FAKTOR_BESTAETIGT_COOKIE } from '../src/auth/faktor-bestaetigung.js';
 import type { Mailversand } from '../src/mail/versand.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { buildApp } from '../src/server/app.js';
 import { geheimnisAusUri } from '../src/server/routes/zwei-faktor.js';
 import {
@@ -69,6 +70,9 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     const adresse = email();
     const konto = await kontoEinrichten(app, auth, { email: adresse, passwort: PASSWORT, name: 'Stefan', mitZweitemFaktor: false });
     const { geraet, ersatzcodes } = await passkeyEinrichten(app, konto, PASSWORT, BASIS_URL);
+    // Die Mail zum ersten Faktor gehört zur Einrichtung, nicht zu dem, was der Test prüft.
+    await zustellungenAbwarten();
+    mails.length = 0;
     return { konto, adresse, imac: geraet, ersatzcodes };
   }
 
@@ -77,7 +81,10 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
   }
 
   function senden(cookie: string, url: string, felder: Record<string, string> = {}, kopf: Record<string, string> = HERKUNFT) {
-    return app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf, cookie }, payload: formular(felder) });
+    return app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf, cookie }, payload: formular(felder) }).then(async (antwort) => {
+      await zustellungenAbwarten();
+      return antwort;
+    });
   }
 
   /** Mit einem Code bestätigen; liefert den Cookie-Kopf samt Bestätigung. */
@@ -311,6 +318,8 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
   it('zeigt nach dem Entfernen der App neue Ersatzcodes, wenn sonst keine blieben (Konto, das mit der App begann)', async () => {
     const adresse = email();
     const konto = await kontoEinrichten(app, auth, { email: adresse, passwort: PASSWORT, name: 'App zuerst', mitZweitemFaktor: true });
+    await zustellungenAbwarten();
+    mails.length = 0;
     await pool.query(
       `INSERT INTO cockpit.passkey (id, benutzer_id, oeffentlicher_schluessel, zaehler, transports, name) VALUES ('daneben', $1, '\\x00', 0, '{}', 'iMac')`,
       [konto.id],
