@@ -42,8 +42,6 @@ import { nichtGefunden } from './neutral.js';
 /** Der Zweck der signierten Bestätigung: getrennt von Sperre, Freigabe, Entscheidung und Download. */
 const ERFASSUNG_ZWECK = 'erfassung';
 
-const ABGELAUFEN = 'abgelaufen';
-
 const HINWEISE = {
   abgelaufen: 'Die Seite war zu lange geöffnet. Es wurde nichts gespeichert; bitte noch einmal absenden.',
   abgelehnt: 'Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.',
@@ -81,6 +79,8 @@ interface Abgelehnt {
   readonly eingabe: Readonly<Record<string, string>>;
   readonly fehler: Readonly<Record<string, ErfassungFehler>>;
   readonly unbekannt: boolean;
+  /** Ein Hinweis statt des aus `fehler`/`unbekannt` abgeleiteten (abgelaufene Bestätigung). */
+  readonly hinweis?: string;
 }
 
 export interface ErfassungEintrag {
@@ -117,7 +117,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
   }
 
   /** Das Formular, mit `abgelehnt` als `422` mit Hinweisen und erhaltener Eingabe. */
-  async function formularSenden(request: FastifyRequest<{ Querystring: { hinweis?: unknown } }>, reply: FastifyReply, ziel: ModulZiel, konto: string, abgelehnt?: Abgelehnt): Promise<FastifyReply> {
+  async function formularSenden(request: FastifyRequest, reply: FastifyReply, ziel: ModulZiel, konto: string, abgelehnt?: Abgelehnt): Promise<FastifyReply> {
     const { zugang, modul } = ziel;
     const erfassen = modul.block.erfassen as ModulErfassen;
     const html = await app.render('modul-erfassen.eta', {
@@ -132,7 +132,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
       knopf: erfassen.knopf,
       abbrechen: modulPfad(modul.kennung),
       ...bestaetigung(konto, modul.kennung, ['erfassen']),
-      hinweis: abgelehnt === undefined ? (request.query.hinweis === ABGELAUFEN ? HINWEISE.abgelaufen : undefined) : abgelehnt.unbekannt ? HINWEISE.unbekannt : HINWEISE.abgelehnt,
+      hinweis: abgelehnt === undefined ? undefined : (abgelehnt.hinweis ?? (abgelehnt.unbekannt ? HINWEISE.unbekannt : HINWEISE.abgelehnt)),
       felder: erfassen.felder.map((feld) => {
         const hoechstens = feld.typ === 'auswahl' ? undefined : ERFASSUNG_HOECHSTENS[feld.typ];
         const fehler = abgelehnt?.fehler[feld.name];
@@ -188,7 +188,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
     return erlaubt ? gefunden : undefined;
   }
 
-  app.get<{ Params: { kennung: string }; Querystring: { hinweis?: unknown } }>('/module/:kennung/erfassen', async (request, reply) => {
+  app.get<{ Params: { kennung: string } }>('/module/:kennung/erfassen', async (request, reply) => {
     const gefunden = await zielMitErfassen(request, reply);
     if (gefunden === undefined) {
       return reply;
@@ -200,20 +200,20 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
     return formularSenden(request, reply, ziel, konto);
   });
 
-  app.post<{ Params: { kennung: string }; Querystring: { hinweis?: unknown }; Body: Record<string, unknown> | undefined }>('/module/:kennung/erfassen', async (request, reply) => {
+  app.post<{ Params: { kennung: string }; Body: Record<string, unknown> | undefined }>('/module/:kennung/erfassen', async (request, reply) => {
     const gefunden = await schreibendesZiel(request, reply, 'Erfassung', (modul) => modul.block.erfassen?.recht, erfassenPfad);
     if (gefunden === undefined) {
       return reply;
     }
     const { ziel, konto } = gefunden;
     const { modul } = ziel;
-    const formular = erfassenPfad(modul.kennung);
     const rumpf = request.body ?? {};
-    if (!bestaetigungPruefen(schluessel, rumpf, ERFASSUNG_ZWECK, [konto, modul.kennung, 'erfassen'], jetzt())) {
-      request.log.warn('Erfassung: Bestätigung ungültig oder abgelaufen');
-      return reply.redirect(`${formular}?hinweis=${ABGELAUFEN}`, 303);
-    }
     const geprueft = erfassungPruefen(modul.block.erfassen as ModulErfassen, rumpf);
+    if (!bestaetigungPruefen(schluessel, rumpf, ERFASSUNG_ZWECK, [konto, modul.kennung, 'erfassen'], jetzt())) {
+      // Herkunft und Rechte sind geprüft: die Eingabe bleibt erhalten (bis zu 10.000 Zeichen), mit frischer Bestätigung.
+      request.log.warn('Erfassung: Bestätigung ungültig oder abgelaufen');
+      return formularSenden(request, reply, ziel, konto, { eingabe: geprueft.eingabe, fehler: {}, unbekannt: false, hinweis: HINWEISE.abgelaufen });
+    }
     if (!geprueft.ok) {
       // Nur die Namen der Felder ins Log, nie ihre Werte.
       request.log.warn({ felder: Object.keys(geprueft.fehler), unbekannt: geprueft.unbekannt }, 'Erfassung: abgelehnt');

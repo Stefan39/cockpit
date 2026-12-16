@@ -135,11 +135,11 @@ describe('erfassen.recht (E4)', () => {
 
 describe('erfassungPruefen (Review Focus 3)', () => {
   it('nimmt gültige Werte an: gekürzt, Zeilenumbrüche als \\n, nur deklarierte Felder', () => {
-    expect(erfassungPruefen(ABSCHNITT, GUELTIG)).toEqual({ ok: true, werte: { titel: 'Neue Idee', beschreibung: 'Zeile 1\nZeile 2', bereich: 'technik' } });
+    expect(erfassungPruefen(ABSCHNITT, GUELTIG)).toEqual({ ok: true, werte: { titel: 'Neue Idee', beschreibung: 'Zeile 1\nZeile 2', bereich: 'technik' }, eingabe: expect.any(Object) as object });
   });
 
   it('lässt ein leeres freiwilliges Feld weg', () => {
-    expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('beschreibung')]: '   ' })).toEqual({ ok: true, werte: { titel: 'Neue Idee', bereich: 'technik' } });
+    expect(erfassungPruefen(ABSCHNITT, { ...GUELTIG, [feld('beschreibung')]: '   ' })).toEqual({ ok: true, werte: { titel: 'Neue Idee', bereich: 'technik' }, eingabe: expect.any(Object) as object });
   });
 
   it('lehnt ein unbekanntes Feld ab, statt es still zu verwerfen', () => {

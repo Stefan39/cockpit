@@ -32,7 +32,7 @@ export const ERFASSUNG_NUMMER = /^[1-9][0-9]{0,15}$/;
 export type ErfassungFehler = 'fehlt' | 'zu_lang' | 'ungueltig';
 
 export type ErfassungPruefung =
-  | { readonly ok: true; readonly werte: Readonly<Record<string, string>> }
+  | { readonly ok: true; readonly werte: Readonly<Record<string, string>>; readonly eingabe: Readonly<Record<string, string>> }
   | {
       readonly ok: false;
       /** Je Feldname der Grund. */
@@ -86,7 +86,7 @@ export function erfassungPruefen(erfassen: ModulErfassen, rumpf: Readonly<Record
       werte[feld.name] = geprueft.wert;
     }
   }
-  return unbekannt || Object.keys(fehler).length > 0 ? { ok: false, fehler, unbekannt, eingabe } : { ok: true, werte };
+  return unbekannt || Object.keys(fehler).length > 0 ? { ok: false, fehler, unbekannt, eingabe } : { ok: true, werte, eingabe };
 }
 
 /** Eine offene Erfassung, wie Kasten und Agenten-API sie brauchen. */

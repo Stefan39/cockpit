@@ -11,11 +11,13 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
+import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import { erfassungUebernehmen } from '../src/module/erfassung.js';
 import { modulBlockAusText } from '../src/module/block.js';
 import { modulEinspielen, pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
-import { formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, wieImBetrieb } from './hilfen.js';
+import { darfVerwerfen } from '../src/server/routes/modul-erfassung.js';
+import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, wieImBetrieb } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -32,6 +34,7 @@ interface Person {
 const ANNA: Person = { id: 'konto-anna', name: 'Anna Albers', rolle: 'betrieb_mitarbeiter' };
 const CARL: Person = { id: 'konto-carl', name: 'Carl Clausen', rolle: 'betrieb_mitarbeiter' };
 const BEA: Person = { id: 'konto-bea', name: 'Bea Berger', rolle: 'betriebs_admin' };
+const BEN: Person = { id: 'konto-ben', name: 'Ben Betreuer', rolle: 'betreuer' };
 
 const BLOCK_ZEILEN = [
   'kennung: ideen',
@@ -58,6 +61,8 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
   let pool: pg.Pool;
   let app: FastifyInstance;
   let aktuell: Zugang;
+  /** Wie weit die Uhr der App vorgeht (abgelaufene Bestätigung). */
+  let versatz = 0;
 
   const als = (person: Person, zusatz: Partial<Zugang> = {}): void => {
     aktuell = { angemeldet: true, zweiterFaktorAktiv: true, benutzerId: person.id, rolle: person.rolle, ...zusatz };
@@ -110,16 +115,18 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       CREATE TABLE cockpit.erfassung_test_quelle (id text PRIMARY KEY, titel text NOT NULL, status text NOT NULL, aktualisiert_am timestamptz NOT NULL DEFAULT now());
       CREATE VIEW cockpit.v_modul_test_erfassung AS SELECT id, titel, status, aktualisiert_am FROM cockpit.erfassung_test_quelle;
     `);
-    app = buildApp({ nodeEnv: 'test' }, { pool, jetzt: () => new Date(), sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(aktuell) });
+    app = buildApp({ nodeEnv: 'test' }, { pool, jetzt: () => new Date(Date.now() + versatz), sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(aktuell) });
     await app.ready();
   });
 
   beforeEach(async () => {
+    versatz = 0;
     await kontenLoeschen(pool);
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DELETE FROM cockpit.erfassung_test_quelle');
     await pool.query(`INSERT INTO cockpit.erfassung_test_quelle (id, titel, status) VALUES ('erfassen', 'Zeile mit der ID erfassen', 'gruen'), ('1', 'Bestehende Idee', 'gelb')`);
-    for (const person of [ANNA, CARL, BEA]) {
+    for (const person of [ANNA, CARL, BEA, BEN]) {
       await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, $2, $3, true, $4)`, [person.id, person.name, `${person.id}@example.org`, person.rolle]);
     }
     const eingespielt = await modulEinspielen(pool, { rohtext: BLOCK, akteur: 'konsole' });
@@ -132,6 +139,7 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
   afterAll(async () => {
     await app.close();
     await kontenLoeschen(pool);
+    await betreuerZugriffeAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DROP VIEW IF EXISTS cockpit.v_modul_test_erfassung; DROP TABLE IF EXISTS cockpit.erfassung_test_quelle;');
     await pool.end();
@@ -217,19 +225,42 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       expect(await zeilen()).toEqual([]);
     });
 
-    it('mit ungültiger Bestätigung: 303 zurück mit Hinweis, nichts gespeichert', async () => {
-      const antwort = await senden(FORM, { ...GUELTIG, bis: '1', token: 'falsch' });
-
-      expect(antwort).toMatchObject({ status: 303, ort: `${FORM}?hinweis=abgelaufen` });
+    /** Abgelaufen oder ungültig: 422, die Eingabe bleibt maskiert erhalten, eine frische Bestätigung, nichts gespeichert. */
+    async function eingabeErhalten(antwort: { status: number; html: string }, marke: number): Promise<void> {
+      expect(antwort.status).toBe(422);
       expect(await zeilen()).toEqual([]);
-      expect((await holen(`${FORM}?hinweis=abgelaufen`)).html).toContain('Die Seite war zu lange geöffnet.');
+      expect(await protokollSeit(pool, marke)).toEqual([]);
+      expect(antwort.html).toContain('Die Seite war zu lange geöffnet. Es wurde nichts gespeichert');
+      expect(antwort.html).toContain('value="Wissensbasis &lt;script&gt;alert(1)&lt;/script&gt;"');
+      expect(antwort.html).not.toContain('<script>alert(1)');
+      expect(antwort.html).toContain('Erste Zeile\nZweite</textarea>');
+      expect(antwort.html).toContain('<option value="technik" selected');
+      expect(antwort.html).not.toContain('class="feld-fehler"');
+      const frisch = versteckte(antwort.html, FORM);
+      expect(Object.keys(frisch).sort()).toEqual(['bis', 'token']);
+      expect((await senden(FORM, { ...frisch, ...GUELTIG })).status).toBe(303);
+      expect(await zeilen()).toHaveLength(1);
+    }
+
+    it('mit abgelaufener Bestätigung: 422 mit erhaltener Eingabe, nichts gespeichert; neu abgesendet gespeichert', async () => {
+      const felder = versteckte((await holen(FORM)).html, FORM);
+      versatz = BESTAETIGUNG_GUELTIG_MS + 60_000;
+      const marke = await protokollMarke(pool);
+
+      await eingabeErhalten(await senden(FORM, { ...felder, ...GUELTIG }), marke);
+    });
+
+    it('mit gefälschter Bestätigung: 422 mit erhaltener Eingabe, nichts gespeichert', async () => {
+      const marke = await protokollMarke(pool);
+
+      await eingabeErhalten(await senden(FORM, { ...GUELTIG, bis: '1', token: 'falsch' }), marke);
     });
 
     it('eine Bestätigung gilt nur für das Konto, für das sie ausgestellt wurde', async () => {
       const felder = versteckte((await holen(FORM)).html, FORM);
       als(CARL);
 
-      expect(await senden(FORM, { ...felder, ...GUELTIG })).toMatchObject({ status: 303, ort: `${FORM}?hinweis=abgelaufen` });
+      expect((await senden(FORM, { ...felder, ...GUELTIG })).status).toBe(422);
       expect(await zeilen()).toEqual([]);
     });
 
@@ -306,6 +337,91 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       expect((await senden(`/module/ideen/erfassungen/${id}/verwerfen`, felder)).status).toBe(303);
       expect(await protokollSeit(pool, marke)).toEqual([]);
       expect((await senden('/module/ideen/erfassungen/abc/verwerfen', felder)).status).toBe(404);
+    });
+  });
+
+  describe('Betreuer (Fachmodul, Freigabe durch den Betriebs-Admin)', () => {
+    const VERWERFEN = (id: string): string => `/module/ideen/erfassungen/${id}/verwerfen`;
+
+    /** Die Felder zum Verwerfen, wie sie der Betriebs-Admin bekommt (der Betreuer selbst sieht sie nicht). */
+    async function verwerfenFelder(id: string): Promise<Record<string, string>> {
+      const vorher = aktuell;
+      als(BEA);
+      const felder = versteckte((await holen('/module/ideen')).html, VERWERFEN(id));
+      aktuell = vorher;
+      return felder;
+    }
+
+    it('mit Freigabe „lesen“: kein Knopf, kein Kasten der anderen; Formular, Absenden und Verwerfen 403, nichts geändert', async () => {
+      await betreuerDarf(pool, 'ideen', 'lesen');
+      const id = await anlegen(ANNA, 'Idee von Anna');
+      const felder = await verwerfenFelder(id);
+      als(BEN);
+      const marke = await protokollMarke(pool);
+
+      const seite = await holen('/module/ideen');
+      expect(seite.status).toBe(200);
+      expect(seite.html).not.toContain('Idee erfassen</a>');
+      expect(seite.html).not.toContain('Offene Erfassungen anderer');
+      expect(seite.html).not.toContain('Idee von Anna');
+      expect((await holen(FORM)).status).toBe(403);
+      expect((await senden(FORM, { ...GUELTIG, bis: '1', token: 'x' })).status).toBe(403);
+      expect((await senden(VERWERFEN(id), felder)).status).toBe(403);
+      expect(await zeilen()).toEqual([expect.objectContaining({ id, erfasst_von: ANNA.id, geloescht_von: null })]);
+      expect(await protokollSeit(pool, marke)).toEqual([]);
+    });
+
+    it('mit Freigabe „entscheiden“: erfasst, aber verwirft nicht', async () => {
+      await betreuerDarf(pool, 'ideen', 'entscheiden');
+      const id = await anlegen(ANNA, 'Idee von Anna');
+      const felder = await verwerfenFelder(id);
+      als(BEN);
+
+      expect((await holen('/module/ideen')).html).toContain('Idee erfassen</a>');
+      expect((await erfassen(GUELTIG)).status).toBe(303);
+      expect((await zeilen()).map((zeile) => zeile.erfasst_von)).toEqual([ANNA.id, BEN.id]);
+      expect((await holen('/module/ideen')).html).not.toContain('Offene Erfassungen anderer');
+      expect((await senden(VERWERFEN(id), felder)).status).toBe(403);
+      expect((await zeilen())[0]?.geloescht_von).toBeNull();
+    });
+
+    it('darfVerwerfen: der vertretende Betreuer und der Betreuer der Betreiber-Instanz, sonst kein Betreuer', () => {
+      const betreuer: Zugang = { angemeldet: true, zweiterFaktorAktiv: true, benutzerId: BEN.id, rolle: 'betreuer' };
+
+      expect(darfVerwerfen(betreuer)).toBe(false);
+      expect(darfVerwerfen({ ...betreuer, vertretungBis: new Date(Date.now() + 3_600_000) })).toBe(true);
+      expect(darfVerwerfen({ ...betreuer, betreiberInstanz: true })).toBe(true);
+      expect(darfVerwerfen({ ...betreuer, rolle: 'betrieb_mitarbeiter' })).toBe(false);
+    });
+
+    it('der vertretende Betreuer verwirft nur, wenn er im Modul auch handeln darf', async () => {
+      const id = await anlegen(ANNA, 'Idee von Anna');
+      const felder = await verwerfenFelder(id);
+      const vertretung = { vertretungBis: new Date(Date.now() + 3_600_000) };
+
+      await betreuerDarf(pool, 'ideen', 'lesen');
+      als(BEN, vertretung);
+      expect((await holen('/module/ideen')).html).not.toContain('Offene Erfassungen anderer');
+      expect((await senden(VERWERFEN(id), felder)).status).toBe(403);
+      expect((await zeilen())[0]?.geloescht_von).toBeNull();
+
+      await betreuerDarf(pool, 'ideen', 'entscheiden');
+      const html = (await holen('/module/ideen')).html;
+      expect(html).toContain('Offene Erfassungen anderer');
+      expect(html).toContain('Idee von Anna');
+      expect((await senden(VERWERFEN(id), versteckte(html, VERWERFEN(id))))).toMatchObject({ status: 303, ort: '/module/ideen' });
+      expect((await zeilen())[0]?.geloescht_von).toBe(BEN.id);
+    });
+
+    it('der Betreuer der Betreiber-Instanz verwirft mit Freigabe „entscheiden“', async () => {
+      await betreuerDarf(pool, 'ideen', 'entscheiden');
+      const id = await anlegen(ANNA, 'Idee von Anna');
+      als(BEN, { betreiberInstanz: true });
+
+      const html = (await holen('/module/ideen')).html;
+      expect(html).toContain('Offene Erfassungen anderer');
+      expect(await senden(VERWERFEN(id), versteckte(html, VERWERFEN(id)))).toMatchObject({ status: 303, ort: '/module/ideen' });
+      expect((await zeilen())[0]?.geloescht_von).toBe(BEN.id);
     });
   });
 
