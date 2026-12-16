@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { zugangsZustandLesen } from '../src/auth/berechtigung.js';
+import { einladungAnlegen } from '../src/auth/einladung-speicher.js';
 import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betreuerSperren } from '../src/auth/betreuer-personen.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
@@ -48,9 +49,9 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
     await pool.query('DELETE FROM cockpit.betreuer_person');
     await pool.query('UPDATE cockpit.session SET "createdAt" = now()');
     for (const tabelle of ['session', 'account']) {
-      await pool.query(`DELETE FROM cockpit.${tabelle} WHERE "userId" IN (SELECT id FROM cockpit."user" WHERE email LIKE 'neu-%')`);
+      await pool.query(`DELETE FROM cockpit.${tabelle} WHERE "userId" IN (SELECT id FROM cockpit."user" WHERE email LIKE 'neu-%' OR geloescht_email LIKE 'neu-%')`);
     }
-    await pool.query(`DELETE FROM cockpit."user" WHERE email LIKE 'neu-%'`);
+    await pool.query(`DELETE FROM cockpit."user" WHERE email LIKE 'neu-%' OR geloescht_email LIKE 'neu-%'`);
     await pool.query('DELETE FROM cockpit.einladung');
     await pool.query(`INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von) VALUES ($1, $2)`, [ids.weitere, ids.haupt]);
   }
@@ -119,6 +120,13 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
       await expect(pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = $1`, [ids.haupt])).rejects.toThrow(/betreuer_bleibt_bestehen/);
       await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = $1`, [ids.weitere]);
       await pool.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [ids.weitere]);
+    });
+
+    it('lässt den aktivierten Hauptbetreuer auch in zwei Schritten (erst Art, dann Rolle) nicht herabstufen', async () => {
+      await expect(pool.query(`UPDATE cockpit."user" SET betreuer_art = 'weitere' WHERE id = $1`, [ids.haupt])).rejects.toThrow(/betreuer_bleibt_bestehen/);
+      await expect(pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter', betreuer_art = NULL WHERE id = $1`, [ids.haupt])).rejects.toThrow(/betreuer_bleibt_bestehen/);
+
+      expect((await zugangsZustandLesen(pool, ids.haupt)).betreuerArt).toBe('haupt');
     });
 
     it('sperrt eine Person nur einmal und hält danach auch den Ablauf fest', async () => {
@@ -371,6 +379,18 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
       expect(gesendet[0]?.text).toContain('Neue Person');
       expect(gesendet[0]?.text + (gesendet[0]?.html ?? '')).not.toContain('neu-k@example.org');
       expect(await zugangsZustandLesen(pool, konto.rows[0]?.id ?? '')).toMatchObject({ rolle: 'betreuer', zweiterFaktorAktiv: false });
+    });
+
+    it('nimmt das Konto zurück, wenn die Betreuer-Rolle nicht vergeben werden kann (Einladung ohne Absender)', async () => {
+      const token = (await einladungAnlegen(pool, 'neu-l@example.org', undefined, 'betreuer', { akteur: 'konsole' })).token;
+
+      const antwort = await app.inject({ method: 'POST', url: `/einladung/${token}`, headers: FORMULAR_KOPF, payload: formular({ name: 'Neue Person', passwort: PASSWORT, passwortWiederholung: PASSWORT }) });
+
+      expect(antwort.statusCode).toBe(500);
+      const konto = await pool.query<{ rolle: string; geloescht_am: Date | null }>(`SELECT rolle, geloescht_am FROM cockpit."user" WHERE id IN (SELECT id FROM cockpit."user" WHERE geloescht_email = 'neu-l@example.org')`);
+      expect(konto.rows).toHaveLength(1);
+      expect(konto.rows[0]?.geloescht_am).not.toBeNull();
+      expect((await pool.query(`SELECT 1 FROM cockpit.betreuer_person WHERE benutzer_id IN (SELECT id FROM cockpit."user" WHERE geloescht_email = 'neu-l@example.org')`)).rowCount).toBe(0);
     });
 
     it('lässt sich das Token nur einmal einlösen und hält keinen zweiten Betreuer-Account bereit', async () => {

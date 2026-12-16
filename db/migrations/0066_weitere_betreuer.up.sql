@@ -45,19 +45,21 @@ CREATE UNIQUE INDEX "user_hoechstens_ein_hauptbetreuer"
     ON "cockpit"."user" ("rolle")
     WHERE "betreuer_art" = 'haupt';
 
+-- Der Schutz gilt dem aktivierten Hauptbetreuer: weder löschen noch herabstufen (Rolle oder Art ändern) noch deaktivieren.
+-- Ein weiterer Betreuer darf herabgestuft werden; löschen und deaktivieren darf man auch ihn nicht. Der Trigger feuert jetzt
+-- auch auf `betreuer_art`, sonst ließe sich der Hauptbetreuer in zwei Schritten (erst zum weiteren, dann herab) entfernen.
 CREATE OR REPLACE FUNCTION "cockpit"."betreuer_bleibt_bestehen"()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Ein weiterer Betreuer darf herabgestuft werden (er ist nicht „der" Betreuer der Instanz).
     IF OLD."rolle" = 'betreuer'
        AND OLD."aktiviert_am" IS NOT NULL
        AND coalesce(current_setting('cockpit.betreuer_aenderung', true), '') <> 'ja'
-       AND NOT (OLD."betreuer_art" = 'weitere' AND TG_OP = 'UPDATE' AND NEW."aktiviert_am" IS NOT NULL)
        AND (TG_OP = 'DELETE'
-            OR NEW."rolle" IS DISTINCT FROM 'betreuer'
-            OR NEW."aktiviert_am" IS NULL)
+            OR NEW."aktiviert_am" IS NULL
+            OR (OLD."betreuer_art" = 'haupt'
+                AND (NEW."rolle" IS DISTINCT FROM 'betreuer' OR NEW."betreuer_art" IS DISTINCT FROM 'haupt')))
     THEN
         RAISE EXCEPTION 'betreuer_bleibt_bestehen: Ein aktivierter Betreuer wird nicht geloescht, herabgestuft oder deaktiviert, ausser in der Uebergabe (cockpit.betreuer_aenderung)';
     END IF;
@@ -68,6 +70,12 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+DROP TRIGGER "user_betreuer_bleibt_bestehen" ON "cockpit"."user";
+CREATE TRIGGER "user_betreuer_bleibt_bestehen"
+    BEFORE DELETE OR UPDATE OF "rolle", "aktiviert_am", "betreuer_art" ON "cockpit"."user"
+    FOR EACH ROW
+    EXECUTE FUNCTION "cockpit"."betreuer_bleibt_bestehen"();
 
 CREATE TABLE "cockpit"."betreuer_person" (
     id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

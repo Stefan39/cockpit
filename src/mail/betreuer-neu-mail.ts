@@ -4,11 +4,12 @@
  * `betriebs-admin-zugang-mail.ts`: der Name steht in Anführungszeichen, die Adresse nie in der Mail.
  */
 import { datumText, zeitText } from '../chat/ansicht.js';
+import { letzterTag } from '../auth/betreuer-gueltig.js';
 import type { MailInhalt } from './einladung-mail.js';
 import { mailBauen } from './mail-bauen.js';
 
 export function betreuerNeuMailBauen(daten: { readonly name: string; readonly gueltigBis: Date | undefined }, zeitpunkt: Date): MailInhalt {
-  const befristung = daten.gueltigBis ? `Der Zugang gilt bis zum ${datumText(daten.gueltigBis)}.` : 'Der Zugang ist unbefristet.';
+  const befristung = daten.gueltigBis ? `Der Zugang gilt bis zum ${datumText(letzterTag(daten.gueltigBis))}.` : 'Der Zugang ist unbefristet.';
   return mailBauen('Neue Person in der Betreuung', [
     `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr hat „${daten.name}“ eine Einladung als weitere Betreuer-Person eingelöst. ${befristung}`,
     'Die Person sieht die Betreuung Ihrer Instanz. Fachdaten bleiben ohne Ihre Freigabe verborgen. Unter Verwaltung › Betrieb und Daten › Betreuung können Sie die Person jederzeit sperren.',

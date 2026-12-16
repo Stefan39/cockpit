@@ -4,6 +4,7 @@
  * (Sperren).
  */
 import { datumText } from '../chat/ansicht.js';
+import { letzterTag } from './betreuer-gueltig.js';
 import { personenStand, type BetreuerPerson, type PersonenStand } from './betreuer-personen.js';
 
 const ZEITZONE = 'Europe/Berlin';
@@ -55,7 +56,7 @@ export function personenZeilen(personen: readonly BetreuerPerson[], jetzt: Date,
       email: person.email,
       art: weitere ? 'Weitere Betreuer-Person' : 'Hauptbetreuer',
       stand: STAND_TEXT[stand],
-      gilt: weitere ? (person.gueltigBis ? `bis ${datumText(new Date(person.gueltigBis.getTime() - 1))}` : 'unbefristet') : '',
+      gilt: weitere ? (person.gueltigBis ? `bis ${datumText(letzterTag(person.gueltigBis))}` : 'unbefristet') : '',
       selbst: person.benutzerId === selbstId,
       sperrbar: weitere && stand !== 'gesperrt' && person.benutzerId !== selbstId,
     };

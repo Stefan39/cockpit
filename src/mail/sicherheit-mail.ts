@@ -34,7 +34,15 @@ export async function sicherheitsMailAnAdmins(
     log?.info('Sicherheitsmail übersprungen, kein Mailversand eingerichtet');
     return;
   }
-  for (const email of await betriebsAdminAdressen(pool)) {
+  let adressen: readonly string[];
+  try {
+    adressen = await betriebsAdminAdressen(pool);
+  } catch (fehler) {
+    // Die Mail ist eine Folge, keine Bedingung: scheitert schon das Lesen der Adressen, bleibt die Handlung gültig.
+    log?.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Sicherheitsmail: Adressen nicht lesbar');
+    return;
+  }
+  for (const email of adressen) {
     try {
       await versand.senden({ an: email, ...inhalt });
     } catch (fehler) {

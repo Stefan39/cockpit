@@ -22,6 +22,11 @@ export function betreuerGueltig(person: BetreuerStand, jetzt: Date): boolean {
   return person.gesperrtAm === undefined && (person.gueltigBis === undefined || person.gueltigBis.getTime() > jetzt.getTime());
 }
 
+/** Der letzte Tag mit Zugang: `gueltigBis` ist der Beginn des Folgetags (`tagesendeLesen`), angezeigt wird der Tag davor. */
+export function letzterTag(gueltigBis: Date): Date {
+  return new Date(gueltigBis.getTime() - 1);
+}
+
 /**
  * Dieselbe Regel als SQL-Bedingung, für Abfragen, die Konten selbst filtern (Update-Planer). `u` ist das Konto, `p` die
  * `betreuer_person` (LEFT JOIN), `jetzt` der Platzhalter des Zeitpunkts. Ein weiterer Betreuer ohne Zeile in `betreuer_person` gilt nicht.

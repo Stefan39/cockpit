@@ -52,6 +52,7 @@ import {
 } from '../../auth/berechtigung.js';
 import { EINLADUNG_GUELTIGKEIT_MS } from '../../auth/einladung-token.js';
 import { kontoAngelegtNotieren } from '../../auth/protokoll.js';
+import { unfertigesKontoEntfernen } from '../../auth/erststart-speicher.js';
 import { weitererBetreuerAnlegen } from '../../auth/betreuer-personen.js';
 import {
   einladungAnlegen,
@@ -271,15 +272,28 @@ export function registriereEinladungEinloesenRoute(
    * Die Rolle der Einladung am neuen Konto, aus der Datenbank: nie ein Formularfeld. Ein weiterer Betreuer (COPI-259) bekommt
    * Rolle, Art und Ablauf in einer Transaktion; danach bekommen alle Betriebs-Admins eine Sicherheitsmail.
    */
+  /** Ein Konto, das die Betreuer-Rolle nicht bekam, bliebe als Mitarbeiter zurück (sieht Module): wie beim Erststart als gelöscht markiert. */
+  async function kontoZuruecknehmen(request: FastifyRequest, benutzerId: string): Promise<void> {
+    await unfertigesKontoEntfernen(pool, benutzerId).catch((rueckfehler: unknown) => {
+      request.log.error({ grund: rueckfehler instanceof Error ? rueckfehler.message : 'unbekannt' }, 'Einladung: Konto ohne Betreuerrolle konnte nicht zurückgenommen werden');
+    });
+  }
+
   async function rolleVergeben(request: FastifyRequest, benutzerId: string, name: string, eingeloest: EingeloesteEinladung): Promise<void> {
     if (eingeloest.rolle !== ROLLE_BETREUER) {
       await rolleSetzen(pool, benutzerId, eingeloest.rolle);
       return;
     }
     if (eingeloest.eingeladenVon === undefined) {
+      await kontoZuruecknehmen(request, benutzerId);
       throw new EinladungOhneAbsenderFehler();
     }
-    await weitererBetreuerAnlegen(pool, benutzerId, { eingeladenVon: eingeloest.eingeladenVon, gueltigBis: eingeloest.gueltigBis });
+    try {
+      await weitererBetreuerAnlegen(pool, benutzerId, { eingeladenVon: eingeloest.eingeladenVon, gueltigBis: eingeloest.gueltigBis });
+    } catch (fehler) {
+      await kontoZuruecknehmen(request, benutzerId);
+      throw fehler;
+    }
     await sicherheitsMailAnAdmins(versand, pool, betreuerNeuMailBauen({ name, gueltigBis: eingeloest.gueltigBis }, jetzt()), request.log);
   }
 

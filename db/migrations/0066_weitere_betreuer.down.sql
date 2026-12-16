@@ -41,6 +41,12 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER "user_betreuer_bleibt_bestehen" ON "cockpit"."user";
+CREATE TRIGGER "user_betreuer_bleibt_bestehen"
+    BEFORE DELETE OR UPDATE OF "rolle", "aktiviert_am" ON "cockpit"."user"
+    FOR EACH ROW
+    EXECUTE FUNCTION "cockpit"."betreuer_bleibt_bestehen"();
+
 DROP INDEX "cockpit"."user_hoechstens_ein_hauptbetreuer";
 CREATE UNIQUE INDEX "user_hoechstens_ein_betreuer"
     ON "cockpit"."user" ("rolle")
