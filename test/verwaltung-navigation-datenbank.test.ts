@@ -10,7 +10,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { navGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
 import { buildApp } from '../src/server/app.js';
-import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { betreuerZugriffeAbraeumen, FORMULAR_KOPF, formular, navModulEinfuegen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -58,7 +57,7 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
     const angemeldet = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO });
     app = buildApp(
       { nodeEnv: 'test' },
-      { pool, sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }), zugangLesen: zugangLesenMitNavigation(angemeldet, pool), logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }) },
+      { pool, sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }), zugangLesen: angemeldet, logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }) },
     );
     await app.ready();
     await navModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin', 'fachlich');

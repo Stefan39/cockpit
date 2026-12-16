@@ -38,11 +38,16 @@ export const GRUPPE_ERWEITERUNGEN = 'erweiterungen';
 const NAME_ERWEITERUNGEN = 'Erweiterungen';
 const MODUL_ERWEITERUNG = 'erweiterung';
 
+/** Die Modulkennung einer Erweiterung: je Erweiterung eine, damit `nav_modul_gruppe` einzeln greift. */
+export function erweiterungModul(kennung: string): string {
+  return `${MODUL_ERWEITERUNG}.${kennung}`;
+}
+
 function erweiterungAlsEintrag(erweiterung: ErweiterungEintrag): MenueEintrag {
   return {
-    schluessel: `${MODUL_ERWEITERUNG}.${erweiterung.kennung}`,
-    modul: MODUL_ERWEITERUNG,
-    gruppe: { kennung: GRUPPE_ERWEITERUNGEN, name: NAME_ERWEITERUNGEN },
+    schluessel: erweiterungModul(erweiterung.kennung),
+    modul: erweiterungModul(erweiterung.kennung),
+    gruppe: erweiterung.gruppe ?? { kennung: GRUPPE_ERWEITERUNGEN, name: NAME_ERWEITERUNGEN },
     text: erweiterung.text,
     pfad: erweiterung.href,
     badge: false,

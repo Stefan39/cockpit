@@ -18,7 +18,6 @@ import { nachrichtAnlegen, teamKanal } from '../src/chat/nachricht-speicher.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
-import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { chatLeeren, kontenLoeschen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -94,7 +93,7 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
     const basis = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle: wer.rolle, zweiterFaktorAktiv: true, benutzerId: wer.id });
     app = buildApp(
       { nodeEnv: 'test' },
-      { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(basis, pool, () => jetzt), pool) },
+      { pool, jetzt: () => jetzt, sitzungLesen: MIT_FAKTOR, zugangLesen: zugangLesenMitPosteingang(basis, pool, () => jetzt) },
     );
     await app.ready();
   });

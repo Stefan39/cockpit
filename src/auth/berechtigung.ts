@@ -157,11 +157,12 @@ export interface Zugang {
   readonly modulGrenze?: ReadonlySet<string>;
 }
 
-/** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel. */
+/** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel; `gruppe`: eine eigene Gruppe statt „Erweiterungen". */
 export interface ErweiterungEintrag {
   readonly kennung: string;
   readonly text: string;
   readonly href: string;
+  readonly gruppe?: { readonly kennung: string; readonly name: string };
 }
 
 export const OHNE_ZUGANG: Zugang = {

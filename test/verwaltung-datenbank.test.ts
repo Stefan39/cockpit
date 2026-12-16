@@ -10,7 +10,6 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { buildApp } from '../src/server/app.js';
-import { zugangLesenMitNavigation } from '../src/server/navigation-lesen.js';
 import { betreuerZugriffeAbraeumen, navModulEinfuegen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -60,7 +59,7 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
       {
         pool,
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
-        zugangLesen: zugangLesenMitNavigation(angemeldet, pool),
+        zugangLesen: angemeldet,
         logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }),
       },
     );

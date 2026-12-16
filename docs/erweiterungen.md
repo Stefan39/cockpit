@@ -15,7 +15,7 @@ Code: `src/server/erweiterungen.ts`, Test: `test/erweiterungen.test.ts`.
 const erweiterung: Erweiterung = {
   kennung: 'beispiel',                 // eindeutig; markiert den Eintrag in der Navigation
   recht: 'update_beantragen',          // jede Route und der Eintrag verlangen dieses Recht (hatRecht)
-  navigation: { text: 'Beispiel', href: '/beispiel' },   // höchstens ein Eintrag, optional
+  navigation: { text: 'Beispiel', href: '/beispiel' },   // höchstens ein Eintrag, optional; optional `gruppe: { kennung, name }`
   plugin: async (kapsel, { zugangLesen }) => {
     kapsel.get('/beispiel', async (request, reply) => {
       const nav = navigationFuerZugang('modul', await zugangLesen(request), request.url);
@@ -41,8 +41,13 @@ dem längsten passenden Pfad-Präfix).
 
 ## Navigation
 
-- Der Eintrag steht in der Gruppe „Erweiterungen" der Seitennavigation (Kennung `erweiterungen`). Name, Reihenfolge und Standard
-  (offen oder zu) der Gruppe stellt die Verwaltung ein; im privaten Image heißt sie dort „Pipeline".
+- Der Eintrag steht in der Gruppe „Erweiterungen" der Seitennavigation (Kennung `erweiterungen`). Mit `navigation.gruppe: { kennung, name }`
+  bringt die Erweiterung eine eigene Gruppe mit (das private Image: `{ kennung: 'pipeline', name: 'Pipeline' }`). Name, Reihenfolge und
+  Standard (offen oder zu) einer Gruppe stellt die Verwaltung ein.
+- Jede Erweiterung ist ein eigenes Modul der Navigation mit der Kennung `erweiterung.<kennung>`; die Verwaltung kann sie einzeln in
+  eine andere Gruppe verschieben. Deshalb darf die Kennung nur aus `a-z`, `0-9` und `-` bestehen (höchstens 40 Zeichen); der Start scheitert sonst.
+- Ein von außen gereichter Zugangsleser (Tests, `AppAbhaengigkeiten.zugangLesen`) ersetzt nur den innersten Leser: Rollen, Vertretung,
+  Ansicht als Rolle und die Navigationsgruppen legt `buildApp` auch um ihn (Gruppen und Rollen brauchen `pool`).
 - Mobil liegt dieselbe Navigation in der Schublade, die der Menüknopf in der Kopfzeile öffnet.
 - Symbol: keins; Einträge der Gruppen sind reiner Text mit optionaler Zahl.
 - Ohne Erweiterung gibt es die Gruppe nicht; der Nachweis ist ein Test (`test/erweiterungen.test.ts`).
