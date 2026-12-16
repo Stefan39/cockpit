@@ -55,7 +55,7 @@
           </tbody>
         </table>
       </div>
-      <p class="hilfe">„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% if (!it.wege.mailMoeglich) { %> Ohne Mailversand auf dieser Instanz gibt es keine weiteren Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push richten Sie oben unter „Benachrichtigungen“ ein.<% } %></p>
+      <p class="hilfe"><% if (it.wege.mailMoeglich) { %>„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% } else { %>Auf dieser Instanz ist kein Mailversand eingerichtet, deshalb gibt es keine Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push richten Sie oben unter „Benachrichtigungen“ ein.<% } %></p>
       <div class="knopf-reihe"><%~ include('../knopf', { text: 'Speichern' }) %></div>
     </form>
     <% } %>

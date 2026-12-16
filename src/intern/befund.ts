@@ -162,7 +162,7 @@ export function registriereBefundRoute(router: InternerRouter, abhaengigkeiten: 
       }
       if (befund.update?.art === 'cockpit' && befund.wache === VERSIONS_WACHE) {
         // Ein neues Ziel des Cockpits ist ein Ereignis, jedes weitere Melden desselben Ziels nicht.
-        await updateVerfuegbarMelden({ pool, versand: undefined, jetzt: jetzt(), log: request.log }, befund.update.ziel);
+        await updateVerfuegbarMelden({ pool, versand: undefined, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, befund.update.ziel);
       }
       return reply.code(201).send({
         id: ergebnis.id,

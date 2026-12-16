@@ -33,9 +33,14 @@ export interface WegeMoeglichkeiten {
 }
 
 /** Was dieses Konto wählen kann, als Einträge `<Schlüssel>|<Weg>`, samt der Angebote für die Anzeige. */
-async function angebotLesen(pool: pg.Pool, zugang: Zugang): Promise<{ readonly angebote: WegAngebot[]; readonly moeglich: Set<string> }> {
+async function angebotLesen(pool: pg.Pool, zugang: Zugang, geht: WegeMoeglichkeiten): Promise<{ readonly angebote: WegAngebot[]; readonly moeglich: Set<string> }> {
   const stand = await registryLesen(pool);
-  const angebote = wegeAngebot(ereignisArten(stand), zugang, sichtbareModulKennungen(stand, zugang));
+  // Was die Instanz nicht kann (kein Mailversand, kein Push), wird weder angeboten noch angenommen.
+  const angebote = wegeAngebot(ereignisArten(stand), zugang, sichtbareModulKennungen(stand, zugang)).map((angebot) => ({
+    ...angebot,
+    mail: geht.mail ? angebot.mail : 'nein' as const,
+    push: geht.push && angebot.push,
+  }));
   const moeglich = new Set(angebote.flatMap((angebot) => [...(angebot.mail === 'waehlbar' ? [`${angebot.art.schluessel}|mail`] : []), ...(angebot.push ? [`${angebot.art.schluessel}|push`] : [])]));
   return { angebote, moeglich };
 }
@@ -45,7 +50,7 @@ export async function wegeAbschnitt(pool: pg.Pool, zugang: Zugang | undefined, m
   if (!angemeldetMitFaktor(zugang) || zugang.benutzerId === undefined) {
     return undefined;
   }
-  const { angebote } = await angebotLesen(pool, zugang);
+  const { angebote } = await angebotLesen(pool, zugang, moeglich);
   const zeilen = await wegeLesen(pool, { benutzerId: zugang.benutzerId });
   return {
     zeilen: angebote.map((angebot) => {
@@ -62,6 +67,8 @@ export async function wegeAbschnitt(pool: pg.Pool, zugang: Zugang | undefined, m
 export interface KontoWegeAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
+  /** Was die Instanz an Wegen kann: Mailversand, Push (VAPID). */
+  readonly moeglich: WegeMoeglichkeiten;
   /** Zeigt `/konto` mit der Fehlermeldung zur Auswahl (Status 422). */
   readonly kontoSenden: (reply: FastifyReply, zugang: Zugang, fehler: string) => Promise<void>;
 }
@@ -81,7 +88,7 @@ export function registriereKontoWegeRoute(app: FastifyInstance, abh: KontoWegeAb
     const roh = request.body?.['weg'];
     const werte = roh === undefined ? [] : Array.isArray(roh) ? roh : [roh];
     const wahl = werte.length <= EINTRAEGE_HOECHSTENS && werte.every((wert) => typeof wert === 'string') ? new Set(werte as string[]) : undefined;
-    const geaendert = wahl === undefined ? undefined : await wegeSetzen(pool, konto, (await angebotLesen(pool, zugang)).moeglich, wahl);
+    const geaendert = wahl === undefined ? undefined : await wegeSetzen(pool, konto, (await angebotLesen(pool, zugang, abh.moeglich)).moeglich, wahl);
     if (geaendert === undefined) {
       await abh.kontoSenden(reply, zugang, WEGE_FEHLER);
       return reply;

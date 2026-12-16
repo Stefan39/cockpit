@@ -237,7 +237,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
    * die Änderung trotzdem; das Log sagt es laut. Der Gerätename eines Passkeys gehört nicht in die Daten des Ereignisses.
    */
   async function hinweisMail(request: FastifyRequest, kontext: Kontext, aenderung: FaktorAenderung): Promise<void> {
-    await kernEreignisMelden({ pool, versand, jetzt: jetzt(), log: request.log }, { schluessel: 'kern.faktor-geaendert', betrifft: kontext.benutzerId, daten: { art: aenderung.art } });
+    await kernEreignisMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: kontext.benutzerId, daten: { art: aenderung.art } });
   }
 
   function weiterLesen(wert: unknown): string {

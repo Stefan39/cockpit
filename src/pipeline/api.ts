@@ -203,7 +203,7 @@ export function registrierePipelineApi(app: FastifyInstance, abhaengigkeiten: Pi
         }
         if (ergebnis === 'gespeichert' && freigabenVorher !== undefined) {
           // Eine neue Anfrage lässt die Zahl offener Freigaben steigen; eine erneute für denselben Job nicht.
-          await freigabeOffenMelden({ pool, versand: undefined, jetzt: jetzt(), log: request.log }, freigabenVorher);
+          await freigabeOffenMelden({ pool, versand: undefined, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, freigabenVorher);
         }
         return reply.code(ergebnis === 'gespeichert' ? 201 : 200).send({ gespeichert: ergebnis === 'gespeichert' });
       });

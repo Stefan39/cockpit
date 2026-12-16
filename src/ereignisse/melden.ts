@@ -26,7 +26,7 @@ export interface MeldeUmgebung {
   readonly jetzt: Date;
   readonly log: MeldeLog;
   /** Die Instanz des Betreibers: gilt für die Sichtbarkeit persönlicher Wege wie im Zugangsleser (Standard: nein). */
-  readonly betreiberInstanz?: boolean;
+  readonly betreiberInstanz: boolean;
 }
 
 /** Die gerade laufenden Zustellungen: nur damit Tests und das geordnete Beenden auf sie warten können. */
@@ -43,7 +43,7 @@ export async function zustellungenAbwarten(): Promise<void> {
  * geworfen. Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde.
  */
 export async function kernEreignisMelden(umgebung: MeldeUmgebung, ereignis: NeuesEreignis): Promise<number | undefined> {
-  const id = await ereignisAusloesen(umgebung.pool, ereignis, KERN_KATALOG, { mail: umgebung.versand !== undefined, log: umgebung.log, betreiberInstanz: umgebung.betreiberInstanz === true });
+  const id = await ereignisAusloesen(umgebung.pool, ereignis, KERN_KATALOG, { mail: umgebung.versand !== undefined, log: umgebung.log, betreiberInstanz: umgebung.betreiberInstanz });
   if (id !== undefined && umgebung.versand !== undefined) {
     const zustellung = ereignisZustellen(sofortAbhaengigkeiten(umgebung.pool, umgebung.versand, umgebung.log), id, umgebung.jetzt)
       .then(() => undefined)
@@ -83,5 +83,12 @@ export async function freigabeOffenMelden(umgebung: MeldeUmgebung, vorher: numbe
   const anzahl = vorher === undefined ? undefined : await freigabenZaehlen(umgebung.pool);
   if (vorher !== undefined && anzahl !== undefined && anzahl > vorher) {
     await kernEreignisMelden(umgebung, { schluessel: 'kern.freigabe-offen', daten: { anzahl } });
+  }
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** `COCKPIT_BETREIBER_INSTANZ`: die Rechte der persönlichen Wege beim Auslösen von Ereignissen (`MeldeUmgebung`). */
+    betreiberInstanz: boolean;
   }
 }

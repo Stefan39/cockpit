@@ -203,10 +203,23 @@ async function bearbeiten(lauf: Lauf, zustellung: Zustellung, jetzt: Date): Prom
   }
 }
 
-async function alleBearbeiten(lauf: Lauf, zustellungen: readonly Zustellung[], jetzt: Date): Promise<ZustellErgebnis> {
+/**
+ * Beansprucht und bearbeitet Zeile für Zeile (höchstens `proLauf`): die Frist gilt je Zeile, nicht je Stapel. Hängende Kanäle
+ * (je Versuch bis `zeitlimitMs`) verbrauchen so nie die Frist der noch wartenden Zeilen, und ein zweiter Läufer nimmt nie eine
+ * Zeile, die gerade versucht wird.
+ */
+async function bearbeitenBis(lauf: Lauf, jetzt: Date, nurSicherheitsMailZu?: number): Promise<ZustellErgebnis> {
+  const { abh } = lauf;
   let zugestellt = 0;
   let fehlgeschlagen = 0;
-  for (const zustellung of zustellungen) {
+  const start = Date.now();
+  for (let n = 0; n < (abh.proLauf ?? PRO_LAUF_STANDARD); n++) {
+    // Die Uhr läuft mit: eine Zeile, die spät im Lauf an die Reihe kommt, bekommt ihre Frist ab diesem Moment.
+    const jetztJetzt = new Date(jetzt.getTime() + (Date.now() - start));
+    const [zustellung] = await zustellungenBeanspruchen(abh.pool, { jetzt: jetztJetzt, versucheHoechstens: ZUSTELL_VERSUCHE, fristSekunden: ZUSTELL_FRIST_SEKUNDEN, hoechstens: 1, ...(nurSicherheitsMailZu === undefined ? {} : { nurSicherheitsMailZu }) });
+    if (zustellung === undefined) {
+      break;
+    }
     const stand = await bearbeiten(lauf, zustellung, jetzt);
     zugestellt += stand?.zustand === 'zugestellt' ? 1 : 0;
     fehlgeschlagen += stand?.zustand === 'fehlgeschlagen' ? 1 : 0;
@@ -217,8 +230,7 @@ async function alleBearbeiten(lauf: Lauf, zustellungen: readonly Zustellung[], j
 /** Ein Lauf des Takts: alles Fällige beanspruchen und zustellen, jede Zeile für sich. */
 export async function zustellungLaufen(abh: ZustellAbhaengigkeiten, jetzt: Date): Promise<ZustellErgebnis> {
   const abgebrochen = await zustellungenAbbrechen(abh.pool, jetzt, ZUSTELL_VERSUCHE);
-  const zustellungen = await zustellungenBeanspruchen(abh.pool, { jetzt, versucheHoechstens: ZUSTELL_VERSUCHE, fristSekunden: ZUSTELL_FRIST_SEKUNDEN, hoechstens: abh.proLauf ?? PRO_LAUF_STANDARD });
-  const ergebnis = await alleBearbeiten(new Lauf(abh), zustellungen, jetzt);
+  const ergebnis = await bearbeitenBis(new Lauf(abh), jetzt);
   return { zugestellt: ergebnis.zugestellt, fehlgeschlagen: ergebnis.fehlgeschlagen + abgebrochen };
 }
 
@@ -226,9 +238,8 @@ export async function zustellungLaufen(abh: ZustellAbhaengigkeiten, jetzt: Date)
  * Der sofortige Versuch nach dem Auslösen: nur die Mail-Zustellungen dieses Sicherheitsereignisses, damit die Warnung nicht
  * auf den Takt wartet. Beansprucht wie der Takt; was der Takt schon hat, findet er nicht mehr.
  */
-export async function ereignisZustellen(abh: ZustellAbhaengigkeiten, ereignisId: number, jetzt: Date): Promise<ZustellErgebnis> {
-  const zustellungen = await zustellungenBeanspruchen(abh.pool, { jetzt, versucheHoechstens: ZUSTELL_VERSUCHE, fristSekunden: ZUSTELL_FRIST_SEKUNDEN, hoechstens: abh.proLauf ?? PRO_LAUF_STANDARD, nurSicherheitsMailZu: ereignisId });
-  return alleBearbeiten(new Lauf(abh), zustellungen, jetzt);
+export function ereignisZustellen(abh: ZustellAbhaengigkeiten, ereignisId: number, jetzt: Date): Promise<ZustellErgebnis> {
+  return bearbeitenBis(new Lauf(abh), jetzt, ereignisId);
 }
 
 /** Die Abhängigkeiten des sofortigen Versuchs: nur Mail; alles andere liefert der Takt. */

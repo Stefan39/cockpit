@@ -267,7 +267,7 @@ export function registriereEinladungRouten(
           502,
         );
       }
-      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log }, zugang, 'einladung', { rolle });
+      await vertretungAktionMelden({ pool, versand, jetzt: new Date(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, zugang, 'einladung', { rolle });
       return formularZeigen(reply, zugang, rollen, { erfolgFuer: email, erfolgRolle: rolle });
     },
   );
@@ -307,7 +307,7 @@ export function registriereEinladungEinloesenRoute(
       throw fehler;
     }
     await kernEreignisMelden(
-      { pool, versand, jetzt: jetzt(), log: request.log },
+      { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz },
       { schluessel: 'kern.betreuer-neu', betrifft: benutzerId, daten: eingeloest.gueltigBis ? { gueltig_bis: Math.floor(eingeloest.gueltigBis.getTime() / 1000) } : {} },
     );
   }

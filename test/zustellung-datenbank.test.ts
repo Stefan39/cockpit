@@ -246,10 +246,33 @@ describe.skipIf(!testDatenbankUrl)('Zustelltakt (echte Datenbank)', () => {
       expect((await zustellungen()).every((z) => z.zustand === 'zugestellt' && z.versuche === 1)).toBe(true);
     });
 
+    it('die Frist gilt je Zeile: ein langsamer Läufer behält nicht den ganzen Stapel, ein zweiter nimmt nur Freie', async () => {
+      const kanaele = await Promise.all([slackKanal('Eins'), slackKanal('Zwei'), slackKanal('Drei')]);
+      await regel(kanaele);
+      await ausloesen();
+      let laeuft = 0;
+      let hoechstens = 0;
+      antwort = async () => {
+        laeuft++;
+        hoechstens = Math.max(hoechstens, laeuft);
+        await new Promise((fertig) => setTimeout(fertig, 60));
+        laeuft--;
+        return new Response('ok');
+      };
+      const langsam = zustellungLaufen(abh(), T0);
+      await vi.waitFor(() => expect(aufrufe.length).toBeGreaterThan(0));
+      const zweiter = await zustellungLaufen(abh(), nach(1));
+      await langsam;
+      expect(aufrufe).toHaveLength(3);
+      expect(zweiter.zugestellt + (await zustellungen()).filter((z) => z.zustand === 'zugestellt').length).toBeGreaterThanOrEqual(3);
+      expect((await zustellungen()).every((z) => z.versuche === 1)).toBe(true);
+      expect(hoechstens).toBeLessThanOrEqual(2);
+    });
+
     it('der sofortige Versuch und der Takt senden nie doppelt', async () => {
       let freigeben: (() => void) | undefined;
       const haengend: Mailversand = { senden: (n) => new Promise<void>((fertig) => { freigeben = () => { gesendet.push(n); fertig(); }; }) };
-      const id = await kernEreignisMelden({ pool, versand: haengend, jetzt: T0, log }, { schluessel: 'kern.anmeldung-neu', betrifft: anna.id });
+      const id = await kernEreignisMelden({ pool, versand: haengend, jetzt: T0, log, betreiberInstanz: false }, { schluessel: 'kern.anmeldung-neu', betrifft: anna.id });
       expect(id).toBeDefined();
       await vi.waitFor(() => expect(freigeben).toBeDefined());
       expect(await zustellungLaufen(abh({ versand: haengend }), T0)).toEqual({ zugestellt: 0, fehlgeschlagen: 0 });

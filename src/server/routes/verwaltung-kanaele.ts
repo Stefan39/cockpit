@@ -22,6 +22,8 @@ import { inhaltAlsMail, kanalEingabePruefen, kanalSenden, testinhaltBauen, ZEITL
 import { kanalAnlegen, kanalEntfernen, kanalLaden, kanaeleLesen, kontoAdresseLesen, regelnLesen, regelnSetzen, type KanalAnsicht } from '../../ereignisse/kanal-speicher.js';
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { Mailversand } from '../../mail/versand.js';
+import { sichtbareModulKennungen } from '../../auth/eigene-rollen.js';
+import { KERN_KENNUNG } from '../../module/manifest/kern.js';
 import { ereignisArten, registryLesen } from '../../module/manifest/registry.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -76,8 +78,18 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
   const pruefen = (request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> => kontoMitHerkunft(app, request, reply, zugangLesen, kontoMitRecht, 'Kanäle');
   const zurSeite = (reply: FastifyReply, abfrage: string): FastifyReply => reply.code(303).header('location', `${KANAELE_PFAD}${abfrage}`).header('cache-control', 'no-store').send();
 
-  async function regelnAnsicht(kanaele: readonly KanalAnsicht[]) {
-    const katalog = ereignisArten(await registryLesen(pool));
+  /**
+   * Die Ereignisarten, die dieses Konto sehen darf: die des Kerns immer, die eines Moduls nur, wenn es das Modul sehen darf
+   * (der Betreuer ein Fachmodul nur mit Freigabe, COPI-134). Regeln für andere Module fasst es weder an noch sieht es sie.
+   */
+  async function katalogFuer(zugang: Zugang) {
+    const stand = await registryLesen(pool);
+    const sichtbar = sichtbareModulKennungen(stand, zugang);
+    return ereignisArten(stand).filter((art) => art.modul === KERN_KENNUNG || sichtbar.has(art.modul));
+  }
+
+  async function regelnAnsicht(kanaele: readonly KanalAnsicht[], zugang: Zugang) {
+    const katalog = await katalogFuer(zugang);
     const zeilen = await regelnLesen(pool);
     return {
       kanaele: kanaele.map((kanal) => ({ id: kanal.id, name: kanal.name })),
@@ -98,7 +110,7 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
       tresorDa: tresor !== undefined,
       arten: (Object.keys(ART_NAMEN) as KanalArt[]).map((wert) => ({ wert, name: ART_NAMEN[wert], gesperrt: wert !== 'mail' && tresor === undefined })),
       kanaele: kanaele.map((kanal) => ({ ...kanal, artName: ART_NAMEN[kanal.art], zielName: ZIEL_NAMEN[kanal.art] })),
-      regeln: await regelnAnsicht(kanaele),
+      regeln: await regelnAnsicht(kanaele, zugang),
       meldung,
       eingabe,
     });
@@ -184,7 +196,7 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
       return reply;
     }
     const wahl = liste(request.body, 'regel');
-    const katalog = ereignisArten(await registryLesen(pool));
+    const katalog = await katalogFuer(await zugangLesen(request));
     if (wahl === undefined || (await regelnSetzen(pool, konto, new Set(wahl), katalog)) === undefined) {
       return seiteSenden(reply, await zugangLesen(request), { art: 'fehler', text: 'Die Auswahl enthält eine Ereignisart oder einen Kanal, den es nicht gibt. Es wurde nichts gespeichert.' }, 422);
     }

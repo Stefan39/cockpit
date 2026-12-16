@@ -330,7 +330,7 @@ export function registriereAnmeldenRouten(
       einzelheiten: { schritt: 'code', faktor },
     });
     // Genau einmal je abgeschlossener Anmeldung (beide Faktoren); eine Sitzungserneuerung kommt hier nicht vorbei.
-    await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log }, { schluessel: 'kern.anmeldung-neu', betrifft: vorgang.benutzerId });
+    await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.anmeldung-neu', betrifft: vorgang.benutzerId });
     return reply.redirect('/', 303);
   }
 
@@ -512,7 +512,7 @@ export function registriereAnmeldenRouten(
           akteur: kontoId,
           einzelheiten: { schritt: 'passwort' },
         });
-        await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log }, { schluessel: 'kern.anmeldung-neu', betrifft: kontoId });
+        await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.anmeldung-neu', betrifft: kontoId });
         return reply.redirect(ZWEI_FAKTOR_PFAD, 303);
       }
 

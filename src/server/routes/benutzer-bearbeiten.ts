@@ -200,7 +200,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
 
   /** Meldet eine Aktion der Vertretung an die Betriebs-Admins (nur, wenn gerade eine Vertretung handelt). */
   function melden(request: FastifyRequest, zugang: Zugang, aktion: VertretungAktion, konto: string): Promise<void> {
-    return vertretungAktionMelden({ pool, versand, jetzt: jetzt(), log: request.log }, zugang, aktion, { konto });
+    return vertretungAktionMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, zugang, aktion, { konto });
   }
 
   function html(reply: FastifyReply, inhalt: string, status = 200): FastifyReply {

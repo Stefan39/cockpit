@@ -43,7 +43,7 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
   /** Die Person und alle Betriebs-Admins erfahren es (Ereignis `kern.admin-vertretung`); ein Fehler macht die Handlung nicht rückgängig. */
   async function melden(request: FastifyRequest, daten: { readonly aktion: 'erteilt' | 'beendet'; readonly bis: Date }, personId: string): Promise<void> {
     await kernEreignisMelden(
-      { pool, versand, jetzt: jetzt(), log: request.log },
+      { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz },
       { schluessel: 'kern.admin-vertretung', betrifft: personId, daten: { aktion: daten.aktion, bis: Math.floor(daten.bis.getTime() / 1000) } },
     );
   }

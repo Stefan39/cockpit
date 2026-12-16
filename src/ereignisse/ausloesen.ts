@@ -31,9 +31,7 @@ export interface AusloeseOptionen {
   /** Ob Mail-Zustellungen angelegt werden (Standard: ja). Ohne Mailversand (kein SMTP) `false`: dann entstehen keine Mails. */
   readonly mail?: boolean;
   /**
-   * Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ`) für die Rechte der persönlichen Wege. Ohne Angabe gilt sie als
-   * Betreiber-Instanz: beim Anlegen lieber eine Zustellung zu viel — wählen konnte ein Konto den Weg nur, wenn er ihm angeboten
-   * wurde — als eine verlorene; der Zusteller prüft die Sichtbarkeit noch einmal mit dem echten Wert (`nicht-sichtbar`).
+   * Die Instanz des Betreibers (`COCKPIT_BETREIBER_INSTANZ`) für die Rechte der persönlichen Wege; ohne Angabe: keine.
    */
   readonly betreiberInstanz?: boolean;
   readonly log?: { error(objekt: { grund: string }, nachricht: string): void; warn?(objekt: { schluessel: string; grund: string }, nachricht: string): void };
@@ -83,7 +81,7 @@ async function wegZiele(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis,
   const zugaenge = new Map<string, Promise<Zugang>>();
   const ziele: Ziel[] = [];
   for (const { benutzerId, weg } of kandidaten) {
-    const zugang = await (zugaenge.get(benutzerId) ?? zugaenge.set(benutzerId, kontoZugangLesen(db, benutzerId, optionen.betreiberInstanz ?? true, new Date())).get(benutzerId));
+    const zugang = await (zugaenge.get(benutzerId) ?? zugaenge.set(benutzerId, kontoZugangLesen(db, benutzerId, optionen.betreiberInstanz === true, new Date())).get(benutzerId));
     if (zugang !== undefined && wegErlaubt(art, weg, zugang, sichtbareModulKennungen(stand, zugang), ereignis.betrifft)) {
       ziele.push({ weg, ziel: benutzerId });
     }

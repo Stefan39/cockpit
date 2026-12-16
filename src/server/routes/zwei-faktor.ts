@@ -170,7 +170,7 @@ export function registriereZweiFaktorRouten(
           akteur: sitzung.user.id,
           einzelheiten: { faktor: 'totp' },
         });
-        await kernEreignisMelden({ pool, versand, jetzt: new Date(), log: request.log }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'totp_hinzugefuegt' } });
+        await kernEreignisMelden({ pool, versand, jetzt: new Date(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'totp_hinzugefuegt' } });
         return reply.redirect('/', 303);
       } catch (fehler) {
         request.log.warn(

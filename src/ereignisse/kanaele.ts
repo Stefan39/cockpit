@@ -165,6 +165,7 @@ export async function kanalSenden(kanal: GeladenerKanal, inhalt: Zustellinhalt, 
 }
 
 export const KANAL_NAME_HOECHSTENS = 60;
+const MAIL_ZIEL_HOECHSTENS = 200;
 const MAIL_ADRESSE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 export interface KanalEingabe {
@@ -205,7 +206,7 @@ export function kanalEingabePruefen(eingabe: KanalEingabe, moeglich: KanalMoegli
     if (!moeglich.mail) {
       return 'Mailversand ist auf dieser Instanz nicht eingerichtet, ein Mail-Kanal wäre wirkungslos.';
     }
-    return MAIL_ADRESSE.test(ziel) && eingabe.geheimnis === '' ? { art, name, ziel } : 'Bitte eine gültige Mail-Adresse angeben.';
+    return ziel.length <= MAIL_ZIEL_HOECHSTENS && MAIL_ADRESSE.test(ziel) && eingabe.geheimnis === '' ? { art, name, ziel } : 'Bitte eine gültige Mail-Adresse angeben.';
   }
   if (!moeglich.tresor) {
     return 'Ohne den Schlüssel der Instanz (COCKPIT_SCHLUESSEL) lässt sich dieser Kanal nicht anlegen.';

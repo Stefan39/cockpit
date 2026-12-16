@@ -51,7 +51,7 @@ export interface BetriebsAdminsAbhaengigkeiten {
 
 /** Die Sicherheitsmail an alle Betriebs-Admins. Ein Fehler hier macht die Wiederherstellung nicht rückgängig. */
 async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdminsAbhaengigkeiten, kontoId: string): Promise<void> {
-  await kernEreignisMelden({ pool: abh.pool, versand: abh.versand, jetzt: abh.jetzt(), log: request.log }, { schluessel: 'kern.admin-vertretung', betrifft: kontoId, daten: { aktion: 'wiederherstellung' } });
+  await kernEreignisMelden({ pool: abh.pool, versand: abh.versand, jetzt: abh.jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.admin-vertretung', betrifft: kontoId, daten: { aktion: 'wiederherstellung' } });
 }
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {

@@ -14,7 +14,7 @@ import type { Senden } from '../src/ereignisse/kanaele.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
-import { ereignisseAbraeumen, FORMULAR_KOPF, formular, kanaeleAbraeumen, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { betreuerZugriffeAbraeumen, ereignisseAbraeumen, FORMULAR_KOPF,navModulEinfuegen, formular, kanaeleAbraeumen, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -153,6 +153,7 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
         { art: 'mail', name: 'X', ziel: 'keine-adresse' },
         { art: 'mail', name: '', ziel: 'x@example.org' },
         { art: 'mail', name: 'x'.repeat(61), ziel: 'x@example.org' },
+        { art: 'mail', name: 'X', ziel: `${'a'.repeat(250)}@example.org` },
         { art: 'slack', name: 'X', geheimnis: 'https://intern.example.org/hook' },
         { art: 'slack', name: 'X', geheimnis: '' },
         { art: 'telegram', name: 'X', ziel: 'abc', geheimnis: TOKEN },
@@ -260,6 +261,36 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
     });
   });
 
+  describe('Fachmodule ohne Freigabe (COPI-134)', () => {
+    const MODUL_EREIGNIS = 'lager.ausfall';
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+      await betreuerZugriffeAbraeumen(pool);
+      await navModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin,betreuer', 'fachlich', true, false, { ereignisse: [{ kennung: 'ausfall', name: 'Lagerausfall', schwere: 'stoerung' }] });
+    });
+
+    afterAll(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+      await betreuerZugriffeAbraeumen(pool);
+    });
+
+    it('der Betreuer sieht Ereignisse eines nicht freigegebenen Moduls nicht und kann dafür keine Regel setzen; die Regel des Admins bleibt', async () => {
+      await mailKanal();
+      const id = await kanalId('Postfach');
+      expect((await seite('admin', SEITE)).body).toContain('Lagerausfall');
+      expect((await seite('betreuer', SEITE)).body).not.toContain('Lagerausfall');
+      await posten('admin', `${SEITE}/regeln`, { regel: [`${MODUL_EREIGNIS}|${id}`] });
+      expect(await anzahl('ereignis_regel')).toBe(1);
+
+      expect((await posten('betreuer', `${SEITE}/regeln`, { regel: [`${MODUL_EREIGNIS}|${id}`] })).statusCode).toBe(422);
+      expect((await posten('betreuer', `${SEITE}/regeln`, { regel: [`${UPDATE}|${id}`] })).statusCode).toBe(303);
+      const modul = (await pool.query<{ aktiv: boolean }>('SELECT aktiv FROM cockpit.ereignis_regel WHERE schluessel = $1 ORDER BY id DESC LIMIT 1', [MODUL_EREIGNIS])).rows;
+      expect(modul).toEqual([{ aktiv: true }]);
+      expect(await anzahl('ereignis_regel')).toBe(2);
+    });
+  });
+
   describe('Mein Konto › Benachrichtigungen', () => {
     const zeilen = (wer: Wer) => pool.query<{ schluessel: string; weg: string; aktiv: boolean }>('SELECT schluessel, weg, aktiv FROM cockpit.konto_weg WHERE benutzer_id = $1 ORDER BY id', [ids[wer]]).then((e) => e.rows);
 
@@ -304,6 +335,28 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
         expect((await posten('mitarbeiter', '/konto/wege', { weg: [wert] })).statusCode, wert).toBe(422);
       }
       expect(await zeilen('mitarbeiter')).toEqual([]);
+    });
+
+    it('ohne Push auf der Instanz gibt es den Push-Weg nicht: nicht angeboten, gefälscht 422', async () => {
+      const ohnePush = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, versand, senden });
+      try {
+        const html = (await seite('betreuer', '/konto', ohnePush)).body;
+        expect(html).toContain(`value="${UPDATE}|mail"`);
+        expect(html).not.toContain('|push"');
+        expect((await posten('betreuer', '/konto/wege', { weg: [`${UPDATE}|push`] }, HERKUNFT, ohnePush)).statusCode).toBe(422);
+        expect(await zeilen('betreuer')).toEqual([]);
+      } finally {
+        await ohnePush.close();
+      }
+    });
+
+    it('ohne Mailversand steht bei Sicherheitsereignissen nicht „immer“', async () => {
+      const ohneMail = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL });
+      try {
+        expect((await seite('mitarbeiter', '/konto', ohneMail)).body).not.toContain('immer');
+      } finally {
+        await ohneMail.close();
+      }
     });
 
     it('verlangt die Herkunft', async () => {

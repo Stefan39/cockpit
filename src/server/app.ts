@@ -303,6 +303,7 @@ export function buildApp(
 
   const jetzt = abhaengigkeiten.jetzt ?? (() => new Date());
   const betreiberInstanz = env.betreiberInstanz === true;
+  app.decorate('betreiberInstanz', betreiberInstanz);
   // Ein Verteiler neuer Nachrichten je Prozess (COPI-55): Chat-Seite und Agenten-API melden, SSE und Push hören zu.
   const chatTageslimit = abhaengigkeiten.chatTageslimit ?? TAGESLIMIT_STANDARD;
   const chatEreignisse =
@@ -381,7 +382,7 @@ export function buildApp(
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
-    registriereKontoWegeRoute(app, { pool, zugangLesen, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
+    registriereKontoWegeRoute(app, { pool, zugangLesen, moeglich: { mail: abhaengigkeiten.versand !== undefined, push: abhaengigkeiten.push !== undefined }, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
     // Die Übersicht „Benachrichtigungen“ (COPI-259): alles, was die Glocke kennt.

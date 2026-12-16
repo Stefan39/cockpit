@@ -46,7 +46,7 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       return Promise.resolve();
     },
   };
-  const umgebung = (mitVersand = true): MeldeUmgebung => ({ pool, versand: mitVersand ? versand : undefined, jetzt: JETZT, log: LOG });
+  const umgebung = (mitVersand = true): MeldeUmgebung => ({ pool, versand: mitVersand ? versand : undefined, jetzt: JETZT, log: LOG, betreiberInstanz: false });
 
   async function zeilen<T extends pg.QueryResultRow>(sql: string, werte: unknown[] = []): Promise<T[]> {
     return (await pool.query<T>(sql, werte)).rows;
@@ -137,7 +137,7 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
 
       const fehler: string[] = [];
       const kaputt = { query: (...argumente: Parameters<pg.Pool['query']>) => (String(argumente[0]).includes('FROM cockpit.ereignis_zustellung z') ? Promise.reject(new Error('Datenbank weg')) : (pool.query as (...a: unknown[]) => Promise<unknown>)(...argumente)) } as unknown as pg.Pool;
-      await expect(kernEreignisMelden({ pool: kaputt, versand, jetzt: JETZT, log: { error: (objekt) => fehler.push(objekt.grund) } }, { schluessel: 'kern.anmeldung-neu', betrifft: anna.id })).resolves.toBeDefined();
+      await expect(kernEreignisMelden({ pool: kaputt, versand, jetzt: JETZT, betreiberInstanz: false, log: { error: (objekt) => fehler.push(objekt.grund) } }, { schluessel: 'kern.anmeldung-neu', betrifft: anna.id })).resolves.toBeDefined();
       await zustellungenAbwarten();
       expect(fehler).toEqual(['Datenbank weg']);
     });

@@ -188,7 +188,7 @@ export function registrierePasskeyRoutes(
         return fehlerSeite();
       }
 
-      await kernEreignisMelden({ pool, versand, jetzt: jetzt(), log: request.log }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'passkey_hinzugefuegt' } });
+      await kernEreignisMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'passkey_hinzugefuegt' } });
       const html = await app.render('passkey-fertig.eta', {
         titel: 'Passkey eingerichtet',
         ersatzcodes: ergebnis.ersatzcodes,
