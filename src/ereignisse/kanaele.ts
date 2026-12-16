@@ -57,6 +57,25 @@ export function inhaltAlsMail(inhalt: Zustellinhalt): MailInhalt {
   return mailBauen(inhalt.titel, [inhalt.zeile, { link: inhalt.link }]);
 }
 
+/** Der Ausgang einer Testmail: ein kurzer Code, nie ein Fehlertext des Servers, keine Adresse. */
+export type TestmailAusgang = 'mail-ok' | 'mail-aus' | 'mail-fehler';
+
+/**
+ * Schickt die feste Testmail an eine Adresse: für „Kanäle" und den Ersteinrichtungs-Assistenten dieselbe Stelle. Ohne Mailversand
+ * oder ohne Adresse `mail-aus`; scheitert der Versand, `mail-fehler`, ohne den Fehler weiterzugeben.
+ */
+export async function testmailSenden(versand: Mailversand | undefined, adresse: string | undefined, basisUrl: string): Promise<TestmailAusgang> {
+  if (versand === undefined || adresse === undefined) {
+    return 'mail-aus';
+  }
+  try {
+    await versand.senden({ an: adresse, ...inhaltAlsMail(testinhaltBauen(basisUrl)) });
+    return 'mail-ok';
+  } catch {
+    return 'mail-fehler';
+  }
+}
+
 export interface KanalAbhaengigkeiten {
   readonly versand?: Mailversand;
   readonly senden: Senden;

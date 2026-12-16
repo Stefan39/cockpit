@@ -212,6 +212,8 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     // Admin-Vertretungen (COPI-259, E5) und weitere Betreuer-Personen: ihre Zeilen verweisen auf Konten.
     await ereignisseAbraeumen(client);
     await kanaeleAbraeumen(client);
+    // Erledigte Schritte der Ersteinrichtung (COPI-259, Migration 0070) verweisen auf das Konto.
+    await client.query('DELETE FROM cockpit.einrichtung_schritt');
     await client.query('DELETE FROM cockpit.admin_vertretung');
     await client.query('DELETE FROM cockpit.betreuer_person');
     await client.query('DELETE FROM cockpit.konto_darstellung');

@@ -18,7 +18,7 @@ import type pg from 'pg';
 import { htmlSenden } from '../../auth/antwort.js';
 import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { geltendeKanaele } from '../../ereignisse/regeln.js';
-import { inhaltAlsMail, kanalEingabePruefen, kanalSenden, testinhaltBauen, ZEITLIMIT_MS, ZustellFehler, type KanalArt, type Senden } from '../../ereignisse/kanaele.js';
+import { kanalEingabePruefen, kanalSenden, testinhaltBauen, testmailSenden, ZEITLIMIT_MS, ZustellFehler, type KanalArt, type Senden } from '../../ereignisse/kanaele.js';
 import { kanalAnlegen, kanalEntfernen, kanalLaden, kanaeleLesen, kontoAdresseLesen, regelnLesen, regelnSetzen, type KanalAnsicht } from '../../ereignisse/kanal-speicher.js';
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { Mailversand } from '../../mail/versand.js';
@@ -147,16 +147,8 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
     if (konto === undefined) {
       return reply;
     }
-    const adresse = await kontoAdresseLesen(pool, konto);
-    if (abh.versand === undefined || adresse === undefined) {
-      return zurSeite(reply, '?test=mail-aus#kanaele-titel');
-    }
-    try {
-      await abh.versand.senden({ an: adresse, ...inhaltAlsMail(testinhaltBauen(abh.basisUrl)) });
-      return zurSeite(reply, '?test=mail-ok#kanaele-titel');
-    } catch {
-      return zurSeite(reply, '?test=mail-fehler#kanaele-titel');
-    }
+    const ausgang = await testmailSenden(abh.versand, await kontoAdresseLesen(pool, konto), abh.basisUrl);
+    return zurSeite(reply, `?test=${ausgang}#kanaele-titel`);
   });
 
   app.post<{ Params: { id: string } }>(`${KANAELE_PFAD}/:id/test`, async (request, reply) => {

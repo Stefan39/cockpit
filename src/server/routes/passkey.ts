@@ -16,6 +16,7 @@
  * würde ihn umgehen: das geht nur auf `/sicherheit` (COPI-94), nach einer frischen
  * Bestätigung durch den vorhandenen Faktor.
  */
+import { nachFaktorZiel } from '../../einrichtung/speicher.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -192,6 +193,8 @@ export function registrierePasskeyRoutes(
       const html = await app.render('passkey-fertig.eta', {
         titel: 'Passkey eingerichtet',
         ersatzcodes: ergebnis.ersatzcodes,
+        // Ein Betreuer mit offener Einrichtung geht von hier zum Assistenten (COPI-259, E10).
+        weiter: await nachFaktorZiel(pool, sitzung.user.id),
       });
       // Die Seite trägt die Ersatzcodes, die es nur ein einziges Mal gibt.
       reply.header('cache-control', 'no-store');

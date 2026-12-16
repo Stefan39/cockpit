@@ -17,6 +17,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { cookiesUebernehmen, htmlSenden } from '../../auth/antwort.js';
 import type { CockpitAuth } from '../../auth/konfiguration.js';
+import { nachFaktorZiel } from '../../einrichtung/speicher.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { protokollNotieren } from '../../auth/protokoll.js';
@@ -171,7 +172,8 @@ export function registriereZweiFaktorRouten(
           einzelheiten: { faktor: 'totp' },
         });
         await kernEreignisMelden({ pool, versand, jetzt: new Date(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.faktor-geaendert', betrifft: sitzung.user.id, daten: { art: 'totp_hinzugefuegt' } });
-        return reply.redirect('/', 303);
+        // Ein Betreuer mit offener Einrichtung geht zum Assistenten (COPI-259, E10), alle anderen zur Übersicht.
+        return reply.redirect(await nachFaktorZiel(pool, sitzung.user.id), 303);
       } catch (fehler) {
         request.log.warn(
           { grund: fehler instanceof Error ? fehler.message : 'unbekannt' },

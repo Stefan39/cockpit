@@ -284,7 +284,8 @@ describe.skipIf(!datenbankUrl)('Erststart gegen echte Datenbank', () => {
       payload: formular({ code }),
     });
     expect(pruefen.statusCode).toBe(303);
-    expect(pruefen.headers.location).toBe('/');
+    // Der Betreuer des Erststarts geht danach zur Ersteinrichtung (COPI-259, E10).
+    expect(pruefen.headers.location).toBe('/einrichtung');
 
     const offen = await app.inject({
       method: 'GET',

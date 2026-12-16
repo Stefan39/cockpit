@@ -193,6 +193,10 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /verwaltung/system/kanaele/:id/entfernen': 'geschuetzt',
   'POST /verwaltung/system/kanaele/regeln': 'geschuetzt',
   'POST /konto/wege': 'geschuetzt',
+  // Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10): die Rolle prüft der Handler (neutrale 404).
+  'GET /einrichtung': 'geschuetzt',
+  'POST /einrichtung/smtp/test': 'geschuetzt',
+  'POST /einrichtung/:schritt': 'geschuetzt',
   // Ansicht als Rolle (COPI-259, E6): die Rechte prüft der Handler, die Sperre der Vorschau steht davor (Haken, nicht Route).
   'POST /vorschau': 'geschuetzt',
   'POST /vorschau/beenden': 'geschuetzt',

@@ -111,6 +111,9 @@ HEAD verhält sich wie GET.
 | `POST /verwaltung/system/kanaele/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/kanaele/regeln` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /konto/wege` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /einrichtung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /einrichtung/smtp/test` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /einrichtung/:schritt` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /vorschau` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /vorschau/beenden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /sicherheit` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

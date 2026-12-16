@@ -5,7 +5,7 @@ title = "cockpit"
 [extend]
 useDefault = true
 
-# Nur die drei Dateien, in denen erfundene Werte stehen. Neue Ausnahmen brauchen eine Begründung hier, am besten je
+# Nur die vier Dateien, in denen erfundene Werte stehen. Neue Ausnahmen brauchen eine Begründung hier, am besten je
 # Datei und nie als Verzeichnis oder Muster über alle Tests.
 [[allowlists]]
 description = "Test-Fixtures mit erfundenen Werten: Beispiel-Token für die Protokoll-Filterung und Push-Abonnement-Schlüssel ohne Verbindung zu einem Dienst."
@@ -13,4 +13,5 @@ paths = [
   '''(^|/)test/protokoll\.test\.ts$''',
   '''(^|/)test/push-datenbank\.test\.ts$''',
   '''(^|/)test/posteingang-push-datenbank\.test\.ts$''',
+  '''(^|/)test/zustellung-datenbank\.test\.ts$''',
 ]

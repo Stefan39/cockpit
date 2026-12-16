@@ -15,6 +15,8 @@ import { sichtbarePostfaecher } from '../../posteingang/lesen.js';
 import { modulQuelle } from '../../posteingang/posteingang.js';
 import { offeneZeilenLesen, standSichern } from '../../posteingang/posteingang-speicher.js';
 import { ZU_TUN_HOECHSTENS, zuTunAnsicht, type ZuTunModul, type ZuTunSpalte } from '../../posteingang/zu-tun.js';
+import { einrichtungOffenLesen } from '../../einrichtung/speicher.js';
+import { betreuerKonto } from './einrichtung.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
 
@@ -102,8 +104,12 @@ export function registerUebersichtRoute(app: FastifyInstance, abhaengigkeiten: U
     const wachenImDashboard = imDashboard(bereich, 'kern.server-zustand');
     const zuTun = pool && zugang ? await zuTunLesen(pool, zugang, jetzt(), request.log, !imDashboard(bereich, 'kern.freigaben-offen')) : [];
 
+    // Ein Betreuer mit offener Ersteinrichtung bekommt den Hinweis dorthin (COPI-259, E10); kein Zwang.
+    const einrichtungOffen = pool && zugang && betreuerKonto(zugang) !== undefined ? await einrichtungOffenLesen(pool) : false;
+
     const html = await app.render('uebersicht.eta', {
       titel: 'Übersicht',
+      einrichtungOffen,
       sicht,
       status: wachenImDashboard ? undefined : status,
       kacheln: wachenImDashboard ? [] : kacheln,

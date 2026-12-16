@@ -46,6 +46,7 @@ const NACHWEISTABELLEN = [
   'eigene_rolle_stand',
   'eingriff',
   'einladung',
+  'einrichtung_schritt',
   'email_aenderung',
   'entscheidung',
   'ereignis',

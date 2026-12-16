@@ -13,6 +13,7 @@ Für die Person, die eine Instanz im Auftrag des Kunden aufsetzt und betreut.
 ## Ersteinrichtung
 
 - [Erststart](erststart.md)
+- [Ersteinrichtung: der Assistent](ersteinrichtung.md)
 - [Geheimnisse](geheimnisse.md)
 - [Sicherheit der Anmeldung](sicherheit.md)
 

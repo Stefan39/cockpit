@@ -40,6 +40,7 @@ import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js
 import { kontoSenden, registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereKontoWegeRoute } from './routes/konto-wege.js';
 import { registriereVerwaltungKanaeleRouten } from './routes/verwaltung-kanaele.js';
+import { registriereEinrichtungRouten } from './routes/einrichtung.js';
 import type { Senden } from '../ereignisse/kanaele.js';
 import type { Tresor } from '../geheimnisse/tresor.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
@@ -235,7 +236,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -382,6 +383,8 @@ export function buildApp(
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
+    // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
+    registriereEinrichtungRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', domain: env.cockpitDomain, koordinatorDa: abhaengigkeiten.koordinator !== undefined, versand: abhaengigkeiten.versand });
     registriereKontoWegeRoute(app, { pool, zugangLesen, moeglich: { mail: abhaengigkeiten.versand !== undefined, push: abhaengigkeiten.push !== undefined }, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
