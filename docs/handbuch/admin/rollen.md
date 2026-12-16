@@ -18,6 +18,8 @@ lädt einen neuen ein (nur, wenn es keinen aktiven Betriebs-Admin gibt) und stel
 verlangt frische Anmeldung und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
 löst eine Sicherheitsmail an alle Betriebs-Admins aus. Der Link zur Wiederherstellung geht **nur per Mail an die Adresse des Betriebs-Admins** und wird der Betreuung nie angezeigt, damit sie ihn nicht selbst einlösen und das Konto übernehmen kann. Ohne Mailversand (SMTP) ist das Wiederherstellen dort nicht möglich; am Server bleibt der Befehl `entsperren`.
 
+![Verwaltung › System › Betriebs-Admins](../bilder/verwaltung-betriebs-admins-desktop.png)
+
 Eine [Vertretung auf Zeit](vertretung.md) hat bei Konten die Reichweite des Betriebs-Admins: sie bearbeitet und lädt Mitarbeiter ein, nie Betriebs-Admins.
 
 **Einladung eines Betriebs-Admins durch die Betreuung (Entscheidung vom 16.12.2026):** Sie ist nur möglich, wenn es keinen **aktiven** Betriebs-Admin gibt, also keinen mit Rolle Betriebs-Admin, der aktiviert und nicht gelöscht ist. Ein Betriebs-Admin, der sich ausgesperrt hat, zählt als aktiv: sein Zugang kommt über „Zugang wiederherstellen“ zurück. Die Seite Betriebs-Admins zeigt den Knopf dann nicht, sondern einen erklärenden Satz; Formular und Einladung antworten mit der neutralen 404, und der Speicher prüft unter einer Sperre noch einmal. Beim Einlösen wird erneut geprüft: ist inzwischen ein Betriebs-Admin aktiv, wird nichts angelegt, die Person sieht eine Meldung, und die Einladung bleibt offen und verfällt nach 3 Stunden. Auf der Betreiber-Instanz und für den Betriebs-Admin ändert sich nichts. Zwei Einladungen, die gleichzeitig offen sind, lassen sich beide einlösen, bis der erste aktiviert ist; danach scheitert die zweite.
@@ -49,6 +51,8 @@ Berechtigung mit der neutralen 404 beantwortet.
 
 ### Eigene Rollen
 
+![Verwaltung › System › Rollen mit „Ansehen als“](../bilder/verwaltung-rollen-desktop.png)
+
 Jedes Konto hat genau eine **Grundrolle** (die Spalte `rolle`) und beliebig viele **eigene Rollen**. Eine eigene Rolle ist
 ein Bündel aus Rechten und Modulen, das die Grundrolle ergänzt, nie ersetzt. Sie entsteht unter Verwaltung › System ›
 **Rollen** (Recht `rollen_verwalten`: Betriebs-Admin und Betreuung) und wird auf der Seite eines Kontos unter Benutzer im
@@ -72,12 +76,32 @@ nichts: die Rolle bleibt änderbar, löschbar und vergebbar; beim nächsten Spei
 
 **Der Betreuer bekommt nie eine eigene Rolle** (Trigger `konto_eigene_rolle_kein_betreuer` in der Datenbank, zusätzlich im
 Code). Bei der Betreuer-Übergabe werden die offenen eigenen Rollen des Zielkontos vorher entzogen (Protokoll
-`eigene_rolle_entzogen`); ein Trigger auf `user` verhindert die Beförderung, solange noch eine offen ist: er erreicht Fachmodule nur über die Freigabe des Kunden (`betreuer_zugriff_freigeben`), nie über ein Bündel.
+`eigene_rolle_entzogen`); ein Trigger auf `user` verhindert die Beförderung zum Betreuer, solange noch eine offen ist. Ein
+Betreuer erreicht Fachmodule nur über die Freigabe des Kunden (`betreuer_zugriff_freigeben`), nie über ein Bündel.
 
 Gespeichert wird nur angehängt (Migration `0065`): `eigene_rolle`, `eigene_rolle_stand` (Name, Rechte, Module; die jüngste
 Zeile gilt) und `konto_eigene_rolle` (Vergabe, einmal entziehbar). Löschen markiert nur; eine gelöschte Rolle und eine
 entzogene Vergabe zählen für niemanden. Das Protokoll kennt `eigene_rolle_geaendert` (angelegt, geändert, gelöscht),
 `eigene_rolle_vergeben` und `eigene_rolle_entzogen`, jeweils mit der Nummer der Rolle.
+
+### Ansicht als Rolle
+
+Wer das Recht `rollen_verwalten` hat (Betriebs-Admin und Betreuung), sieht das Cockpit auf Wunsch so, wie eine Rolle es sieht:
+unter Verwaltung › System › Rollen am Knopf **Ansehen als** je eigener Rolle und je Grundrolle. Ein Band mit „Ansicht als …"
+und dem Knopf **Beenden** steht dann auf jeder Seite.
+
+![Die Startseite in der Ansicht als Mitarbeiter, mit Band](../bilder/admin-vorschau-desktop.png)
+
+- **Nur lesend, höchstens eine Stunde.** Das Cookie `__Host-cockpit-vorschau` (signiert, an das Konto gebunden, `Secure`,
+  `HttpOnly`, `SameSite=Lax`) hält das Ziel. Ein abgelaufenes, verändertes oder fremdes Cookie gilt nicht und wird gelöscht.
+  Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403`, noch bevor ein Handler läuft, auch an Erweiterungen
+  und an `/benutzer/:id/…`; es wird nichts geschrieben. Ausgenommen sind nur `POST /vorschau/beenden`, `/abmelden` und Better
+  Auth (`/api/auth/…`).
+- **Nie mehr als die eigenen Rechte.** Die Ansicht zeigt die Rechte der Rolle, geschnitten mit den eigenen, und Module nur,
+  wenn die Person sie selbst sehen darf. Als Grundrolle wählbar ist höchstens die eigene Stufe; „Betreuer" ist nie ein Ziel.
+- **Die Betreuung bleibt Betreuung.** Auch als Rolle mit Fachmodul sieht sie ein Fachmodul nur mit der Freigabe des Kunden
+  (`betreuer_zugriff_freigeben`), in Navigation, Widgets, Modulseite und per direkter Adresse.
+- Beginnen und Beenden schreiben keinen Protokolleintrag: die Ansicht ändert nichts und gibt nichts frei.
 
 ### Höchstens ein Betreuer, und er bleibt bestehen
 

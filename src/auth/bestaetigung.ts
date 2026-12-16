@@ -31,7 +31,8 @@ const ZEITPUNKT = /^[0-9]{1,15}$/;
 /** Ein SHA-256 in Base64url ohne Auffüllung. */
 const TOKEN_FORM = /^[A-Za-z0-9_-]{43}$/;
 
-function signieren(schluessel: Uint8Array, zweck: string, inhalt: readonly string[], bis: number): Buffer {
+/** Der HMAC über Zweck, Inhalt und Ablauf; auch andere signierte Werte (die Ansicht als Rolle, `auth/vorschau.ts`) nutzen ihn. */
+export function signieren(schluessel: Uint8Array, zweck: string, inhalt: readonly string[], bis: number): Buffer {
   return createHmac('sha256', schluessel)
     .update(JSON.stringify([zweck, ...inhalt, bis]))
     .digest();
@@ -47,6 +48,30 @@ export function bestaetigungAusstellen(
   return { bis: String(bis), token: signieren(schluessel, zweck, inhalt, bis).toString('base64url') };
 }
 
+/**
+ * Gilt die Signatur für genau diesen Zweck und Inhalt, jetzt, und reicht ihr Ablauf nicht weiter als `gueltigMs` ab jetzt?
+ * Alles, was nicht genau passt: nein.
+ */
+export function signaturPruefen(
+  schluessel: Uint8Array,
+  felder: { readonly bis?: unknown; readonly token?: unknown },
+  zweck: string,
+  inhalt: readonly string[],
+  jetzt: Date,
+  gueltigMs: number,
+): boolean {
+  const { bis, token } = felder;
+  if (typeof bis !== 'string' || !ZEITPUNKT.test(bis) || typeof token !== 'string' || !TOKEN_FORM.test(token)) {
+    return false;
+  }
+  const ablauf = Number(bis);
+  const rest = ablauf - jetzt.getTime();
+  if (rest <= 0 || rest > gueltigMs) {
+    return false;
+  }
+  return timingSafeEqual(Buffer.from(token, 'base64url'), signieren(schluessel, zweck, inhalt, ablauf));
+}
+
 /** Gilt die Bestätigung aus dem Formular für genau diesen Zweck und Inhalt, jetzt? Alles, was nicht genau passt: nein. */
 export function bestaetigungPruefen(
   schluessel: Uint8Array,
@@ -55,14 +80,5 @@ export function bestaetigungPruefen(
   inhalt: readonly string[],
   jetzt: Date,
 ): boolean {
-  const { bis, token } = felder;
-  if (typeof bis !== 'string' || !ZEITPUNKT.test(bis) || typeof token !== 'string' || !TOKEN_FORM.test(token)) {
-    return false;
-  }
-  const ablauf = Number(bis);
-  const rest = ablauf - jetzt.getTime();
-  if (rest <= 0 || rest > BESTAETIGUNG_GUELTIG_MS) {
-    return false;
-  }
-  return timingSafeEqual(Buffer.from(token, 'base64url'), signieren(schluessel, zweck, inhalt, ablauf));
+  return signaturPruefen(schluessel, felder, zweck, inhalt, jetzt, BESTAETIGUNG_GUELTIG_MS);
 }

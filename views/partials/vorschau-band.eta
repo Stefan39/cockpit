@@ -1,0 +1,10 @@
+<%/*
+  Das Band der Ansicht als Rolle (COPI-259, E6): auf jeder Seite, solange die Vorschau läuft, mit dem Knopf „Beenden“ (ein POST-Formular
+  wie alle schreibenden Wege; die Herkunft prüft die Route). Muster: Banner mit Aktion aus Tailwind Plus. Angabe: `name` (die Rolle, wird escaped).
+*/%>
+<div class="flex items-center justify-between gap-x-4 bg-warn-soft px-4 py-2 text-sm text-warn" role="status">
+  <p>Ansicht als <strong><%= it.name %></strong>. Nur lesend: Änderungen sind in dieser Ansicht gesperrt.</p>
+  <form method="post" action="/vorschau/beenden">
+    <button type="submit" class="knopf knopf-sekundaer">Beenden</button>
+  </form>
+</div>

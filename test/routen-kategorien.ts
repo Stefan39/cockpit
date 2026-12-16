@@ -185,6 +185,9 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/rollen/:id': 'geschuetzt',
   'POST /verwaltung/system/rollen/:id': 'geschuetzt',
   'POST /verwaltung/system/rollen/:id/loeschen': 'geschuetzt',
+  // Ansicht als Rolle (COPI-259, E6): die Rechte prüft der Handler, die Sperre der Vorschau steht davor (Haken, nicht Route).
+  'POST /vorschau': 'geschuetzt',
+  'POST /vorschau/beenden': 'geschuetzt',
   // Anmeldung & Sicherheit (COPI-94): hinter dem Tor wie alle Seiten; jede Änderung verlangt zusätzlich die frische
   // Bestätigung durch einen vorhandenen Faktor (das prüft die Route, nicht das Tor).
   'GET /sicherheit': 'geschuetzt',

@@ -56,6 +56,8 @@ export interface Navigation {
   readonly pfad: string;
   /** Der Hinweis „Vertretung bis 10.01.2027“ für einen Betreuer, der gerade den Betriebs-Admin vertritt (COPI-259, E5); sonst nichts. */
   readonly vertretungHinweis?: string | undefined;
+  /** Der Name der Rolle, die die Person gerade ansieht (Ansicht als Rolle, COPI-259, E6); sonst nichts. Das Band darüber trägt „Beenden“. */
+  readonly vorschau?: string | undefined;
   /** Ein Abmelden gibt es nur mit Sitzung: sonst gäbe es nichts, wovon man sich abmeldet. */
   readonly abmelden: boolean;
   /** Der Hinweis „Update verfügbar" mit dem Text der Wache; `undefined` ohne (auch für jede Kundenrolle). */
@@ -161,6 +163,7 @@ export function navigationFuerZugang(aktuell: NavSeite, zugang: Zugang | undefin
     // Zusätzlich zum Laden (nur mit `technik_sehen`) hier noch einmal am Recht festgemacht: ein Hinweis erreicht nie eine Kundenrolle.
     updateHinweis: zugang?.updateVerfuegbar !== undefined && hatRecht(zugang, 'technik_sehen') ? zugang.updateVerfuegbar : undefined,
     glocke: zugang?.posteingang,
+    vorschau: zugang?.vorschau?.name,
     vertretungHinweis: zugang?.vertretungBis ? `Vertretung bis ${datumText(letzterTag(zugang.vertretungBis))}` : undefined,
   };
 }

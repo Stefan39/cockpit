@@ -6,6 +6,8 @@ Eine Instanz hat genau einen **Hauptbetreuer**. Er kann weitere Personen einlade
 
 ## Die Seite Betreuer-Personen
 
+![Verwaltung › System › Betreuer-Personen](../bilder/verwaltung-betreuer-personen-desktop.png)
+
 **Verwaltung → System → Betreuer-Personen** (`/verwaltung/system/betreuung`) zeigt alle Betreuer-Personen mit Rolle, Zugang und Stand:
 
 | Stand | Bedeutung |

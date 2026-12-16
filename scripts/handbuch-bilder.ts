@@ -30,7 +30,7 @@ export interface Aufnahme {
   /** `<bereich>-<seite>-<zustand>.png` */
   readonly datei: string;
   readonly geraet: 'desktop' | 'mobil';
-  readonly vorher?: 'schublade-offen' | 'glocke-offen' | 'dashboard' | 'dunkel';
+  readonly vorher?: 'schublade-offen' | 'glocke-offen' | 'dashboard' | 'dunkel' | 'vorschau-mitarbeiter';
   /** Der Titel des Demo-Dashboards, dessen ID für `:id` im Pfad eingesetzt wird. */
   readonly dashboardTitel?: string;
 }
@@ -59,6 +59,12 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/dashboards', datei: 'verwaltung-dashboards-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung', datei: 'verwaltung-start-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/navigation', datei: 'verwaltung-navigation-desktop.png', geraet: 'desktop' },
+  // Etappe 2b (COPI-259): Betriebs-Admins und Betreuer-Personen der Betreuung, Rollen, Vertretung, Ansicht als Rolle.
+  { rolle: 'betreuer', pfad: '/verwaltung/system/betriebs-admins', datei: 'verwaltung-betriebs-admins-desktop.png', geraet: 'desktop' },
+  { rolle: 'betreuer', pfad: '/verwaltung/system/betreuung', datei: 'verwaltung-betreuer-personen-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/rollen', datei: 'verwaltung-rollen-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/betrieb/betreuung', datei: 'verwaltung-vertretung-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: START, datei: 'admin-vorschau-desktop.png', geraet: 'desktop', vorher: 'vorschau-mitarbeiter' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel' },
 ];
@@ -162,6 +168,14 @@ async function darstellungSetzen(kontext: BrowserContext, basis: string, modus: 
   }
 }
 
+/** Beginnt die Ansicht als Mitarbeiter (COPI-259): das Cookie landet im Kontext des Browsers, wie nach dem Knopf „Ansehen als“. */
+async function vorschauBeginnen(kontext: BrowserContext, basis: string): Promise<void> {
+  const antwort = await kontext.request.post(`${basis}/vorschau`, { form: { ziel: 'grundrolle:betrieb_mitarbeiter' }, headers: { origin: basis }, maxRedirects: 0 });
+  if (antwort.status() >= 400) {
+    throw new Error(`Die Ansicht als Mitarbeiter ließ sich nicht beginnen (HTTP ${String(antwort.status())}).`);
+  }
+}
+
 async function vorherAusfuehren(seite: Page, vorher: Aufnahme['vorher']): Promise<void> {
   if (vorher === 'schublade-offen') {
     await seite.locator('[data-schublade-oeffnen]').click();
@@ -198,6 +212,9 @@ async function aufnehmen(browser: Browser, vorschau: Vorschau, aufnahme: Aufnahm
   });
   try {
     await darstellungSetzen(kontext, vorschau.basis, aufnahme.vorher === 'dunkel' ? 'dunkel' : 'hell');
+    if (aufnahme.vorher === 'vorschau-mitarbeiter') {
+      await vorschauBeginnen(kontext, vorschau.basis);
+    }
     const seite = await kontext.newPage();
     await seiteLaden(seite, `${vorschau.basis}${pfad}`);
     await vorherAusfuehren(seite, aufnahme.vorher);

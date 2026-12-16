@@ -144,6 +144,12 @@ export interface Zugang {
    * angezeigte Seiten, hinter `erweiterungen` und `freigaben`. Ohne Angabe: keine Gruppen.
    */
   readonly navigation?: { readonly gruppen: readonly NavGruppe[] };
+  /**
+   * Gesetzt, solange die Person die Oberfläche als eine andere Rolle ansieht (COPI-259, E6, `auth/vorschau.ts`): `name` ist die
+   * Rolle, die sie sieht. `rolle`, `rechte` und `eigeneModule` sind dann schon die der Ansicht, nie mehr als die eigenen; die Ansicht
+   * ist nur lesend (Haken `server/vorschau-sperre.ts`). Ohne Angabe: keine Vorschau.
+   */
+  readonly vorschau?: { readonly name: string };
 }
 
 /** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel. */

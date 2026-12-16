@@ -4,6 +4,8 @@
 
 Sind Sie im Urlaub oder krank, kann eine Person der Betreuung Sie für kurze Zeit vertreten: Sie bekommt Ihre Rechte als Betriebs-Admin, etwa die Benutzerverwaltung, die eigenen Rollen und die Einladungen. Die Vertretung gilt für **eine** Person und **höchstens 30 Tage**.
 
+![Verwaltung › Betrieb und Daten › Betreuung mit dem Formular für die Vertretung](../bilder/verwaltung-vertretung-desktop.png)
+
 ## Was die Vertretung nicht gibt
 
 Die Freigabe der Fachdaten für die Betreuung ([Betreuer-Zugriff](betreuer-zugriff.md)) bleibt allein bei Ihnen. Eine Person, die Sie vertritt, sieht Fachmodule weiterhin nur nach Ihrer Freigabe. Aus demselben Grund erreicht sie die Seite nicht, auf der Vertretungen erteilt und beendet werden: eine Vertretung kann sich weder selbst verlängern noch weitergeben.

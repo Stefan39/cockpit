@@ -104,6 +104,8 @@ HEAD verhält sich wie GET.
 | `GET /verwaltung/system/rollen/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/rollen/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/rollen/:id/loeschen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /vorschau` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /vorschau/beenden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /sicherheit` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /sicherheit/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /sicherheit/bestaetigen/code` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

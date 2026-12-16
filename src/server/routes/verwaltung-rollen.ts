@@ -29,6 +29,7 @@ import {
   wirksameRolle,
 } from '../../auth/eigene-rollen.js';
 import { eigeneRolleAnlegen, eigeneRolleLoeschen, eigeneRolleSpeichern, eigeneRollenLesen } from '../../auth/eigene-rollen-speicher.js';
+import { vorschauGrundrollen } from '../../auth/vorschau.js';
 import { registryLesen, type RegistryStand } from '../../module/manifest/registry.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -119,6 +120,7 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
       titel: 'Rollen',
       nav: nav(zugang),
       rollen: rollen.map((rolle) => ({ id: rolle.id, name: rolle.name, rechte: rolle.rechte.length, module: rolle.module.length })),
+      grundrollen: vorschauGrundrollen(zugang),
     });
     await htmlSenden(reply.header('cache-control', 'no-store'), html, 200);
     return reply;

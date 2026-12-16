@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
@@ -33,6 +34,9 @@ import { registriereAdminVertretungRouten } from './routes/admin-vertretung.js';
 import { registriereBetreuungPersonenRouten } from './routes/betreuung-personen.js';
 import { registriereBetriebsAdminsRouten } from './routes/verwaltung-betriebs-admins.js';
 import { registriereVerwaltungRollenRouten } from './routes/verwaltung-rollen.js';
+import { registriereVorschauRouten } from './routes/vorschau.js';
+import { registriereVorschauSperre } from './vorschau-sperre.js';
+import { zugangLesenMitVorschau } from '../auth/vorschau.js';
 import { registriereEmailBestaetigenRouten } from './routes/email-bestaetigen.js';
 import { registerEinstellungenRoute } from './routes/einstellungen.js';
 import { registriereUpdateAntragRouten } from './routes/update-antrag.js';
@@ -224,7 +228,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -302,11 +306,21 @@ export function buildApp(
   // Wer die Seite ansieht, bestimmt die Sicht der Übersicht (Rohbefunde nur für den Betreuer, COPI-37).
   // Nur der selbst gebaute Zugangsleser bekommt `updateVerfuegbar` (COPI-84, nur mit `technik_sehen`) und den Posteingang
   // (COPI-112) ergänzt: ein von außen gereichter (die meisten Tests) bleibt unverändert.
+  // Die Ansicht als Rolle (COPI-259, E6) sitzt hinter der Rollen- und Vertretungsschicht und vor allem, was auf Rechten aufbaut. Ihr HMAC
+  // nutzt `BETTER_AUTH_SECRET`, sonst ein Schlüssel nur dieses Prozesses (dann gilt ein Cookie nach einem Neustart nicht mehr).
+  const vorschauGeheimnis = env.authSecret ?? randomBytes(32).toString('hex');
+  const zugangLesenVorschau =
+    !abhaengigkeiten.zugangLesen && auth && pool
+      ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, vorschauGeheimnis, jetzt)
+      : undefined;
+  // Die Sperre auch für einen von außen gereichten Zugangsleser (die lokale Vorschau): hat er die Schicht, gilt sie, sonst bleibt sie ohne Wirkung.
+  const sperreLesen = zugangLesenVorschau ?? abhaengigkeiten.zugangLesen;
+  if (sperreLesen) {
+    registriereVorschauSperre(app, sperreLesen);
+  }
   const zugangLesenKern =
     abhaengigkeiten.zugangLesen ??
-    (auth && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitEigenenRollen(zugangLeserBauen(auth, pool, betreiberInstanz), pool, jetzt), pool, jetzt), pool, jetzt)
-      : undefined);
+    (zugangLesenVorschau && pool ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt) : undefined);
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
   const zugangLesenErweitert =
@@ -408,6 +422,8 @@ export function buildApp(
     // Eigene Rollen (COPI-259): vergeben am Konto und anlegen unter Verwaltung › System › Rollen.
     registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt });
     registriereVerwaltungRollenRouten(app, { pool, zugangLesen });
+    // Ansicht als Rolle (COPI-259, E6): beginnen und beenden; die Schicht und die Sperre hängen weiter oben am Zugangsleser.
+    registriereVorschauRouten(app, { pool, zugangLesen, geheimnis: vorschauGeheimnis, jetzt });
     // Weitere Betreuer-Personen (COPI-259, E4): Liste und Einladung (Hauptbetreuer), Sperren (unter Betrieb und Daten).
     registriereBetreuungPersonenRouten(app, {
       pool,

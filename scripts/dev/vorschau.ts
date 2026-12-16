@@ -18,8 +18,9 @@
  * einen Betreuer geben darf und die Dev-Datenbank ihren echten vielleicht schon hat.
  */
 import pg from 'pg';
-import { ALLE_ROLLEN, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
+import { ALLE_ROLLEN, rechteBerechnen, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
+import { zugangLesenMitVorschau } from '../../src/auth/vorschau.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
 import { buildApp } from '../../src/server/app.js';
 import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
@@ -30,6 +31,9 @@ import { direktStarten } from './direkt-starten.js';
 import { sicherstellenLokaleDatenbankUrl } from './lokal-schutz.js';
 
 const STANDARD_PORT = 3100;
+
+/** Signiert nur das Cookie der Ansicht als Rolle (COPI-259) dieser lokalen Vorschau; kein Geheimnis einer Instanz. */
+const VORSCHAU_GEHEIMNIS = 'lokale-vorschau-ohne-geheimnis-nur-fuer-die-entwicklung';
 
 /** Immer angemeldet, immer mit aktivem zweiten Faktor — die Rolle selbst kommt aus `zugangLesen`. */
 const MIT_ZWEITEM_FAKTOR: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
@@ -103,12 +107,13 @@ async function main(): Promise<void> {
     zweiterFaktorAktiv: true,
     benutzerId,
     angemeldetSeit: new Date(),
+    rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false }),
   };
   const basisZugangLesen: ZugangLesen = () => Promise.resolve(zugang);
 
   const app = buildApp(
     // Die Versionszeile (COPI-84) zeigt sonst nur eine im Image gebackene Version; hier die aus `package.json`.
-    { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen() },
+    { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen(), authSecret: VORSCHAU_GEHEIMNIS },
     {
       pool,
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
@@ -116,7 +121,7 @@ async function main(): Promise<void> {
       // echten Befund der Versions-Wache.
       // Ebenso der Posteingang im Kopf (COPI-112) und die Navigationsgruppen (COPI-259): `buildApp` hängt sie nur an den
       // Zugangsleser, den es selbst baut, nicht an einen übergebenen.
-      zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(basisZugangLesen, pool), pool, () => new Date()), pool),
+      zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitVorschau(basisZugangLesen, pool, VORSCHAU_GEHEIMNIS), pool), pool, () => new Date()), pool),
       instanzName: `Vorschau (${rolle})`,
     },
   );

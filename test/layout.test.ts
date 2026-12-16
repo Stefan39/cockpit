@@ -700,6 +700,10 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     titel: 'Rollen',
     nav: navBeispiel('verwaltung'),
     rollen: [{ id: 3, name: 'Vertrieb', rechte: 2, module: 1 }],
+    grundrollen: [
+      { wert: 'grundrolle:betriebs_admin', name: 'Betriebs-Admin' },
+      { wert: 'grundrolle:betrieb_mitarbeiter', name: 'Mitarbeiter' },
+    ],
   },
   'verwaltung-system-rolle.eta': {
     titel: 'Rolle bearbeiten',
