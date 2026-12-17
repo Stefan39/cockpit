@@ -732,7 +732,7 @@
   }
 
   .dashboard-gitter .widget-inhalt {
-    @apply lg:min-h-0 lg:overflow-y-auto;
+    @apply grid content-start gap-2.5 lg:min-h-0 lg:overflow-y-auto;
   }
 
   /* Abgeschnittener Inhalt zeigt oben/unten einen Schatten (nur wenn es etwas zu scrollen gibt, `local` + `scroll`). */

@@ -101,8 +101,21 @@ describe('Dashboard-Seite als Raster', () => {
     const mit = await app.render('partials/widget.eta', { schluessel: 'kern.a', titel: 'Agenten', id: 1, groesse: '1x1', fehler: false, vorlage: 'hinweis', daten: { art: 'info', text: 'x' }, raster: true });
     const ohne = await app.render('partials/widget.eta', { schluessel: 'kern.a', titel: 'Agenten', id: 1, groesse: '1x1', fehler: false, vorlage: 'hinweis', daten: { art: 'info', text: 'x' } });
     expect(mit).toMatch(/<div class="widget-inhalt" tabindex="0" role="region" aria-label="Agenten, Inhalt">/);
-    expect(ohne).toContain('<div class="widget-inhalt">');
+    expect(ohne).not.toContain('widget-inhalt');
     expect(ohne).not.toContain('tabindex');
+  });
+});
+
+describe('Widget-Fragment im alten Modus', () => {
+  it('trägt die Wurzeln der Vorlage direkt im section-Rahmen (Abstand gap-2.5 wie vor dem Raster)', async () => {
+    const app = buildApp({ nodeEnv: 'test' });
+    try {
+      const html = await app.render('partials/widget.eta', { schluessel: 'kern.a', titel: 'Agenten', id: 1, groesse: '1x1', fehler: false, vorlage: 'hinweis', daten: { art: 'info', text: 'x' } });
+      expect(html).not.toContain('widget-inhalt');
+      expect(html).toMatch(/<\/div>\s*\n?\s*<(div|p)[^>]*class="[^"]*hinweis/);
+    } finally {
+      await app.close();
+    }
   });
 });
 
