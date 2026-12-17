@@ -9,7 +9,9 @@
  *     Ohne Hash (`/icons/icon-512.png`, wie es installierte Apps kennen) immer das aktuelle, `no-cache`.
  *   * `GET /favicon.ico` — das Favicon (PNG), für Browser, die ohne Verweis danach fragen.
  *   * `GET /pwa.js` — meldet den Service Worker an und zeigt den Stand der Benachrichtigungen (nur angemeldet).
- *   * `GET /dashboard.js` — lädt die Widgets der Dashboards einzeln nach und verdrahtet das Ziehen (COPI-259, nur angemeldet).
+ *   * `GET /dashboard.js` — lädt die Widgets der Dashboards einzeln nach (COPI-259, nur angemeldet).
+ *   * `GET /dashboard-raster.js`, `GET /gridstack.js`, `GET /gridstack.css` — Anordnen im Bearbeiten-Modus (COPI-264, nur
+ *     angemeldet). Gridstack kommt aus `node_modules` (feste Version, kein CDN), beim Start gelesen (`gridstack.ts`).
  *
  * Manifest, Service Worker und Symbole stehen vor dem Tor (`APP_DATEIEN` in `zwei-faktor-tor.ts`): der Browser holt das
  * Manifest ohne Cookie. Sie enthalten nichts außer dem Namen der Instanz, den ohnehin jede Seite trägt.
@@ -17,6 +19,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { SymbolQuelle } from '../../pwa/symbol-speicher.js';
 import { SYMBOL_PFAD, symbolPfad, type SymbolDatei, type SymbolSatz } from '../../pwa/symbol.js';
+import { gridstackLesen } from './gridstack.js';
 import { skriptAusliefern, skriptLesen } from './passkey-skript.js';
 
 /** Die Markenfarben (COPI-214): Hintergrund der hellen Seite (Token `page`), Orange. Das Orange färbt auch die Leiste des Browsers (`theme-color`). */
@@ -56,6 +59,12 @@ export function registriereAppDateien(app: FastifyInstance, instanzName: string 
   skriptAusliefern(app, '/sw.js', skriptLesen('sw.js'));
   skriptAusliefern(app, '/pwa.js', skriptLesen('pwa.js'));
   skriptAusliefern(app, '/dashboard.js', skriptLesen('dashboard.js'));
+  skriptAusliefern(app, '/dashboard-raster.js', skriptLesen('dashboard-raster.js'));
+  const gridstack = gridstackLesen();
+  skriptAusliefern(app, '/gridstack.js', gridstack.skript);
+  app.get('/gridstack.css', async (_request, reply) =>
+    reply.type('text/css; charset=utf-8').header('x-content-type-options', 'nosniff').header('cache-control', 'no-cache').send(gridstack.stil),
+  );
 
   async function symbolSenden(reply: FastifyReply, datei: SymbolDatei, hash: string | undefined): Promise<FastifyReply> {
     const { satz } = await symbole.aktuell();

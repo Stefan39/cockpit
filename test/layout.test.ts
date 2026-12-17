@@ -1067,14 +1067,13 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     dashboard: { id: 7, titel: 'Mein <Dashboard>', art: 'eigenes', rolle: undefined, geteiltMit: ['betrieb_mitarbeiter'] },
     zurueck: { href: '/dashboard/7', ziel: 'Mein <Dashboard>' },
     widgets: [
-      { id: 1, titel: 'Letzte Meldungen', groesse: '2x1', position: 0, groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'] },
-      { id: 2, titel: 'Agenten-Status', groesse: '1x1', position: 1, groessen: ['1x1', '2x1'] },
+      { id: 1, titel: 'Letzte Meldungen', platz: { x: 0, y: 0, b: 8, h: 4 }, minB: 4, minH: 4 },
+      { id: 2, titel: 'Agenten-Status', platz: { x: 8, y: 0, b: 4, h: 4 }, minB: 4, minH: 4 },
     ],
     katalog: [
       { titel: 'Kern', eintraege: [{ schluessel: 'kern.meldungen-letzte', titel: 'Letzte Meldungen' }] },
       { titel: 'Module', eintraege: [{ schluessel: 'lager.uebersicht', titel: 'Übersicht <Lager>' }] },
     ],
-    groessen: ['1x1', '2x1', '3x1', '1x2', '2x2', '3x2'],
     rollen: [
       { wert: 'betreuer', name: 'Betreuer' },
       { wert: 'betrieb_mitarbeiter', name: 'Mitarbeiter' },

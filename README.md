@@ -60,3 +60,10 @@ without a deliberate decision are in [`docs/architektur-leitplanken.md`](docs/ar
 
 Version 1.x. The public core is Apache-2.0; module blueprints and agent configurations of individual installations are not part
 of it. Questions and bug reports are welcome as issues. See [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
+
+### Third-party software shipped to the browser
+
+The dashboard editor serves [Gridstack.js](https://gridstackjs.com/) (pinned in `package.json`, delivered from
+`node_modules` as `/gridstack.js` and `/gridstack.css`). Gridstack.js is MIT-licensed: Copyright (c) 2019-2026 Alain
+Dumesny; v0.4.0 and older (c) 2014-2018 Pavel Reznikov, Dylan Weiss. The full license text ships with the package
+(`node_modules/gridstack/LICENSE`).

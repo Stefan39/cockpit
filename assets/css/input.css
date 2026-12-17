@@ -755,6 +755,62 @@
     @apply lg:row-span-2;
   }
 
+  /*
+   * Anordnen im Bearbeiten-Modus (COPI-264): dieselben Plätze wie die Anzeige (`dashboard-gitter`, Klassen `rx-` …); ab `lg`
+   * macht `dashboard-raster.js` daraus ein Gridstack-Raster (`grid-stack`, Stylesheet `/gridstack.css`). Die Karte ist der
+   * Inhalt eines Eintrags (`grid-stack-item-content`), damit Gridstacks Rand der Abstand der Anzeige wird. Gezogen wird am
+   * Kopf; den Griff rechts unten zeichnet diese Datei (das Bild aus gridstack.css ist ein `data:`-Bild, das die CSP sperrt).
+   */
+  .raster-eintrag {
+    @apply min-w-0;
+  }
+
+  .raster-karte {
+    @apply grid min-w-0 content-start gap-3 rounded-[14px] border border-line bg-surface p-4;
+  }
+
+  /* Ohne Skript füllt die Karte ihre Zellen; mit Gridstack setzt dessen Rand oben, unten und seitlich den Abstand. */
+  .dashboard-gitter .raster-karte {
+    @apply lg:h-full lg:overflow-y-auto;
+  }
+
+  /* Gridstacks halber Rand außen gleicht sich aus: Spalten und Zeilen liegen genau wie in der Anzeige. */
+  .raster-bearbeiten.grid-stack {
+    @apply -m-2;
+  }
+
+  .raster-kopf {
+    @apply grid gap-0.5;
+  }
+
+  .grid-stack .raster-kopf {
+    @apply cursor-move select-none;
+  }
+
+  .grid-stack .raster-karte {
+    @apply shadow-sm;
+  }
+
+  .raster-felder {
+    @apply grid grid-cols-2 gap-x-3 gap-y-2 pt-2;
+  }
+
+  .raster-felder .knopf-reihe {
+    @apply col-span-2;
+  }
+
+  .raster-genau > summary {
+    @apply cursor-pointer text-[13px] font-semibold text-ink-2;
+  }
+
+  .raster-bearbeiten .ui-resizable-se::after {
+    @apply absolute inset-x-1 top-[7px] h-[5px] border-y-[1.5px] border-ink-3 content-[''];
+  }
+
+  .raster-bearbeiten .grid-stack-placeholder > .placeholder-content {
+    @apply rounded-[14px] border-2 border-dashed border-accent bg-accent-soft;
+  }
+
   .widget {
     @apply min-w-0 rounded-[14px] border border-line bg-surface p-4;
   }
@@ -765,14 +821,6 @@
 
   .widget-platzhalter {
     @apply grid content-start gap-2.5;
-  }
-
-  .widget-karte {
-    @apply grid content-start gap-3;
-  }
-
-  .widget-gezogen {
-    @apply opacity-50;
   }
 
   .widget-1x1 {

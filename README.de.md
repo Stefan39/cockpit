@@ -41,3 +41,10 @@ Danach <http://127.0.0.1:3100> öffnen. Den ganzen lokalen Stack mit Mail-Fänge
 [`docs/handbuch/README.md`](docs/handbuch/README.md) (Handbuch, nach Zielgruppen) · [`docs/modul-manifest.md`](docs/modul-manifest.md) · [`docs/installation.md`](docs/installation.md) ·
 [`docs/modul-vertrag.md`](docs/modul-vertrag.md) · [`docs/agenten-api.md`](docs/agenten-api.md) ·
 [`docs/erweiterungen.md`](docs/erweiterungen.md) · [`docs/architektur-leitplanken.md`](docs/architektur-leitplanken.md)
+
+## Fremde Software im Browser
+
+Der Editor der Dashboards liefert [Gridstack.js](https://gridstackjs.com/) aus (feste Version in `package.json`, aus
+`node_modules` als `/gridstack.js` und `/gridstack.css`). Gridstack.js steht unter der MIT-Lizenz: Copyright (c) 2019-2026
+Alain Dumesny; v0.4.0 und älter (c) 2014-2018 Pavel Reznikov, Dylan Weiss. Der vollständige Lizenztext liegt dem Paket bei
+(`node_modules/gridstack/LICENSE`).

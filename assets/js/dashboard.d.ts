@@ -12,6 +12,3 @@ export interface DashboardDokument {
 
 /** Platzhalter `[data-widget-src]` einzeln füllen; Fehlerzustand bei Zeitlimit oder Status ≠ 200, bei 404 weg. */
 export function widgetsLaden(dokument: DashboardDokument, holen: typeof fetch, zeitlimitMs?: number): Promise<void>;
-
-/** Nur im Bearbeiten-Modus: Drag&Drop sendet das Formular „verschieben" mit `nach` = Zielposition. */
-export function ziehenVerdrahten(dokument: DashboardDokument): void;

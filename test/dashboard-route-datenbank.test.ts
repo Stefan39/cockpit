@@ -213,7 +213,7 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
   });
 
   describe('eigene Dashboards bearbeiten', () => {
-    it('anlegen, Widgets hinzufügen, hoch, Größe ändern, entfernen: jeweils 303 und danach die Reihenfolge', async () => {
+    it('anlegen, Widgets hinzufügen (Standardgröße), entfernen: jeweils 303 und danach die Reihenfolge', async () => {
       const neu = await senden('/dashboard', [['titel', 'Mein Dashboard']]);
       expect(neu.statusCode).toBe(303);
       const id = Number(/^\/dashboard\/(\d+)\/bearbeiten$/.exec(neu.headers.location ?? '')?.[1]);
@@ -224,21 +224,11 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
         expect(antwort.statusCode).toBe(303);
         expect(antwort.headers.location).toBe(`/dashboard/${String(id)}/bearbeiten`);
       }
-      let widgets = await aktiveWidgets(id);
+      const widgets = await aktiveWidgets(id);
       expect(widgets.map((w) => w.schluessel)).toEqual(['kern.meldungen-letzte', 'kern.agenten-status', 'kern.server-zustand']);
       expect(widgets.map((w) => w.groesse)).toEqual(['2x1', '1x1', '1x1']);
 
       const dritter = widgets[2]?.id ?? 0;
-      expect((await senden(`/dashboard/${String(id)}/widget/${String(dritter)}`, [['aktion', 'hoch']])).statusCode).toBe(303);
-      widgets = await aktiveWidgets(id);
-      expect(widgets.map((w) => w.schluessel)).toEqual(['kern.meldungen-letzte', 'kern.server-zustand', 'kern.agenten-status']);
-
-      expect((await senden(`/dashboard/${String(id)}/widget/${String(dritter)}`, [['aktion', 'verschieben'], ['nach', '0']])).statusCode).toBe(303);
-      expect((await aktiveWidgets(id)).map((w) => w.schluessel)).toEqual(['kern.server-zustand', 'kern.meldungen-letzte', 'kern.agenten-status']);
-
-      expect((await senden(`/dashboard/${String(id)}/widget/${String(dritter)}`, [['aktion', 'groesse'], ['groesse', '2x2']])).statusCode).toBe(303);
-      expect((await aktiveWidgets(id))[0]?.groesse).toBe('2x2');
-
       expect((await senden(`/dashboard/${String(id)}/widget/${String(dritter)}`, [['aktion', 'entfernen']])).statusCode).toBe(303);
       expect((await aktiveWidgets(id)).map((w) => w.schluessel)).toEqual(['kern.meldungen-letzte', 'kern.agenten-status']);
       const markiert = await pool.query<{ geloescht_von: string }>('SELECT geloescht_von FROM cockpit.dashboard_widget WHERE id = $1', [dritter]);
@@ -319,10 +309,9 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect((await pool.query('SELECT 1 FROM cockpit.dashboard WHERE besitzer_id = $1', [ICH])).rowCount).toBe(EIGENE_DASHBOARDS_JE_KONTO);
     });
 
-    it('ein unbekannter Widget-Schlüssel, eine unbekannte Größe oder ein leerer Titel geben 422 und schreiben nichts', async () => {
+    it('ein unbekannter Widget-Schlüssel oder ein leerer Titel geben 422 und schreiben nichts', async () => {
       const id = await dashboardAnlegen({ besitzer: ICH });
       expect((await senden(`/dashboard/${String(id)}/widget`, [['schluessel', 'kern.gibt-es-nicht'], ['groesse', '1x1']])).statusCode).toBe(422);
-      expect((await senden(`/dashboard/${String(id)}/widget`, [['schluessel', 'kern.agenten-status'], ['groesse', '9x9']])).statusCode).toBe(422);
       expect((await senden('/dashboard', [['titel', '   ']])).statusCode).toBe(422);
       expect(await aktiveWidgets(id)).toEqual([]);
       expect((await pool.query('SELECT 1 FROM cockpit.dashboard')).rowCount).toBe(1);
@@ -515,13 +504,14 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       const id = /^\/dashboard\/(\d+)\/bearbeiten$/.exec(bearbeiten)?.[1] ?? '';
       const seite = await holen(bearbeiten);
       expect(seite.statusCode).toBe(200);
-      expect(seite.body).toContain('<a href="/verwaltung/system/dashboards" class="knopf knopf-sekundaer">Fertig</a>');
+      expect(seite.body).toContain('<a href="/verwaltung/system/dashboards" class="knopf knopf-sekundaer">Abbrechen</a>');
       expect(seite.body).not.toContain(`href="/dashboard/${id}"`);
 
       const widget = (await aktiveWidgets(Number(id)))[0]?.id ?? 0;
       for (const [pfad, felder] of [
         [`/dashboard/${id}/widget`, [['schluessel', 'kern.agenten-status']]],
-        [`/dashboard/${id}/widget/${String(widget)}`, [['aktion', 'runter']]],
+        [`/dashboard/${id}/widget/${String(widget)}/platz`, [['spalte', '1'], ['zeile', '2'], ['breite', '8'], ['hoehe', '4']]],
+        [`/dashboard/${id}/anordnung`, [['anordnung', '']]],
       ] as const) {
         const antwort = await senden(pfad, felder);
         expect(antwort.statusCode).toBe(303);
