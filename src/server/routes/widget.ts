@@ -14,6 +14,7 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
+import { platzAusGroesse } from '../../dashboard/anordnung.js';
 import { dashboardsFuerKonto, type DashboardWidget } from '../../dashboard/dashboard-speicher.js';
 import { widgetDatenLesen, type WidgetDaten } from '../../dashboard/widgets.js';
 import { widgetKatalog, type WidgetEintrag } from '../../module/manifest/registry.js';
@@ -36,7 +37,7 @@ const WIDGET_ID = /^[1-9][0-9]{0,15}$/;
  */
 async function widgetAusAnfrage(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintrag, w: unknown): Promise<DashboardWidget | undefined> {
   if (w === undefined) {
-    return { id: undefined, schluessel: eintrag.schluessel, position: 0, groesse: eintrag.groessen.standard, einstellungen: {} };
+    return { id: undefined, schluessel: eintrag.schluessel, position: 0, groesse: eintrag.groessen.standard, platz: platzAusGroesse(eintrag.groessen.standard), einstellungen: {} };
   }
   if (typeof w !== 'string' || !WIDGET_ID.test(w)) {
     return undefined;
@@ -73,6 +74,7 @@ export function registriereWidgetRoute(app: FastifyInstance, abhaengigkeiten: Wi
       titel: eintrag.titel,
       id: widget.id,
       groesse: widget.groesse,
+      raster: request.query.r === '1',
       ...(daten.ok ? { fehler: false, vorlage: daten.vorlage, daten: daten.daten } : { fehler: true, daten: {} }),
     });
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);

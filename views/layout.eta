@@ -6,6 +6,10 @@
     <meta name="color-scheme" content="light dark" />
     <title><%= it.titel %> · Cockpit</title>
     <link rel="stylesheet" href="<%= it.stylesheet %>" />
+    <% if (it.zusatzStil) { %>
+    <%/* Ein Stylesheet nur dieser Seite (COPI-264: Gridstack auf der Bearbeiten-Seite eines Dashboards). */%>
+    <link rel="stylesheet" href="<%= it.zusatzStil %>" />
+    <% } %>
     <%/* Installierbare App (COPI-58): Manifest und Symbole liegen vor dem Tor, der Browser holt sie ohne Cookie. */%>
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="<%= it.themaFarbe %>" />

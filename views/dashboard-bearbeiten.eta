@@ -1,12 +1,15 @@
-<% layout('layout', { nav: it.nav }) %>
+<% layout('layout', { nav: it.nav, zusatzStil: '/gridstack.css' }) %>
 <%/*
-  Ein Dashboard bearbeiten (COPI-259, E2): je Widget eine Karte im Raster mit Formularen für Hoch, Runter, Größe und
-  Entfernen — alles klassische POSTs, ohne Skript bedienbar. Mit Skript (`dashboard.js`, `ziehenVerdrahten`) lässt sich eine
-  Karte auf eine andere ziehen; das sendet ihr Formular „verschieben" mit `nach` = Zielposition. Lädt keine Widget-Daten.
-  Darunter der Katalog des Zielkreises (`katalog`: Gruppen mit `titel` und `eintraege`), Teilen (nur ein eigenes
-  Dashboard) und Entfernen. Angaben: `dashboard` (`id`, `titel`, `art`, `rolle`, `geteiltMit`), `widgets` (`id`, `titel`,
-  `groesse`, `position`, `groessen`), `katalog`, `groessen`, `rollen` (`wert`, `name`), `zurueck` (`href`, `ziel`:
-  „Fertig" und Zurück — beim Rollen-Dashboard die Verwaltung, sonst das Dashboard), optional `meldung`.
+  Ein Dashboard bearbeiten (COPI-259, E2; Anordnen COPI-264): je Widget eine Karte im 12-Spalten-Raster an ihrem Platz
+  (Klassen `rx-`/`rb-`/`ry-`/`rh-` wie die Anzeige, dazu `gs-*` für Gridstack). Ab `lg` macht `dashboard-raster.js` daraus
+  ein Gridstack-Raster: Ziehen am Kopf, Größe an der rechten unteren Ecke; „Fertig" schreibt die ganze Anordnung in das
+  versteckte Feld `anordnung` und sendet das Formular, „Abbrechen" führt ohne Speichern zurück. Ohne Skript und unter `lg`
+  stellt „Platz und Größe genau einstellen" je Widget Spalte, Zeile (ab 1), Breite und Höhe ein (offen; mit Skript ab `lg`
+  eingeklappt). Kein `style=` (CSP). Lädt keine Widget-Daten. Darunter der Katalog des Zielkreises (`katalog`: Gruppen mit
+  `titel` und `eintraege`), Teilen (nur ein eigenes Dashboard) und Entfernen. Angaben: `dashboard` (`id`, `titel`, `art`,
+  `rolle`, `geteiltMit`), `widgets` (`id`, `titel`, `platz` mit `x`, `y`, `b`, `h`, `minB`, `minH`; nach `y`, `x` geordnet),
+  `katalog`, `rollen` (`wert`, `name`), `zurueck` (`href`, `ziel`: „Abbrechen" und Zurück — beim Rollen-Dashboard die
+  Verwaltung, sonst das Dashboard), optional `meldung`.
 */%>
 <% const d = it.dashboard; const basis = '/dashboard/' + d.id; %>
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: it.zurueck }) %>
@@ -17,46 +20,47 @@
   <div class="dashboard-kopf">
     <h2><%= d.titel %></h2>
     <span class="marke"><%= d.art === 'rolle' ? 'Dashboard der Rolle ' + d.rolle : 'Eigenes Dashboard' %></span>
-    <a href="<%= it.zurueck.href %>" class="knopf knopf-sekundaer">Fertig</a>
+    <div class="knopf-reihe">
+      <form method="post" action="<%= basis %>/anordnung" data-anordnung>
+        <input type="hidden" name="anordnung" value="" />
+        <%~ include('partials/knopf', { text: 'Fertig' }) %>
+      </form>
+      <a href="<%= it.zurueck.href %>" class="knopf knopf-sekundaer">Abbrechen</a>
+    </div>
   </div>
   <% if (it.widgets.length === 0) { %>
   <p class="hilfe">Noch kein Widget. Fügen Sie unten eines aus dem Katalog hinzu.</p>
   <% } else { %>
-  <ol class="dashboard-raster" aria-label="Widgets in Reihenfolge">
-    <% for (const w of it.widgets) { %>
-    <li class="widget widget-<%= w.groesse %> widget-karte" data-ziehen data-position="<%= w.position %>" draggable="true">
-      <h3 class="agent-name"><%= w.titel %></h3>
-      <p class="hilfe">Position <%= w.position + 1 %> · Größe <%= w.groesse %></p>
-      <form method="post" action="<%= basis %>/widget/<%= w.id %>" data-verschieben hidden>
-        <input type="hidden" name="aktion" value="verschieben" />
-        <input type="hidden" name="nach" value="<%= w.position %>" />
-        <button type="submit" tabindex="-1">Verschieben</button>
-      </form>
-      <div class="knopf-reihe">
-        <% for (const [aktion, text, gesperrt] of [['hoch', 'Nach vorn', w.position === 0], ['runter', 'Nach hinten', w.position === it.widgets.length - 1]]) { %>
-        <form method="post" action="<%= basis %>/widget/<%= w.id %>">
-          <input type="hidden" name="aktion" value="<%= aktion %>" />
-          <button type="submit" class="knopf knopf-sekundaer"<% if (gesperrt) { %> disabled<% } %> aria-label="<%= text %>: <%= w.titel %>"><%= text %></button>
-        </form>
-        <% } %>
+  <p class="hilfe" hidden data-raster-hinweis>Ziehen Sie ein Widget an seinem Kopf; die Größe ändern Sie an der rechten unteren Ecke. „Fertig“ speichert die Anordnung, „Abbrechen“ verwirft sie.</p>
+  <p class="hilfe lg:hidden">Anordnen mit der Maus ab einer Breite von 1024 Pixeln.</p>
+  <div class="dashboard-gitter raster-bearbeiten" data-raster>
+    <% for (const w of it.widgets) { const p = w.platz; %>
+    <div class="raster-eintrag grid-stack-item rx-<%= p.x %> rb-<%= p.b %> ry-<%= p.y %> rh-<%= p.h %>" gs-id="<%= w.id %>" gs-x="<%= p.x %>" gs-y="<%= p.y %>" gs-w="<%= p.b %>" gs-h="<%= p.h %>" gs-min-w="<%= w.minB %>" gs-min-h="<%= w.minH %>" gs-max-h="16">
+      <section class="grid-stack-item-content raster-karte" aria-labelledby="raster-titel-<%= w.id %>">
+        <div class="raster-kopf">
+          <h3 id="raster-titel-<%= w.id %>" class="agent-name"><%= w.titel %></h3>
+          <p class="hilfe" data-raster-platz>Spalte <%= p.x + 1 %> · Zeile <%= p.y + 1 %> · <%= p.b %> × <%= p.h %></p>
+        </div>
+        <details class="raster-genau" open data-raster-genau>
+          <summary>Platz und Größe genau einstellen<span class="sr-only">: <%= w.titel %></span></summary>
+          <form method="post" action="<%= basis %>/widget/<%= w.id %>/platz" class="raster-felder">
+            <% for (const [name, text, wert, min, max] of [['spalte', 'Spalte', p.x + 1, 1, 12], ['zeile', 'Zeile', p.y + 1, 1, 200], ['breite', 'Breite', p.b, w.minB, 12], ['hoehe', 'Höhe', p.h, w.minH, 16]]) { %>
+            <div class="feld">
+              <label for="platz-<%= w.id %>-<%= name %>"><%= text %></label>
+              <input class="eingabe" type="number" id="platz-<%= w.id %>-<%= name %>" name="<%= name %>" value="<%= wert %>" min="<%= min %>" max="<%= max %>" step="1" inputmode="numeric" required data-raster-feld="<%= name %>" />
+            </div>
+            <% } %>
+            <div class="knopf-reihe"><button type="submit" class="knopf knopf-sekundaer">Übernehmen<span class="sr-only">: <%= w.titel %></span></button></div>
+          </form>
+        </details>
         <form method="post" action="<%= basis %>/widget/<%= w.id %>">
           <input type="hidden" name="aktion" value="entfernen" />
           <button type="submit" class="knopf knopf-sekundaer" aria-label="Entfernen: <%= w.titel %>">Entfernen</button>
         </form>
-      </div>
-      <form method="post" action="<%= basis %>/widget/<%= w.id %>" class="knopf-reihe">
-        <input type="hidden" name="aktion" value="groesse" />
-        <label for="groesse-<%= w.id %>" class="sr-only">Größe: <%= w.titel %></label>
-        <select id="groesse-<%= w.id %>" name="groesse" class="eingabe">
-          <% for (const g of w.groessen) { %>
-          <option value="<%= g %>"<% if (g === w.groesse) { %> selected<% } %>><%= g %></option>
-          <% } %>
-        </select>
-        <button type="submit" class="knopf knopf-sekundaer" aria-label="Größe übernehmen: <%= w.titel %>">Größe übernehmen</button>
-      </form>
-    </li>
+      </section>
+    </div>
     <% } %>
-  </ol>
+  </div>
   <% } %>
   <section class="formular" aria-labelledby="katalog-titel">
     <h2 id="katalog-titel">Widget hinzufügen</h2>
@@ -76,18 +80,9 @@
           <% } %>
         </select>
       </div>
-      <div class="feld">
-        <label for="katalog-groesse">Größe</label>
-        <select id="katalog-groesse" name="groesse" class="eingabe">
-          <option value="">Standard des Widgets</option>
-          <% for (const g of it.groessen) { %>
-          <option value="<%= g %>"><%= g %></option>
-          <% } %>
-        </select>
-      </div>
       <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Hinzufügen' }) %></div>
     </form>
-    <p class="hilfe">Der Katalog zeigt nur Widgets, die jeder sehen darf, der dieses Dashboard sieht.</p>
+    <p class="hilfe">Der Katalog zeigt nur Widgets, die jeder sehen darf, der dieses Dashboard sieht. Ein neues Widget kommt in seiner Standardgröße dazu.</p>
     <% } %>
   </section>
   <% if (d.art === 'eigenes') { %>
@@ -112,4 +107,5 @@
     <button type="submit" class="knopf knopf-sekundaer">Dashboard entfernen<span class="sr-only">: <%= d.titel %></span></button>
   </form>
 </div>
-<script type="module" src="/dashboard.js"></script>
+<script src="/gridstack.js" defer></script>
+<script type="module" src="/dashboard-raster.js"></script>

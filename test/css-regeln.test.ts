@@ -32,6 +32,13 @@ describe('Regeln im Komponenten-CSS (COPI-259)', () => {
     expect(knopf).not.toMatch(/side-/);
   });
 
+  it('hält den Inhalt eines Rasterwidgets in einer Spalte der Kartenbreite (COPI-264): kein Überlauf nach rechts', () => {
+    const inhalt = regel('.dashboard-gitter .widget-inhalt');
+    expect(inhalt).toContain('grid-cols-[minmax(0,1fr)]');
+    expect(inhalt).toContain('lg:overflow-x-hidden');
+    expect(inhalt).toContain('lg:overflow-y-auto');
+  });
+
   it('nutzt auf „Mein Konto" die Inhalts-Variante', () => {
     expect(readFileSync('views/konto.eta', 'utf8')).toContain("art: 'inhalt'");
   });

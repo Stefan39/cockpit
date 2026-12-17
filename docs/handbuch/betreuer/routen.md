@@ -44,6 +44,9 @@ HEAD verhält sich wie GET.
 | `GET /favicon.ico` | erreichbar | erreichbar | erreichbar |
 | `GET /pwa.js` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /dashboard.js` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /dashboard-raster.js` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /gridstack.js` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /gridstack.css` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /push/abo` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /push/abmelden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /push/geraete/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -159,6 +162,8 @@ HEAD verhält sich wie GET.
 | `POST /dashboard/start` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/widget` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/widget/:wid` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/:id/widget/:wid/platz` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /dashboard/:id/anordnung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/teilen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/dashboards` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -261,5 +266,13 @@ Widget einen Platzhalter, den `/dashboard.js` einzeln über `GET /widget/:schlue
 fällt der Platzhalter weg). Bearbeiten (`GET /dashboard/:id/bearbeiten` und die `POST`-Routen darunter) darf bei einem
 eigenen Dashboard nur der Besitzer, bei einem Rollen-Dashboard, wer `erscheinungsbild_aendern` hat; alles andere — fremd,
 nur geteilt, gelöscht, keine Zahl — bekommt dieselbe neutrale 404. Ein Schlüssel außerhalb des Katalogs des Zielkreises
-und eine unbekannte Größe geben 422. `aktion=einstellen` wird angenommen und ändert nichts, solange kein Widget
-Einstellungen erklärt. Rollen-Dashboards legt `POST /verwaltung/system/dashboards` als Kopie des Kern-Standards an.
+gibt 422; ein neues Widget bekommt immer die Standardgröße seines Manifests. `aktion=einstellen` wird angenommen und
+ändert nichts, solange kein Widget Einstellungen erklärt. Rollen-Dashboards legt `POST /verwaltung/system/dashboards` als
+Kopie des Kern-Standards an.
+
+Anordnen (COPI-264): Ab 1024 Pixeln Breite verschiebt man Widgets mit der Maus am Kopf und ändert ihre Größe an der
+rechten unteren Ecke (Gridstack, `/gridstack.js` und `/gridstack.css` aus `node_modules`, `/dashboard-raster.js`).
+„Fertig“ sendet `POST /dashboard/:id/anordnung` mit `anordnung` = JSON `[{id,x,y,b,h}]` für alle Widgets der Seite; der
+Server prüft Grenzen (12 Spalten, Zeile 1–200, Zeile plus Höhe höchstens 200, Höhe 1–16), Mindestgröße und Überlappung und speichert alles oder nichts
+(sonst 422 mit Hinweis). Ohne Maus setzt `POST /dashboard/:id/widget/:wid/platz` (`spalte`, `zeile` ab 1, `breite`,
+`hoehe`) ein Widget; ein Dashboard im alten Modus wechselt dabei ganz ins Raster.

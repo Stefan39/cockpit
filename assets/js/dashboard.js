@@ -7,11 +7,8 @@
  * (`data-widget-fehler`, neutraler Text). Eine 404 heißt „darf ich nicht (mehr) sehen": der Platzhalter verschwindet.
  * Das Fragment ist auf dem Server escaptes HTML aus einer festen Vorlage; das Skript baut nichts aus Inhalten zusammen.
  *
- * `ziehenVerdrahten`: im Bearbeiten-Modus lässt sich eine Karte `[data-ziehen]` auf eine andere ziehen. Das sendet das
- * Formular `form[data-verschieben]` der gezogenen Karte mit `nach` = Position der Zielkarte — dasselbe POST, das ohne
- * Skript die Knöpfe „Nach vorn"/„Nach hinten" auslösen. Ziehen ist nur eine Abkürzung (E2).
- *
- * Ohne JavaScript bleibt je Platzhalter ein Link auf das Fragment (`<noscript>`), und Bearbeiten geht über die Formulare.
+ * Ohne JavaScript bleibt je Platzhalter ein Link auf das Fragment (`<noscript>`). Das Anordnen im Bearbeiten-Modus macht
+ * `dashboard-raster.js` (COPI-264).
  */
 
 export const ZEITLIMIT_MS = 10_000;
@@ -64,47 +61,6 @@ export async function widgetsLaden(dokument, holen, zeitlimitMs = ZEITLIMIT_MS) 
   await Promise.all(platzhalter.map((eintrag) => einesLaden(eintrag, holen, zeitlimitMs)));
 }
 
-/** Ziehen im Bearbeiten-Modus (siehe Kopf). */
-export function ziehenVerdrahten(dokument) {
-  const karten = [...dokument.querySelectorAll('[data-ziehen]')];
-  let gezogen;
-  for (const karte of karten) {
-    karte.addEventListener('dragstart', (ereignis) => {
-      gezogen = karte;
-      karte.classList.add('widget-gezogen');
-      if (ereignis.dataTransfer) {
-        ereignis.dataTransfer.effectAllowed = 'move';
-        ereignis.dataTransfer.setData('text/plain', karte.getAttribute('data-position') ?? '');
-      }
-    });
-    karte.addEventListener('dragend', () => {
-      karte.classList.remove('widget-gezogen');
-      gezogen = undefined;
-    });
-    karte.addEventListener('dragover', (ereignis) => {
-      if (gezogen !== undefined && gezogen !== karte) {
-        ereignis.preventDefault();
-      }
-    });
-    karte.addEventListener('drop', (ereignis) => {
-      ereignis.preventDefault();
-      const quelle = gezogen;
-      gezogen = undefined;
-      if (quelle === undefined || quelle === karte) {
-        return;
-      }
-      const formular = quelle.querySelector('form[data-verschieben]');
-      const nach = formular?.querySelector('input[name="nach"]');
-      if (!formular || !nach) {
-        return;
-      }
-      nach.value = karte.getAttribute('data-position') ?? '';
-      formular.requestSubmit();
-    });
-  }
-}
-
 if (typeof document !== 'undefined') {
-  ziehenVerdrahten(document);
   widgetsLaden(document, (adresse, optionen) => fetch(adresse, optionen)).catch(() => undefined);
 }

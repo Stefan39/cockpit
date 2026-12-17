@@ -1,9 +1,11 @@
 <%/*
   Ein Dashboard als Raster (COPI-259, E1/E2): Kopf mit Titel, Auswahl der Dashboards, „Bearbeiten" (nur wer darf) und
   „Als Start" (nur, wenn es nicht schon das Start-Dashboard ist), darunter je Widget ein Platzhalter. `dashboard.js` lädt
-  jeden Platzhalter einzeln (`data-widget-src`); ohne JavaScript führt ein Link zum Fragment. Die Größe kommt als Klasse
-  `widget-<b>x<h>` (kein `style=`). Angabe: `bereich` aus `dashboardBereich` (`titel`, `id`, `widgets` mit `src`, `titel`,
-  `groesse`, `auswahl`, `bearbeitenHref`, `istStart`). Unter dem Raster: ein eigenes Dashboard anlegen.
+  jeden Platzhalter einzeln (`data-widget-src`); ohne JavaScript führt ein Link zum Fragment. Ist `bereich.frei` (kein Widget mit gespeichertem Platz), bleibt alles wie vor COPI-264: `dashboard-raster`, Klasse
+  `widget-<größe>`, Reihenfolge nach `position`. Sonst kommt der Platz im 12-Spalten-Raster
+  (COPI-264) als Klassen `rx-<x> rb-<b> ry-<y> rh-<h>` (kein `style=`); die Widgets stehen schon nach `y`, dann `x`
+  geordnet, das ist die Reihenfolge unter `lg`; die Quelle trägt dann `r=1`. Angabe: `bereich` aus `dashboardBereich` (`titel`, `id`, `widgets` mit `src`,
+  `titel`, `platz` (`x`, `y`, `b`, `h`), `auswahl`, `bearbeitenHref`, `istStart`). Unter dem Raster: ein eigenes Dashboard anlegen.
 */%>
 <% const b = it.bereich; %>
 <section class="dashboard-flaeche" aria-labelledby="dashboard-titel">
@@ -33,9 +35,9 @@
   <% if (b.widgets.length === 0) { %>
   <p class="hilfe">Auf diesem Dashboard ist kein Widget, das Sie sehen dürfen.</p>
   <% } else { %>
-  <div class="dashboard-raster">
+  <div class="<%= b.frei ? 'dashboard-raster' : 'dashboard-gitter' %>">
     <% for (const widget of b.widgets) { %>
-    <div class="widget widget-<%= widget.groesse %>" data-widget-src="<%= widget.src %>" aria-busy="true">
+    <div class="widget <%= b.frei ? 'widget-' + widget.groesse : 'rx-' + widget.platz.x + ' rb-' + widget.platz.b + ' ry-' + widget.platz.y + ' rh-' + widget.platz.h %>" data-widget-src="<%= widget.src %>" aria-busy="true">
       <section class="widget-platzhalter" aria-label="<%= widget.titel %>">
         <h2><%= widget.titel %></h2>
         <p class="hilfe" data-widget-status>Wird geladen …</p>

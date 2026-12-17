@@ -144,6 +144,8 @@ describe.skipIf(!testDatenbankUrl)('GET /widget/:schluessel (echte Datenbank)', 
     expect(antwort.statusCode).toBe(200);
     expect(antwort.body).toContain(`data-widget-id="${String(eigenes)}"`);
     expect(antwort.body).toContain('data-groesse="2x1"');
+    expect(antwort.body).not.toContain('tabindex');
+    expect((await holen(`/widget/kern.meldungen-letzte?w=${String(eigenes)}&r=1`)).body).toContain('tabindex="0" role="region"');
   });
 
   it('ein Manifest-Widget liest seine View; scheitert die Abfrage: 200 mit Fehlerzustand und Warnung im Log', async () => {

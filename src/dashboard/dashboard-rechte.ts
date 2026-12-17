@@ -58,7 +58,11 @@ const masse = (groesse: WidgetGroesse): [number, number] => {
   return [breite ?? 1, hoehe ?? 1];
 };
 
-/** Eine Größe ist erlaubt, wenn sie in Breite und Höhe mindestens die kleinste des Widgets ist. */
+/**
+ * Eine Größe ist erlaubt, wenn sie in Breite und Höhe mindestens die kleinste des Widgets ist.
+ *
+ * @deprecated Seit COPI-264 prüft `anordnungPruefen` (`anordnung.ts`) die Mindestgröße im Raster; bleibt nur für Aufrufer des Pakets.
+ */
 export function groesseErlaubt(groesse: WidgetGroesse, min: WidgetGroesse): boolean {
   const [breite, hoehe] = masse(groesse);
   const [minBreite, minHoehe] = masse(min);

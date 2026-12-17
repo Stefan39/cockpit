@@ -6,12 +6,16 @@
  *     seiner Rolle geteilt). Je sichtbarem Widget ein Platzhalter, den `assets/js/dashboard.js` einzeln füllt (E1). Widgets
  *     ohne Recht stehen nicht im HTML, nicht einmal ihr Schlüssel (Review Focus 1). `GET /` zeigt das Start-Dashboard mit
  *     demselben Bereich (`uebersicht.ts`, `dashboardBereich`).
- *   * `GET /dashboard/:id/bearbeiten` — nur, wer es bearbeiten darf (`dashboard-rechte.ts`): Raster mit Formularen je
- *     Widget (hoch, runter, Größe, entfernen; Ziehen sendet dasselbe Formular „verschieben", E2), Katalog des Zielkreises,
- *     Teilen (nur eigene), Entfernen. Lädt keine Widget-Daten.
- *   * `POST /dashboard` (`titel`) legt ein eigenes an; `POST /dashboard/:id/widget` (`schluessel`, `groesse`, leer = der
- *     Standard des Widgets); `POST /dashboard/:id/widget/:wid` (`aktion` = `hoch`|`runter`|`verschieben` mit `nach`|
- *     `groesse` mit `groesse`|`entfernen`|`einstellen`); `POST /dashboard/:id/teilen` (`rollen[]`, ersetzt die Auswahl);
+ *   * `GET /dashboard/:id/bearbeiten` — nur, wer es bearbeiten darf (`dashboard-rechte.ts`): das Raster zum Anordnen
+ *     (COPI-264: ab `lg` mit Gridstack, `assets/js/dashboard-raster.js`), je Widget die Felder „Platz und Größe genau
+ *     einstellen" und Entfernen, Katalog des Zielkreises, Teilen (nur eigene), Entfernen. Lädt keine Widget-Daten.
+ *   * `POST /dashboard` (`titel`) legt ein eigenes an; `POST /dashboard/:id/widget` (`schluessel`; die Größe ist immer der
+ *     Standard des Widgets); `POST /dashboard/:id/widget/:wid` (`aktion` = `entfernen`|`einstellen`);
+ *     `POST /dashboard/:id/anordnung` („Fertig": `anordnung` = JSON `[{id,x,y,b,h}]` für **alle** Widgets der
+ *     Bearbeiten-Seite, leer = nichts geändert; zurück wie „Abbrechen"); `POST /dashboard/:id/widget/:wid/platz` (ohne Maus:
+ *     `spalte`, `zeile` ab 1, `breite`, `hoehe` — nur dieses Widget, die anderen gelten als fest. Ist das Dashboard noch
+ *     im alten Modus, speichert das zugleich den Fluss-Platz aller anderen Widgets, so wechselt es ganz ins Raster);
+ *     `POST /dashboard/:id/teilen` (`rollen[]`, ersetzt die Auswahl);
  *     `POST /dashboard/:id/entfernen`; `POST /dashboard/start` (`dashboard`, leer = das der Rolle; `zurueck` = Rücksprung,
  *     z. B. von Mein Konto).
  *   * Grenzen (Punkt 67): höchstens 30 Widgets je Dashboard, 20 eigene Dashboards je Konto — jenseits davon 422 mit
@@ -24,6 +28,13 @@
  * **Einstellungen:** `aktion=einstellen` wird angenommen und ändert nichts (YAGNI): noch kein Widget im Katalog trägt
  * Einstellungen. Kommt eines, speichert die Route hier nur die Felder, die das Widget erklärt.
  *
+ * **Anordnen** (COPI-264): Die Bearbeiten-Seite zeigt alle Widgets des Dashboards (auch eines, das der Katalog nicht mehr
+ * kennt, als „Widget nicht verfügbar" — sonst ließe es sich nicht entfernen). „Fertig" muss genau diese Widgets nennen,
+ * jedes einmal; sonst 422 („Seite neu laden"), ebenso bei Überlappung, Grenzen oder Mindestgröße (`AnordnungUngueltig`).
+ * Die Mindestgröße kommt aus dem Katalog des Zielkreises (`groessen.min`), für ein dort unbekanntes Widget 1 × 1 Stufe.
+ * „Nach vorn/hinten" und die Größenauswahl gibt es nicht mehr (D6); `widgetsOrdnen`/`widgetGroesseSetzen` bleiben nur als
+ * Paket-API exportiert.
+ *
  * **Regeln jeder Änderung:** zuerst Konto und Herkunft (`kontoMitHerkunft`, sonst 404 bzw. 403), dann das Recht am
  * Dashboard im Handler (fremd, verboten, gelöscht oder keine Zahl: dieselbe neutrale 404), dann die Eingabe (422 mit der
  * Seite und einer Meldung), sonst `303`. Entfernen markiert nur; die Startwahl wird angehängt.
@@ -34,8 +45,9 @@ import { ALLE_ROLLEN, hatRecht, istRolle, ROLLEN_NAMEN, type Rolle, type Zugang,
 import { htmlSenden } from '../../auth/antwort.js';
 import { zurueckPfad } from '../darstellung.js';
 import { inTransaktion } from '../../datenbank/transaktion.js';
-import { bearbeitenKatalog, dashboardZumBearbeiten, darfBearbeiten, groesseErlaubt, zugangFuerRolle } from '../../dashboard/dashboard-rechte.js';
+import { bearbeitenKatalog, dashboardZumBearbeiten, darfBearbeiten, zugangFuerRolle } from '../../dashboard/dashboard-rechte.js';
 import {
+  anordnungSpeichern,
   dashboardAnlegen,
   dashboardEntfernen,
   dashboardsFuerKonto,
@@ -47,17 +59,17 @@ import {
   startDashboardLesen,
   startWaehlen,
   widgetEntfernen,
-  widgetGroesseSetzen,
   widgetHinzufuegen,
-  widgetsOrdnen,
+  type AnordnungEintrag,
   type Dashboard,
   type DashboardWidget,
 } from '../../dashboard/dashboard-speicher.js';
 import { kernStandardDashboard } from '../../dashboard/kern-standard.js';
 import { sichtbareWidgets } from '../../dashboard/widgets.js';
+import { AnordnungUngueltig, mindestPlatz, nachPlatzOrdnen, type Platz } from '../../dashboard/anordnung.js';
+import { anordnungLesen, platzLesen } from '../../dashboard/anordnung-formular.js';
 import { registryLesen, widgetKatalog, type WidgetEintrag, type WidgetGroesse } from '../../module/manifest/registry.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
-import { WIDGET_GROESSEN } from '../../module/manifest/schema.js';
 import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -87,8 +99,6 @@ function listeLesen(formular: Formular, feld: string): readonly unknown[] {
   return wert === undefined ? [] : Array.isArray(wert) ? wert : [wert];
 }
 
-const istGroesse = (wert: string): wert is WidgetGroesse => (WIDGET_GROESSEN as readonly string[]).includes(wert);
-
 const TITEL_HOECHSTENS = 60;
 
 /** Der Titel eines Widgets, das der Katalog des Zugangs nicht kennt: nie der rohe Schlüssel (Punkt 97). */
@@ -101,7 +111,10 @@ const EINDEUTIGKEIT_VERLETZT = '23505';
 export interface WidgetPlatzhalter {
   readonly src: string;
   readonly titel: string;
+  /** Die Größenstufe, nach der der alte Modus (`frei`) das Widget zeichnet. */
   readonly groesse: WidgetGroesse;
+  /** Wo das Widget im Raster sitzt (Klassen `rx-`, `ry-`, `rb-`, `rh-`). */
+  readonly platz: Platz;
 }
 
 /** Was der Bereich eines Dashboards (Partial `dashboard-bereich-raster`) zeigt. */
@@ -113,12 +126,15 @@ export interface DashboardBereich {
   readonly bearbeitenHref: string | undefined;
   /** Das Dashboard ist schon das Start-Dashboard (dann kein Knopf „Als Start"). */
   readonly istStart: boolean;
+  /** Kein Widget hat einen gespeicherten Platz: die Anzeige bleibt wie vor dem Raster (`dashboard-raster`, `widget-<größe>`). */
+  readonly frei: boolean;
 }
 
-function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[]): WidgetPlatzhalter {
+function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[], raster: boolean): WidgetPlatzhalter {
   const titel = katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.titel ?? WIDGET_OHNE_TITEL;
-  const src = `/widget/${encodeURIComponent(widget.schluessel)}${widget.id === undefined ? '' : `?w=${String(widget.id)}`}`;
-  return { src, titel, groesse: widget.groesse };
+  const abfrage = [...(widget.id === undefined ? [] : [`w=${String(widget.id)}`]), ...(raster ? ['r=1'] : [])].join('&');
+  const src = `/widget/${encodeURIComponent(widget.schluessel)}${abfrage === '' ? '' : `?${abfrage}`}`;
+  return { src, titel, groesse: widget.groesse, platz: widget.platz };
 }
 
 /**
@@ -135,29 +151,39 @@ export async function dashboardBereich(pool: pg.Pool, request: FastifyRequest, z
     { titel: 'Start', href: '/' },
     ...sichtbar.filter((eintrag) => eintrag.id !== start.id).map((eintrag) => ({ titel: eintrag.titel, href: `/dashboard/${String(eintrag.id)}` })),
   ];
+  const widgetsSichtbar = sichtbareWidgets(dashboard, katalog);
   const startPfad = start.id === undefined ? '/' : `/dashboard/${String(start.id)}`;
   return {
     titel: dashboard.titel,
     id: dashboard.id,
-    widgets: sichtbareWidgets(dashboard, katalog).map((widget) => platzhalter(widget, katalog)),
+    frei: !dashboard.rasterGespeichert,
+    widgets: (dashboard.rasterGespeichert ? nachPlatzOrdnen(widgetsSichtbar) : widgetsSichtbar).map((widget) => platzhalter(widget, katalog, dashboard.rasterGespeichert)),
     auswahl: auswahl.map((eintrag) => ({ ...eintrag, aktuell: eintrag.href === aktuellerPfad || (eintrag.href === '/' && aktuellerPfad === startPfad) })),
     bearbeitenHref: darfBearbeiten(zugang, dashboard) ? `/dashboard/${String(dashboard.id)}/bearbeiten` : undefined,
     istStart: start.id === dashboard.id,
   };
 }
 
-/** Der Bearbeiten-Modus: je Widget Titel und die Größen, die es haben darf; dazu der Katalog des Zielkreises. */
+/** Die kleinste Breite und Höhe je Widget (Spalten, Zeilen) aus dem Katalog des Zielkreises; unbekannt: eine Stufe 1 × 1. */
+function mindestJeWidget(dashboard: Dashboard, katalog: readonly WidgetEintrag[]): Map<number, { minB: number; minH: number; name?: string | undefined }> {
+  return new Map(
+    dashboard.widgets.map((widget) => {
+      const eintrag = katalog.find((kandidat) => kandidat.schluessel === widget.schluessel);
+      return [widget.id ?? 0, { ...mindestPlatz(eintrag?.groessen.min ?? '1x1'), name: eintrag?.titel }];
+    }),
+  );
+}
+
+/** Der Bearbeiten-Modus: je Widget Titel, Platz und Mindestgröße, in Lesereihenfolge; dazu der Katalog des Zielkreises. */
 function bearbeitenAnsicht(dashboard: Dashboard, katalog: readonly WidgetEintrag[]) {
-  const widgets = dashboard.widgets.map((widget, index) => {
-    const eintrag = katalog.find((kandidat) => kandidat.schluessel === widget.schluessel);
-    return {
-      id: widget.id,
-      titel: eintrag?.titel ?? WIDGET_OHNE_TITEL,
-      groesse: widget.groesse,
-      position: index,
-      groessen: WIDGET_GROESSEN.filter((groesse) => eintrag === undefined || groesseErlaubt(groesse, eintrag.groessen.min)),
-    };
-  });
+  const mindest = mindestJeWidget(dashboard, katalog);
+  const widgets = nachPlatzOrdnen(dashboard.widgets).map((widget) => ({
+    id: widget.id,
+    titel: katalog.find((kandidat) => kandidat.schluessel === widget.schluessel)?.titel ?? WIDGET_OHNE_TITEL,
+    platz: widget.platz,
+    minB: mindest.get(widget.id ?? 0)?.minB ?? 1,
+    minH: mindest.get(widget.id ?? 0)?.minH ?? 1,
+  }));
   const gruppe = (quelle: 'kern' | 'modul') => katalog.filter((eintrag) => (quelle === 'kern') === (eintrag.quelle === 'kern'));
   return {
     widgets,
@@ -178,6 +204,9 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
   const mitRecht = (zugang: Zugang): string | undefined => (hatRecht(zugang, 'erscheinungsbild_aendern') ? zugang.benutzerId : undefined);
   const weiter = (reply: FastifyReply, ziel: string): FastifyReply => reply.code(303).header('location', ziel).header('cache-control', 'no-store').send();
   const bearbeitenPfad = (dashboard: Dashboard): string => `/dashboard/${String(dashboard.id)}/bearbeiten`;
+  // Ein Rollen-Dashboard einer anderen Rolle sieht der Bearbeiter nicht (`dashboardsFuerKonto`): zurück geht es in die Verwaltung.
+  const zurueckZiel = (dashboard: Dashboard): { href: string; ziel: string } =>
+    dashboard.art === 'rolle' ? { href: DASHBOARDS_VERWALTUNG_PFAD, ziel: 'Dashboards' } : { href: `/dashboard/${String(dashboard.id)}`, ziel: dashboard.titel };
 
   async function senden(reply: FastifyReply, vorlage: string, daten: Record<string, unknown>, status: number): Promise<FastifyReply> {
     await htmlSenden(reply.header('cache-control', 'no-store'), await app.render(vorlage, daten), status);
@@ -198,10 +227,8 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
         titel: 'Dashboard bearbeiten',
         nav: navigationFuerZugang('dashboard', zugang, bearbeitenPfad(dashboard)),
         dashboard: { id: dashboard.id, titel: dashboard.titel, art: dashboard.art, rolle: dashboard.rolle === undefined ? undefined : ROLLEN_NAMEN[dashboard.rolle], geteiltMit: dashboard.geteiltMit },
-        // Ein Rollen-Dashboard einer anderen Rolle sieht der Bearbeiter nicht (`dashboardsFuerKonto`): zurück geht es in die Verwaltung.
-        zurueck: dashboard.art === 'rolle' ? { href: DASHBOARDS_VERWALTUNG_PFAD, ziel: 'Dashboards' } : { href: `/dashboard/${String(dashboard.id)}`, ziel: dashboard.titel },
+        zurueck: zurueckZiel(dashboard),
         ...bearbeitenAnsicht(dashboard, katalog),
-        groessen: WIDGET_GROESSEN,
         rollen: ALLE_ROLLEN.map((rolle) => ({ wert: rolle, name: ROLLEN_NAMEN[rolle] })),
         meldung,
       },
@@ -295,12 +322,10 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     if (eintrag === undefined) {
       return fehler(reply, 422, 'Dieses Widget gibt es hier nicht.');
     }
-    const roh = textLesen(request.body, 'groesse') ?? '';
-    const groesse = roh === '' ? eintrag.groessen.standard : roh;
-    if (!istGroesse(groesse) || !groesseErlaubt(groesse, eintrag.groessen.min)) {
-      return fehler(reply, 422, 'Diese Größe gibt es für das Widget nicht.');
+    const gespeichert = await anordnungFangen(() => widgetHinzufuegen(pool, dashboard.id ?? 0, eintrag.schluessel, eintrag.groessen.standard));
+    if (gespeichert !== undefined) {
+      return fehler(reply, 422, gespeichert);
     }
-    await widgetHinzufuegen(pool, dashboard.id ?? 0, eintrag.schluessel, groesse);
     request.log.info({ dashboard: dashboard.id, widget: eintrag.schluessel }, 'Dashboard: Widget hinzugefügt');
     return weiter(reply, bearbeitenPfad(dashboard));
   });
@@ -312,14 +337,64 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     }
     const { konto, zugang, dashboard } = gefunden;
     const wid = idLesen(request.params.wid);
-    const index = dashboard.widgets.findIndex((widget) => widget.id === wid);
-    const widget = dashboard.widgets[index];
-    if (wid === undefined || widget === undefined) {
+    if (wid === undefined || !dashboard.widgets.some((widget) => widget.id === wid)) {
       return nichtGefunden(app, reply);
     }
-    const ergebnis = await widgetAendern(pool, { dashboard, index, widget, konto, katalog: bearbeitenKatalog(await registryJeAnfrage(request, pool), zugang, dashboard), formular: request.body });
+    const ergebnis = await widgetAendern(pool, wid, konto, request.body);
     if (ergebnis !== undefined) {
       return bearbeitenSeite(reply, zugang, dashboard, 422, ergebnis);
+    }
+    return weiter(reply, bearbeitenPfad(dashboard));
+  });
+
+  /** Speichert `eintraege` mit der Mindestgröße des Katalogs; eine Meldung bei `AnordnungUngueltig`, sonst `undefined`. */
+  async function anordnen(request: FastifyRequest, zugang: Zugang, dashboard: Dashboard, eintraege: readonly AnordnungEintrag[]): Promise<string | undefined> {
+    const mindest = mindestJeWidget(dashboard, bearbeitenKatalog(await registryJeAnfrage(request, pool), zugang, dashboard));
+    const meldung = await anordnungFangen(() => anordnungSpeichern(pool, dashboard.id ?? 0, eintraege, mindest));
+    if (meldung === undefined) {
+      request.log.info({ dashboard: dashboard.id, widgets: eintraege.length }, 'Dashboard: angeordnet');
+    }
+    return meldung;
+  }
+
+  app.post<{ Params: { id: string }; Body: Formular }>('/dashboard/:id/anordnung', async (request, reply) => {
+    const gefunden = await zumBearbeiten(request, reply);
+    if (gefunden === undefined) {
+      return reply;
+    }
+    const { zugang, dashboard } = gefunden;
+    const eintraege = anordnungLesen(textLesen(request.body, 'anordnung'));
+    if (eintraege === undefined) {
+      return bearbeitenSeite(reply, zugang, dashboard, 422, 'Die Anordnung ließ sich nicht lesen; es wurde nichts gespeichert.');
+    }
+    if (eintraege !== 'leer') {
+      const erwartet = dashboard.widgets.map((widget) => widget.id ?? 0).sort((a, b) => a - b);
+      const genannt = eintraege.map((eintrag) => eintrag.id).sort((a, b) => a - b);
+      if (genannt.length !== erwartet.length || genannt.some((id, index) => id !== erwartet[index])) {
+        return bearbeitenSeite(reply, zugang, dashboard, 422, 'Die Anordnung passt nicht zu den Widgets dieses Dashboards; bitte laden Sie die Seite neu. Es wurde nichts gespeichert.');
+      }
+      const meldung = await anordnen(request, zugang, dashboard, eintraege);
+      if (meldung !== undefined) {
+        return bearbeitenSeite(reply, zugang, dashboard, 422, `${meldung} Es wurde nichts gespeichert.`);
+      }
+    }
+    return weiter(reply, zurueckZiel(dashboard).href);
+  });
+
+  app.post<{ Params: { id: string; wid: string }; Body: Formular }>('/dashboard/:id/widget/:wid/platz', async (request, reply) => {
+    const gefunden = await zumBearbeiten(request, reply);
+    if (gefunden === undefined) {
+      return reply;
+    }
+    const { zugang, dashboard } = gefunden;
+    const wid = idLesen(request.params.wid);
+    if (wid === undefined || !dashboard.widgets.some((widget) => widget.id === wid)) {
+      return nichtGefunden(app, reply);
+    }
+    const platz = platzLesen((feld) => textLesen(request.body, feld));
+    const meldung = platz === undefined ? 'Spalte, Zeile, Breite und Höhe müssen ganze Zahlen sein.' : await anordnen(request, zugang, dashboard, [{ id: wid, ...platz }]);
+    if (meldung !== undefined) {
+      return bearbeitenSeite(reply, zugang, dashboard, 422, meldung);
     }
     return weiter(reply, bearbeitenPfad(dashboard));
   });
@@ -408,32 +483,22 @@ async function rollenDashboardAnlegen(pool: pg.Pool, rolle: Rolle, von: string, 
   );
 }
 
-interface WidgetAenderung {
-  readonly dashboard: Dashboard;
-  readonly index: number;
-  readonly widget: DashboardWidget;
-  readonly konto: string;
-  readonly katalog: readonly WidgetEintrag[];
-  readonly formular: Formular;
-}
-
-/** Die neue Stelle für `hoch`, `runter` und `verschieben` — eine Regel für alle drei; `undefined` bei ungültigem `nach`. */
-function zielIndex(aktion: string, index: number, anzahl: number, nach: string | undefined): number | undefined {
-  if (aktion === 'hoch') {
-    return Math.max(0, index - 1);
+/** `AnordnungUngueltig` aus `schreiben` als Meldung für die Seite; jeder andere Fehler fliegt weiter. */
+async function anordnungFangen(schreiben: () => Promise<void>): Promise<string | undefined> {
+  try {
+    await schreiben();
+    return undefined;
+  } catch (fehler) {
+    if (fehler instanceof AnordnungUngueltig) {
+      return fehler.message;
+    }
+    throw fehler;
   }
-  if (aktion === 'runter') {
-    return Math.min(anzahl - 1, index + 1);
-  }
-  const ziel = nach === undefined || !/^[0-9]{1,4}$/.test(nach) ? undefined : Number(nach);
-  return ziel !== undefined && ziel < anzahl ? ziel : undefined;
 }
 
 /** Führt die Aktion an einem Widget aus; eine Meldung bei ungültiger Eingabe, sonst `undefined`. */
-async function widgetAendern(pool: pg.Pool, aenderung: WidgetAenderung): Promise<string | undefined> {
-  const { dashboard, index, widget, konto, katalog, formular } = aenderung;
+async function widgetAendern(pool: pg.Pool, widgetId: number, konto: string, formular: Formular): Promise<string | undefined> {
   const aktion = textLesen(formular, 'aktion') ?? '';
-  const widgetId = widget.id ?? 0;
   if (aktion === 'entfernen') {
     await widgetEntfernen(pool, widgetId, konto);
     return undefined;
@@ -441,27 +506,5 @@ async function widgetAendern(pool: pg.Pool, aenderung: WidgetAenderung): Promise
   if (aktion === 'einstellen') {
     return undefined; // YAGNI, siehe Kopf: noch kein Widget erklärt Einstellungen.
   }
-  if (aktion === 'groesse') {
-    const groesse = textLesen(formular, 'groesse') ?? '';
-    const min = katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.groessen.min ?? '1x1';
-    if (!istGroesse(groesse) || !groesseErlaubt(groesse, min)) {
-      return 'Diese Größe gibt es für das Widget nicht.';
-    }
-    await widgetGroesseSetzen(pool, widgetId, groesse);
-    return undefined;
-  }
-  if (aktion !== 'hoch' && aktion !== 'runter' && aktion !== 'verschieben') {
-    return 'Diese Aktion gibt es nicht.';
-  }
-  const ziel = zielIndex(aktion, index, dashboard.widgets.length, textLesen(formular, 'nach'));
-  if (ziel === undefined) {
-    return 'Die Zielposition ist ungültig.';
-  }
-  const ids = dashboard.widgets.map((eintrag) => eintrag.id ?? 0).filter((id) => id !== widgetId);
-  ids.splice(ziel, 0, widgetId);
-  await inTransaktion(pool, async (client) => {
-    await widgetsOrdnen(client, dashboard.id ?? 0, ids);
-    return true;
-  });
-  return undefined;
+  return 'Diese Aktion gibt es nicht.';
 }
