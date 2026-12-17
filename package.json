@@ -58,6 +58,7 @@
     "dupes": "jscpd .",
     "manifest-schema": "tsx scripts/manifest-schema-schreiben.ts",
     "secretscan": "sh scripts/secret-scan.sh",
+    "raster-css": "tsx scripts/raster-css.ts",
     "handbuch-bilder": "tsx scripts/handbuch-bilder.ts",
     "migrate": "tsx db/migrate.ts up",
     "migrate:down": "tsx db/migrate.ts down",

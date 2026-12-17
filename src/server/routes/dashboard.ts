@@ -55,6 +55,7 @@ import {
 } from '../../dashboard/dashboard-speicher.js';
 import { kernStandardDashboard } from '../../dashboard/kern-standard.js';
 import { sichtbareWidgets } from '../../dashboard/widgets.js';
+import { nachPlatzOrdnen, type Platz } from '../../dashboard/anordnung.js';
 import { registryLesen, widgetKatalog, type WidgetEintrag, type WidgetGroesse } from '../../module/manifest/registry.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { WIDGET_GROESSEN } from '../../module/manifest/schema.js';
@@ -101,7 +102,8 @@ const EINDEUTIGKEIT_VERLETZT = '23505';
 export interface WidgetPlatzhalter {
   readonly src: string;
   readonly titel: string;
-  readonly groesse: WidgetGroesse;
+  /** Wo das Widget im Raster sitzt (Klassen `rx-`, `ry-`, `rb-`, `rh-`). */
+  readonly platz: Platz;
 }
 
 /** Was der Bereich eines Dashboards (Partial `dashboard-bereich-raster`) zeigt. */
@@ -118,7 +120,7 @@ export interface DashboardBereich {
 function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[]): WidgetPlatzhalter {
   const titel = katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.titel ?? WIDGET_OHNE_TITEL;
   const src = `/widget/${encodeURIComponent(widget.schluessel)}${widget.id === undefined ? '' : `?w=${String(widget.id)}`}`;
-  return { src, titel, groesse: widget.groesse };
+  return { src, titel, platz: widget.platz };
 }
 
 /**
@@ -139,7 +141,7 @@ export async function dashboardBereich(pool: pg.Pool, request: FastifyRequest, z
   return {
     titel: dashboard.titel,
     id: dashboard.id,
-    widgets: sichtbareWidgets(dashboard, katalog).map((widget) => platzhalter(widget, katalog)),
+    widgets: nachPlatzOrdnen(sichtbareWidgets(dashboard, katalog)).map((widget) => platzhalter(widget, katalog)),
     auswahl: auswahl.map((eintrag) => ({ ...eintrag, aktuell: eintrag.href === aktuellerPfad || (eintrag.href === '/' && aktuellerPfad === startPfad) })),
     bearbeitenHref: darfBearbeiten(zugang, dashboard) ? `/dashboard/${String(dashboard.id)}/bearbeiten` : undefined,
     istStart: start.id === dashboard.id,

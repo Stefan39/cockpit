@@ -142,9 +142,9 @@ const DASHBOARD_BEREICH = {
   titel: 'Mein <Dashboard>',
   id: 7,
   widgets: [
-    { src: '/widget/kern.meldungen-letzte?w=1', titel: 'Letzte Meldungen', groesse: '2x1' },
-    { src: '/widget/kern.agenten-status', titel: 'Agenten-Status', groesse: '1x1' },
-    { src: '/widget/lager.uebersicht?w=3', titel: 'Übersicht Lager', groesse: '3x2' },
+    { src: '/widget/kern.meldungen-letzte?w=1', titel: 'Letzte Meldungen', platz: { x: 0, y: 0, b: 8, h: 4 } },
+    { src: '/widget/kern.agenten-status', titel: 'Agenten-Status', platz: { x: 8, y: 0, b: 4, h: 4 } },
+    { src: '/widget/lager.uebersicht?w=3', titel: 'Übersicht Lager', platz: { x: 0, y: 4, b: 12, h: 8 } },
   ],
   auswahl: [
     { titel: 'Start', href: '/', aktuell: false },

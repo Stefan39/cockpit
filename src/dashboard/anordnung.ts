@@ -64,6 +64,11 @@ export function ueberlappt(a: Platz, b: Platz): boolean {
   return a.x < b.x + b.b && b.x < a.x + a.b && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+/** Die Widgets nach `y`, dann `x` (Lesereihenfolge; so stapelt das Dashboard unter `lg`). Die Eingabe bleibt unverändert. */
+export function nachPlatzOrdnen<T extends { readonly platz: Platz }>(widgets: readonly T[]): T[] {
+  return [...widgets].sort((a, b) => a.platz.y - b.platz.y || a.platz.x - b.platz.x);
+}
+
 /**
  * Legt `widgets` in `position`-Reihenfolge aus (siehe Kopf). `belegt` sind schon vergebene Plätze (gespeicherte Widgets
  * desselben Dashboards), denen die Auslage ausweicht. Gesucht wird in Schritten einer Stufe (4), wie die Zellen des CSS-Rasters.

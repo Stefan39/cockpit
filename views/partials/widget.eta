@@ -4,7 +4,7 @@
   Bringt eine Vorlage ihren eigenen Kopf mit (`daten.eigenerKopf`: „Letzte Meldungen", die Bereiche der Module), entfällt
   der des Rahmens. Mit `fehler` der Fehlerzustand: `data-widget-fehler`, ein neutraler Hinweis, keine Daten und kein
   Grund (der steht im Log). Angaben: `schluessel`, `titel`, `id` (die gespeicherte Widget-ID oder `undefined`),
-  `groesse`, `fehler`, `vorlage`, `daten`. Die Größenklassen des Rasters setzt das Dashboard. Jede Vorlage bekommt
+  `groesse`, `fehler`, `vorlage`, `daten`. Den Platz im Raster setzt das Dashboard; `widget-inhalt` scrollt ab `lg` im Widget, der Kopf bleibt. Jede Vorlage bekommt
   `idPraefix` (`widget-<id oder Schlüssel>-`): ihre `id`s kollidieren nicht mit der Seite, die das Fragment einsetzt.
 */%>
 <section class="grid grid-cols-[minmax(0,1fr)] content-start gap-2.5" aria-label="<%= it.titel %>" data-widget="<%= it.schluessel %>"<% if (it.id !== undefined) { %> data-widget-id="<%= it.id %>"<% } %> data-groesse="<%= it.groesse %>"<% if (it.fehler) { %> data-widget-fehler<% } %>>
@@ -17,6 +17,8 @@
   <% if (it.fehler) { %>
   <%~ include('./hinweis', { art: 'fehler', text: 'Dieses Widget lässt sich gerade nicht laden.' }) %>
   <% } else { %>
+  <div class="widget-inhalt">
   <%~ include('./' + it.vorlage, { ...it.daten, idPraefix: `widget-${it.id ?? it.schluessel}-` }) %>
+  </div>
   <% } %>
 </section>

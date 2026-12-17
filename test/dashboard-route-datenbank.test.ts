@@ -115,7 +115,8 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect((await holen('/widget/kern.zustand')).body).toContain('id="widget-kern.zustand-status-satz"');
       expect(antwort.body).toContain('<script type="module" src="/dashboard.js"></script>');
       expect(antwort.body).toMatch(/<noscript><a href="\/widget\/kern\.meldungen-letzte">/);
-      expect(antwort.body).toContain('class="widget widget-2x1"');
+      expect(antwort.body).toMatch(/class="widget rx-0 rb-8 ry-\d+ rh-4" data-widget-src="\/widget\/kern\.meldungen-letzte"/);
+      expect(antwort.body).not.toMatch(/\sstyle=/);
     });
 
     it('ohne „Zustand" auf dem Dashboard steht die Statuskarte oben, einmal', async () => {
@@ -255,6 +256,14 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect(seite.statusCode).toBe(200);
       expect(seite.body).not.toContain('kern.gibt-es-nicht');
       expect(seite.body).toContain('Widget nicht verfügbar');
+    });
+
+    it('Anzeige- und Bearbeiten-Seite eines Dashboards tragen kein style-Attribut (CSP)', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      await widgetAnlegen(id, 'kern.agenten-status', 0);
+
+      expect((await holen(`/dashboard/${String(id)}`)).body).not.toMatch(/\sstyle=/);
+      expect((await holen(`/dashboard/${String(id)}/bearbeiten`)).body).not.toMatch(/\sstyle=/);
     });
 
     it('höchstens 30 Widgets je Dashboard: das 31. gibt 422 mit Hinweis und schreibt nichts (Punkt 67)', async () => {

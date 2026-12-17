@@ -714,6 +714,31 @@
     @apply grid min-w-0 grid-flow-row-dense auto-rows-[minmax(10rem,auto)] grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3;
   }
 
+  /*
+   * Das Raster der Anzeige (COPI-264): unter `lg` eine Spalte in Lesereihenfolge, Höhe aus dem Inhalt; ab `lg` 12 Spalten
+   * mit Zeilen von 4 rem. Die Plätze kommen als Klassen `rx-`, `rb-`, `ry-`, `rh-` (erzeugt, Ende der Datei). Der Inhalt
+   * eines Widgets scrollt im Widget, der Kopf bleibt stehen.
+   */
+  .dashboard-gitter {
+    @apply grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12 lg:auto-rows-[4rem];
+  }
+
+  .dashboard-gitter > .widget {
+    @apply lg:min-h-0 lg:overflow-hidden;
+  }
+
+  .dashboard-gitter > .widget > section {
+    @apply lg:h-full lg:min-h-0 lg:grid-rows-[auto_minmax(0,1fr)];
+  }
+
+  .dashboard-gitter .widget-inhalt {
+    @apply lg:min-h-0 lg:overflow-y-auto;
+  }
+
+  .dashboard-gitter .widget-inhalt:only-child {
+    @apply lg:row-span-2;
+  }
+
   .widget {
     @apply min-w-0 rounded-[14px] border border-line bg-surface p-4;
   }
@@ -3393,3 +3418,248 @@
     @apply mt-1 rounded-lg border border-dashed border-line bg-page p-3 text-[13px]/5 whitespace-pre-line text-ink-2 [overflow-wrap:anywhere];
   }
 }
+
+/* raster-klassen:beginn (erzeugt von scripts/raster-css.ts, nicht von Hand ändern) */
+@media (min-width: 64rem) {
+  .dashboard-gitter .rx-0 { grid-column-start: 1; }
+  .dashboard-gitter .rx-1 { grid-column-start: 2; }
+  .dashboard-gitter .rx-2 { grid-column-start: 3; }
+  .dashboard-gitter .rx-3 { grid-column-start: 4; }
+  .dashboard-gitter .rx-4 { grid-column-start: 5; }
+  .dashboard-gitter .rx-5 { grid-column-start: 6; }
+  .dashboard-gitter .rx-6 { grid-column-start: 7; }
+  .dashboard-gitter .rx-7 { grid-column-start: 8; }
+  .dashboard-gitter .rx-8 { grid-column-start: 9; }
+  .dashboard-gitter .rx-9 { grid-column-start: 10; }
+  .dashboard-gitter .rx-10 { grid-column-start: 11; }
+  .dashboard-gitter .rx-11 { grid-column-start: 12; }
+  .dashboard-gitter .rb-1 { grid-column-end: span 1; }
+  .dashboard-gitter .rb-2 { grid-column-end: span 2; }
+  .dashboard-gitter .rb-3 { grid-column-end: span 3; }
+  .dashboard-gitter .rb-4 { grid-column-end: span 4; }
+  .dashboard-gitter .rb-5 { grid-column-end: span 5; }
+  .dashboard-gitter .rb-6 { grid-column-end: span 6; }
+  .dashboard-gitter .rb-7 { grid-column-end: span 7; }
+  .dashboard-gitter .rb-8 { grid-column-end: span 8; }
+  .dashboard-gitter .rb-9 { grid-column-end: span 9; }
+  .dashboard-gitter .rb-10 { grid-column-end: span 10; }
+  .dashboard-gitter .rb-11 { grid-column-end: span 11; }
+  .dashboard-gitter .rb-12 { grid-column-end: span 12; }
+  .dashboard-gitter .ry-0 { grid-row-start: 1; }
+  .dashboard-gitter .ry-1 { grid-row-start: 2; }
+  .dashboard-gitter .ry-2 { grid-row-start: 3; }
+  .dashboard-gitter .ry-3 { grid-row-start: 4; }
+  .dashboard-gitter .ry-4 { grid-row-start: 5; }
+  .dashboard-gitter .ry-5 { grid-row-start: 6; }
+  .dashboard-gitter .ry-6 { grid-row-start: 7; }
+  .dashboard-gitter .ry-7 { grid-row-start: 8; }
+  .dashboard-gitter .ry-8 { grid-row-start: 9; }
+  .dashboard-gitter .ry-9 { grid-row-start: 10; }
+  .dashboard-gitter .ry-10 { grid-row-start: 11; }
+  .dashboard-gitter .ry-11 { grid-row-start: 12; }
+  .dashboard-gitter .ry-12 { grid-row-start: 13; }
+  .dashboard-gitter .ry-13 { grid-row-start: 14; }
+  .dashboard-gitter .ry-14 { grid-row-start: 15; }
+  .dashboard-gitter .ry-15 { grid-row-start: 16; }
+  .dashboard-gitter .ry-16 { grid-row-start: 17; }
+  .dashboard-gitter .ry-17 { grid-row-start: 18; }
+  .dashboard-gitter .ry-18 { grid-row-start: 19; }
+  .dashboard-gitter .ry-19 { grid-row-start: 20; }
+  .dashboard-gitter .ry-20 { grid-row-start: 21; }
+  .dashboard-gitter .ry-21 { grid-row-start: 22; }
+  .dashboard-gitter .ry-22 { grid-row-start: 23; }
+  .dashboard-gitter .ry-23 { grid-row-start: 24; }
+  .dashboard-gitter .ry-24 { grid-row-start: 25; }
+  .dashboard-gitter .ry-25 { grid-row-start: 26; }
+  .dashboard-gitter .ry-26 { grid-row-start: 27; }
+  .dashboard-gitter .ry-27 { grid-row-start: 28; }
+  .dashboard-gitter .ry-28 { grid-row-start: 29; }
+  .dashboard-gitter .ry-29 { grid-row-start: 30; }
+  .dashboard-gitter .ry-30 { grid-row-start: 31; }
+  .dashboard-gitter .ry-31 { grid-row-start: 32; }
+  .dashboard-gitter .ry-32 { grid-row-start: 33; }
+  .dashboard-gitter .ry-33 { grid-row-start: 34; }
+  .dashboard-gitter .ry-34 { grid-row-start: 35; }
+  .dashboard-gitter .ry-35 { grid-row-start: 36; }
+  .dashboard-gitter .ry-36 { grid-row-start: 37; }
+  .dashboard-gitter .ry-37 { grid-row-start: 38; }
+  .dashboard-gitter .ry-38 { grid-row-start: 39; }
+  .dashboard-gitter .ry-39 { grid-row-start: 40; }
+  .dashboard-gitter .ry-40 { grid-row-start: 41; }
+  .dashboard-gitter .ry-41 { grid-row-start: 42; }
+  .dashboard-gitter .ry-42 { grid-row-start: 43; }
+  .dashboard-gitter .ry-43 { grid-row-start: 44; }
+  .dashboard-gitter .ry-44 { grid-row-start: 45; }
+  .dashboard-gitter .ry-45 { grid-row-start: 46; }
+  .dashboard-gitter .ry-46 { grid-row-start: 47; }
+  .dashboard-gitter .ry-47 { grid-row-start: 48; }
+  .dashboard-gitter .ry-48 { grid-row-start: 49; }
+  .dashboard-gitter .ry-49 { grid-row-start: 50; }
+  .dashboard-gitter .ry-50 { grid-row-start: 51; }
+  .dashboard-gitter .ry-51 { grid-row-start: 52; }
+  .dashboard-gitter .ry-52 { grid-row-start: 53; }
+  .dashboard-gitter .ry-53 { grid-row-start: 54; }
+  .dashboard-gitter .ry-54 { grid-row-start: 55; }
+  .dashboard-gitter .ry-55 { grid-row-start: 56; }
+  .dashboard-gitter .ry-56 { grid-row-start: 57; }
+  .dashboard-gitter .ry-57 { grid-row-start: 58; }
+  .dashboard-gitter .ry-58 { grid-row-start: 59; }
+  .dashboard-gitter .ry-59 { grid-row-start: 60; }
+  .dashboard-gitter .ry-60 { grid-row-start: 61; }
+  .dashboard-gitter .ry-61 { grid-row-start: 62; }
+  .dashboard-gitter .ry-62 { grid-row-start: 63; }
+  .dashboard-gitter .ry-63 { grid-row-start: 64; }
+  .dashboard-gitter .ry-64 { grid-row-start: 65; }
+  .dashboard-gitter .ry-65 { grid-row-start: 66; }
+  .dashboard-gitter .ry-66 { grid-row-start: 67; }
+  .dashboard-gitter .ry-67 { grid-row-start: 68; }
+  .dashboard-gitter .ry-68 { grid-row-start: 69; }
+  .dashboard-gitter .ry-69 { grid-row-start: 70; }
+  .dashboard-gitter .ry-70 { grid-row-start: 71; }
+  .dashboard-gitter .ry-71 { grid-row-start: 72; }
+  .dashboard-gitter .ry-72 { grid-row-start: 73; }
+  .dashboard-gitter .ry-73 { grid-row-start: 74; }
+  .dashboard-gitter .ry-74 { grid-row-start: 75; }
+  .dashboard-gitter .ry-75 { grid-row-start: 76; }
+  .dashboard-gitter .ry-76 { grid-row-start: 77; }
+  .dashboard-gitter .ry-77 { grid-row-start: 78; }
+  .dashboard-gitter .ry-78 { grid-row-start: 79; }
+  .dashboard-gitter .ry-79 { grid-row-start: 80; }
+  .dashboard-gitter .ry-80 { grid-row-start: 81; }
+  .dashboard-gitter .ry-81 { grid-row-start: 82; }
+  .dashboard-gitter .ry-82 { grid-row-start: 83; }
+  .dashboard-gitter .ry-83 { grid-row-start: 84; }
+  .dashboard-gitter .ry-84 { grid-row-start: 85; }
+  .dashboard-gitter .ry-85 { grid-row-start: 86; }
+  .dashboard-gitter .ry-86 { grid-row-start: 87; }
+  .dashboard-gitter .ry-87 { grid-row-start: 88; }
+  .dashboard-gitter .ry-88 { grid-row-start: 89; }
+  .dashboard-gitter .ry-89 { grid-row-start: 90; }
+  .dashboard-gitter .ry-90 { grid-row-start: 91; }
+  .dashboard-gitter .ry-91 { grid-row-start: 92; }
+  .dashboard-gitter .ry-92 { grid-row-start: 93; }
+  .dashboard-gitter .ry-93 { grid-row-start: 94; }
+  .dashboard-gitter .ry-94 { grid-row-start: 95; }
+  .dashboard-gitter .ry-95 { grid-row-start: 96; }
+  .dashboard-gitter .ry-96 { grid-row-start: 97; }
+  .dashboard-gitter .ry-97 { grid-row-start: 98; }
+  .dashboard-gitter .ry-98 { grid-row-start: 99; }
+  .dashboard-gitter .ry-99 { grid-row-start: 100; }
+  .dashboard-gitter .ry-100 { grid-row-start: 101; }
+  .dashboard-gitter .ry-101 { grid-row-start: 102; }
+  .dashboard-gitter .ry-102 { grid-row-start: 103; }
+  .dashboard-gitter .ry-103 { grid-row-start: 104; }
+  .dashboard-gitter .ry-104 { grid-row-start: 105; }
+  .dashboard-gitter .ry-105 { grid-row-start: 106; }
+  .dashboard-gitter .ry-106 { grid-row-start: 107; }
+  .dashboard-gitter .ry-107 { grid-row-start: 108; }
+  .dashboard-gitter .ry-108 { grid-row-start: 109; }
+  .dashboard-gitter .ry-109 { grid-row-start: 110; }
+  .dashboard-gitter .ry-110 { grid-row-start: 111; }
+  .dashboard-gitter .ry-111 { grid-row-start: 112; }
+  .dashboard-gitter .ry-112 { grid-row-start: 113; }
+  .dashboard-gitter .ry-113 { grid-row-start: 114; }
+  .dashboard-gitter .ry-114 { grid-row-start: 115; }
+  .dashboard-gitter .ry-115 { grid-row-start: 116; }
+  .dashboard-gitter .ry-116 { grid-row-start: 117; }
+  .dashboard-gitter .ry-117 { grid-row-start: 118; }
+  .dashboard-gitter .ry-118 { grid-row-start: 119; }
+  .dashboard-gitter .ry-119 { grid-row-start: 120; }
+  .dashboard-gitter .ry-120 { grid-row-start: 121; }
+  .dashboard-gitter .ry-121 { grid-row-start: 122; }
+  .dashboard-gitter .ry-122 { grid-row-start: 123; }
+  .dashboard-gitter .ry-123 { grid-row-start: 124; }
+  .dashboard-gitter .ry-124 { grid-row-start: 125; }
+  .dashboard-gitter .ry-125 { grid-row-start: 126; }
+  .dashboard-gitter .ry-126 { grid-row-start: 127; }
+  .dashboard-gitter .ry-127 { grid-row-start: 128; }
+  .dashboard-gitter .ry-128 { grid-row-start: 129; }
+  .dashboard-gitter .ry-129 { grid-row-start: 130; }
+  .dashboard-gitter .ry-130 { grid-row-start: 131; }
+  .dashboard-gitter .ry-131 { grid-row-start: 132; }
+  .dashboard-gitter .ry-132 { grid-row-start: 133; }
+  .dashboard-gitter .ry-133 { grid-row-start: 134; }
+  .dashboard-gitter .ry-134 { grid-row-start: 135; }
+  .dashboard-gitter .ry-135 { grid-row-start: 136; }
+  .dashboard-gitter .ry-136 { grid-row-start: 137; }
+  .dashboard-gitter .ry-137 { grid-row-start: 138; }
+  .dashboard-gitter .ry-138 { grid-row-start: 139; }
+  .dashboard-gitter .ry-139 { grid-row-start: 140; }
+  .dashboard-gitter .ry-140 { grid-row-start: 141; }
+  .dashboard-gitter .ry-141 { grid-row-start: 142; }
+  .dashboard-gitter .ry-142 { grid-row-start: 143; }
+  .dashboard-gitter .ry-143 { grid-row-start: 144; }
+  .dashboard-gitter .ry-144 { grid-row-start: 145; }
+  .dashboard-gitter .ry-145 { grid-row-start: 146; }
+  .dashboard-gitter .ry-146 { grid-row-start: 147; }
+  .dashboard-gitter .ry-147 { grid-row-start: 148; }
+  .dashboard-gitter .ry-148 { grid-row-start: 149; }
+  .dashboard-gitter .ry-149 { grid-row-start: 150; }
+  .dashboard-gitter .ry-150 { grid-row-start: 151; }
+  .dashboard-gitter .ry-151 { grid-row-start: 152; }
+  .dashboard-gitter .ry-152 { grid-row-start: 153; }
+  .dashboard-gitter .ry-153 { grid-row-start: 154; }
+  .dashboard-gitter .ry-154 { grid-row-start: 155; }
+  .dashboard-gitter .ry-155 { grid-row-start: 156; }
+  .dashboard-gitter .ry-156 { grid-row-start: 157; }
+  .dashboard-gitter .ry-157 { grid-row-start: 158; }
+  .dashboard-gitter .ry-158 { grid-row-start: 159; }
+  .dashboard-gitter .ry-159 { grid-row-start: 160; }
+  .dashboard-gitter .ry-160 { grid-row-start: 161; }
+  .dashboard-gitter .ry-161 { grid-row-start: 162; }
+  .dashboard-gitter .ry-162 { grid-row-start: 163; }
+  .dashboard-gitter .ry-163 { grid-row-start: 164; }
+  .dashboard-gitter .ry-164 { grid-row-start: 165; }
+  .dashboard-gitter .ry-165 { grid-row-start: 166; }
+  .dashboard-gitter .ry-166 { grid-row-start: 167; }
+  .dashboard-gitter .ry-167 { grid-row-start: 168; }
+  .dashboard-gitter .ry-168 { grid-row-start: 169; }
+  .dashboard-gitter .ry-169 { grid-row-start: 170; }
+  .dashboard-gitter .ry-170 { grid-row-start: 171; }
+  .dashboard-gitter .ry-171 { grid-row-start: 172; }
+  .dashboard-gitter .ry-172 { grid-row-start: 173; }
+  .dashboard-gitter .ry-173 { grid-row-start: 174; }
+  .dashboard-gitter .ry-174 { grid-row-start: 175; }
+  .dashboard-gitter .ry-175 { grid-row-start: 176; }
+  .dashboard-gitter .ry-176 { grid-row-start: 177; }
+  .dashboard-gitter .ry-177 { grid-row-start: 178; }
+  .dashboard-gitter .ry-178 { grid-row-start: 179; }
+  .dashboard-gitter .ry-179 { grid-row-start: 180; }
+  .dashboard-gitter .ry-180 { grid-row-start: 181; }
+  .dashboard-gitter .ry-181 { grid-row-start: 182; }
+  .dashboard-gitter .ry-182 { grid-row-start: 183; }
+  .dashboard-gitter .ry-183 { grid-row-start: 184; }
+  .dashboard-gitter .ry-184 { grid-row-start: 185; }
+  .dashboard-gitter .ry-185 { grid-row-start: 186; }
+  .dashboard-gitter .ry-186 { grid-row-start: 187; }
+  .dashboard-gitter .ry-187 { grid-row-start: 188; }
+  .dashboard-gitter .ry-188 { grid-row-start: 189; }
+  .dashboard-gitter .ry-189 { grid-row-start: 190; }
+  .dashboard-gitter .ry-190 { grid-row-start: 191; }
+  .dashboard-gitter .ry-191 { grid-row-start: 192; }
+  .dashboard-gitter .ry-192 { grid-row-start: 193; }
+  .dashboard-gitter .ry-193 { grid-row-start: 194; }
+  .dashboard-gitter .ry-194 { grid-row-start: 195; }
+  .dashboard-gitter .ry-195 { grid-row-start: 196; }
+  .dashboard-gitter .ry-196 { grid-row-start: 197; }
+  .dashboard-gitter .ry-197 { grid-row-start: 198; }
+  .dashboard-gitter .ry-198 { grid-row-start: 199; }
+  .dashboard-gitter .ry-199 { grid-row-start: 200; }
+  .dashboard-gitter .rh-1 { grid-row-end: span 1; }
+  .dashboard-gitter .rh-2 { grid-row-end: span 2; }
+  .dashboard-gitter .rh-3 { grid-row-end: span 3; }
+  .dashboard-gitter .rh-4 { grid-row-end: span 4; }
+  .dashboard-gitter .rh-5 { grid-row-end: span 5; }
+  .dashboard-gitter .rh-6 { grid-row-end: span 6; }
+  .dashboard-gitter .rh-7 { grid-row-end: span 7; }
+  .dashboard-gitter .rh-8 { grid-row-end: span 8; }
+  .dashboard-gitter .rh-9 { grid-row-end: span 9; }
+  .dashboard-gitter .rh-10 { grid-row-end: span 10; }
+  .dashboard-gitter .rh-11 { grid-row-end: span 11; }
+  .dashboard-gitter .rh-12 { grid-row-end: span 12; }
+  .dashboard-gitter .rh-13 { grid-row-end: span 13; }
+  .dashboard-gitter .rh-14 { grid-row-end: span 14; }
+  .dashboard-gitter .rh-15 { grid-row-end: span 15; }
+  .dashboard-gitter .rh-16 { grid-row-end: span 16; }
+}
+/* raster-klassen:ende */
