@@ -69,7 +69,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | --- | --- | --- | --- |
 | `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung des Widgets |
 | `titel` | ja | 1 bis 60 Zeichen | Titel auf der Übersicht |
-| `groessen` | ja | `min` und `standard`, je eines von `1x1`, `2x1`, `3x1`, `1x2`, `2x2`, `3x2` (Breite x Höhe) | Rasterfelder; `standard` darf in Breite und Höhe nicht kleiner sein als `min` |
+| `groessen` | ja | `min` und `standard`, je eines von `1x1`, `2x1`, `3x1`, `1x2`, `2x2`, `3x2` (Breite x Höhe) | Rasterfelder; `standard` darf in Breite und Höhe nicht kleiner sein als `min`. Das Dashboard rechnet sie ×4 auf sein 12-Spalten-Raster um (Breite W → 4·W Spalten, Höhe H → 4·H Zeilen): `min` ist die kleinste Größe, auf die Nutzer das Widget ziehen können, `standard` die Größe beim Hinzufügen (`2x1` → 8 × 4) |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Widget sehen darf |
 | `quelle` | ja | Objekt mit `view`: `^v_modul_[a-z0-9_]{1,55}$` | Datenquelle, deklarativ über eine View |
 | `einstellungen` | nein | Liste von Einstellungsfeldern (Regeln wie unten) | Einstellungen des einzelnen Widgets |

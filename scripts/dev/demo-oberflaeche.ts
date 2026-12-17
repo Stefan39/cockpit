@@ -10,7 +10,8 @@
  */
 import type pg from 'pg';
 import type { Rolle } from '../../src/auth/berechtigung.js';
-import { dashboardAnlegen, dashboardTeilen } from '../../src/dashboard/dashboard-speicher.js';
+import type { Platz } from '../../src/dashboard/anordnung.js';
+import { anordnungSpeichern, dashboardAnlegen, dashboardLesen, dashboardTeilen } from '../../src/dashboard/dashboard-speicher.js';
 import type { WidgetGroesse } from '../../src/module/manifest/registry.js';
 import { navGruppeSetzen, navModulGruppeSetzen } from '../../src/module/manifest/navigation-speicher.js';
 import { DEMO_PRAEFIX } from './demo-wachen.js';
@@ -24,7 +25,7 @@ interface WidgetWahl {
   readonly groesse: WidgetGroesse;
 }
 
-const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: string; readonly widgets: readonly WidgetWahl[] }[] = [
+const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: string; readonly widgets: readonly WidgetWahl[]; readonly plaetze: readonly Platz[] }[] = [
   {
     rolle: 'betreuer',
     titel: 'Betreuung',
@@ -36,6 +37,14 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
       { schluessel: 'server-zustand.uebersicht', groesse: '2x1' },
     ],
+    plaetze: [
+      { x: 0, y: 0, b: 4, h: 4 },
+      { x: 4, y: 0, b: 8, h: 4 },
+      { x: 0, y: 4, b: 4, h: 4 },
+      { x: 4, y: 4, b: 4, h: 4 },
+      { x: 8, y: 4, b: 4, h: 8 },
+      { x: 0, y: 8, b: 8, h: 4 },
+    ],
   },
   {
     rolle: 'betriebs_admin',
@@ -45,6 +54,11 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
       { schluessel: 'kern.agenten-status', groesse: '1x1' },
       { schluessel: 'server-zustand.uebersicht', groesse: '2x1' },
     ],
+    plaetze: [
+      { x: 0, y: 0, b: 8, h: 5 },
+      { x: 8, y: 0, b: 4, h: 5 },
+      { x: 0, y: 5, b: 12, h: 4 },
+    ],
   },
   {
     rolle: 'betrieb_mitarbeiter',
@@ -53,6 +67,10 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
       { schluessel: 'kern.agenten-status', groesse: '1x1' },
     ],
+    plaetze: [
+      { x: 0, y: 0, b: 8, h: 5 },
+      { x: 8, y: 0, b: 4, h: 5 },
+    ],
   },
 ];
 
@@ -60,6 +78,10 @@ const GETEILT_TITEL = 'Gemeinsame Übersicht';
 const GETEILT_WIDGETS: readonly WidgetWahl[] = [
   { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
   { schluessel: 'kern.agenten-status', groesse: '1x1' },
+];
+const GETEILT_PLAETZE: readonly Platz[] = [
+  { x: 0, y: 0, b: 8, h: 5 },
+  { x: 8, y: 0, b: 4, h: 5 },
 ];
 
 const GRUPPEN = [
@@ -98,6 +120,13 @@ async function rolleHatDashboard(pool: pg.Pool, rolle: Rolle): Promise<boolean> 
   return (treffer.rowCount ?? 0) > 0;
 }
 
+/** Speichert die Plätze der Reihe nach für die Widgets des Dashboards: die Demo zeigt so das Raster (COPI-264). */
+async function plaetzeSetzen(pool: pg.Pool, dashboardId: number, plaetze: readonly Platz[]): Promise<void> {
+  const widgets = (await dashboardLesen(pool, dashboardId))?.widgets ?? [];
+  const eintraege = widgets.flatMap((widget, index) => (widget.id === undefined || plaetze[index] === undefined ? [] : [{ id: widget.id, ...plaetze[index] }]));
+  await anordnungSpeichern(pool, dashboardId, eintraege, new Map());
+}
+
 /** Spielt die Oberflächen-Demodaten ein (nach `demoOberflaecheAbraeumen`); liefert die Meldung für die Konsole. */
 export async function demoOberflaecheEinspielen(pool: pg.Pool): Promise<string> {
   await pool.query(
@@ -122,11 +151,13 @@ export async function demoOberflaecheEinspielen(pool: pg.Pool): Promise<string> 
   let rollen = 0;
   for (const dashboard of ROLLEN_DASHBOARDS) {
     if (!(await rolleHatDashboard(pool, dashboard.rolle))) {
-      await dashboardAnlegen(pool, { titel: dashboard.titel, von: DEMO_KONTO, rolle: dashboard.rolle, widgets: dashboard.widgets });
+      const angelegt = await dashboardAnlegen(pool, { titel: dashboard.titel, von: DEMO_KONTO, rolle: dashboard.rolle, widgets: dashboard.widgets });
+      await plaetzeSetzen(pool, angelegt, dashboard.plaetze);
       rollen += 1;
     }
   }
   const geteilt = await dashboardAnlegen(pool, { titel: GETEILT_TITEL, von: DEMO_KONTO, besitzerId: DEMO_KONTO, widgets: GETEILT_WIDGETS });
+  await plaetzeSetzen(pool, geteilt, GETEILT_PLAETZE);
   await dashboardTeilen(pool, geteilt, ['betriebs_admin', 'betrieb_mitarbeiter'], DEMO_KONTO);
   return `Oberfläche: ${String(GRUPPEN.length)} Navigationsgruppen, ${String(rollen)} Rollen-Dashboards, 1 geteiltes Dashboard.`;
 }

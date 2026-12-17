@@ -30,26 +30,42 @@ Jedes Widget lädt für sich. Ein langsames Widget hält die anderen nicht auf; 
 
 Sie sehen nur Widgets, die Sie sehen dürfen. Steht auf einem geteilten Dashboard ein Widget, für das Ihnen das Recht fehlt, erscheint es bei Ihnen nicht, und die Seite verrät auch nicht, dass es dort steht. Ein Widget eines abgeschalteten Moduls fehlt ebenso still.
 
-Ohne JavaScript steht statt jedes Widgets ein Link, der es einzeln öffnet.
+Ohne JavaScript steht statt jedes Widgets ein Link, der es einzeln öffnet; im Editor bleiben die Felder unter „Platz und Größe genau einstellen“ nutzbar.
 
 ## Ein eigenes Dashboard anlegen
 
 Unter dem Raster öffnen Sie **Neues Dashboard**, geben einen Titel mit höchstens 60 Zeichen ein und wählen **Anlegen**. Das neue Dashboard ist zunächst leer und öffnet sich zum Bearbeiten. Nur Sie sehen es, bis Sie es teilen.
 
+## Das Raster
+
+Ab 1024 Pixeln Breite liegen die Widgets auf einem Raster mit **12 Spalten**. Jedes Widget hat einen festen Platz mit Spalte, Zeile, Breite und Höhe; die Zeilenhöhe ist fest. Ist der Inhalt höher als das Widget, scrollt er im Widget, der Kopf mit dem Titel bleibt stehen. Ein Schatten am unteren Rand zeigt, dass es weitergeht; mit der Tabulatortaste erreichen Sie den scrollbaren Bereich auch ohne Maus.
+
+Auf Telefon und Tablet (unter 1024 Pixeln) stehen die Widgets untereinander in einer Spalte, sortiert nach Zeile, dann nach Spalte.
+
+**Bestehende Dashboards behalten zunächst ihr altes Aussehen** (3 Spalten, Höhe nach Inhalt). Das Raster gilt für ein Dashboard erst, wenn Sie im Editor einmal eine Anordnung gespeichert haben, mit **Fertig** oder über die Felder (siehe unten). Der Kern-Standard bleibt im alten Aussehen; **Anlegen** (bei den Dashboards der Rollen) kopiert ihn so.
+
 ## Bearbeiten
 
 ![Ein Dashboard im Bearbeiten-Modus](../bilder/dashboard-bearbeiten-desktop.png)
 
-**Bearbeiten** erscheint an Ihren eigenen Dashboards. Im Bearbeiten-Modus zeigt jede Karte ein Widget mit seiner Position und Größe:
+**Bearbeiten** erscheint an Ihren eigenen Dashboards. Im Bearbeiten-Modus liegen die Widgets als Karten auf dem Raster, mit Titel, Spalte, Zeile und Größe:
 
-- **Nach vorn** und **Nach hinten** verschieben das Widget um eine Stelle.
-- Mit der Maus ziehen Sie eine Karte auf eine andere: das Widget rückt an deren Stelle.
-- **Größe übernehmen** setzt Breite × Höhe (`1x1` bis `3x2`). Auf dem Telefon ist jedes Widget eine Spalte breit, auf dem Tablet höchstens zwei.
+- **Verschieben:** Ziehen Sie ein Widget mit der Maus an seinem Kopf an die neue Stelle.
+- **Größe ändern:** Ziehen Sie die rechte untere Ecke des Widgets.
+- **Fertig** speichert die ganze Anordnung auf einmal und führt zurück zum Dashboard. **Abbrechen** verwirft alles, was Sie seit dem Öffnen geändert haben.
 - **Entfernen** nimmt das Widget vom Dashboard.
 
-Unter **Widget hinzufügen** wählen Sie ein Widget und eine Größe („Standard des Widgets“ nimmt die vorgesehene). Der Katalog zeigt nur Widgets, die jeder sehen darf, der das Dashboard sieht: bei einem geteilten Dashboard also nur, was auch die Rollen sehen dürfen, mit denen Sie es teilen.
+Das Cockpit weist eine Anordnung ab, wenn sich Widgets überlappen, ein Widget kleiner als seine Mindestgröße wird oder über den Rand hinausragt. Es erscheint ein Hinweis und es wird nichts gespeichert; Ihr bisheriges Dashboard bleibt, wie es war. Die Mindestgröße gibt das Widget vor.
 
-**Fertig** führt zurück zum Dashboard.
+### Platz und Größe genau einstellen
+
+Unter 1024 Pixeln Breite lassen sich Widgets nicht mit der Maus anordnen. Dafür hat jedes Widget die Felder **Platz und Größe genau einstellen**: **Spalte** (1 bis 12), **Zeile**, **Breite** und **Höhe**, jeweils ab 1 gezählt. Die Felder funktionieren auf jedem Gerät und auch ohne JavaScript. Es gelten dieselben Regeln wie beim Ziehen: überlappende oder zu kleine Angaben werden abgewiesen, und nichts wird gespeichert.
+
+„Nach vorn“, „Nach hinten“ und die Größenauswahl gibt es nicht mehr; die Reihenfolge ergibt sich aus dem Platz.
+
+### Widgets hinzufügen
+
+Unter **Widget hinzufügen** wählen Sie ein Widget. Es kommt in seiner Standardgröße auf das Dashboard; danach verschieben Sie es oder ändern seine Größe. Der Katalog zeigt nur Widgets, die jeder sehen darf, der das Dashboard sieht: bei einem geteilten Dashboard also nur, was auch die Rollen sehen dürfen, mit denen Sie es teilen. Ist im Raster kein Platz mehr frei, weist das Cockpit das Hinzufügen mit einem Hinweis ab.
 
 ## Teilen
 

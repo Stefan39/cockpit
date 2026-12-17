@@ -12,7 +12,7 @@ Wer das Recht „Erscheinungsbild ändern“ hat: der Betreuer und der Betriebs-
 
 ![Die Dashboards der Rollen unter Verwaltung](../bilder/verwaltung-dashboards-desktop.png)
 
-Unter **Verwaltung → System → Dashboards** (`/verwaltung/system/dashboards`) steht jede Rolle mit ihrem Dashboard oder „Kern-Standard“. **Anlegen** kopiert den Kern-Standard der Rolle in ein eigenes Dashboard „Dashboard <Rolle>“ und öffnet es zum Bearbeiten:
+Unter **Verwaltung → System → Dashboards** (`/verwaltung/system/dashboards`) steht jede Rolle mit ihrem Dashboard oder „Kern-Standard“. **Anlegen** kopiert den Kern-Standard der Rolle (im alten Aussehen) in ein eigenes Dashboard „Dashboard <Rolle>“ und öffnet es zum Bearbeiten:
 
 | Rolle | Kern-Standard |
 | --- | --- |
@@ -24,13 +24,13 @@ Je Rolle gibt es höchstens ein Dashboard. Ein zweites Anlegen weist die Seite m
 
 ## Bearbeiten
 
-Bearbeitet wird wie ein eigenes Dashboard (Reihenfolge, Größe, Hinzufügen, Entfernen). Der Katalog zeigt nur Widgets, die **die Rolle** sehen darf, nicht die, die Sie selbst sehen: für Mitarbeiter fehlen also etwa „Server-Zustand“ und „KI-Verbrauch“. Beim Anzeigen prüft das Cockpit jedes Widget noch einmal gegen das Konto, das das Dashboard sieht. Ein Widget, dessen Modul abgeschaltet wird oder für das ein Recht fehlt, fällt dann still weg.
+Bearbeitet wird wie ein eigenes Dashboard: Widgets auf dem 12-Spalten-Raster mit der Maus verschieben und in der Größe ändern, alternativ über die Felder „Platz und Größe genau einstellen“, dazu Hinzufügen und Entfernen (Einzelheiten unter [Dashboards anlegen, ordnen und teilen](../benutzer/dashboards.md#bearbeiten)). Ein neu angelegtes Rollen-Dashboard hat zunächst das alte Aussehen des Kern-Standards (3 Spalten, Höhe nach Inhalt); das Raster gilt, sobald Sie einmal **Fertig** gewählt oder eine Anordnung über die Felder gespeichert haben. Die Anordnung gilt für alle Konten der Rolle; auf dem Telefon stehen die Widgets in einer Spalte untereinander. Der Katalog zeigt nur Widgets, die **die Rolle** sehen darf, nicht die, die Sie selbst sehen: für Mitarbeiter fehlen also etwa „Server-Zustand“ und „KI-Verbrauch“. Beim Anzeigen prüft das Cockpit jedes Widget noch einmal gegen das Konto, das das Dashboard sieht. Ein Widget, dessen Modul abgeschaltet wird oder für das ein Recht fehlt, fällt dann still weg.
 
 Fachmodule sieht der Betreuer nur mit Ihrer Freigabe ([Betreuer-Zugriff](betreuer-zugriff.md)). Ohne Freigabe stehen sie auch nicht im Katalog für das Dashboard der Rolle Betreuer.
 
 Ein Widget, das ein Modulrecht verlangt, steht im Katalog einer Rolle, wenn die Rolle dieses Recht ohne eigene Rolle hat (Betriebs-Admin immer, Betreuer in Betriebsmodulen und bei „Lesen und entscheiden“, Mitarbeiter nie; siehe [Rollen](rollen.md)). Für Mitarbeiter mit einer eigenen Rolle erscheint es trotzdem auf ihrem eigenen Dashboard.
 
-**Fertig** führt zurück zu **Verwaltung → System → Dashboards**: das Dashboard einer anderen Rolle als Ihrer eigenen können Sie bearbeiten, aber nicht als Ihr Dashboard ansehen.
+**Fertig** speichert die Anordnung und führt zurück zu **Verwaltung → System → Dashboards**: das Dashboard einer anderen Rolle als Ihrer eigenen können Sie bearbeiten, aber nicht als Ihr Dashboard ansehen.
 
 Rollen-Dashboards werden nicht geteilt: sie gelten schon für die ganze Rolle.
 
