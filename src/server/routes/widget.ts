@@ -74,6 +74,7 @@ export function registriereWidgetRoute(app: FastifyInstance, abhaengigkeiten: Wi
       titel: eintrag.titel,
       id: widget.id,
       groesse: widget.groesse,
+      raster: request.query.r === '1',
       ...(daten.ok ? { fehler: false, vorlage: daten.vorlage, daten: daten.daten } : { fehler: true, daten: {} }),
     });
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);

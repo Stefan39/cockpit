@@ -152,6 +152,7 @@ const DASHBOARD_BEREICH = {
   ],
   bearbeitenHref: '/dashboard/7/bearbeiten',
   istStart: false,
+  frei: false,
 };
 
 const UEBERSICHT_KUNDE = {

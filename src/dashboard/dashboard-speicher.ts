@@ -54,6 +54,11 @@ export interface Dashboard {
   readonly besitzerId: string | undefined;
   readonly geteiltMit: readonly Rolle[];
   readonly widgets: readonly DashboardWidget[];
+  /**
+   * Mindestens ein Widget trägt einen gespeicherten Platz (`x, y, b, h`). Erst dann gilt das 12-Spalten-Raster; sonst zeigt die
+   * Anzeige das Dashboard wie vor COPI-264 (3 Spalten, `position`-Reihenfolge) und ein neues Widget bleibt ohne Platz.
+   */
+  readonly rasterGespeichert: boolean;
 }
 
 interface DashboardZeile {
@@ -172,6 +177,7 @@ async function dashboardsLesen(db: Abfrager, bedingung: string, werte: readonly 
       besitzerId: zeile.besitzer_id ?? undefined,
       geteiltMit: zeile.geteilt_mit.filter(istRolle),
       widgets: widgetsAus(widgets.rows.filter((widget) => widget.dashboard_id === zeile.id)),
+      rasterGespeichert: widgets.rows.some((widget) => widget.dashboard_id === zeile.id && gespeicherterPlatz(widget) !== undefined),
     };
   });
 }
@@ -296,7 +302,10 @@ async function mitDashboardSperre<T>(db: Abfrager, dashboardId: number, arbeit: 
   return gesperrt(db);
 }
 
-/** Hängt ein Widget hinten an: Breite und Höhe aus `groesse`, links unter allen anderen Widgets (erste Zeile darunter). */
+/**
+ * Hängt ein Widget hinten an. Hat noch kein Widget des Dashboards einen gespeicherten Platz, bleibt auch das neue ohne Platz
+ * (das Dashboard bleibt im alten Modus). Sonst: Breite und Höhe aus `groesse`, links unter allen anderen Widgets (erste Zeile darunter).
+ */
 export async function widgetHinzufuegen(db: Abfrager, dashboardId: number, schluessel: string, groesse: WidgetGroesse): Promise<void> {
   await mitDashboardSperre(db, dashboardId, async (verbindung) => {
     const vorhanden = (await widgetZeilenLesen(verbindung, dashboardId)).flatMap((zeile) =>
@@ -311,6 +320,10 @@ export async function widgetHinzufuegen(db: Abfrager, dashboardId: number, schlu
           ]
         : [],
     );
+    if (vorhanden.every((eintrag) => eintrag.platz === undefined)) {
+      await widgetEinfuegen(verbindung, dashboardId, schluessel, groesse, undefined);
+      return;
+    }
     const unten = Math.max(0, ...[...effektivePlaetze(vorhanden).values()].map((platz) => platz.y + platz.h));
     if (unten > RASTER_MAX_Y) {
       throw new AnordnungUngueltig('Auf dem Dashboard ist kein Platz mehr für ein weiteres Widget.');

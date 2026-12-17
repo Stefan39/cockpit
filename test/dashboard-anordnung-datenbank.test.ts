@@ -205,19 +205,35 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
       expect(await plaetze(id)).toEqual([0, 1, 2].map((i) => erwartet.get(i)));
     });
 
-    it('beginnt bei y = 0 auf einem leeren Dashboard und zählt berechnete Plätze mit', async () => {
+    it('lässt auf einem Dashboard ohne gespeicherten Platz auch das neue Widget ohne Platz', async () => {
       const id = await dashboard();
       await widgetHinzufuegen(pool, id, 'kern.zustand', '1x1');
-      expect((await gespeichert(id))[0]).toMatchObject({
-        x: 0,
-        y: 0,
-        b: 4,
-        h: 4,
-      });
+      expect((await gespeichert(id))[0]).toMatchObject({ x: null, y: null, b: null, h: null });
       const ohne = await dashboard();
       await widget(ohne, 0, '3x2');
       await widgetHinzufuegen(pool, ohne, 'kern.zustand', '1x1');
-      expect((await gespeichert(ohne))[1]).toMatchObject({ x: 0, y: 8 });
+      expect((await gespeichert(ohne))[1]).toMatchObject({ x: null, y: null, b: null, h: null, position: 1 });
+    });
+
+    it('zählt mit gespeicherten Plätzen auch berechnete mit und beginnt unterhalb', async () => {
+      const id = await dashboard();
+      await widget(id, 0, '3x2', [0, 0, 12, 8]);
+      await widget(id, 1, '1x1');
+      await widgetHinzufuegen(pool, id, 'kern.zustand', '1x1');
+      expect((await gespeichert(id))[2]).toMatchObject({ x: 0, b: 4, h: 4 });
+      expect((await gespeichert(id))[2]?.y).toBeGreaterThanOrEqual(8);
+    });
+
+    it('ohne gespeicherten Platz bleibt das Dashboard im alten Modus, mit einem gespeicherten gilt das Raster', async () => {
+      const alt = await dashboard();
+      await widget(alt, 0, '1x1');
+      await widgetHinzufuegen(pool, alt, 'kern.zustand', '2x1');
+      expect((await dashboardLesen(pool, alt))?.rasterGespeichert).toBe(false);
+
+      const neu = await dashboard();
+      await widget(neu, 0, '1x1', [0, 0, 4, 4]);
+      await widget(neu, 1, '1x1');
+      expect((await dashboardLesen(pool, neu))?.rasterGespeichert).toBe(true);
     });
   });
 

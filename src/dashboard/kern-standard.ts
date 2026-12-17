@@ -64,5 +64,5 @@ export function kernStandardDashboard(rolle: Rolle | undefined, katalog: readonl
       einstellungen: {},
     }),
   );
-  return { id: undefined, titel: KERN_STANDARD_TITEL, art: 'kern', rolle, besitzerId: undefined, geteiltMit: [], widgets };
+  return { id: undefined, titel: KERN_STANDARD_TITEL, art: 'kern', rolle, besitzerId: undefined, geteiltMit: [], widgets, rasterGespeichert: false };
 }

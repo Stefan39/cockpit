@@ -102,6 +102,8 @@ const EINDEUTIGKEIT_VERLETZT = '23505';
 export interface WidgetPlatzhalter {
   readonly src: string;
   readonly titel: string;
+  /** Die Größenstufe, nach der der alte Modus (`frei`) das Widget zeichnet. */
+  readonly groesse: WidgetGroesse;
   /** Wo das Widget im Raster sitzt (Klassen `rx-`, `ry-`, `rb-`, `rh-`). */
   readonly platz: Platz;
 }
@@ -115,12 +117,15 @@ export interface DashboardBereich {
   readonly bearbeitenHref: string | undefined;
   /** Das Dashboard ist schon das Start-Dashboard (dann kein Knopf „Als Start"). */
   readonly istStart: boolean;
+  /** Kein Widget hat einen gespeicherten Platz: die Anzeige bleibt wie vor dem Raster (`dashboard-raster`, `widget-<größe>`). */
+  readonly frei: boolean;
 }
 
-function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[]): WidgetPlatzhalter {
+function platzhalter(widget: DashboardWidget, katalog: readonly WidgetEintrag[], raster: boolean): WidgetPlatzhalter {
   const titel = katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.titel ?? WIDGET_OHNE_TITEL;
-  const src = `/widget/${encodeURIComponent(widget.schluessel)}${widget.id === undefined ? '' : `?w=${String(widget.id)}`}`;
-  return { src, titel, platz: widget.platz };
+  const abfrage = [...(widget.id === undefined ? [] : [`w=${String(widget.id)}`]), ...(raster ? ['r=1'] : [])].join('&');
+  const src = `/widget/${encodeURIComponent(widget.schluessel)}${abfrage === '' ? '' : `?${abfrage}`}`;
+  return { src, titel, groesse: widget.groesse, platz: widget.platz };
 }
 
 /**
@@ -137,11 +142,13 @@ export async function dashboardBereich(pool: pg.Pool, request: FastifyRequest, z
     { titel: 'Start', href: '/' },
     ...sichtbar.filter((eintrag) => eintrag.id !== start.id).map((eintrag) => ({ titel: eintrag.titel, href: `/dashboard/${String(eintrag.id)}` })),
   ];
+  const widgetsSichtbar = sichtbareWidgets(dashboard, katalog);
   const startPfad = start.id === undefined ? '/' : `/dashboard/${String(start.id)}`;
   return {
     titel: dashboard.titel,
     id: dashboard.id,
-    widgets: nachPlatzOrdnen(sichtbareWidgets(dashboard, katalog)).map((widget) => platzhalter(widget, katalog)),
+    frei: !dashboard.rasterGespeichert,
+    widgets: (dashboard.rasterGespeichert ? nachPlatzOrdnen(widgetsSichtbar) : widgetsSichtbar).map((widget) => platzhalter(widget, katalog, dashboard.rasterGespeichert)),
     auswahl: auswahl.map((eintrag) => ({ ...eintrag, aktuell: eintrag.href === aktuellerPfad || (eintrag.href === '/' && aktuellerPfad === startPfad) })),
     bearbeitenHref: darfBearbeiten(zugang, dashboard) ? `/dashboard/${String(dashboard.id)}/bearbeiten` : undefined,
     istStart: start.id === dashboard.id,

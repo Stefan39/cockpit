@@ -723,16 +723,32 @@
     @apply grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12 lg:auto-rows-[4rem];
   }
 
-  .dashboard-gitter > .widget {
+  .dashboard-gitter .widget {
     @apply lg:min-h-0 lg:overflow-hidden;
   }
 
-  .dashboard-gitter > .widget > section {
+  .dashboard-gitter .widget-rahmen {
     @apply lg:h-full lg:min-h-0 lg:grid-rows-[auto_minmax(0,1fr)];
   }
 
   .dashboard-gitter .widget-inhalt {
     @apply lg:min-h-0 lg:overflow-y-auto;
+  }
+
+  /* Abgeschnittener Inhalt zeigt oben/unten einen Schatten (nur wenn es etwas zu scrollen gibt, `local` + `scroll`). */
+  @media (min-width: 64rem) {
+    .dashboard-gitter .widget-inhalt {
+      background:
+        linear-gradient(var(--color-surface) 30%, transparent) 0 0 / 100% 2rem local no-repeat,
+        linear-gradient(transparent, var(--color-surface) 70%) 0 100% / 100% 2rem local no-repeat,
+        linear-gradient(rgb(0 0 0 / 0.14), transparent) 0 0 / 100% 0.6rem scroll no-repeat,
+        linear-gradient(transparent, rgb(0 0 0 / 0.14)) 0 100% / 100% 0.6rem scroll no-repeat;
+    }
+  }
+
+  /* Eigene Köpfe der Widgets bleiben beim Scrollen stehen. */
+  .dashboard-gitter .widget-inhalt :is(.abschnitt-zeile, .aufgaben-kopf, .klappbereich-kopf) {
+    @apply lg:sticky lg:top-0 lg:z-10 lg:bg-surface;
   }
 
   .dashboard-gitter .widget-inhalt:only-child {

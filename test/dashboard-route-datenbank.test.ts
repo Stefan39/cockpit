@@ -115,7 +115,9 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect((await holen('/widget/kern.zustand')).body).toContain('id="widget-kern.zustand-status-satz"');
       expect(antwort.body).toContain('<script type="module" src="/dashboard.js"></script>');
       expect(antwort.body).toMatch(/<noscript><a href="\/widget\/kern\.meldungen-letzte">/);
-      expect(antwort.body).toMatch(/class="widget rx-0 rb-8 ry-\d+ rh-4" data-widget-src="\/widget\/kern\.meldungen-letzte"/);
+      expect(antwort.body).toMatch(/class="widget widget-2x1" data-widget-src="\/widget\/kern\.meldungen-letzte"/);
+      expect(antwort.body).toContain('class="dashboard-raster"');
+      expect(antwort.body).not.toMatch(/\brx-\d/);
       expect(antwort.body).not.toMatch(/\sstyle=/);
     });
 
@@ -256,6 +258,31 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
       expect(seite.statusCode).toBe(200);
       expect(seite.body).not.toContain('kern.gibt-es-nicht');
       expect(seite.body).toContain('Widget nicht verfügbar');
+    });
+
+    it('mit einem gespeicherten Platz zeigt das Dashboard das Raster für alle Widgets, nach y und x geordnet', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      const unten = await widgetAnlegen(id, 'kern.agenten-status', 0);
+      await widgetAnlegen(id, 'kern.ki-verbrauch', 1);
+      await pool.query('UPDATE cockpit.dashboard_widget SET x = 0, y = 8, b = 6, h = 4 WHERE id = $1', [unten]);
+
+      const html = (await holen(`/dashboard/${String(id)}`)).body;
+
+      expect(html).toContain('class="dashboard-gitter"');
+      expect(html).not.toContain('widget-1x1');
+      expect(quellen(html)).toEqual([`/widget/kern.ki-verbrauch?w=${String(unten + 1)}&amp;r=1`, `/widget/kern.agenten-status?w=${String(unten)}&amp;r=1`]);
+      expect(html).toMatch(/rx-0 rb-6 ry-8 rh-4/);
+    });
+
+    it('ein Dashboard ohne gespeicherten Platz bleibt im alten Modus', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      await widgetAnlegen(id, 'kern.agenten-status', 0);
+
+      const html = (await holen(`/dashboard/${String(id)}`)).body;
+
+      expect(html).toContain('class="dashboard-raster"');
+      expect(html).toContain('widget-1x1');
+      expect(html).not.toMatch(/\br[xbyh]-\d/);
     });
 
     it('Anzeige- und Bearbeiten-Seite eines Dashboards tragen kein style-Attribut (CSP)', async () => {

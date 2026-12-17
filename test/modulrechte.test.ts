@@ -156,7 +156,7 @@ describe('Widgets und Ereignisse mit Modulrecht', () => {
 });
 
 describe('Rollen-Dashboards', () => {
-  const rollenDashboard = (rolle: Dashboard['rolle']): Dashboard => ({ id: 1, titel: 'Rolle', art: 'rolle', rolle, besitzerId: undefined, geteiltMit: [], widgets: [] });
+  const rollenDashboard = (rolle: Dashboard['rolle']): Dashboard => ({ id: 1, titel: 'Rolle', art: 'rolle', rolle, besitzerId: undefined, geteiltMit: [], widgets: [], rasterGespeichert: false });
   const katalog = (rolle: Dashboard['rolle']): string[] => bearbeitenKatalog(STAND, zugang('betriebs_admin'), rollenDashboard(rolle)).map((widget) => widget.schluessel);
 
   it('der Katalog des Betreuer-Dashboards enthält Widgets mit den Modulrechten, die F4 ihm gibt', () => {

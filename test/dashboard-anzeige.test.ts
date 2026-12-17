@@ -64,6 +64,15 @@ describe('Dashboard-Seite als Raster', () => {
     auswahl: [{ titel: 'Start', href: '/', aktuell: true }],
     bearbeitenHref: undefined,
     istStart: true,
+    frei: false,
+  };
+  const frei = {
+    ...bereich,
+    frei: true,
+    widgets: [
+      { src: '/widget/a?w=1', titel: 'A', groesse: '2x1', platz: { x: 0, y: 0, b: 8, h: 4 } },
+      { src: '/widget/b?w=2', titel: 'B', groesse: '1x2', platz: { x: 8, y: 0, b: 4, h: 8 } },
+    ],
   };
 
   it('trägt je Widget die Klassen seines Platzes, in der Reihenfolge der Eingabe', async () => {
@@ -77,6 +86,23 @@ describe('Dashboard-Seite als Raster', () => {
     const html = await app.render('dashboard.eta', { titel: 'Test', nav, bereich });
     expect(html).not.toMatch(/\sstyle=/);
     expect(html).not.toMatch(/widget-\d+x\d+/);
+  });
+
+  it('ohne gespeicherten Platz bleibt die Anzeige wie vor dem Raster: dashboard-raster und widget-<größe>, keine rx-Klassen', async () => {
+    const html = await app.render('dashboard.eta', { titel: 'Test', nav, bereich: frei });
+    expect(html).toContain('class="dashboard-raster"');
+    expect(html).not.toContain('dashboard-gitter');
+    expect([...html.matchAll(/class="widget ([^"]*)" data-widget-src/g)].map((t) => t[1])).toEqual(['widget-2x1', 'widget-1x2']);
+    expect(html).not.toMatch(/\brx-\d/);
+    expect(html).not.toMatch(/\sstyle=/);
+  });
+
+  it('der Widget-Inhalt ist nur im Raster-Modus ein fokussierbarer, benannter Bereich', async () => {
+    const mit = await app.render('partials/widget.eta', { schluessel: 'kern.a', titel: 'Agenten', id: 1, groesse: '1x1', fehler: false, vorlage: 'hinweis', daten: { art: 'info', text: 'x' }, raster: true });
+    const ohne = await app.render('partials/widget.eta', { schluessel: 'kern.a', titel: 'Agenten', id: 1, groesse: '1x1', fehler: false, vorlage: 'hinweis', daten: { art: 'info', text: 'x' } });
+    expect(mit).toMatch(/<div class="widget-inhalt" tabindex="0" role="region" aria-label="Agenten, Inhalt">/);
+    expect(ohne).toContain('<div class="widget-inhalt">');
+    expect(ohne).not.toContain('tabindex');
   });
 });
 
