@@ -11,6 +11,7 @@
  */
 import type { Rolle } from '../auth/berechtigung.js';
 import type { WidgetEintrag, WidgetGroesse } from '../module/manifest/registry.js';
+import { flussAnordnung, platzAusGroesse } from './anordnung.js';
 import type { Dashboard, DashboardWidget } from './dashboard-speicher.js';
 
 export const KERN_STANDARD_DASHBOARD: Readonly<Record<Rolle, readonly { schluessel: string; groesse: WidgetGroesse }[]>> = {
@@ -51,8 +52,17 @@ export function kernStandardDashboard(rolle: Rolle | undefined, katalog: readonl
     rolle === undefined
       ? []
       : katalog.filter((eintrag) => eintrag.quelle === 'bestand' && MIT_BESTAND[rolle](eintrag)).map((eintrag) => ({ schluessel: eintrag.schluessel, groesse: BESTAND_GROESSE }));
-  const widgets = [...kern, ...bestand].map(
-    (eintrag, position): DashboardWidget => ({ id: undefined, schluessel: eintrag.schluessel, position, groesse: eintrag.groesse, einstellungen: {} }),
+  const eintraege = [...kern, ...bestand];
+  const plaetze = flussAnordnung(eintraege.map((eintrag, position) => ({ id: position, position, groesse: eintrag.groesse })));
+  const widgets = eintraege.map(
+    (eintrag, position): DashboardWidget => ({
+      id: undefined,
+      schluessel: eintrag.schluessel,
+      position,
+      groesse: eintrag.groesse,
+      platz: plaetze.get(position) ?? platzAusGroesse(eintrag.groesse),
+      einstellungen: {},
+    }),
   );
   return { id: undefined, titel: KERN_STANDARD_TITEL, art: 'kern', rolle, besitzerId: undefined, geteiltMit: [], widgets };
 }

@@ -1,0 +1,141 @@
+/**
+ * Das Raster der Dashboard-Widgets (COPI-264, Migration 0076): 12 Spalten, Zeilen von fester Höhe. Ein Widget sitzt auf
+ * einem `Platz` — Spalte `x` (0–11), Zeile `y` (0–199), Breite `b` (1–12 Spalten), Höhe `h` (1–16 Zeilen).
+ *
+ * **Reine Logik, ohne Datenbank.** `flussAnordnung` legt Widgets ohne gespeicherten Platz so aus, wie das frühere
+ * 3-Spalten-Raster sie gezeigt hat (Breite `W` → `b = 4·W`, Höhe `H` → `h = 4·H`): in `position`-Reihenfolge, von links oben,
+ * ohne Lücken zu füllen (wie CSS `grid-auto-flow: row`, nicht `dense`). `anordnungPruefen` prüft eine ganze Anordnung, bevor
+ * sie gespeichert wird: jedes Widget genau einmal, Grenzen, Mindestgröße, keine Überlappung.
+ */
+import { WIDGET_GROESSEN } from '../module/manifest/schema.js';
+import type { WidgetGroesse } from '../module/manifest/registry.js';
+
+export interface Platz {
+  readonly x: number;
+  readonly y: number;
+  readonly b: number;
+  readonly h: number;
+}
+
+export const RASTER_SPALTEN = 12;
+export const RASTER_MAX_Y = 199;
+export const RASTER_MAX_H = 16;
+/** Eine Stufe der Widget-Größe (1–3 Breite, 1–2 Höhe) entspricht so vielen Spalten bzw. Zeilen. */
+const STUFE = 4;
+
+/** Die Rückweisung einer Anordnung; gespeichert wurde nichts. `meldung` ist für Menschen gedacht („Sie"). */
+export class AnordnungUngueltig extends Error {
+  constructor(meldung: string) {
+    super(meldung);
+    this.name = 'AnordnungUngueltig';
+  }
+}
+
+function stufen(groesse: WidgetGroesse): [number, number] {
+  const [breite, hoehe] = groesse.split('x').map(Number);
+  return [breite ?? 1, hoehe ?? 1];
+}
+
+/** Der Platz einer Größenstufe an der Stelle 0/0 (Breite und Höhe, wie sie das Raster vorgibt). */
+export function platzAusGroesse(groesse: WidgetGroesse): Platz {
+  const [breite, hoehe] = stufen(groesse);
+  return { x: 0, y: 0, b: breite * STUFE, h: hoehe * STUFE };
+}
+
+/** Die kleinste Breite und Höhe, die ein Widget mit der Mindestgröße `groesse` haben darf. */
+export function mindestPlatz(groesse: WidgetGroesse): { minB: number; minH: number } {
+  const [breite, hoehe] = stufen(groesse);
+  return { minB: breite * STUFE, minH: hoehe * STUFE };
+}
+
+/** Die nächstliegende der sechs Größenstufen zu einem Platz (für die Spalte `groesse`, die ältere Leser brauchen). */
+export function groesseAusPlatz(platz: Pick<Platz, 'b' | 'h'>): WidgetGroesse {
+  const breite = Math.min(3, Math.max(1, Math.round(platz.b / STUFE)));
+  const hoehe = Math.min(2, Math.max(1, Math.round(platz.h / STUFE)));
+  const groesse = `${breite}x${hoehe}`;
+  return WIDGET_GROESSEN.find((wert) => wert === groesse) ?? '1x1';
+}
+
+/** Überschneiden sich die Flächen zweier Plätze? Eine gemeinsame Kante zählt nicht. */
+export function ueberlappt(a: Platz, b: Platz): boolean {
+  return a.x < b.x + b.b && b.x < a.x + a.b && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/**
+ * Legt `widgets` in `position`-Reihenfolge aus (siehe Kopf). `belegt` sind schon vergebene Plätze (gespeicherte Widgets
+ * desselben Dashboards), denen die Auslage ausweicht. Ein Zeiger läuft nur vorwärts, wie bei CSS ohne `dense`: ein Widget
+ * rückt nie vor ein früheres.
+ */
+export function flussAnordnung(widgets: readonly { id: number; position: number; groesse: WidgetGroesse }[], belegt: readonly Platz[] = []): Map<number, Platz> {
+  const ergebnis = new Map<number, Platz>();
+  const vergeben: Platz[] = [...belegt];
+  let zeile = 0;
+  let spalte = 0;
+  for (const widget of [...widgets].sort((a, b) => a.position - b.position || a.id - b.id)) {
+    const { b, h } = platzAusGroesse(widget.groesse);
+    let platz: Platz | undefined;
+    while (platz === undefined) {
+      if (spalte + b > RASTER_SPALTEN) {
+        zeile += STUFE;
+        spalte = 0;
+        continue;
+      }
+      const versuch = { x: spalte, y: zeile, b, h };
+      if (vergeben.some((anderes) => ueberlappt(versuch, anderes))) {
+        spalte += STUFE;
+      } else {
+        platz = versuch;
+      }
+    }
+    ergebnis.set(widget.id, platz);
+    vergeben.push(platz);
+    spalte = platz.x + b;
+  }
+  return ergebnis;
+}
+
+function grenzenVerletzt(platz: Platz, minB: number, minH: number): string | undefined {
+  const ganz = [platz.x, platz.y, platz.b, platz.h].every(Number.isInteger);
+  if (!ganz) {
+    return 'Spalte, Zeile, Breite und Höhe müssen ganze Zahlen sein.';
+  }
+  if (platz.x < 0 || platz.b < 1 || platz.x + platz.b > RASTER_SPALTEN) {
+    return `Ein Widget muss innerhalb der ${RASTER_SPALTEN} Spalten liegen.`;
+  }
+  if (platz.y < 0 || platz.y > RASTER_MAX_Y || platz.h < 1 || platz.h > RASTER_MAX_H) {
+    return `Zeile 0 bis ${RASTER_MAX_Y} und Höhe 1 bis ${RASTER_MAX_H} sind erlaubt.`;
+  }
+  if (platz.b < minB || platz.h < minH) {
+    return `Ein Widget darf nicht kleiner als ${minB} Spalten mal ${minH} Zeilen sein.`;
+  }
+  return undefined;
+}
+
+/** Prüft eine ganze Anordnung gegen die Widgets des Dashboards (siehe Kopf); der Grund ist für Menschen gedacht. */
+export function anordnungPruefen(
+  eintraege: readonly ({ id: number } & Platz)[],
+  widgets: readonly { id: number; minB: number; minH: number }[],
+): { ok: true } | { ok: false; grund: string } {
+  const bekannt = new Map(widgets.map((widget) => [widget.id, widget]));
+  const gesehen = new Set<number>();
+  for (const eintrag of eintraege) {
+    const widget = bekannt.get(eintrag.id);
+    if (widget === undefined || gesehen.has(eintrag.id)) {
+      return { ok: false, grund: 'Die Anordnung nennt ein Widget, das es hier nicht gibt, oder eines doppelt.' };
+    }
+    gesehen.add(eintrag.id);
+    const grund = grenzenVerletzt(eintrag, widget.minB, widget.minH);
+    if (grund !== undefined) {
+      return { ok: false, grund };
+    }
+  }
+  if (gesehen.size !== bekannt.size) {
+    return { ok: false, grund: 'Die Anordnung nennt nicht alle Widgets.' };
+  }
+  for (const [index, eintrag] of eintraege.entries()) {
+    if (eintraege.slice(index + 1).some((anderes) => ueberlappt(eintrag, anderes))) {
+      return { ok: false, grund: 'Widgets dürfen sich nicht überlappen.' };
+    }
+  }
+  return { ok: true };
+}

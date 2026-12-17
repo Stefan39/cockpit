@@ -9,6 +9,12 @@
  * **Start:** die jüngste Wahl des Kontos (`start_dashboard`), solange das gewählte Dashboard sichtbar ist; sonst das
  * Dashboard der Rolle; sonst der Kern-Standard (`kern-standard.ts`, mit den Bestandsübersichten aus der Registry).
  *
+ * **Platz im Raster** (COPI-264, Migration 0076): jedes Widget trägt immer einen `platz`. Ist er gespeichert (`x, y, b, h`),
+ * gilt er. Fehlt er einem Widget, legt `flussAnordnung` (`anordnung.ts`) es beim Lesen aus — nach den gespeicherten, deren
+ * Plätze zuerst belegt sind; fehlt allen der Platz (Bestand), ergibt das das frühere 3-Spalten-Raster. Entfernte Widgets
+ * lassen eine Lücke, beim Anzeigen rückt nichts nach. `widgetsOrdnen` und `widgetGroesseSetzen` (alte Bedienung) löschen die
+ * Plätze des Dashboards, damit wieder der Fluss gilt.
+ *
  * **Schreiben** (Task 7): die Funktionen unten prüfen kein Recht — das tut die Route vorher (`dashboard-rechte.ts`).
  * Entfernen markiert nur (`geloescht_am`/`geloescht_von`), die Startwahl wird nur angehängt (Migration 0063).
  */
@@ -17,6 +23,7 @@ import type { Abfrager } from '../auth/protokoll.js';
 import { registryLesen, widgetKatalog, type RegistryStand, type WidgetGroesse } from '../module/manifest/registry.js';
 import { WIDGET_GROESSEN } from '../module/manifest/schema.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
+import { AnordnungUngueltig, RASTER_MAX_Y, anordnungPruefen, flussAnordnung, groesseAusPlatz, type Platz, platzAusGroesse } from './anordnung.js';
 import { kernStandardDashboard } from './kern-standard.js';
 
 /** Wie viele Widgets ein Dashboard höchstens trägt (Punkt 67). */
@@ -31,6 +38,8 @@ export interface DashboardWidget {
   readonly schluessel: string;
   readonly position: number;
   readonly groesse: WidgetGroesse;
+  /** Immer gesetzt: der gespeicherte Platz oder der aus `flussAnordnung` berechnete (siehe Kopf). */
+  readonly platz: Platz;
   readonly einstellungen: Readonly<Record<string, unknown>>;
 }
 
@@ -59,6 +68,10 @@ interface WidgetZeile {
   schluessel: string;
   position: number;
   groesse: string;
+  x: number | null;
+  y: number | null;
+  b: number | null;
+  h: number | null;
   einstellungen: Record<string, unknown>;
 }
 
@@ -66,11 +79,40 @@ function istGroesse(wert: string): wert is WidgetGroesse {
   return (WIDGET_GROESSEN as readonly string[]).includes(wert);
 }
 
-function widgetAus(zeile: WidgetZeile): DashboardWidget[] {
-  // Die Datenbank prüft die Größe per CHECK; eine unbekannte (ein späteres Raster) wird übergangen statt geraten.
-  return istGroesse(zeile.groesse)
-    ? [{ id: Number(zeile.id), schluessel: zeile.schluessel, position: zeile.position, groesse: zeile.groesse, einstellungen: zeile.einstellungen }]
-    : [];
+function gespeicherterPlatz(zeile: WidgetZeile): Platz | undefined {
+  return zeile.x === null || zeile.y === null || zeile.b === null || zeile.h === null ? undefined : { x: zeile.x, y: zeile.y, b: zeile.b, h: zeile.h };
+}
+
+/** Die Plätze aller Widgets eines Dashboards: gespeicherte zuerst, die ohne Platz danach im Fluss (siehe Kopf). */
+function effektivePlaetze(zeilen: readonly { id: number; position: number; groesse: WidgetGroesse; platz: Platz | undefined }[]): Map<number, Platz> {
+  const ergebnis = new Map<number, Platz>();
+  for (const zeile of zeilen) {
+    if (zeile.platz !== undefined) {
+      ergebnis.set(zeile.id, zeile.platz);
+    }
+  }
+  const ohne = zeilen.filter((zeile) => zeile.platz === undefined);
+  for (const [id, platz] of flussAnordnung(ohne, [...ergebnis.values()])) {
+    ergebnis.set(id, platz);
+  }
+  return ergebnis;
+}
+
+/** Die Widgets eines Dashboards aus ihren Zeilen; eine unbekannte Größe (ein späteres Raster) wird übergangen statt geraten. */
+function widgetsAus(zeilen: readonly WidgetZeile[]): DashboardWidget[] {
+  // Die Datenbank prüft die Größe per CHECK.
+  const bekannte = zeilen.flatMap((zeile) => (istGroesse(zeile.groesse) ? [{ zeile, id: Number(zeile.id), groesse: zeile.groesse, platz: gespeicherterPlatz(zeile) }] : []));
+  const plaetze = effektivePlaetze(bekannte.map((eintrag) => ({ id: eintrag.id, position: eintrag.zeile.position, groesse: eintrag.groesse, platz: eintrag.platz })));
+  return bekannte.map(
+    (eintrag): DashboardWidget => ({
+      id: eintrag.id,
+      schluessel: eintrag.zeile.schluessel,
+      position: eintrag.zeile.position,
+      groesse: eintrag.groesse,
+      platz: plaetze.get(eintrag.id) ?? platzAusGroesse(eintrag.groesse),
+      einstellungen: eintrag.zeile.einstellungen,
+    }),
+  );
 }
 
 /** Liest Dashboards samt aktiver Freigaben und Widgets; `bedingung` ist SQL über `d` mit den Parametern `werte`. */
@@ -89,7 +131,7 @@ async function dashboardsLesen(db: Abfrager, bedingung: string, werte: readonly 
     return [];
   }
   const widgets = await db.query<WidgetZeile>(
-    `SELECT id, dashboard_id, schluessel, position, groesse, einstellungen
+    `SELECT id, dashboard_id, schluessel, position, groesse, x, y, b, h, einstellungen
        FROM cockpit.dashboard_widget
       WHERE geloescht_am IS NULL AND dashboard_id = ANY($1::bigint[])
       ORDER BY position, id`,
@@ -104,7 +146,7 @@ async function dashboardsLesen(db: Abfrager, bedingung: string, werte: readonly 
       rolle,
       besitzerId: zeile.besitzer_id ?? undefined,
       geteiltMit: zeile.geteilt_mit.filter(istRolle),
-      widgets: widgets.rows.filter((widget) => widget.dashboard_id === zeile.id).flatMap(widgetAus),
+      widgets: widgetsAus(widgets.rows.filter((widget) => widget.dashboard_id === zeile.id)),
     };
   });
 }
@@ -193,27 +235,95 @@ export async function dashboardAnlegen(
   return id;
 }
 
-/** Hängt ein Widget hinten an. */
+/** Hängt ein Widget hinten an: Breite und Höhe aus `groesse`, links unter allen anderen Widgets (erste Zeile darunter). */
 export async function widgetHinzufuegen(db: Abfrager, dashboardId: number, schluessel: string, groesse: WidgetGroesse): Promise<void> {
+  const vorhanden = (await widgetZeilenLesen(db, dashboardId)).flatMap((zeile) => (istGroesse(zeile.groesse) ? [{ id: Number(zeile.id), position: zeile.position, groesse: zeile.groesse, platz: gespeicherterPlatz(zeile) }] : []));
+  const unten = Math.max(0, ...[...effektivePlaetze(vorhanden).values()].map((platz) => platz.y + platz.h));
+  const { b, h } = platzAusGroesse(groesse);
+  if (unten > RASTER_MAX_Y) {
+    throw new AnordnungUngueltig('Auf dem Dashboard ist kein Platz mehr für ein weiteres Widget.');
+  }
   await db.query(
-    `INSERT INTO cockpit.dashboard_widget (dashboard_id, schluessel, position, groesse)
-     SELECT $1, $2, coalesce(max(position) + 1, 0), $3 FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL`,
-    [dashboardId, schluessel, groesse],
+    `INSERT INTO cockpit.dashboard_widget (dashboard_id, schluessel, position, groesse, x, y, b, h)
+     SELECT $1, $2, coalesce(max(position) + 1, 0), $3, 0, $4, $5, $6 FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL`,
+    [dashboardId, schluessel, groesse, unten, b, h],
   );
 }
 
-/** Schreibt die Reihenfolge fest: `ids` in der neuen Ordnung bekommen die Positionen 0 … n-1. */
+async function widgetZeilenLesen(db: Abfrager, dashboardId: number): Promise<WidgetZeile[]> {
+  const ergebnis = await db.query<WidgetZeile>(
+    `SELECT id, dashboard_id, schluessel, position, groesse, x, y, b, h, einstellungen
+       FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL ORDER BY position, id`,
+    [dashboardId],
+  );
+  return ergebnis.rows;
+}
+
+const PLATZ_LOESCHEN = 'x = NULL, y = NULL, b = NULL, h = NULL';
+
+/** Schreibt die Reihenfolge fest: `ids` in der neuen Ordnung bekommen die Positionen 0 … n-1. Löscht die Plätze (siehe Kopf). */
 export async function widgetsOrdnen(db: Abfrager, dashboardId: number, ids: readonly number[]): Promise<void> {
   await db.query(
-    `UPDATE cockpit.dashboard_widget w SET position = neu.position - 1
+    `UPDATE cockpit.dashboard_widget w SET position = neu.position - 1, ${PLATZ_LOESCHEN}
        FROM unnest($2::bigint[]) WITH ORDINALITY AS neu(id, position)
-      WHERE w.id = neu.id AND w.dashboard_id = $1 AND w.geloescht_am IS NULL AND w.position IS DISTINCT FROM neu.position - 1`,
+      WHERE w.id = neu.id AND w.dashboard_id = $1 AND w.geloescht_am IS NULL`,
     [dashboardId, ids],
   );
 }
 
+/** Setzt die Größenstufe und löscht die Plätze des Dashboards, damit der Fluss gilt (siehe Kopf). */
 export async function widgetGroesseSetzen(db: Abfrager, widgetId: number, groesse: WidgetGroesse): Promise<void> {
-  await db.query('UPDATE cockpit.dashboard_widget SET groesse = $2 WHERE id = $1 AND geloescht_am IS NULL', [widgetId, groesse]);
+  await db.query(
+    `UPDATE cockpit.dashboard_widget SET groesse = CASE WHEN id = $1 THEN $2 ELSE groesse END, ${PLATZ_LOESCHEN}
+      WHERE geloescht_am IS NULL AND dashboard_id = (SELECT dashboard_id FROM cockpit.dashboard_widget WHERE id = $1)`,
+    [widgetId, groesse],
+  );
+}
+
+/** Eine Anordnung: für jedes zu ändernde Widget sein neuer Platz. */
+export type AnordnungEintrag = { readonly id: number } & Platz;
+
+/**
+ * Speichert eine Anordnung (siehe Kopf von `anordnung.ts`): prüft sie gegen die Widgets des Dashboards und schreibt `x, y, b, h`,
+ * `groesse` (aus `b`/`h`) und `position` (Rang nach `y`, `x`) in einem einzigen Statement, also ganz oder gar nicht.
+ * Widgets, die `eintraege` nicht nennt (etwa unsichtbare), behalten ihren Platz und gelten als belegt. `mindest` gibt je
+ * Widget die kleinste Breite und Höhe an (`mindestPlatz`); fehlt es, gilt 1 mal 1. Wirft `AnordnungUngueltig`.
+ */
+export async function anordnungSpeichern(
+  db: Abfrager,
+  dashboardId: number,
+  eintraege: readonly AnordnungEintrag[],
+  mindest: ReadonlyMap<number, { minB: number; minH: number }> = new Map(),
+): Promise<void> {
+  const zeilen = (await widgetZeilenLesen(db, dashboardId)).flatMap((zeile) =>
+    istGroesse(zeile.groesse) ? [{ id: Number(zeile.id), position: zeile.position, groesse: zeile.groesse, platz: gespeicherterPlatz(zeile) }] : [],
+  );
+  const genannt = new Set(eintraege.map((eintrag) => eintrag.id));
+  const bleibt = effektivePlaetze(zeilen);
+  const alle = [...eintraege, ...zeilen.filter((zeile) => !genannt.has(zeile.id)).map((zeile) => ({ id: zeile.id, ...(bleibt.get(zeile.id) ?? platzAusGroesse(zeile.groesse)) }))];
+  const pruefung = anordnungPruefen(
+    alle,
+    zeilen.map((zeile) => ({ id: zeile.id, minB: mindest.get(zeile.id)?.minB ?? 1, minH: mindest.get(zeile.id)?.minH ?? 1 })),
+  );
+  if (!pruefung.ok) {
+    throw new AnordnungUngueltig(pruefung.grund);
+  }
+  const rang = [...alle].sort((a, b) => a.y - b.y || a.x - b.x);
+  await db.query(
+    `UPDATE cockpit.dashboard_widget w SET x = neu.x, y = neu.y, b = neu.b, h = neu.h, groesse = neu.groesse, position = neu.position
+       FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::int[], $7::text[], $8::int[]) AS neu(id, x, y, b, h, groesse, position)
+      WHERE w.id = neu.id AND w.dashboard_id = $1 AND w.geloescht_am IS NULL`,
+    [
+      dashboardId,
+      rang.map((eintrag) => eintrag.id),
+      rang.map((eintrag) => eintrag.x),
+      rang.map((eintrag) => eintrag.y),
+      rang.map((eintrag) => eintrag.b),
+      rang.map((eintrag) => eintrag.h),
+      rang.map((eintrag) => groesseAusPlatz(eintrag)),
+      rang.map((_eintrag, index) => index),
+    ],
+  );
 }
 
 export async function widgetEntfernen(db: Abfrager, widgetId: number, von: string): Promise<void> {
