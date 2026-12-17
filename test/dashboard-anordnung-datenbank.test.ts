@@ -286,3 +286,48 @@ describe.skipIf(!testDatenbankUrl)('Migration 0076 hoch und runter', { timeout: 
     }
   });
 });
+
+describe.skipIf(!testDatenbankUrl)('Migration 0076 mit vorhandenen Zeilen', { timeout: LEERE_DATENBANK_TIMEOUT_MS }, () => {
+  it('lässt bestehende Widgets ohne Platz hoch, behält beim Zurücknehmen Größe und Reihenfolge und verwirft nur die Plätze', async () => {
+    const datenbank = await leereDatenbankAnlegen(testDatenbankUrl ?? '');
+    try {
+      const pool = datenbank.neuerPool();
+      await migrationenAnwenden(pool);
+      for (;;) {
+        const id = await migrationZuruecknehmen(pool);
+        if (id === undefined || id.startsWith('0076_')) {
+          break;
+        }
+      }
+      await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ('mig-0076', 'Mig', 'mig-0076@example.org', true, 'betriebs_admin')`);
+      const angelegt = await pool.query<{ id: string }>(`INSERT INTO cockpit.dashboard (titel, besitzer_id, erstellt_von) VALUES ('Alt', 'mig-0076', 'mig-0076') RETURNING id`);
+      const dashboardId = Number(angelegt.rows[0]?.id);
+      await pool.query(
+        `INSERT INTO cockpit.dashboard_widget (dashboard_id, schluessel, position, groesse) VALUES ($1, 'kern.zustand', 0, '2x1'), ($1, 'kern.agenten-status', 1, '1x1')`,
+        [dashboardId],
+      );
+
+      await migrationenAnwenden(pool);
+      const gelesen = () =>
+        pool.query(`SELECT schluessel, position, groesse, x, y, b, h FROM cockpit.dashboard_widget WHERE dashboard_id = $1 ORDER BY position`, [dashboardId]);
+      expect((await gelesen()).rows).toEqual([
+        { schluessel: 'kern.zustand', position: 0, groesse: '2x1', x: null, y: null, b: null, h: null },
+        { schluessel: 'kern.agenten-status', position: 1, groesse: '1x1', x: null, y: null, b: null, h: null },
+      ]);
+
+      await pool.query(`UPDATE cockpit.dashboard_widget SET x = 4, y = 8, b = 8, h = 4, groesse = '2x1' WHERE dashboard_id = $1 AND position = 1`, [dashboardId]);
+      for (;;) {
+        const id = await migrationZuruecknehmen(pool);
+        if (id === undefined || id.startsWith('0076_')) {
+          break;
+        }
+      }
+      expect((await pool.query(`SELECT schluessel, position, groesse FROM cockpit.dashboard_widget WHERE dashboard_id = $1 ORDER BY position`, [dashboardId])).rows).toEqual([
+        { schluessel: 'kern.zustand', position: 0, groesse: '2x1' },
+        { schluessel: 'kern.agenten-status', position: 1, groesse: '2x1' },
+      ]);
+    } finally {
+      await datenbank.aufraeumen();
+    }
+  });
+});

@@ -25,7 +25,7 @@ import { WIDGET_GROESSEN } from '../module/manifest/schema.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import pg from 'pg';
 import { inTransaktion } from '../datenbank/transaktion.js';
-import { AnordnungUngueltig, RASTER_MAX_Y, anordnungPruefen, flussAnordnung, groesseAusPlatz, type Platz, platzAusGroesse } from './anordnung.js';
+import { AnordnungUngueltig, RASTER_ZEILEN, anordnungPruefen, flussAnordnung, groesseAusPlatz, type Platz, platzAusGroesse } from './anordnung.js';
 import { kernStandardDashboard } from './kern-standard.js';
 
 /** Wie viele Widgets ein Dashboard höchstens trägt (Punkt 67). */
@@ -325,13 +325,11 @@ export async function widgetHinzufuegen(db: Abfrager, dashboardId: number, schlu
       return;
     }
     const unten = Math.max(0, ...[...effektivePlaetze(vorhanden).values()].map((platz) => platz.y + platz.h));
-    if (unten > RASTER_MAX_Y) {
+    const platz = { ...platzAusGroesse(groesse), y: unten };
+    if (unten + platz.h > RASTER_ZEILEN) {
       throw new AnordnungUngueltig('Auf dem Dashboard ist kein Platz mehr für ein weiteres Widget.');
     }
-    await widgetEinfuegen(verbindung, dashboardId, schluessel, groesse, {
-      ...platzAusGroesse(groesse),
-      y: unten,
-    });
+    await widgetEinfuegen(verbindung, dashboardId, schluessel, groesse, platz);
   });
 }
 
@@ -346,7 +344,10 @@ async function widgetZeilenLesen(db: Abfrager, dashboardId: number): Promise<Wid
 
 const PLATZ_LOESCHEN = 'x = NULL, y = NULL, b = NULL, h = NULL';
 
-/** Schreibt die Reihenfolge fest: `ids` in der neuen Ordnung bekommen die Positionen 0 … n-1. Löscht die Plätze (siehe Kopf). */
+/**
+ * Schreibt die Reihenfolge fest: `ids` in der neuen Ordnung bekommen die Positionen 0 … n-1. Löscht dabei die Plätze nur der
+ * genannten Widgets (nicht die des ganzen Dashboards; `widgetGroesseSetzen` tut das). Die alte Bedienung nennt immer alle.
+ */
 export async function widgetsOrdnen(db: Abfrager, dashboardId: number, ids: readonly number[]): Promise<void> {
   await db.query(
     `UPDATE cockpit.dashboard_widget w SET position = neu.position - 1, ${PLATZ_LOESCHEN}
@@ -378,7 +379,7 @@ export async function anordnungSpeichern(
   db: Abfrager,
   dashboardId: number,
   eintraege: readonly AnordnungEintrag[],
-  mindest: ReadonlyMap<number, { minB: number; minH: number }>,
+  mindest: ReadonlyMap<number, { minB: number; minH: number; name?: string | undefined }>,
 ): Promise<void> {
   await mitDashboardSperre(db, dashboardId, (verbindung) => anordnungSchreiben(verbindung, dashboardId, eintraege, mindest));
 }
@@ -387,7 +388,7 @@ async function anordnungSchreiben(
   db: Abfrager,
   dashboardId: number,
   eintraege: readonly AnordnungEintrag[],
-  mindest: ReadonlyMap<number, { minB: number; minH: number }>,
+  mindest: ReadonlyMap<number, { minB: number; minH: number; name?: string | undefined }>,
 ): Promise<void> {
   const zeilen = (await widgetZeilenLesen(db, dashboardId)).flatMap((zeile) =>
     istGroesse(zeile.groesse)
@@ -418,6 +419,7 @@ async function anordnungSchreiben(
       id: zeile.id,
       minB: mindest.get(zeile.id)?.minB ?? 1,
       minH: mindest.get(zeile.id)?.minH ?? 1,
+      name: mindest.get(zeile.id)?.name,
     })),
   );
   if (!pruefung.ok) {

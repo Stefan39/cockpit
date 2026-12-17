@@ -77,21 +77,37 @@ describe('dashboard-raster.js', () => {
     s.aendern();
     expect(s.text.textContent).toBe('Spalte 3 · Zeile 4 · 6 × 5');
     expect(Object.values(s.zahlen).map((z) => z.value)).toEqual(['3', '4', '6', '5']);
+  });
 
+  it('Fertig ohne Änderung sendet leer', () => {
+    const s = seite(true);
+    rasterVerdrahten(s.dokument, s.fenster, s.GridStack);
     s.absenden();
-    expect(JSON.parse(s.feld.value)).toEqual([{ id: 7, x: 2, y: 3, b: 6, h: 5 }]);
+    expect(s.feld.value).toBe('');
+  });
+
+  it('Fertig nach Verschieben sendet die Anordnung; zurückgeschoben wieder leer', () => {
+    const s = seite(true);
+    rasterVerdrahten(s.dokument, s.fenster, s.GridStack);
+    s.knoten[0]!.x = 5;
+    s.absenden();
+    expect(JSON.parse(s.feld.value)).toEqual([{ id: 7, x: 5, y: 3, b: 6, h: 5 }]);
+    s.knoten[0]!.x = 2;
+    s.absenden();
+    expect(s.feld.value).toBe('');
   });
 
   it('wird das Fenster schmaler, merkt es die Anordnung fürs Fertig und baut Gridstack ab (ohne style-Reste), breiter wieder auf', () => {
     const s = seite(true);
     const verdrahtet = rasterVerdrahten(s.dokument, s.fenster, s.GridStack);
+    s.knoten[0]!.w = 7;
 
     s.medien.matches = false;
     s.medien.wechsel();
     expect(verdrahtet?.aktiv()).toBe(false);
-    expect(JSON.parse(s.feld.value)).toEqual([{ id: 7, x: 2, y: 3, b: 6, h: 5 }]);
+    expect(JSON.parse(s.feld.value)).toEqual([{ id: 7, x: 2, y: 3, b: 7, h: 5 }]);
     s.absenden();
-    expect(JSON.parse(s.feld.value)).toEqual([{ id: 7, x: 2, y: 3, b: 6, h: 5 }]);
+    expect(JSON.parse(s.feld.value)).toEqual([{ id: 7, x: 2, y: 3, b: 7, h: 5 }]);
     expect(s.aufrufe.at(-1)).toEqual(['destroy', false]);
     expect([...s.klassen]).toEqual(['dashboard-gitter']);
     expect(s.entfernt).toEqual(['style', 'style']);

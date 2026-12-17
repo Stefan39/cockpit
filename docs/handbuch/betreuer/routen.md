@@ -273,6 +273,6 @@ Kopie des Kern-Standards an.
 Anordnen (COPI-264): Ab 1024 Pixeln Breite verschiebt man Widgets mit der Maus am Kopf und ändert ihre Größe an der
 rechten unteren Ecke (Gridstack, `/gridstack.js` und `/gridstack.css` aus `node_modules`, `/dashboard-raster.js`).
 „Fertig“ sendet `POST /dashboard/:id/anordnung` mit `anordnung` = JSON `[{id,x,y,b,h}]` für alle Widgets der Seite; der
-Server prüft Grenzen (12 Spalten, Zeile 0–199, Höhe 1–16), Mindestgröße und Überlappung und speichert alles oder nichts
+Server prüft Grenzen (12 Spalten, Zeile 1–200, Zeile plus Höhe höchstens 200, Höhe 1–16), Mindestgröße und Überlappung und speichert alles oder nichts
 (sonst 422 mit Hinweis). Ohne Maus setzt `POST /dashboard/:id/widget/:wid/platz` (`spalte`, `zeile` ab 1, `breite`,
 `hoehe`) ein Widget; ein Dashboard im alten Modus wechselt dabei ganz ins Raster.

@@ -42,7 +42,7 @@ Ab 1024 Pixeln Breite liegen die Widgets auf einem Raster mit **12 Spalten**. Je
 
 Auf Telefon und Tablet (unter 1024 Pixeln) stehen die Widgets untereinander in einer Spalte, sortiert nach Zeile, dann nach Spalte.
 
-**Bestehende Dashboards behalten zunächst ihr altes Aussehen** (3 Spalten, Höhe nach Inhalt). Das Raster gilt für ein Dashboard erst, wenn Sie im Editor einmal eine Anordnung gespeichert haben, mit **Fertig** oder über die Felder (siehe unten). Der Kern-Standard bleibt im alten Aussehen; **Anlegen** (bei den Dashboards der Rollen) kopiert ihn so.
+**Bestehende Dashboards behalten zunächst ihr altes Aussehen** (3 Spalten, Höhe nach Inhalt). Das Raster gilt für ein Dashboard erst, sobald Sie eine geänderte Anordnung speichern, mit **Fertig** oder über die Felder (siehe unten); **Fertig** ohne Änderung lässt das alte Aussehen unverändert. Der Kern-Standard bleibt im alten Aussehen; **Anlegen** (bei den Dashboards der Rollen) kopiert ihn so.
 
 ## Bearbeiten
 
@@ -52,14 +52,15 @@ Auf Telefon und Tablet (unter 1024 Pixeln) stehen die Widgets untereinander in e
 
 - **Verschieben:** Ziehen Sie ein Widget mit der Maus an seinem Kopf an die neue Stelle.
 - **Größe ändern:** Ziehen Sie die rechte untere Ecke des Widgets.
-- **Fertig** speichert die ganze Anordnung auf einmal und führt zurück zum Dashboard. **Abbrechen** verwirft alles, was Sie seit dem Öffnen geändert haben.
+- **Fertig** speichert die ganze Anordnung auf einmal und führt zurück zum Dashboard. **Abbrechen** verwirft die mit der Maus gemachten Änderungen seit dem Öffnen.
+- **Hinzufügen**, **Entfernen** und die Felder (**Übernehmen**) speichern sofort und laden die Seite neu; nicht mit **Fertig** gespeicherte Mausänderungen gehen dabei verloren. Ordnen Sie daher zuerst an und klicken Sie **Fertig**, und fügen Sie erst danach Widgets hinzu oder entfernen Sie welche.
 - **Entfernen** nimmt das Widget vom Dashboard.
 
 Das Cockpit weist eine Anordnung ab, wenn sich Widgets überlappen, ein Widget kleiner als seine Mindestgröße wird oder über den Rand hinausragt. Es erscheint ein Hinweis und es wird nichts gespeichert; Ihr bisheriges Dashboard bleibt, wie es war. Die Mindestgröße gibt das Widget vor.
 
 ### Platz und Größe genau einstellen
 
-Unter 1024 Pixeln Breite lassen sich Widgets nicht mit der Maus anordnen. Dafür hat jedes Widget die Felder **Platz und Größe genau einstellen**: **Spalte** (1 bis 12), **Zeile**, **Breite** und **Höhe**, jeweils ab 1 gezählt. Die Felder funktionieren auf jedem Gerät und auch ohne JavaScript. Es gelten dieselben Regeln wie beim Ziehen: überlappende oder zu kleine Angaben werden abgewiesen, und nichts wird gespeichert.
+Unter 1024 Pixeln Breite lassen sich Widgets nicht mit der Maus anordnen. Dafür hat jedes Widget die Felder **Platz und Größe genau einstellen**: **Spalte** (1 bis 12), **Zeile** (1 bis 200, Zeile plus Höhe höchstens 200 Zeilen), **Breite** in Spalten (1 bis 12) und **Höhe** in Zeilen (1 bis 16), jeweils ab 1 gezählt. Die Mindestgröße ist das Vierfache der Größe im Manifest des Widgets: ein Widget der Größe 1x1 muss mindestens 4 × 4 haben. Die Felder funktionieren auf jedem Gerät und auch ohne JavaScript. Es gelten dieselben Regeln wie beim Ziehen: überlappende oder zu kleine Angaben werden abgewiesen, und nichts wird gespeichert.
 
 „Nach vorn“, „Nach hinten“ und die Größenauswahl gibt es nicht mehr; die Reihenfolge ergibt sich aus dem Platz.
 

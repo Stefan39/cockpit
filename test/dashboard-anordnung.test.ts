@@ -127,6 +127,7 @@ describe('anordnungPruefen', () => {
     ['x > 11', platz(12, 0, 1, 4)],
     ['b > 12', platz(0, 0, 13, 4)],
     ['y > 199', platz(0, 200, 4, 4)],
+    ['y + h > 200', platz(0, 197, 4, 4)],
     ['h > 16', platz(0, 20, 4, 17)],
     ['gebrochen', platz(0.5, 20, 4, 4)],
     ['unter der Mindestbreite', platz(0, 20, 3, 4)],
@@ -141,6 +142,25 @@ describe('anordnungPruefen', () => {
         widgets,
       ),
     ).toMatchObject({ ok: false });
+  });
+
+  it('lässt ein Widget bis genau Zeile 200 zu', () => {
+    expect(anordnungPruefen([gut[0] as (typeof gut)[number], { id: 2, ...platz(6, 196, 6, 4) }], widgets)).toEqual({ ok: true });
+  });
+
+  it('nennt bei zu kleinem Widget dessen Titel, sonst Spalte und Zeile', () => {
+    const mit = [
+      { id: 1, minB: 4, minH: 4, name: 'Zustand' },
+      { id: 2, minB: 4, minH: 4 },
+    ];
+    expect(anordnungPruefen([{ id: 1, ...platz(0, 0, 3, 4) }, { id: 2, ...platz(6, 0, 6, 4) }], mit)).toEqual({
+      ok: false,
+      grund: 'Das Widget „Zustand“ darf nicht kleiner als 4 Spalten mal 4 Zeilen sein.',
+    });
+    expect(anordnungPruefen([{ id: 1, ...platz(0, 0, 4, 4) }, { id: 2, ...platz(6, 2, 6, 3) }], mit)).toEqual({
+      ok: false,
+      grund: 'Das Widget an Spalte 7, Zeile 3 darf nicht kleiner als 4 Spalten mal 4 Zeilen sein.',
+    });
   });
 
   it('lehnt eine fehlende, doppelte oder fremde ID ab', () => {

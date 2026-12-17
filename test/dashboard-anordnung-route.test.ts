@@ -136,7 +136,8 @@ describe.skipIf(!testDatenbankUrl)('Dashboard anordnen (echte Datenbank)', () =>
     it.each([
       ['Überlappung', (a: number, b: number) => [{ id: a, x: 0, y: 0, b: 8, h: 4 }, { id: b, x: 4, y: 2, b: 4, h: 4 }], 'überlappen'],
       ['über den rechten Rand', (a: number, b: number) => [{ id: a, x: 6, y: 0, b: 8, h: 4 }, { id: b, x: 0, y: 4, b: 4, h: 4 }], '12 Spalten'],
-      ['unter der Mindestgröße', (a: number, b: number) => [{ id: a, x: 0, y: 0, b: 3, h: 4 }, { id: b, x: 4, y: 0, b: 4, h: 4 }], 'nicht kleiner'],
+      ['unter der Mindestgröße', (a: number, b: number) => [{ id: a, x: 0, y: 0, b: 3, h: 4 }, { id: b, x: 4, y: 0, b: 4, h: 4 }], 'Das Widget „Agenten-Status“ darf nicht kleiner'],
+      ['über Zeile 200 hinaus', (a: number, b: number) => [{ id: a, x: 0, y: 197, b: 4, h: 4 }, { id: b, x: 4, y: 0, b: 4, h: 4 }], 'Zeile 200'],
       ['zu hoch', (a: number, b: number) => [{ id: a, x: 0, y: 0, b: 4, h: 17 }, { id: b, x: 4, y: 0, b: 4, h: 4 }], 'Höhe 1 bis 16'],
       ['ein Widget fehlt', (a: number) => [{ id: a, x: 0, y: 0, b: 4, h: 4 }], 'passt nicht'],
       ['ein Widget doppelt', (a: number, b: number) => [{ id: a, x: 0, y: 0, b: 4, h: 4 }, { id: a, x: 4, y: 0, b: 4, h: 4 }, { id: b, x: 8, y: 0, b: 4, h: 4 }], 'passt nicht'],
@@ -223,6 +224,36 @@ describe.skipIf(!testDatenbankUrl)('Dashboard anordnen (echte Datenbank)', () =>
       const fremd = await widget(await dashboard({ besitzer: ANDERE }), 0);
 
       expect((await senden(`/dashboard/${String(id)}/widget/${String(fremd)}/platz`, { spalte: '1', zeile: '1', breite: '4', hoehe: '4' })).statusCode).toBe(404);
+    });
+  });
+
+  describe('Rechte beider Anordnungs-Routen', () => {
+    const ROUTEN: [string, (id: number, wid: number) => Promise<{ statusCode: number }>][] = [
+      ['/anordnung', (id, wid) => anordnen(id, [{ id: wid, x: 4, y: 0, b: 4, h: 4 }])],
+      ['/widget/:wid/platz', (id, wid) => senden(`/dashboard/${String(id)}/widget/${String(wid)}/platz`, { spalte: '5', zeile: '1', breite: '4', hoehe: '4' })],
+    ];
+
+    it.each(ROUTEN)('%s: ein fremdes eigenes Dashboard gibt die neutrale 404, nichts gespeichert', async (_route, senden404) => {
+      const id = await dashboard({ besitzer: ANDERE });
+      const a = await widget(id, 0);
+      expect((await senden404(id, a)).statusCode).toBe(404);
+      expect(await plaetze(id)).toEqual({ [a]: null });
+    });
+
+    it.each(ROUTEN)('%s: ein nur mit meiner Rolle geteiltes fremdes Dashboard gibt die neutrale 404, nichts gespeichert', async (_route, senden404) => {
+      const id = await dashboard({ besitzer: ANDERE });
+      await pool.query('INSERT INTO cockpit.dashboard_teilen (dashboard_id, rolle, geteilt_von) VALUES ($1, $2, $3)', [id, 'betreuer', ANDERE]);
+      const a = await widget(id, 0);
+      expect((await senden404(id, a)).statusCode).toBe(404);
+      expect(await plaetze(id)).toEqual({ [a]: null });
+    });
+
+    it.each(ROUTEN)('%s: ein Rollen-Dashboard ohne erscheinungsbild_aendern gibt die neutrale 404, nichts gespeichert', async (_route, senden404) => {
+      rolle = 'betrieb_mitarbeiter';
+      const id = await dashboard({ rolle: 'betrieb_mitarbeiter' });
+      const a = await widget(id, 0);
+      expect((await senden404(id, a)).statusCode).toBe(404);
+      expect(await plaetze(id)).toEqual({ [a]: null });
     });
   });
 

@@ -165,9 +165,12 @@ export async function dashboardBereich(pool: pg.Pool, request: FastifyRequest, z
 }
 
 /** Die kleinste Breite und Höhe je Widget (Spalten, Zeilen) aus dem Katalog des Zielkreises; unbekannt: eine Stufe 1 × 1. */
-function mindestJeWidget(dashboard: Dashboard, katalog: readonly WidgetEintrag[]): Map<number, { minB: number; minH: number }> {
+function mindestJeWidget(dashboard: Dashboard, katalog: readonly WidgetEintrag[]): Map<number, { minB: number; minH: number; name?: string | undefined }> {
   return new Map(
-    dashboard.widgets.map((widget) => [widget.id ?? 0, mindestPlatz(katalog.find((eintrag) => eintrag.schluessel === widget.schluessel)?.groessen.min ?? '1x1')]),
+    dashboard.widgets.map((widget) => {
+      const eintrag = katalog.find((kandidat) => kandidat.schluessel === widget.schluessel);
+      return [widget.id ?? 0, { ...mindestPlatz(eintrag?.groessen.min ?? '1x1'), name: eintrag?.titel }];
+    }),
   );
 }
 
@@ -178,7 +181,8 @@ function bearbeitenAnsicht(dashboard: Dashboard, katalog: readonly WidgetEintrag
     id: widget.id,
     titel: katalog.find((kandidat) => kandidat.schluessel === widget.schluessel)?.titel ?? WIDGET_OHNE_TITEL,
     platz: widget.platz,
-    ...(mindest.get(widget.id ?? 0) ?? { minB: 1, minH: 1 }),
+    minB: mindest.get(widget.id ?? 0)?.minB ?? 1,
+    minH: mindest.get(widget.id ?? 0)?.minH ?? 1,
   }));
   const gruppe = (quelle: 'kern' | 'modul') => katalog.filter((eintrag) => (quelle === 'kern') === (eintrag.quelle === 'kern'));
   return {

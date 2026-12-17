@@ -1,6 +1,6 @@
 /**
  * Das Raster der Dashboard-Widgets (COPI-264, Migration 0076): 12 Spalten, Zeilen von fester Höhe. Ein Widget sitzt auf
- * einem `Platz` — Spalte `x` (0–11), Zeile `y` (0–199), Breite `b` (1–12 Spalten), Höhe `h` (1–16 Zeilen).
+ * einem `Platz` — Spalte `x` (0–11), Zeile `y` (0–199), Breite `b` (1–12 Spalten), Höhe `h` (1–16 Zeilen), `y + h` höchstens 200.
  *
  * **Reine Logik, ohne Datenbank.** `flussAnordnung` legt Widgets ohne gespeicherten Platz so aus, wie das frühere
  * 3-Spalten-Raster sie gezeigt hat (Breite `W` → `b = 4·W`, Höhe `H` → `h = 4·H`): in `position`-Reihenfolge, von links oben,
@@ -19,6 +19,8 @@ export interface Platz {
 
 export const RASTER_SPALTEN = 12;
 export const RASTER_MAX_Y = 199;
+/** Die Zeilen des Rasters: `y + h` darf nicht darüber hinausreichen (nur die Anwendung prüft das, nicht die Datenbank). */
+export const RASTER_ZEILEN = RASTER_MAX_Y + 1;
 export const RASTER_MAX_H = 16;
 /** Eine Stufe der Widget-Größe (1–3 Breite, 1–2 Höhe) entspricht so vielen Spalten bzw. Zeilen. */
 const STUFE = 4;
@@ -96,7 +98,7 @@ function ersterFreierPlatz(mass: Platz, vergeben: readonly Platz[]): Platz {
   }
 }
 
-function grenzenVerletzt(platz: Platz, minB: number, minH: number): string | undefined {
+function grenzenVerletzt(platz: Platz, minB: number, minH: number, name: string | undefined): string | undefined {
   const ganz = [platz.x, platz.y, platz.b, platz.h].every(Number.isInteger);
   if (!ganz) {
     return 'Spalte, Zeile, Breite und Höhe müssen ganze Zahlen sein.';
@@ -105,10 +107,14 @@ function grenzenVerletzt(platz: Platz, minB: number, minH: number): string | und
     return `Ein Widget muss innerhalb der ${RASTER_SPALTEN} Spalten liegen.`;
   }
   if (platz.y < 0 || platz.y > RASTER_MAX_Y || platz.h < 1 || platz.h > RASTER_MAX_H) {
-    return `Zeile 0 bis ${RASTER_MAX_Y} und Höhe 1 bis ${RASTER_MAX_H} sind erlaubt.`;
+    return `Zeile 1 bis ${RASTER_ZEILEN} und Höhe 1 bis ${RASTER_MAX_H} sind erlaubt.`;
+  }
+  if (platz.y + platz.h > RASTER_ZEILEN) {
+    return `Ein Widget darf nicht über Zeile ${RASTER_ZEILEN} hinausreichen (Zeile plus Höhe höchstens ${RASTER_ZEILEN}).`;
   }
   if (platz.b < minB || platz.h < minH) {
-    return `Ein Widget darf nicht kleiner als ${minB} Spalten mal ${minH} Zeilen sein.`;
+    const wer = name === undefined ? `an Spalte ${platz.x + 1}, Zeile ${platz.y + 1}` : `„${name}“`;
+    return `Das Widget ${wer} darf nicht kleiner als ${minB} Spalten mal ${minH} Zeilen sein.`;
   }
   return undefined;
 }
@@ -116,7 +122,7 @@ function grenzenVerletzt(platz: Platz, minB: number, minH: number): string | und
 /** Prüft eine ganze Anordnung gegen die Widgets des Dashboards (siehe Kopf); der Grund ist für Menschen gedacht. */
 export function anordnungPruefen(
   eintraege: readonly ({ id: number } & Platz)[],
-  widgets: readonly { id: number; minB: number; minH: number }[],
+  widgets: readonly { id: number; minB: number; minH: number; name?: string | undefined }[],
 ): { ok: true } | { ok: false; grund: string } {
   const bekannt = new Map(widgets.map((widget) => [widget.id, widget]));
   const gesehen = new Set<number>();
@@ -129,7 +135,7 @@ export function anordnungPruefen(
       };
     }
     gesehen.add(eintrag.id);
-    const grund = grenzenVerletzt(eintrag, widget.minB, widget.minH);
+    const grund = grenzenVerletzt(eintrag, widget.minB, widget.minH, widget.name);
     if (grund !== undefined) {
       return { ok: false, grund };
     }
