@@ -4,13 +4,14 @@
  */
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { AnordnungUngueltig } from '../src/dashboard/anordnung.js';
-import { anordnungSpeichern, dashboardLesen, widgetGroesseSetzen, widgetHinzufuegen, widgetsOrdnen } from '../src/dashboard/dashboard-speicher.js';
+import { AnordnungUngueltig, flussAnordnung } from '../src/dashboard/anordnung.js';
+import { anordnungSpeichern, dashboardAnlegen, dashboardLesen, widgetGroesseSetzen, widgetHinzufuegen, widgetsOrdnen } from '../src/dashboard/dashboard-speicher.js';
 import { migrationenAnwenden, migrationZuruecknehmen } from '../src/datenbank/migrationen.js';
 import { dashboardsAbraeumen } from './hilfen.js';
 import { leereDatenbankAnlegen, LEERE_DATENBANK_TIMEOUT_MS } from './leere-datenbank.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
+const OHNE_MINDEST = new Map<number, { minB: number; minH: number }>();
 const ICH = 'dash-anordnung-ich';
 
 describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
@@ -28,11 +29,15 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
     return Number(ergebnis.rows[0]?.id);
   }
   const plaetze = async (id: number) => (await dashboardLesen(pool, id))?.widgets.map((w) => w.platz);
-  const gespeichert = async (id: number) => (await pool.query(`SELECT x, y, b, h, groesse, position FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL ORDER BY id`, [id])).rows;
+  const gespeichert = async (id: number) =>
+    (await pool.query(`SELECT x, y, b, h, groesse, position FROM cockpit.dashboard_widget WHERE dashboard_id = $1 AND geloescht_am IS NULL ORDER BY id`, [id])).rows;
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: testDatenbankUrl });
-    await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Raster', $2, true, 'betriebs_admin') ON CONFLICT (id) DO NOTHING`, [ICH, `${ICH}@example.org`]);
+    await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Raster', $2, true, 'betriebs_admin') ON CONFLICT (id) DO NOTHING`, [
+      ICH,
+      `${ICH}@example.org`,
+    ]);
   });
   afterAll(async () => {
     await dashboardsAbraeumen(pool);
@@ -55,7 +60,10 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
     ])('weist ab: %s', async (_name, p) => {
       const id = await dashboard();
       await expect(
-        pool.query(`INSERT INTO cockpit.dashboard_widget (dashboard_id, schluessel, position, groesse, x, y, b, h) VALUES ($1, 'kern.zustand', 0, '1x1', $2, $3, $4, $5)`, [id, ...p]),
+        pool.query(`INSERT INTO cockpit.dashboard_widget (dashboard_id, schluessel, position, groesse, x, y, b, h) VALUES ($1, 'kern.zustand', 0, '1x1', $2, $3, $4, $5)`, [
+          id,
+          ...p,
+        ]),
       ).rejects.toMatchObject({ code: '23514' });
     });
 
@@ -104,10 +112,15 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
       const id = await dashboard();
       const a = await widget(id, 0, '1x1');
       const b = await widget(id, 1, '1x1');
-      await anordnungSpeichern(pool, id, [
-        { id: a, x: 6, y: 0, b: 6, h: 8 },
-        { id: b, x: 0, y: 0, b: 6, h: 4 },
-      ]);
+      await anordnungSpeichern(
+        pool,
+        id,
+        [
+          { id: a, x: 6, y: 0, b: 6, h: 8 },
+          { id: b, x: 0, y: 0, b: 6, h: 4 },
+        ],
+        OHNE_MINDEST,
+      );
       expect(await gespeichert(id)).toEqual([
         { x: 6, y: 0, b: 6, h: 8, groesse: '2x2', position: 1 },
         { x: 0, y: 0, b: 6, h: 4, groesse: '2x1', position: 0 },
@@ -119,10 +132,15 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
       const a = await widget(id, 0, '1x1');
       const b = await widget(id, 1, '1x1');
       await expect(
-        anordnungSpeichern(pool, id, [
-          { id: a, x: 0, y: 0, b: 6, h: 4 },
-          { id: b, x: 3, y: 0, b: 6, h: 4 },
-        ]),
+        anordnungSpeichern(
+          pool,
+          id,
+          [
+            { id: a, x: 0, y: 0, b: 6, h: 4 },
+            { id: b, x: 3, y: 0, b: 6, h: 4 },
+          ],
+          OHNE_MINDEST,
+        ),
       ).rejects.toBeInstanceOf(AnordnungUngueltig);
       expect(await gespeichert(id)).toEqual([
         { x: null, y: null, b: null, h: null, groesse: '1x1', position: 0 },
@@ -136,11 +154,14 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
       const a = await widget(id, 0, '1x1', [0, 0, 4, 4]);
       const fremd = await widget(anderes, 0, '1x1');
       const unsichtbar = await widget(id, 1, '1x1', [4, 0, 4, 4]);
-      await expect(anordnungSpeichern(pool, id, [{ id: fremd, x: 0, y: 0, b: 4, h: 4 }])).rejects.toBeInstanceOf(AnordnungUngueltig);
+      await expect(anordnungSpeichern(pool, id, [{ id: fremd, x: 0, y: 0, b: 4, h: 4 }], OHNE_MINDEST)).rejects.toBeInstanceOf(AnordnungUngueltig);
       await expect(anordnungSpeichern(pool, id, [{ id: a, x: 0, y: 0, b: 2, h: 4 }], new Map([[a, { minB: 4, minH: 4 }]]))).rejects.toBeInstanceOf(AnordnungUngueltig);
-      await expect(anordnungSpeichern(pool, id, [{ id: a, x: 3, y: 0, b: 4, h: 4 }])).rejects.toBeInstanceOf(AnordnungUngueltig);
-      await anordnungSpeichern(pool, id, [{ id: a, x: 0, y: 4, b: 4, h: 4 }]);
-      expect((await gespeichert(id)).map((z) => [z.x, z.y])).toEqual([[0, 4], [4, 0]]);
+      await expect(anordnungSpeichern(pool, id, [{ id: a, x: 3, y: 0, b: 4, h: 4 }], OHNE_MINDEST)).rejects.toBeInstanceOf(AnordnungUngueltig);
+      await anordnungSpeichern(pool, id, [{ id: a, x: 0, y: 4, b: 4, h: 4 }], OHNE_MINDEST);
+      expect((await gespeichert(id)).map((z) => [z.x, z.y])).toEqual([
+        [0, 4],
+        [4, 0],
+      ]);
       expect(unsichtbar).toBeGreaterThan(0);
     });
   });
@@ -151,13 +172,48 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
       await widget(id, 0, '1x1', [0, 0, 4, 4]);
       await widget(id, 1, '1x1', [4, 2, 8, 8]);
       await widgetHinzufuegen(pool, id, 'kern.agenten-status', '2x1');
-      expect((await gespeichert(id))[2]).toEqual({ x: 0, y: 10, b: 8, h: 4, groesse: '2x1', position: 2 });
+      expect((await gespeichert(id))[2]).toEqual({
+        x: 0,
+        y: 10,
+        b: 8,
+        h: 4,
+        groesse: '2x1',
+        position: 2,
+      });
+    });
+
+    it('legt beim Anlegen die Widgets im Fluss aus statt sie zu stapeln', async () => {
+      const widgets = [
+        { schluessel: 'kern.freigaben-offen', groesse: '1x1' as const },
+        { schluessel: 'kern.zustand', groesse: '2x1' as const },
+        { schluessel: 'kern.ki-verbrauch', groesse: '1x1' as const },
+      ];
+      const id = await dashboardAnlegen(pool, {
+        titel: 'Kopie',
+        besitzerId: ICH,
+        von: ICH,
+        widgets,
+      });
+      expect((await gespeichert(id)).every((z) => z.x === null)).toBe(true);
+      const erwartet = flussAnordnung(
+        widgets.map((w, position) => ({
+          id: position,
+          position,
+          groesse: w.groesse,
+        })),
+      );
+      expect(await plaetze(id)).toEqual([0, 1, 2].map((i) => erwartet.get(i)));
     });
 
     it('beginnt bei y = 0 auf einem leeren Dashboard und zählt berechnete Plätze mit', async () => {
       const id = await dashboard();
       await widgetHinzufuegen(pool, id, 'kern.zustand', '1x1');
-      expect((await gespeichert(id))[0]).toMatchObject({ x: 0, y: 0, b: 4, h: 4 });
+      expect((await gespeichert(id))[0]).toMatchObject({
+        x: 0,
+        y: 0,
+        b: 4,
+        h: 4,
+      });
       const ohne = await dashboard();
       await widget(ohne, 0, '3x2');
       await widgetHinzufuegen(pool, ohne, 'kern.zustand', '1x1');
@@ -172,7 +228,15 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Raster (echte Datenbank)', () => {
       const b = await widget(id, 1, '1x1', [4, 0, 4, 4]);
       await widgetsOrdnen(pool, id, [b, a]);
       expect((await gespeichert(id)).every((z) => z.x === null)).toBe(true);
-      await anordnungSpeichern(pool, id, [{ id: a, x: 0, y: 0, b: 4, h: 4 }, { id: b, x: 4, y: 0, b: 4, h: 4 }]);
+      await anordnungSpeichern(
+        pool,
+        id,
+        [
+          { id: a, x: 0, y: 0, b: 4, h: 4 },
+          { id: b, x: 4, y: 0, b: 4, h: 4 },
+        ],
+        OHNE_MINDEST,
+      );
       await widgetGroesseSetzen(pool, a, '2x1');
       expect((await gespeichert(id)).every((z) => z.x === null)).toBe(true);
     });
@@ -185,7 +249,12 @@ describe.skipIf(!testDatenbankUrl)('Migration 0076 hoch und runter', { timeout: 
     try {
       const pool = datenbank.neuerPool();
       await migrationenAnwenden(pool);
-      const spalten = async () => (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'cockpit' AND table_name = 'dashboard_widget' AND column_name IN ('x','y','b','h') ORDER BY 1`)).rows.map((z) => z.column_name);
+      const spalten = async () =>
+        (
+          await pool.query(
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = 'cockpit' AND table_name = 'dashboard_widget' AND column_name IN ('x','y','b','h') ORDER BY 1`,
+          )
+        ).rows.map((z) => z.column_name);
       expect(await spalten()).toEqual(['b', 'h', 'x', 'y']);
       for (;;) {
         const id = await migrationZuruecknehmen(pool);

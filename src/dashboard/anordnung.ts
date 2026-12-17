@@ -4,7 +4,7 @@
  *
  * **Reine Logik, ohne Datenbank.** `flussAnordnung` legt Widgets ohne gespeicherten Platz so aus, wie das frühere
  * 3-Spalten-Raster sie gezeigt hat (Breite `W` → `b = 4·W`, Höhe `H` → `h = 4·H`): in `position`-Reihenfolge, von links oben,
- * ohne Lücken zu füllen (wie CSS `grid-auto-flow: row`, nicht `dense`). `anordnungPruefen` prüft eine ganze Anordnung, bevor
+ * wie CSS `grid-auto-flow: row dense` (`.dashboard-raster` in `input.css`): jedes Widget sucht von links oben den ersten freien Platz, füllt also auch Lücken. `anordnungPruefen` prüft eine ganze Anordnung, bevor
  * sie gespeichert wird: jedes Widget genau einmal, Grenzen, Mindestgröße, keine Überlappung.
  */
 import { WIDGET_GROESSEN } from '../module/manifest/schema.js';
@@ -43,7 +43,10 @@ export function platzAusGroesse(groesse: WidgetGroesse): Platz {
 }
 
 /** Die kleinste Breite und Höhe, die ein Widget mit der Mindestgröße `groesse` haben darf. */
-export function mindestPlatz(groesse: WidgetGroesse): { minB: number; minH: number } {
+export function mindestPlatz(groesse: WidgetGroesse): {
+  minB: number;
+  minH: number;
+} {
   const [breite, hoehe] = stufen(groesse);
   return { minB: breite * STUFE, minH: hoehe * STUFE };
 }
@@ -63,35 +66,29 @@ export function ueberlappt(a: Platz, b: Platz): boolean {
 
 /**
  * Legt `widgets` in `position`-Reihenfolge aus (siehe Kopf). `belegt` sind schon vergebene Plätze (gespeicherte Widgets
- * desselben Dashboards), denen die Auslage ausweicht. Ein Zeiger läuft nur vorwärts, wie bei CSS ohne `dense`: ein Widget
- * rückt nie vor ein früheres.
+ * desselben Dashboards), denen die Auslage ausweicht. Gesucht wird in Schritten einer Stufe (4), wie die Zellen des CSS-Rasters.
  */
 export function flussAnordnung(widgets: readonly { id: number; position: number; groesse: WidgetGroesse }[], belegt: readonly Platz[] = []): Map<number, Platz> {
   const ergebnis = new Map<number, Platz>();
   const vergeben: Platz[] = [...belegt];
-  let zeile = 0;
-  let spalte = 0;
   for (const widget of [...widgets].sort((a, b) => a.position - b.position || a.id - b.id)) {
-    const { b, h } = platzAusGroesse(widget.groesse);
-    let platz: Platz | undefined;
-    while (platz === undefined) {
-      if (spalte + b > RASTER_SPALTEN) {
-        zeile += STUFE;
-        spalte = 0;
-        continue;
-      }
-      const versuch = { x: spalte, y: zeile, b, h };
-      if (vergeben.some((anderes) => ueberlappt(versuch, anderes))) {
-        spalte += STUFE;
-      } else {
-        platz = versuch;
-      }
-    }
+    const platz = ersterFreierPlatz(platzAusGroesse(widget.groesse), vergeben);
     ergebnis.set(widget.id, platz);
     vergeben.push(platz);
-    spalte = platz.x + b;
   }
   return ergebnis;
+}
+
+/** Der erste freie Platz in der Größe von `mass`, zeilenweise von links oben (Zeilen und Spalten in Schritten einer Stufe). */
+function ersterFreierPlatz(mass: Platz, vergeben: readonly Platz[]): Platz {
+  for (let y = 0; ; y += STUFE) {
+    for (let x = 0; x + mass.b <= RASTER_SPALTEN; x += STUFE) {
+      const versuch = { x, y, b: mass.b, h: mass.h };
+      if (!vergeben.some((anderes) => ueberlappt(versuch, anderes))) {
+        return versuch;
+      }
+    }
+  }
 }
 
 function grenzenVerletzt(platz: Platz, minB: number, minH: number): string | undefined {
@@ -121,7 +118,10 @@ export function anordnungPruefen(
   for (const eintrag of eintraege) {
     const widget = bekannt.get(eintrag.id);
     if (widget === undefined || gesehen.has(eintrag.id)) {
-      return { ok: false, grund: 'Die Anordnung nennt ein Widget, das es hier nicht gibt, oder eines doppelt.' };
+      return {
+        ok: false,
+        grund: 'Die Anordnung nennt ein Widget, das es hier nicht gibt, oder eines doppelt.',
+      };
     }
     gesehen.add(eintrag.id);
     const grund = grenzenVerletzt(eintrag, widget.minB, widget.minH);

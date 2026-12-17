@@ -2,8 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { anordnungPruefen, flussAnordnung, groesseAusPlatz, mindestPlatz, platzAusGroesse, type Platz } from '../src/dashboard/anordnung.js';
 import type { WidgetGroesse } from '../src/module/manifest/registry.js';
 
-const widget = (id: number, position: number, groesse: WidgetGroesse) => ({ id, position, groesse });
-const platz = (x: number, y: number, b: number, h: number): Platz => ({ x, y, b, h });
+const widget = (id: number, position: number, groesse: WidgetGroesse) => ({
+  id,
+  position,
+  groesse,
+});
+const platz = (x: number, y: number, b: number, h: number): Platz => ({
+  x,
+  y,
+  b,
+  h,
+});
 
 describe('flussAnordnung', () => {
   it('legt 1x1, 2x1, 1x1 wie das bisherige 3-Spalten-Raster aus', () => {
@@ -25,9 +34,11 @@ describe('flussAnordnung', () => {
     expect(ergebnis.get(7)).toEqual(platz(4, 0, 4, 4));
   });
 
-  it('füllt keine Lücken auf (nicht dicht, wie grid-auto-flow: row)', () => {
-    const ergebnis = flussAnordnung([widget(1, 0, '1x1'), widget(2, 1, '3x1'), widget(3, 2, '1x1')]);
-    expect(ergebnis.get(3)).toEqual(platz(0, 8, 4, 4));
+  it('füllt Lücken auf (dicht, wie grid-flow-row-dense)', () => {
+    const ergebnis = flussAnordnung([widget(1, 0, '2x1'), widget(2, 1, '2x1'), widget(3, 2, '1x1')]);
+    expect(ergebnis.get(1)).toEqual(platz(0, 0, 8, 4));
+    expect(ergebnis.get(2)).toEqual(platz(0, 4, 8, 4));
+    expect(ergebnis.get(3)).toEqual(platz(8, 0, 4, 4));
   });
 
   it('läuft um hohe Widgets herum', () => {
@@ -35,6 +46,13 @@ describe('flussAnordnung', () => {
     expect(ergebnis.get(2)).toEqual(platz(4, 0, 4, 4));
     expect(ergebnis.get(3)).toEqual(platz(8, 0, 4, 4));
     expect(ergebnis.get(4)).toEqual(platz(4, 4, 4, 4));
+  });
+
+  it('setzt ein Widget neben ein hohes in die Lücke darunter', () => {
+    const ergebnis = flussAnordnung([widget(1, 0, '1x2'), widget(2, 1, '2x1'), widget(3, 2, '1x1'), widget(4, 3, '1x1')]);
+    expect(ergebnis.get(2)).toEqual(platz(4, 0, 8, 4));
+    expect(ergebnis.get(3)).toEqual(platz(4, 4, 4, 4));
+    expect(ergebnis.get(4)).toEqual(platz(8, 4, 4, 4));
   });
 
   it('weicht bereits belegten Plätzen aus', () => {
@@ -71,18 +89,35 @@ describe('anordnungPruefen', () => {
     { id: 1, minB: 4, minH: 4 },
     { id: 2, minB: 4, minH: 4 },
   ];
-  const gut = [{ id: 1, ...platz(0, 0, 6, 4) }, { id: 2, ...platz(6, 0, 6, 4) }];
+  const gut = [
+    { id: 1, ...platz(0, 0, 6, 4) },
+    { id: 2, ...platz(6, 0, 6, 4) },
+  ];
 
   it('nimmt eine gültige Anordnung an', () => {
     expect(anordnungPruefen(gut, widgets)).toEqual({ ok: true });
   });
 
   it('lässt Widgets nebeneinander und untereinander zu, die sich nur berühren', () => {
-    expect(anordnungPruefen([{ id: 1, ...platz(0, 0, 6, 4) }, { id: 2, ...platz(0, 4, 6, 4) }], widgets)).toEqual({ ok: true });
+    expect(
+      anordnungPruefen(
+        [
+          { id: 1, ...platz(0, 0, 6, 4) },
+          { id: 2, ...platz(0, 4, 6, 4) },
+        ],
+        widgets,
+      ),
+    ).toEqual({ ok: true });
   });
 
   it('lehnt Überlappung ab', () => {
-    const ergebnis = anordnungPruefen([{ id: 1, ...platz(0, 0, 6, 4) }, { id: 2, ...platz(5, 3, 6, 4) }], widgets);
+    const ergebnis = anordnungPruefen(
+      [
+        { id: 1, ...platz(0, 0, 6, 4) },
+        { id: 2, ...platz(5, 3, 6, 4) },
+      ],
+      widgets,
+    );
     expect(ergebnis).toMatchObject({ ok: false });
   });
 
@@ -97,7 +132,15 @@ describe('anordnungPruefen', () => {
     ['unter der Mindestbreite', platz(0, 20, 3, 4)],
     ['unter der Mindesthöhe', platz(0, 20, 4, 3)],
   ])('lehnt ab: %s', (_name, p) => {
-    expect(anordnungPruefen([{ id: 1, ...platz(0, 0, 4, 4) }, { id: 2, ...p }], widgets)).toMatchObject({ ok: false });
+    expect(
+      anordnungPruefen(
+        [
+          { id: 1, ...platz(0, 0, 4, 4) },
+          { id: 2, ...p },
+        ],
+        widgets,
+      ),
+    ).toMatchObject({ ok: false });
   });
 
   it('lehnt eine fehlende, doppelte oder fremde ID ab', () => {
