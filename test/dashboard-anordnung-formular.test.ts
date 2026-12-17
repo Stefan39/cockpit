@@ -54,6 +54,13 @@ describe('gridstack.ts', () => {
     expect(ohneDataBilder(stil)).toBe('.a {\n  z-index: 1;\n}');
   });
 
+  it.each([/createElement\(\s*['"`]style['"`]\s*\)/, /\.insertRule\(/, /setAttribute\(\s*['"`]style['"`]/, /\.cssText\s*=/, /innerHTML\s*=\s*['"`]<style/])(
+    'das ausgelieferte Gridstack setzt keine Stile außer per CSSOM-Eigenschaft (CSP, Schutz vor einem Renovate-Sprung): %s',
+    (muster) => {
+      expect(gridstackLesen().skript).not.toMatch(muster);
+    },
+  );
+
   it('liefert das Bündel mit GridStack und ein Stylesheet ohne data:', () => {
     const { skript, stil } = gridstackLesen();
     expect(skript).toContain('GridStack');

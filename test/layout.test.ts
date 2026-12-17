@@ -1078,7 +1078,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
       { wert: 'betreuer', name: 'Betreuer' },
       { wert: 'betrieb_mitarbeiter', name: 'Mitarbeiter' },
     ],
-    meldung: 'Diese Größe gibt es für das Widget nicht.',
+    meldung: 'Widgets dürfen sich nicht überlappen. Es wurde nichts gespeichert.',
   },
   'verwaltung-dashboards.eta': {
     titel: 'Dashboards',

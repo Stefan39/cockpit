@@ -8,11 +8,12 @@
  * so ist ein Widget im Editor genau so groß wie auf dem Dashboard.
  *
  * „Fertig" (`form[data-anordnung]`) schreibt vor dem Senden die ganze Anordnung als JSON `[{id,x,y,b,h}]` in das
- * versteckte Feld `anordnung`; ein klassisches POST, kein fetch. Ohne Skript oder unter `lg` bleibt das Feld leer, und
+ * versteckte Feld `anordnung`; ein klassisches POST, kein fetch. Ohne Skript oder (von Anfang an) unter `lg` bleibt das Feld leer, und
  * der Server ändert nichts. Den Hinweis zur Maus (`[data-raster-hinweis]`) zeigt das Skript nur, solange Gridstack läuft.
  * Unter `lg` startet Gridstack nicht; die Felder „Platz und Größe genau einstellen" bleiben
- * offen. Ab `lg` klappt das Skript sie ein und hält ihre Werte beim Ziehen aktuell. Wird das Fenster schmaler, baut es
- * Gridstack wieder ab (die Positionen bleiben bis „Fertig" erhalten).
+ * offen. Ab `lg` klappt das Skript sie ein und hält ihre Werte beim Ziehen aktuell. Wird das Fenster schmaler, schreibt es
+ * die Anordnung vorher in das Feld `anordnung` und baut Gridstack ab: „Fertig" speichert die Mausänderungen dann trotzdem
+ * (beim Submit ohne Gridstack bleibt der zuletzt gemerkte Wert stehen).
  *
  * Positionen setzt Gridstack per CSSOM (`element.style`), das erlaubt die CSP (`style-src 'self'`); im HTML steht kein
  * `style=`.
@@ -70,6 +71,12 @@ export function rasterVerdrahten(dokument, fenster, GridStack) {
     }
   };
   let raster;
+  const merken = () => {
+    const feld = formular.querySelector('input[name="anordnung"]');
+    if (raster !== undefined && feld) {
+      feld.value = JSON.stringify(anordnungAus(raster.engine.nodes));
+    }
+  };
   const an = () => {
     behaelter.classList.replace('dashboard-gitter', 'grid-stack');
     genau(false);
@@ -86,6 +93,7 @@ export function rasterVerdrahten(dokument, fenster, GridStack) {
     });
   };
   const aus = () => {
+    merken();
     raster.destroy(false);
     raster = undefined;
     behaelter.classList.replace('grid-stack', 'dashboard-gitter');
@@ -107,12 +115,7 @@ export function rasterVerdrahten(dokument, fenster, GridStack) {
   };
   breit.addEventListener('change', anpassen);
   anpassen();
-  formular.addEventListener('submit', () => {
-    const feld = formular.querySelector('input[name="anordnung"]');
-    if (raster !== undefined && feld) {
-      feld.value = JSON.stringify(anordnungAus(raster.engine.nodes));
-    }
-  });
+  formular.addEventListener('submit', merken);
   return { aktiv: () => raster !== undefined };
 }
 
