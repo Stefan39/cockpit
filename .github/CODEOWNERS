@@ -24,3 +24,5 @@
 
 # Architekturentscheidungen und Anweisungen an Agenten
 /docs/adr/                @Stefan39
+/AGENTS.md                @Stefan39
+/CLAUDE.md                @Stefan39
