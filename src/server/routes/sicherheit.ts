@@ -15,6 +15,7 @@
  *   POST /sicherheit/totp/pruefen                 Code der App prüfen, App aktiv
  *   GET|POST /sicherheit/totp/entfernen           Rückfrage | entfernen
  *   GET|POST /sicherheit/ersatzcodes              Rückfrage | neue Codes (einmal sichtbar)
+ *   GET|POST /sicherheit/passwort                 Formular | neues Passwort setzen (COPI-269)
  *   GET  /sicherheit/skript.js                    das Passkey-Skript
  *
  * **Die Sicherheitsgrenzen:**
@@ -29,6 +30,9 @@
  *   * Jedes Formular verlangt die eigene Herkunft (`herkunftBelegt`), wie der Update-Antrag.
  *   * Nie der letzte Faktor, nie physisch löschen, Protokoll in derselben Transaktion: `faktoren.ts`.
  *   * Nach jeder Änderung eine Hinweis-Mail an die eigene Adresse (`faktor-mail.ts`), wenn Mail eingerichtet ist.
+ *   * Das Passwort ändern (COPI-269) verlangt dieselbe frische Bestätigung — **nicht** das alte Passwort: so lässt sich
+ *     ein vergessenes ersetzen, solange man angemeldet ist und einen Faktor hat. Danach sind alle anderen Sitzungen
+ *     beendet (`passwort-aendern.ts`).
  */
 import { randomBytes } from 'node:crypto';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -53,7 +57,7 @@ import {
   type ZuEntfernen,
 } from '../../auth/faktoren.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
-import type { CockpitAuth } from '../../auth/konfiguration.js';
+import { MINDEST_PASSWORTLAENGE, type CockpitAuth } from '../../auth/konfiguration.js';
 import { anmeldungsAntwortLesen, bestaetigungOptionen, bestaetigungPruefen } from '../../auth/passkey-anmeldung.js';
 import {
   passkeyKonfiguration,
@@ -62,6 +66,8 @@ import {
   weiterenPasskeyAbschliessen,
   type PasskeyKonfiguration,
 } from '../../auth/passkey.js';
+import { passwortHashen } from '../../auth/passwort.js';
+import { passwortAendern } from '../../auth/passwort-aendern.js';
 import { protokollNotieren, type Ereignis } from '../../auth/protokoll.js';
 import { qrCodeSvg } from '../../auth/qr.js';
 import { sperrePruefen, versuchReservieren, zaehlerZuruecksetzen } from '../../auth/ratenbegrenzung.js';
@@ -70,7 +76,7 @@ import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { FaktorAenderung } from '../../mail/faktor-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { navigationFuerZugang } from '../navigation.js';
-import { text } from './formular.js';
+import { passwortFehler, text } from './formular.js';
 import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
 import { geheimnisAusUri } from './zwei-faktor.js';
 
@@ -88,7 +94,7 @@ export interface SicherheitAbhaengigkeiten {
 }
 
 /** Wohin es nach der Bestätigung geht: nur die Seiten hier, die eine verlangen. Alles andere: die Übersicht. */
-const WEITER = /^\/sicherheit(?:\/passkey(?:\/[A-Za-z0-9_-]{1,512}\/entfernen)?|\/totp(?:\/entfernen)?|\/ersatzcodes)?$/;
+const WEITER = /^\/sicherheit(?:\/passkey(?:\/[A-Za-z0-9_-]{1,512}\/entfernen)?|\/totp(?:\/entfernen)?|\/ersatzcodes|\/passwort)?$/;
 
 /** Eine Passkey-Kennung (base64url, wie sie die Bibliothek speichert) als Pfadstück. */
 const PASSKEY_ID = /^[A-Za-z0-9_-]{1,512}$/;
@@ -108,6 +114,7 @@ const HINWEISE: Readonly<Record<string, string>> = {
   'passkey-entfernt': 'Passkey entfernt. An Ihre E-Mail-Adresse ging ein Hinweis.',
   'totp-hinzugefuegt': 'Authenticator-App eingerichtet. An Ihre E-Mail-Adresse ging ein Hinweis.',
   'totp-entfernt': 'Authenticator-App entfernt. An Ihre E-Mail-Adresse ging ein Hinweis.',
+  'passwort-geaendert': 'Passwort geändert. Alle anderen Anmeldungen sind beendet; an Ihre E-Mail-Adresse ging ein Hinweis.',
 };
 
 const FEHLER_LETZTER = 'Das ist der letzte zweite Faktor dieses Kontos. Bitte erst einen weiteren einrichten.';
@@ -119,6 +126,7 @@ const ANLASS: Readonly<Record<string, string>> = {
   '/sicherheit/totp': 'Sie möchten die Authenticator-App einrichten.',
   '/sicherheit/totp/entfernen': 'Sie möchten die Authenticator-App entfernen.',
   '/sicherheit/ersatzcodes': 'Sie möchten neue Ersatzcodes erzeugen.',
+  '/sicherheit/passwort': 'Sie möchten Ihr Passwort ändern.',
 };
 
 function anlass(weiter: string): string {
@@ -131,6 +139,7 @@ const VERLAUF_TEXT: Readonly<Record<VerlaufEintrag['art'], string>> = {
   zweiter_faktor_entfernt: 'entfernt',
   ersatzcodes_erneuert: 'Ersatzcodes neu erzeugt',
   ersatzcode_verwendet: 'Ersatzcode verwendet',
+  passwort_geaendert: 'Passwort geändert',
 };
 
 /** „Passkey hinzugefügt", „Authenticator-App entfernt", „Zweiter Faktor eingerichtet (Passkey)" … */
@@ -668,6 +677,51 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
       return reply;
     }
     return ersatzcodesZeigen(request, reply, kontext);
+  });
+
+  // --- Passwort ändern (COPI-269) ---------------------------------------------------------------------------------
+
+  const PASSWORT_PFAD = `${SICHERHEIT_PFAD}/passwort`;
+
+  async function passwortSeite(request: FastifyRequest, reply: FastifyReply, bestaetigung: Bestaetigung, fehler?: string): Promise<void> {
+    return seite(
+      request,
+      reply,
+      'sicherheit-passwort.eta',
+      'Passwort ändern',
+      { bestaetigt: bestaetigtText(bestaetigung), mindestlaenge: MINDEST_PASSWORTLAENGE, fehler },
+      fehler === undefined ? 200 : 400,
+    );
+  }
+
+  app.get(PASSWORT_PFAD, async (request, reply) => {
+    const kontext = await bestaetigtOderUmleiten(request, reply, PASSWORT_PFAD, false);
+    if (kontext === undefined) {
+      return reply;
+    }
+    return passwortSeite(request, reply, kontext.bestaetigung);
+  });
+
+  app.post<{ Body: { passwort?: unknown; passwortWiederholung?: unknown } | undefined }>(PASSWORT_PFAD, async (request, reply) => {
+    const kontext = await bestaetigtOderUmleiten(request, reply, PASSWORT_PFAD, true);
+    if (kontext === undefined) {
+      return reply;
+    }
+    // `text()` wie Anmeldung und Wiederherstellung: alle drei kürzen gleich, sonst ließe sich ein Passwort setzen, mit dem
+    // die Anmeldung nie gelingt.
+    const passwort = text(request.body?.passwort);
+    const eingabefehler = passwortFehler(passwort, text(request.body?.passwortWiederholung));
+    if (eingabefehler !== undefined) {
+      return passwortSeite(request, reply, kontext.bestaetigung, eingabefehler);
+    }
+    // Argon2id rechnet hier, bevor die Transaktion Zeilen sperrt. Weder Passwort noch Hash gehen ins Log.
+    const geaendert = await passwortAendern(pool, kontext.benutzerId, await passwortHashen(passwort), kontext.sitzung.session.id);
+    if (geaendert === undefined) {
+      request.log.error('Sicherheit: Konto ohne Zugang mit Passwort, Passwort nicht geändert');
+      return passwortSeite(request, reply, kontext.bestaetigung, 'Für dieses Konto lässt sich hier kein Passwort setzen.');
+    }
+    await hinweisMail(request, kontext, { art: 'passwort_geaendert' });
+    return reply.redirect(`${SICHERHEIT_PFAD}?hinweis=passwort-geaendert`, 303);
   });
 
   /** Zehn neue Ersatzcodes, Hinweis-Mail, und die Seite, die sie einmal zeigt (`seite` setzt `no-store`). */

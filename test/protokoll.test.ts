@@ -51,6 +51,7 @@ describe('PROTOKOLL_ARTEN', () => {
         'erfassung_angelegt',
         'erfassung_uebernommen',
         'erfassung_verworfen',
+        'passwort_geaendert',
         'zweiter_faktor_hinzugefuegt',
         'zweiter_faktor_entfernt',
         'ersatzcodes_erneuert',

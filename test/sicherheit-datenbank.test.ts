@@ -96,9 +96,12 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
   }
 
   /** Anmelden mit Passwort und Passkey, wie ein Browser; liefert das Sitzungs-Cookie oder `undefined`. */
-  async function mitPasskeyAnmelden(adresse: string, geraet: SoftwareAuthenticator): Promise<number> {
-    const passwort = await app.inject({ method: 'POST', url: '/anmelden', headers: FORMULAR_KOPF, payload: formular({ email: adresse, passwort: PASSWORT }) });
-    const zwischen = cookieKopf(passwort.headers['set-cookie']);
+  async function anmelden(adresse: string, geraet: SoftwareAuthenticator, passwort = PASSWORT): Promise<string | undefined> {
+    const schritt = await app.inject({ method: 'POST', url: '/anmelden', headers: FORMULAR_KOPF, payload: formular({ email: adresse, passwort }) });
+    if (schritt.statusCode !== 303) {
+      return undefined;
+    }
+    const zwischen = cookieKopf(schritt.headers['set-cookie']);
     const optionen = await app.inject({ method: 'POST', url: '/anmelden/passkey/optionen', headers: { ...FORMULAR_KOPF, cookie: zwischen }, payload: '' });
     const antwort = await app.inject({
       method: 'POST',
@@ -106,7 +109,11 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
       headers: { ...FORMULAR_KOPF, cookie: zwischen },
       payload: formular({ antwort: JSON.stringify(geraet.signieren(optionen.json<PublicKeyCredentialRequestOptionsJSON>(), BASIS_URL)) }),
     });
-    return antwort.statusCode === 303 && antwort.headers.location === '/' ? 1 : 0;
+    return antwort.statusCode === 303 && antwort.headers.location === '/' ? cookieKopf(antwort.headers['set-cookie']) : undefined;
+  }
+
+  async function mitPasskeyAnmelden(adresse: string, geraet: SoftwareAuthenticator): Promise<number> {
+    return (await anmelden(adresse, geraet)) === undefined ? 0 : 1;
   }
 
   async function passkeyNamen(benutzerId: string): Promise<string[]> {
@@ -189,6 +196,7 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
         ['/sicherheit/totp', '/sicherheit/totp/pruefen'],
         ['/sicherheit/totp/entfernen', '/sicherheit/totp/entfernen'],
         ['/sicherheit/ersatzcodes', '/sicherheit/ersatzcodes'],
+        ['/sicherheit/passwort', '/sicherheit/passwort'],
         [`/sicherheit/passkey/${id}/entfernen`, `/sicherheit/passkey/${id}/entfernen`],
       ];
       for (const [url, ziel] of seiten) {
@@ -369,5 +377,79 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     const einstellungen = await holen(konto.cookie, '/konto');
     expect(einstellungen.body).toContain('href="/sicherheit"');
     expect(einstellungen.body).toContain('Passkeys: Testgerät');
+  });
+  describe('Passwort ändern (COPI-269)', () => {
+    const NEU = 'ein-ganz-neues-langes-passwort';
+
+    function passwortSenden(cookie: string, passwort: string, wiederholung = passwort, kopf: Record<string, string> = HERKUNFT) {
+      return senden(cookie, '/sicherheit/passwort', { passwort, passwortWiederholung: wiederholung }, kopf);
+    }
+
+    it('DoD: ein vergessenes Passwort nach Bestätigung mit einem Faktor ersetzen; andere Sitzungen enden, die eigene bleibt', async () => {
+      const { konto, adresse, imac, ersatzcodes } = await imacKonto();
+      const andererBrowser = await anmelden(adresse, imac);
+      expect(andererBrowser).toBeDefined();
+      await zustellungenAbwarten();
+      mails.length = 0;
+      const marke = await protokollMarke(pool);
+
+      const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '', '/sicherheit/passwort');
+      const seite = await holen(cookie, '/sicherheit/passwort');
+      expect(seite.statusCode).toBe(200);
+      expect(seite.headers['cache-control']).toBe('no-store');
+      expect(seite.body).toContain('autocomplete="new-password"');
+      // Das alte Passwort wird nicht verlangt: genau das ist der Fall „vergessen".
+      expect(seite.body).not.toContain('current-password');
+
+      const antwort = await passwortSenden(cookie, NEU);
+
+      expect(antwort.statusCode).toBe(303);
+      expect(antwort.headers.location).toBe('/sicherheit?hinweis=passwort-geaendert');
+      expect(mails).toEqual([{ an: adresse, betreff: 'Passwort Ihres Cockpit-Zugangs geändert' }]);
+      expect((await protokollSeit(pool, marke)).map((zeile) => [zeile.art, zeile.akteur, zeile.einzelheiten])).toEqual([
+        ['ersatzcode_verwendet', konto.id, {}],
+        ['faktor_bestaetigt', konto.id, { faktor: 'ersatzcode' }],
+        ['passwort_geaendert', konto.id, { anzahl: 1 }],
+      ]);
+      expect((await holen(cookie, '/sicherheit')).statusCode).toBe(200);
+      expect((await holen(andererBrowser ?? '', '/sicherheit')).headers.location).toBe('/anmelden');
+      expect(await anmelden(adresse, imac, PASSWORT)).toBeUndefined();
+      expect(await anmelden(adresse, imac, NEU)).toBeDefined();
+      expect((await holen(cookie, '/sicherheit')).body).toContain('Passwort geändert');
+    });
+
+    it('weist ungültige Eingaben ab und lässt das Passwort, wie es ist', async () => {
+      const { konto, adresse, imac, ersatzcodes } = await imacKonto();
+      const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '', '/sicherheit/passwort');
+
+      const zuKurz = await passwortSenden(cookie, 'kurz');
+      const ungleich = await passwortSenden(cookie, NEU, `${NEU}x`);
+
+      expect(zuKurz.statusCode).toBe(400);
+      expect(zuKurz.body).toContain('mindestens 12 Zeichen');
+      expect(ungleich.statusCode).toBe(400);
+      expect(ungleich.body).toContain('stimmen nicht überein');
+      expect(await anmelden(adresse, imac, PASSWORT)).toBeDefined();
+      expect(mails).toEqual([]);
+    });
+
+    it('verlangt die eigene Herkunft', async () => {
+      const { konto, adresse, imac, ersatzcodes } = await imacKonto();
+      const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '', '/sicherheit/passwort');
+
+      const fremd = await passwortSenden(cookie, NEU, NEU, { origin: 'https://boese.example.com', host: 'localhost:3000' });
+
+      expect(fremd.statusCode).toBe(403);
+      expect(await anmelden(adresse, imac, PASSWORT)).toBeDefined();
+    });
+
+    it('kürzt das neue Passwort wie die Anmeldung, damit es danach auch gilt', async () => {
+      const { konto, adresse, imac, ersatzcodes } = await imacKonto();
+      const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '', '/sicherheit/passwort');
+
+      expect((await passwortSenden(cookie, `  ${NEU}  `)).statusCode).toBe(303);
+
+      expect(await anmelden(adresse, imac, NEU)).toBeDefined();
+    });
   });
 });

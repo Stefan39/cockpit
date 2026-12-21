@@ -1057,6 +1057,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     gefahr: true,
   },
   'sicherheit-codes.eta': { titel: 'Neue Ersatzcodes', nav: navBeispiel('konto'), ersatzcodes: ['abcde-fghij', 'klmno-pqrst'] },
+  'sicherheit-passwort.eta': { titel: 'Passwort ändern', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', mindestlaenge: 12, fehler: 'Die beiden Passwörter stimmen nicht überein.' },
   'sicherheit-totp.eta': { titel: 'Authenticator-App einrichten', nav: navBeispiel('konto'), bestaetigt: 'Bestätigt mit einem Passkey.', fehler: 'Das Passwort ist nicht korrekt.' },
   'uebersicht.eta': UEBERSICHT_KUNDE,
   // Dashboards (COPI-259)
@@ -1637,6 +1638,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'sicherheit-codes.eta',
         'sicherheit-frage.eta',
         'sicherheit-passkey.eta',
+        'sicherheit-passwort.eta',
         'sicherheit-totp.eta',
         'sicherheit.eta',
         'uebersicht.eta',

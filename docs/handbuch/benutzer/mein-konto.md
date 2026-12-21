@@ -59,5 +59,12 @@ entfernen, einen Passkey entfernen, zehn neue Ersatzcodes erzeugen.
 - **Protokoll:** `faktor_bestaetigt`, `zweiter_faktor_hinzugefuegt`, `zweiter_faktor_entfernt`,
   `ersatzcodes_erneuert` (jeweils mit `faktor`, nie der Gerätename). **Hinweis-Mail** an die eigene
   Adresse nach jeder Änderung, ohne Link und ohne Code.
+- **Passwort ändern (`/sicherheit/passwort`, COPI-269):** nach derselben frischen Bestätigung durch
+  einen Faktor, **nicht** durch das bisherige Passwort — so lässt sich auch ein vergessenes Passwort
+  ersetzen, solange man noch irgendwo angemeldet ist. Regeln wie bei Einladung und Wiederherstellung
+  (mindestens 12 Zeichen, zweimal eingeben). Danach sind alle **anderen** Sitzungen beendet, die
+  eigene bleibt. Protokoll `passwort_geaendert` (mit `anzahl` der beendeten Sitzungen), Hinweis-Mail
+  an die eigene Adresse. Wer nirgends mehr angemeldet ist, braucht weiterhin den Wiederherstellungs-
+  Link vom Server-Kommando `entsperren`.
 - `/zwei-faktor` bleibt die Einrichtung für Konten **ohne** Faktor: mit aktivem Faktor leitet sie auch
   beim Absenden um (vorher ließ sich dort mit Sitzung und Passwort eine App neben einen Passkey hängen).

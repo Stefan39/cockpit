@@ -28,7 +28,7 @@ function sekunden(wert: unknown): Date | undefined {
   return typeof wert === 'number' && wert > 0 ? new Date(wert * 1000) : undefined;
 }
 
-const FAKTOR_ARTEN: readonly FaktorAenderung['art'][] = ['passkey_hinzugefuegt', 'passkey_entfernt', 'totp_hinzugefuegt', 'totp_entfernt', 'ersatzcodes_erneuert', 'zurueckgesetzt'];
+const FAKTOR_ARTEN: readonly FaktorAenderung['art'][] = ['passkey_hinzugefuegt', 'passkey_entfernt', 'totp_hinzugefuegt', 'totp_entfernt', 'ersatzcodes_erneuert', 'passwort_geaendert', 'zurueckgesetzt'];
 
 function rolleName(wert: unknown): string {
   return typeof wert === 'string' && wert in ROLLEN_NAMEN ? ROLLEN_NAMEN[wert as keyof typeof ROLLEN_NAMEN] : UNBEKANNT;
