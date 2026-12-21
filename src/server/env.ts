@@ -74,6 +74,11 @@ export interface CockpitEnv {
    */
   readonly betreiberInstanz: boolean;
   /**
+   * Anmeldung nur mit Passkey auf `/anmelden` (COPI-268, `COCKPIT_PASSKEY_DIREKT`): ohne E-Mail und Passwort, das Gerät
+   * prüft PIN oder Biometrie. Standard an; nur der Wert `aus` schaltet sie ab. Der zweistufige Weg bleibt immer.
+   */
+  readonly passkeyDirekt: boolean;
+  /**
    * Der Schlüssel für die Geheimnisse der Kanäle (COPI-259, `COCKPIT_SCHLUESSEL`, 32 Byte base64, `src/geheimnisse/tresor.ts`). Ohne ihn
    * gibt es keinen Tresor: Slack und Telegram sind nicht wählbar; in falscher Form startet das Cockpit nicht.
    */
@@ -141,6 +146,7 @@ export function loadEnv(): CockpitEnv {
     vapidKontakt: process.env.COCKPIT_VAPID_KONTAKT,
     wartungsfenster: wartungsfensterAus(process.env.COCKPIT_WARTUNGSFENSTER),
     betreiberInstanz: process.env.COCKPIT_BETREIBER_INSTANZ === 'ja',
+    passkeyDirekt: process.env.COCKPIT_PASSKEY_DIREKT !== 'aus',
     pipelineGeheimnis: process.env.COCKPIT_PIPELINE_SECRET,
     cockpitSchluessel: process.env.COCKPIT_SCHLUESSEL,
   };

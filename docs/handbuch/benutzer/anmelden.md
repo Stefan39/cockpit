@@ -134,5 +134,36 @@ erst nach dem erfolgreichen zweiten Schritt; zwischen den Schritten gibt es nirg
   Prüfung eine Sitzung an;** deshalb darf ihn nur `routes/anmelden.ts` aufrufen, nach einem
   geprüften Nachweis (`test/sitzung-anlegen.test.ts` prüft das per Quelltext-Scan).
 - **Ohne JavaScript** bleibt das Passkey-Formular verborgen; TOTP und Ersatzcode funktionieren.
-  Nicht Teil: Anmeldung ohne Passwort, Conditional UI/Autofill. Die Verwaltung folgt im nächsten
-  Abschnitt.
+  Die Anmeldung ohne Passwort steht im nächsten Abschnitt, die Verwaltung danach.
+
+### Anmeldung nur mit Passkey (COPI-268)
+
+Auf `/anmelden` gibt es neben E-Mail und Passwort den Knopf **„Mit Passkey anmelden“**. Kann der
+Browser Conditional UI (Safari, Chrome, iOS), bietet schon das E-Mail-Feld den Passkey im Autofill
+an (`autocomplete="username webauthn"`). Das Gerät prüft PIN oder Biometrie, danach ist man
+angemeldet — **ohne Passwort und ohne zweiten Schritt**. Ein Passkey ist Besitz (der Schlüssel liegt
+im Gerät) und Benutzerprüfung in einem, also schon zwei Faktoren.
+
+- **Ablauf:** `POST /anmelden/passkey-direkt/optionen` liefert Optionen **ohne** `allowCredentials`
+  und mit `userVerification: required`; sie nennen weder Konto noch Passkey. Die Challenge steht in
+  `cockpit.passkey_direkt` (Migration `0078`) und wird über sich selbst gefunden: das Gerät signiert
+  sie in `clientDataJSON` mit. `POST /anmelden/passkey-direkt/pruefen` verbraucht sie (auch bei
+  einem Fehlschlag), bestimmt das Konto über die Kennung des Passkeys, verlangt einen passenden
+  `userHandle`, falls das Gerät einen schickt, und prüft wie im zweiten Schritt (Signatur,
+  Herkunft, rpID, Benutzerprüfung, Zähler).
+- **Grenzen:** Herkunft wie bei jedem Formular. Vor der Prüfung zählt der IP-Zähler des
+  Passwortschritts (`passwort-ip`, 20 in 15 Minuten; ein Erfolg schreibt ihn gut), danach der
+  Kontozähler des zweiten Schritts (`code-konto`, fünf in 15 Minuten). Eine Sperre aus dem zweiten
+  Schritt gilt also auch hier und umgekehrt. Optionen zu holen zählt nicht; je Adresse bleiben
+  höchstens zehn Challenges offen, abgelaufene räumt jeder Abruf ab.
+- **Eine Meldung für jeden Fehlschlag:** „Die Anmeldung mit dem Passkey ist nicht gelungen.“ — ob es
+  den Passkey gibt, ob das Konto gesperrt ist oder die Signatur nicht stimmt, sagt die Antwort nicht.
+- **Protokoll:** Erfolg `anmeldung_erfolgreich` mit `schritt: passkey`, `faktor: passkey`, dazu der
+  Hinweis „Neue Anmeldung“ wie bei jeder Anmeldung. Ein Fehlschlag mit einem bekannten Passkey
+  `anmeldung_fehlgeschlagen` am Konto (`schritt: passkey` oder `passkey_zaehler`); ein unbekannter
+  Passkey hinterlässt keinen Eintrag, sonst wüchse das Protokoll mit erfundenen Kennungen.
+- **Abschalten:** `COCKPIT_PASSKEY_DIREKT=aus` (Standard: an). Ohne feste Basis-URL gibt es den Weg
+  ohnehin nicht. E-Mail und Passwort mit zweitem Schritt bleiben immer.
+- **Entfernte Konten** haben keine Passkeys mehr (archiviert), Sitzungen gelöschter Konten verwirft
+  der Sitzungs-Hook, und die Gültigkeit einer Betreuer-Person prüft das Tor bei jeder Anfrage — der
+  Weg ohne Passwort umgeht davon nichts.

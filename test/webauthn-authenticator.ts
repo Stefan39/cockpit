@@ -39,6 +39,8 @@ export interface Abweichung {
   readonly benutzerPruefung?: boolean;
   /** Nur bei `signieren`: dieser Zähler statt der fortlaufenden Zählung (Klon, Zurücksetzen). */
   readonly zaehler?: number;
+  /** Nur bei `signieren`: `userHandle` (Klartext, etwa eine Konto-ID), wie ihn ein auffindbarer Passkey mitschickt. */
+  readonly userHandle?: string;
 }
 
 type CborWert = number | string | Buffer | Map<number | string, CborWert>;
@@ -222,6 +224,7 @@ export class SoftwareAuthenticator {
         clientDataJSON: base64url(clientDaten),
         authenticatorData: base64url(authenticatorDaten),
         signature: base64url(signatur),
+        ...(abweichung.userHandle === undefined ? {} : { userHandle: base64url(abweichung.userHandle) }),
       },
     };
   }

@@ -16,6 +16,12 @@
  * Bei einem Konto nur mit Passkey beendet die Anwendung die von Better Auth eben
  * angelegte Sitzung selbst — der Browser bekommt sie nie zu sehen.
  *
+ * Daneben, auf derselben Seite: **nur mit Passkey** (COPI-268, `/anmelden/passkey-direkt/*`). Das Gerät bietet einen
+ * auffindbaren Passkey an, prüft PIN oder Biometrie, und die Kennung sagt, wessen Konto es ist. Das ist Besitz plus
+ * Benutzerprüfung in einem — es ersetzt Passwort und zweiten Faktor zugleich. Dieselben Grenzen wie oben: Herkunft,
+ * der IP-Zähler des Passwortschritts, der Kontozähler des zweiten Schritts, eine Meldung für jeden Fehlschlag.
+ * Abschaltbar mit `COCKPIT_PASSKEY_DIREKT=aus`; der zweistufige Weg bleibt immer.
+ *
  * Bewusst kein `next`- oder Rücksprung-Parameter: ein Ziel aus der Anfrage
  * wäre eine offene Weiterleitung. Nach der Anmeldung geht es immer auf `/`.
  *
@@ -43,6 +49,9 @@ import {
   anmeldungOptionen,
   anmeldungPruefen,
   anmeldungsAntwortLesen,
+  direktOptionen,
+  direktPruefen,
+  passkeyBesitzer,
   passkeyVorhanden,
 } from '../../auth/passkey-anmeldung.js';
 import { protokollNotieren, type Einzelheiten, type Ereignis } from '../../auth/protokoll.js';
@@ -75,9 +84,12 @@ import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
 
 export const ANMELDEN_CODE_PFAD = `${ANMELDEN_PFAD}/code`;
 export const ANMELDEN_PASSKEY_PFAD = `${ANMELDEN_PFAD}/passkey`;
+export const ANMELDEN_PASSKEY_DIREKT_PFAD = `${ANMELDEN_PFAD}/passkey-direkt`;
 
 /** Eine Meldung für jeden abgelehnten Passwortschritt — ohne Unterschied. */
 const PASSWORT_ABGELEHNT = 'E-Mail-Adresse oder Passwort stimmen nicht.';
+/** Eine Meldung für jede abgelehnte Anmeldung nur mit Passkey — ohne Unterschied, ob es das Konto oder den Passkey gibt. */
+const PASSKEY_DIREKT_ABGELEHNT = 'Die Anmeldung mit dem Passkey ist nicht gelungen.';
 /** Eine Meldung für jeden abgelehnten Codeschritt — ohne Unterschied. */
 const CODE_ABGELEHNT = 'Der Code stimmt nicht.';
 
@@ -105,6 +117,8 @@ export interface AnmeldenAbhaengigkeiten {
   readonly basisUrl?: string;
   /** Für die Mail „Neue Anmeldung" (E9). Ohne Mailversand (kein SMTP) wird das Ereignis nur gespeichert. */
   readonly versand?: Mailversand;
+  /** Anmeldung nur mit Passkey (COPI-268); braucht außerdem die Basis-URL. Ohne Angabe aus. */
+  readonly passkeyDirekt?: boolean;
 }
 
 interface AnmeldeFormular {
@@ -133,13 +147,14 @@ export function registriereAnmeldenRouten(
   const { auth, pool, jetzt, basisUrl, versand } = abhaengigkeiten;
   // Beim Start: eine unbrauchbare Basis-URL soll hier auffallen, nicht beim ersten Passkey.
   const passkeyKonfig = basisUrl === undefined ? undefined : passkeyKonfiguration(basisUrl);
+  const direktKonfig = abhaengigkeiten.passkeyDirekt === true ? passkeyKonfig : undefined;
 
   async function anmeldeSeite(
     reply: FastifyReply,
     fehler?: string,
     status = 200,
   ): Promise<void> {
-    const html = await app.render('anmelden.eta', { titel: 'Anmelden', fehler });
+    const html = await app.render('anmelden.eta', { titel: 'Anmelden', fehler, passkeyDirekt: direktKonfig !== undefined });
     // Die Seite trägt ein Passwortfeld: nicht zwischenspeichern.
     reply.header('cache-control', 'no-store');
     await htmlSenden(reply, html, status);
@@ -304,6 +319,28 @@ export function registriereAnmeldenRouten(
     return headers;
   }
 
+  /** Sitzung an den Browser, Aufräumen, Protokoll, Hinweis „Neue Anmeldung" — für jeden abgeschlossenen Weg gleich. */
+  async function anmeldungAbschliessen(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    benutzerId: string,
+    sitzungsKopf: Headers,
+    einzelheiten: Einzelheiten,
+  ): Promise<FastifyReply> {
+    const nun = jetzt();
+    await zaehlerZuruecksetzen(pool, 'code-konto', benutzerId);
+    cookiesUebernehmen(reply, sitzungsKopf);
+    reply.header('set-cookie', anmeldevorgangCookieLoeschen());
+    // Aufräumen genau hier: eine abgeschlossene Anmeldung ist selten genug
+    // für eine Löschanweisung und häufig genug, damit nichts liegen bleibt.
+    await anmeldevorgaengeAufraeumen(pool, nun);
+    await zaehlerAufraeumen(pool, nun);
+    await protokollieren(request, { art: 'anmeldung_erfolgreich', akteur: benutzerId, einzelheiten });
+    // Genau einmal je abgeschlossener Anmeldung; eine Sitzungserneuerung kommt hier nicht vorbei.
+    await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.anmeldung-neu', betrifft: benutzerId });
+    return reply.redirect('/', 303);
+  }
+
   /** Der Nachweis gilt: Vorgang verbrauchen, Zähler zurücksetzen, Sitzung an den Browser, Protokoll. */
   async function zweitenSchrittAbschliessen(
     request: FastifyRequest,
@@ -312,26 +349,11 @@ export function registriereAnmeldenRouten(
     sitzungsKopf: Headers,
     faktor: 'totp' | 'ersatzcode' | 'passkey',
   ): Promise<FastifyReply> {
-    const nun = jetzt();
     await anmeldevorgangVerbrauchen(pool, vorgang.token);
-    await zaehlerZuruecksetzen(pool, 'code-konto', vorgang.benutzerId);
-    cookiesUebernehmen(reply, sitzungsKopf);
-    reply.header('set-cookie', anmeldevorgangCookieLoeschen());
-    // Aufräumen genau hier: eine abgeschlossene Anmeldung ist selten genug
-    // für eine Löschanweisung und häufig genug, damit nichts liegen bleibt.
-    await anmeldevorgaengeAufraeumen(pool, nun);
-    await zaehlerAufraeumen(pool, nun);
     if (faktor === 'ersatzcode') {
       await protokollieren(request, { art: 'ersatzcode_verwendet', akteur: vorgang.benutzerId });
     }
-    await protokollieren(request, {
-      art: 'anmeldung_erfolgreich',
-      akteur: vorgang.benutzerId,
-      einzelheiten: { schritt: 'code', faktor },
-    });
-    // Genau einmal je abgeschlossener Anmeldung (beide Faktoren); eine Sitzungserneuerung kommt hier nicht vorbei.
-    await kernEreignisMelden({ pool, versand, jetzt: nun, log: request.log, betreiberInstanz: request.server.betreiberInstanz }, { schluessel: 'kern.anmeldung-neu', betrifft: vorgang.benutzerId });
-    return reply.redirect('/', 303);
+    return anmeldungAbschliessen(request, reply, vorgang.benutzerId, sitzungsKopf, { schritt: 'code', faktor });
   }
 
   /**
@@ -667,6 +689,93 @@ export function registriereAnmeldenRouten(
           );
           return reply;
         }
+      },
+    );
+  }
+
+  if (direktKonfig !== undefined) {
+    const direkt = direktKonfig;
+    // Ohne Anmeldevorgang erreichbar: dasselbe Skript, eine weitere Adresse vor dem Tor.
+    skriptAusliefern(app, `${ANMELDEN_PASSKEY_DIREKT_PFAD}/skript.js`, passkeySkriptLesen());
+
+    app.post(`${ANMELDEN_PASSKEY_DIREKT_PFAD}/optionen`, async (request, reply) => {
+      if (!herkunftPruefen(request, reply)) {
+        return reply;
+      }
+      // Kein Versuch, kein Zähler: Optionen nennen weder Konto noch Passkey. Wie viele offen sein dürfen, begrenzt
+      // `direktOptionen` je Adresse.
+      const optionen = await direktOptionen(pool, direkt, clientIp(request), jetzt());
+      reply.header('cache-control', 'no-store');
+      return reply.send(optionen);
+    });
+
+    /**
+     * Anmeldung nur mit Passkey. Reihenfolge wie im Passwortschritt — **erst reservieren, dann prüfen**:
+     *   1. Herkunft; eine Antwort von falscher Form verbraucht nichts.
+     *   2. Der IP-Zähler des Passwortschritts (`passwort-ip`): ohne E-Mail ist die Adresse die einzige Grenze vor
+     *      dem Wissen, wessen Passkey es ist. Ein Erfolg schreibt ihn wieder gut.
+     *   3. Wessen Passkey? Ohne Besitzer endet es hier, ohne Protokoll (sonst wüchse es mit erfundenen Kennungen).
+     *   4. Der Kontozähler des zweiten Schritts (`code-konto`): eine Sperre dort gilt auch hier, und Fehlversuche
+     *      hier zählen dort.
+     *   5. Challenge verbrauchen, Nachweis prüfen (`direktPruefen`), Sitzung.
+     */
+    app.post(
+      `${ANMELDEN_PASSKEY_DIREKT_PFAD}/pruefen`,
+      async (request: FastifyRequest<{ Body: PasskeyFormular | undefined }>, reply) => {
+        if (!herkunftPruefen(request, reply)) {
+          return reply;
+        }
+        const antwort = anmeldungsAntwortLesen(text(request.body?.antwort));
+        if (antwort === undefined) {
+          return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
+        }
+        const ip = clientIp(request);
+        const nun = jetzt();
+        if (await sperrePruefen(pool, 'passwort-ip', ip, nun)) {
+          return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
+        }
+        const standIp = await versuchReservieren(pool, 'passwort-ip', ip, nun);
+        await aufraeumenFallsNeuGesperrt(nun, standIp);
+        if (!standIp.erlaubt) {
+          return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
+        }
+
+        const besitzer = await passkeyBesitzer(pool, antwort.id);
+        if (besitzer === undefined) {
+          request.log.warn({ grund: 'unbekannter_passkey' }, 'Anmeldung: Passkey ohne Passwort abgelehnt');
+          return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
+        }
+        if (await sperrePruefen(pool, 'code-konto', besitzer, nun)) {
+          return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
+        }
+        const standKonto = await versuchReservieren(pool, 'code-konto', besitzer, nun);
+        await aufraeumenFallsNeuGesperrt(nun, standKonto);
+        await sperreFesthalten(request, standKonto, 'code-konto', () => Promise.resolve(besitzer));
+        if (!standKonto.erlaubt) {
+          return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
+        }
+
+        let grund: string;
+        let einzelheiten: Einzelheiten = { schritt: 'passkey', faktor: 'passkey' };
+        try {
+          const ergebnis = await direktPruefen(pool, direkt, besitzer, antwort, nun);
+          if (ergebnis.ok) {
+            await zaehlerGutschreiben(pool, 'passwort-ip', ip);
+            const sitzungsKopf = await sitzungAnlegen(request, besitzer);
+            return await anmeldungAbschliessen(request, reply, besitzer, sitzungsKopf, einzelheiten);
+          }
+          grund = ergebnis.grund;
+          if (ergebnis.grund === 'zaehler') {
+            // Möglicherweise ein kopierter Passkey: der Eintrag unterscheidet sich, die Antwort nicht.
+            einzelheiten = { schritt: 'passkey_zaehler', faktor: 'passkey' };
+          }
+        } catch (fehler) {
+          grund = fehler instanceof Error ? fehler.message : 'unbekannt';
+        }
+        // Nur der Grund, nie die Antwort des Geräts: sie trägt eine Signatur.
+        request.log.warn({ grund }, 'Anmeldung: Passkey ohne Passwort abgelehnt');
+        await protokollieren(request, { art: 'anmeldung_fehlgeschlagen', akteur: 'system', ziel: besitzer, einzelheiten });
+        return anmeldeSeite(reply, PASSKEY_DIREKT_ABGELEHNT, 400);
       },
     );
   }

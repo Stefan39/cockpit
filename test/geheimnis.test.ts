@@ -47,6 +47,7 @@ function umgebung(nodeEnv: CockpitEnv['nodeEnv'], authSecret?: string): CockpitE
     vapidKontakt: undefined,
     wartungsfenster: 'di 07-09',
     betreiberInstanz: false,
+    passkeyDirekt: true,
     pipelineGeheimnis: undefined,
   };
 }

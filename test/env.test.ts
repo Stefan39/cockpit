@@ -49,6 +49,18 @@ describe('COCKPIT_BETREIBER_INSTANZ (COPI-259)', () => {
   });
 });
 
+describe('COCKPIT_PASSKEY_DIREKT (COPI-268)', () => {
+  it.each([[undefined, true], ['', true], ['an', true], ['AUS', true], ['nein', true], ['aus', false]])('%j ergibt %s', (wert, erwartet) => {
+    if (wert === undefined) {
+      delete process.env.COCKPIT_PASSKEY_DIREKT;
+    } else {
+      process.env.COCKPIT_PASSKEY_DIREKT = wert;
+    }
+
+    expect(loadEnv().passkeyDirekt).toBe(erwartet);
+  });
+});
+
 describe('COCKPIT_WARTUNGSFENSTER (COPI-235)', () => {
   it.each([undefined, ''])('gilt als di 07-09 bei %j', (wert) => {
     if (wert === undefined) {
