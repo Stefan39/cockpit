@@ -95,6 +95,8 @@ export const PROTOKOLL_ARTEN = [
   'erfassung_angelegt',
   'erfassung_uebernommen',
   'erfassung_verworfen',
+  // COPI-269, Migration 0077: das eigene Passwort nach frischer Bestätigung geändert.
+  'passwort_geaendert',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];

@@ -185,13 +185,14 @@ export async function ersatzcodesErneuern(pool: pg.Pool, auth: CockpitAuth, benu
   return codes;
 }
 
-/** Was „Letzte Änderungen" auf `/sicherheit` zeigt: nur Ereignisse am eigenen Zugang, die man selbst ausgelöst hat. */
+/** Was „Letzte Änderungen" auf `/sicherheit` zeigt: nur Ereignisse am eigenen Zugang, die man selbst ausgelöst hat (seit COPI-269 auch das Passwort). */
 export const VERLAUF_ARTEN = [
   'zweiter_faktor_eingerichtet',
   'zweiter_faktor_hinzugefuegt',
   'zweiter_faktor_entfernt',
   'ersatzcodes_erneuert',
   'ersatzcode_verwendet',
+  'passwort_geaendert',
 ] as const satisfies readonly ProtokollArt[];
 
 export interface VerlaufEintrag {

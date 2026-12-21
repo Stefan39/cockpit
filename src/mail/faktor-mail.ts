@@ -17,6 +17,8 @@ export type FaktorAenderung =
   | { readonly art: 'totp_hinzugefuegt' }
   | { readonly art: 'totp_entfernt' }
   | { readonly art: 'ersatzcodes_erneuert' }
+  /** Das eigene Passwort nach frischer Bestätigung geändert (COPI-269); andere Sitzungen sind beendet. */
+  | { readonly art: 'passwort_geaendert' }
   /** Ein Betriebs-Admin (oder die Vertretung) hat den zweiten Faktor zurückgesetzt (`/benutzer/:id`, Review M3). */
   | { readonly art: 'zurueckgesetzt' };
 
@@ -37,6 +39,11 @@ function was(aenderung: FaktorAenderung): { readonly betreff: string; readonly s
       return { betreff: 'Authenticator-App aus Ihrem Cockpit-Zugang entfernt', satz: 'die Authenticator-App als zweiter Faktor entfernt. Ihre Codes gelten nicht mehr.' };
     case 'ersatzcodes_erneuert':
       return { betreff: 'Neue Ersatzcodes für Ihren Cockpit-Zugang', satz: 'neue Ersatzcodes erzeugt. Alle bisherigen Ersatzcodes gelten nicht mehr.' };
+    case 'passwort_geaendert':
+      return {
+        betreff: 'Passwort Ihres Cockpit-Zugangs geändert',
+        satz: 'das Passwort geändert. Alle anderen Anmeldungen wurden dabei beendet; das bisherige Passwort gilt nicht mehr.',
+      };
     case 'zurueckgesetzt':
       return {
         betreff: 'Zweiter Faktor Ihres Cockpit-Zugangs zurückgesetzt',
