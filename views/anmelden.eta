@@ -1,10 +1,26 @@
 <% layout('layout') %>
+<%/*
+  Anmelden (COPI-13). Angaben: `fehler` und `passkeyDirekt` (COPI-268: die Anmeldung nur mit Passkey ist an und die
+  Instanz hat eine feste Basis-URL). Dann bietet die Seite zusätzlich „Mit Passkey anmelden“ an und das E-Mail-Feld
+  den Passkey im Autofill (`username webauthn`). Beides braucht JavaScript (`assets/js/passkey.js`); ohne bleibt der
+  Knopf verborgen und E-Mail und Passwort gehen wie immer.
+*/%>
 <h1>Anmelden</h1>
 <% if (it.fehler) { %>
 <%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
 <% } %>
 <form method="post" action="/anmelden" class="formular">
-  <%~ include('partials/feld', { id: 'email', name: 'email', typ: 'email', label: 'E-Mail-Adresse', autocomplete: 'username' }) %>
+  <%~ include('partials/feld', { id: 'email', name: 'email', typ: 'email', label: 'E-Mail-Adresse', autocomplete: it.passkeyDirekt ? 'username webauthn' : 'username' }) %>
   <%~ include('partials/feld', { id: 'passwort', name: 'passwort', typ: 'password', label: 'Passwort', autocomplete: 'current-password' }) %>
   <%~ include('partials/knopf', { text: 'Weiter' }) %>
 </form>
+<% if (it.passkeyDirekt) { %>
+<form method="post" action="/anmelden/passkey-direkt/pruefen" data-passkey-direkt
+      data-optionen-url="/anmelden/passkey-direkt/optionen" class="formular abschnitt" hidden>
+  <p>Oder ohne Passwort: mit dem Passkey dieses Geräts, bestätigt durch Fingerabdruck, Gesicht oder die Geräte-PIN.</p>
+  <p role="alert" data-passkey-meldung class="meldung" hidden></p>
+  <input type="hidden" name="antwort" value="" />
+  <%~ include('partials/knopf', { text: 'Mit Passkey anmelden', art: 'sekundaer' }) %>
+</form>
+<script type="module" src="/anmelden/passkey-direkt/skript.js"></script>
+<% } %>

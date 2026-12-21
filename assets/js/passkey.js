@@ -15,6 +15,11 @@
  * Gerät fragen (`get`) → Ergebnis in `antwort`, Formular abschicken. Der Server legt die
  * Sitzung an, oder zeigt die Codeseite mit der neutralen Meldung.
  *
+ * Auf `/anmelden` (COPI-268) das Formular `[data-passkey-direkt]`: Anmeldung nur mit Passkey, ohne E-Mail und
+ * Passwort. Kann der Browser „Conditional UI“, läuft die Anfrage schon beim Laden still mit (`mediation:
+ * 'conditional'`): der Passkey erscheint dann im Autofill des E-Mail-Felds (`autocomplete="username webauthn"`).
+ * Ein Klick auf den Knopf bricht diese stille Anfrage ab und fragt das Gerät direkt.
+ *
  * Auf `/sicherheit` (COPI-94) dieselben beiden Formulare: einen weiteren Passkey anlegen
  * (`data-passkey`, ohne Passwortfeld) und mit einem vorhandenen bestätigen
  * (`data-passkey-anmelden`).
@@ -124,6 +129,8 @@ const MELDUNG_EINRICHTEN =
   'Der Passkey konnte nicht eingerichtet werden. Bitte erneut versuchen oder die Authenticator-App verwenden.';
 const MELDUNG_ANMELDEN =
   'Die Anmeldung mit dem Passkey ist nicht gelungen. Bitte erneut versuchen oder einen Code verwenden.';
+const MELDUNG_DIREKT =
+  'Die Anmeldung mit dem Passkey ist nicht gelungen. Bitte erneut versuchen oder mit E-Mail und Passwort anmelden.';
 
 /** Eine Meldung, die der Server oder das Skript selbst formuliert hat und die so angezeigt wird. */
 class Anzeige extends Error {}
@@ -202,6 +209,42 @@ async function anmelden(formular) {
   formular.submit();
 }
 
+/**
+ * Anmeldung nur mit Passkey (COPI-268): Optionen ohne Kontobezug holen, das Gerät fragen, Antwort abschicken.
+ * `signal` gibt es nur bei der stillen Anfrage (`mediation: 'conditional'`), damit der Knopf sie abbrechen kann.
+ */
+async function direktAnmelden(formular, signal) {
+  const optionen = await optionenHolen(formular, {}, MELDUNG_DIREKT);
+  if (optionen === undefined) {
+    return;
+  }
+  const anfrage = { publicKey: anmeldeOptionenAusJson(optionen) };
+  if (signal !== undefined) {
+    anfrage.mediation = 'conditional';
+    anfrage.signal = signal;
+  }
+  const anmeldedaten = await navigator.credentials.get(anfrage);
+  if (anmeldedaten === null) {
+    throw new Anzeige(MELDUNG_ABBRUCH);
+  }
+  formular.elements.antwort.value = JSON.stringify(assertionZuJson(anmeldedaten));
+  formular.submit();
+}
+
+/** Die stille Anfrage für das Autofill, falls der Browser sie kann; sonst bleibt es beim Knopf. */
+async function direktBedingtStarten(formular) {
+  const pkc = window.PublicKeyCredential;
+  const kann = typeof pkc.isConditionalMediationAvailable === 'function'
+    && (await pkc.isConditionalMediationAvailable());
+  if (!kann) {
+    return undefined;
+  }
+  const abbruch = new AbortController();
+  // Abgebrochen (Knopf) oder abgelehnt: still. Der Knopf und E-Mail mit Passwort bleiben.
+  direktAnmelden(formular, abbruch.signal).catch(() => undefined);
+  return abbruch;
+}
+
 /** Zeigt das Formular und führt bei `submit` den Ablauf aus; Fehler erscheinen im Formular. */
 function formularBedienen(formular, ablauf, allgemein) {
   const meldung = formular.querySelector('[data-passkey-meldung]');
@@ -236,6 +279,19 @@ function starten() {
   const anmeldung = document.querySelector('form[data-passkey-anmelden]');
   if (anmeldung !== null) {
     formularBedienen(anmeldung, anmelden, MELDUNG_ANMELDEN);
+  }
+  const direkt = document.querySelector('form[data-passkey-direkt]');
+  if (direkt !== null) {
+    const still = direktBedingtStarten(direkt).catch(() => undefined);
+    formularBedienen(
+      direkt,
+      async (formular) => {
+        // Zwei Anfragen an das Gerät zugleich gehen nicht: die stille endet, bevor der Knopf fragt.
+        (await still)?.abort();
+        await direktAnmelden(formular, undefined);
+      },
+      MELDUNG_DIREKT,
+    );
   }
 }
 

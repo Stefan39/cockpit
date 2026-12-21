@@ -13,6 +13,11 @@
  * Dieselbe Prüfung dient der frischen Bestätigung auf `/sicherheit` (COPI-94): dort mit Sitzung,
  * die Challenge in `passkey_vorgang` (Zweck `bestaetigung`, Migration 0042) statt im Anmeldevorgang.
  *
+ * Und der Anmeldung **nur mit Passkey** auf `/anmelden` (COPI-268, Migration 0078): ohne Konto, ohne Vorgang. Die
+ * Optionen nennen keinen Passkey, das Gerät bietet seine auffindbaren an; die Challenge steht in `passkey_direkt` und
+ * wird über sich selbst gefunden (das Gerät signiert sie mit). Wessen Konto es ist, sagt erst die Kennung des Passkeys
+ * — und `userHandle`, wenn das Gerät es mitschickt, muss dasselbe Konto nennen.
+ *
  * Diese Datei legt **keine Sitzung** an und protokolliert nichts. Sie sagt nur, ob der
  * Nachweis gilt und warum nicht; die Route entscheidet und antwortet immer gleich.
  *
@@ -257,4 +262,104 @@ async function nachweisPruefen(
     return ABGELEHNT('zaehler');
   }
   return { ok: true };
+}
+
+// --- Anmeldung nur mit Passkey (COPI-268) -----------------------------------------------------------------------------
+
+/** base64url wie jede Challenge der Bibliothek (32 Byte → 43 Zeichen); alles andere wird gar nicht erst gesucht. */
+const CHALLENGE_FORM = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** So viele offene Challenges hält eine Adresse höchstens; darüber fällt die älteste weg. */
+export const DIREKT_OFFEN_JE_IP = 10;
+
+/**
+ * Optionen ohne `allowCredentials` (das Gerät bietet an, was es für diese Domain hat) und die gespeicherte Challenge.
+ * Kein Versuch, kein Zähler: Optionen zu holen beweist nichts und verrät nichts — kein Konto, keine Kennung. Abgelaufene
+ * Challenges räumt jeder Aufruf mit ab; je Adresse bleiben höchstens `DIREKT_OFFEN_JE_IP`.
+ */
+export async function direktOptionen(
+  pool: pg.Pool,
+  konfiguration: PasskeyKonfiguration,
+  ip: string,
+  jetzt: Date,
+): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  const optionen = await generateAuthenticationOptions({
+    rpID: konfiguration.rpId,
+    // Ohne Liste: das Gerät wählt einen auffindbaren Passkey. Die Benutzerprüfung (PIN, Biometrie) ist Pflicht — der
+    // Passkey ersetzt hier Passwort und zweiten Faktor zugleich.
+    userVerification: 'required',
+    timeout: PASSKEY_VORGANG_GUELTIGKEIT_MS,
+  });
+  const ipHash = tokenHashen(ip);
+  await pool.query('DELETE FROM cockpit.passkey_direkt WHERE ablauf_am <= $1', [jetzt]);
+  await pool.query(
+    `DELETE FROM cockpit.passkey_direkt
+      WHERE id IN (SELECT id FROM cockpit.passkey_direkt WHERE ip_hash = $1 ORDER BY erstellt_am DESC, id DESC OFFSET $2)`,
+    [ipHash, DIREKT_OFFEN_JE_IP - 1],
+  );
+  await pool.query(
+    'INSERT INTO cockpit.passkey_direkt (challenge, ip_hash, erstellt_am, ablauf_am) VALUES ($1, $2, $3, $4)',
+    [optionen.challenge, ipHash, jetzt, new Date(jetzt.getTime() + PASSKEY_VORGANG_GUELTIGKEIT_MS)],
+  );
+  return optionen;
+}
+
+/** Die Challenge, die das Gerät signiert haben will — aus `clientDataJSON`, ungeprüft; geprüft wird sie danach. */
+function challengeAusAntwort(antwort: AuthenticationResponseJSON): string | undefined {
+  try {
+    const daten: unknown = JSON.parse(Buffer.from(antwort.response.clientDataJSON, 'base64url').toString('utf8'));
+    const challenge = typeof daten === 'object' && daten !== null ? (daten as { challenge?: unknown }).challenge : undefined;
+    return typeof challenge === 'string' && CHALLENGE_FORM.test(challenge) ? challenge : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Verbraucht die Challenge, wenn es sie gibt — in einer Anweisung, auch eine abgelaufene. Gültig nur vor Ablauf. */
+async function direktChallengeVerbrauchen(pool: pg.Pool, challenge: string, jetzt: Date): Promise<boolean> {
+  const ergebnis = await pool.query<{ gueltig: boolean }>(
+    'DELETE FROM cockpit.passkey_direkt WHERE challenge = $1 RETURNING ablauf_am > $2 AS gueltig',
+    [challenge, jetzt],
+  );
+  return ergebnis.rows[0]?.gueltig === true;
+}
+
+/** Wem gehört der Passkey mit dieser Kennung? `undefined`, wenn niemandem. */
+export async function passkeyBesitzer(pool: pg.Pool, passkeyId: string): Promise<string | undefined> {
+  const ergebnis = await pool.query<{ benutzer_id: string }>('SELECT benutzer_id FROM cockpit.passkey WHERE id = $1', [passkeyId]);
+  return ergebnis.rows[0]?.benutzer_id;
+}
+
+/** Nennt das Gerät ein Konto (`userHandle`, bei der Registrierung die Konto-ID), muss es der Besitzer sein. */
+function userHandlePasst(antwort: AuthenticationResponseJSON, besitzer: string): boolean {
+  const handle = antwort.response.userHandle;
+  return handle === undefined || Buffer.from(handle, 'base64url').toString('utf8') === besitzer;
+}
+
+export type DirektErgebnis =
+  | { readonly ok: true; readonly benutzerId: string }
+  /** `benutzerId` nur, wenn die Kennung einem Konto gehört — sonst gibt es niemanden, für den das zählt. */
+  | { readonly ok: false; readonly grund: AnmeldungGrund; readonly benutzerId?: string };
+
+/**
+ * Prüft die Antwort einer Anmeldung nur mit Passkey. Die Challenge ist danach verbraucht, gleich wie es ausgeht. Die
+ * Prüfung des Nachweises selbst ist dieselbe wie im zweiten Schritt (`nachweisPruefen`); die Route reserviert vorher den
+ * Versuch beim Konto (`code-konto`), das `besitzer` nennt — siehe `routes/anmelden.ts`.
+ */
+export async function direktPruefen(
+  pool: pg.Pool,
+  konfiguration: PasskeyKonfiguration,
+  besitzer: string,
+  antwort: AuthenticationResponseJSON,
+  jetzt: Date,
+): Promise<DirektErgebnis> {
+  const challenge = challengeAusAntwort(antwort);
+  if (challenge === undefined || !(await direktChallengeVerbrauchen(pool, challenge, jetzt))) {
+    return { ok: false, grund: 'kein_vorgang', benutzerId: besitzer };
+  }
+  if (!userHandlePasst(antwort, besitzer)) {
+    return { ok: false, grund: 'unbekannter_passkey', benutzerId: besitzer };
+  }
+  const ergebnis = await nachweisPruefen(pool, konfiguration, besitzer, antwort, challenge);
+  return ergebnis.ok ? { ok: true, benutzerId: besitzer } : { ...ergebnis, benutzerId: besitzer };
 }

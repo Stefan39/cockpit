@@ -177,6 +177,9 @@ HEAD verhält sich wie GET.
 | `GET /anmelden/passkey/skript.js` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `POST /anmelden/passkey/optionen` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `POST /anmelden/passkey/pruefen` | erreichbar | → `/zwei-faktor` | erreichbar |
+| `GET /anmelden/passkey-direkt/skript.js` | erreichbar | → `/zwei-faktor` | erreichbar |
+| `POST /anmelden/passkey-direkt/optionen` | erreichbar | → `/zwei-faktor` | erreichbar |
+| `POST /anmelden/passkey-direkt/pruefen` | erreichbar | → `/zwei-faktor` | erreichbar |
 | `POST /abmelden` | erreichbar | erreichbar | erreichbar |
 | `GET /erststart/:token` | erreichbar | erreichbar | erreichbar |
 | `POST /erststart/:token` | erreichbar | erreichbar | erreichbar |
