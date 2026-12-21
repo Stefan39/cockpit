@@ -227,6 +227,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /sicherheit/totp/pruefen': 'geschuetzt',
   'GET /sicherheit/ersatzcodes': 'geschuetzt',
   'POST /sicherheit/ersatzcodes': 'geschuetzt',
+  'GET /sicherheit/passwort': 'geschuetzt',
+  'POST /sicherheit/passwort': 'geschuetzt',
   'POST /darstellung': 'geschuetzt',
   'GET /mehr': 'geschuetzt',
   'GET /meldungen': 'geschuetzt',

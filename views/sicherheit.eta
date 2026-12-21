@@ -19,7 +19,7 @@
 <% if (it.bestaetigt) { %>
 <%~ include('partials/hinweis', { art: 'ok', text: it.bestaetigt }) %>
 <% } else { %>
-<%~ include('partials/hinweis', { art: 'info', text: 'Hinzufügen, Entfernen und neue Ersatzcodes verlangen eine Bestätigung mit einem Faktor, den Sie schon haben – das Passwort allein genügt nicht.' }) %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Hinzufügen, Entfernen, neue Ersatzcodes und ein neues Passwort verlangen eine Bestätigung mit einem Faktor, den Sie schon haben – das Passwort allein genügt nicht.' }) %>
 <% } %>
 
 <section class="einstellungen-abschnitt" aria-labelledby="passkeys-titel">
@@ -81,6 +81,13 @@
       <p class="bereich-satz">Sechsstelliger Code aus einer App wie 1Password oder Google Authenticator. Gut als Rückfallweg, wenn kein Gerät mit Passkey zur Hand ist.</p>
       <div class="knopf-reihe"><a href="/sicherheit/totp" class="knopf knopf-sekundaer">Einrichten</a></div>
       <% } %>
+    </li>
+    <li class="bereich">
+      <div class="bereich-kopf">
+        <h3 class="bereich-name">Passwort</h3>
+      </div>
+      <p class="bereich-satz">Ändern verlangt eine Bestätigung mit einem Faktor, nicht das bisherige Passwort – auch ein vergessenes lässt sich so ersetzen. Alle anderen Anmeldungen werden dabei beendet.</p>
+      <div class="knopf-reihe"><a href="/sicherheit/passwort" class="knopf knopf-sekundaer">Passwort ändern</a></div>
     </li>
     <li class="bereich">
       <div class="bereich-kopf">

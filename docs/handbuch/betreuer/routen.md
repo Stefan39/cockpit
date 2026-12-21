@@ -141,6 +141,8 @@ HEAD verhält sich wie GET.
 | `POST /sicherheit/totp/pruefen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /sicherheit/ersatzcodes` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /sicherheit/ersatzcodes` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /sicherheit/passwort` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /sicherheit/passwort` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /darstellung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /mehr` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /meldungen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
