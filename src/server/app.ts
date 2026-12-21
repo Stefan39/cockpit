@@ -236,7 +236,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain' | 'passkeyDirekt'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -496,7 +496,8 @@ export function buildApp(
       if (basisUrl !== undefined) {
         registrierePasskeyRoutes(app, { auth, pool, basisUrl, jetzt, ...(versand ? { versand } : {}) });
       }
-      registriereAnmeldenRouten(app, { auth, pool, jetzt, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
+      // Anmeldung nur mit Passkey (COPI-268): Standard an, ausdrücklich `false` schaltet sie ab.
+      registriereAnmeldenRouten(app, { auth, pool, jetzt, passkeyDirekt: env.passkeyDirekt !== false, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.
       registriereSicherheitRouten(app, {
         auth,

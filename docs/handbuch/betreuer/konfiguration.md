@@ -16,6 +16,7 @@
 | `BETTER_AUTH_SECRET` | in Produktion | Geheimnis, mit dem Better Auth Sitzungen signiert und TOTP-Schlüssel verschlüsselt, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert startet das Cockpit in Produktion nicht; in der Entwicklung liegt ein Zufallsgeheimnis in `.cockpit-dev-secret` und bleibt über Neustarts gleich (siehe „Auth-Geheimnis"). |
 | `COCKPIT_DOMAIN` | nein | Öffentliche Domain; bestimmt die Basis-URL (`https://…`) |
 | `COCKPIT_BETREIBER_INSTANZ` | nein | `ja` markiert die Instanz des Betreibers (COPI-259): Betreuer und Betriebs-Admin sind dieselbe Person, der Hauptbetreuer hat dort alle Rechte, auch `betreuer_zugriff_freigeben` (Verwaltung › Betrieb und Daten › Betreuung), `benutzer_sehen`, `benutzer_bearbeiten` und `rollen_verwalten`. Eine weitere Betreuer-Person hat dort die Rechte wie bei einem Kunden (Entscheidung vom 16.12.2026). Nur der Wert `ja` gilt; in der Oberfläche ist das nicht umschaltbar. Ersetzt den entfallenen Befehl `modul-freigabe`. **Vor dem Umstieg auf 2.0 setzen**, sonst fehlt dort „Betrieb und Daten“ |
+| `COCKPIT_PASSKEY_DIREKT` | nein | Anmeldung nur mit Passkey auf `/anmelden` (COPI-268): ohne E-Mail und Passwort, das Gerät prüft PIN oder Biometrie. Standard an; nur der Wert `aus` schaltet sie ab. Braucht die feste Basis-URL (`COCKPIT_DOMAIN`). E-Mail und Passwort mit zweitem Schritt bleiben immer |
 | `PORT`, `HOST` | nein | Default `3000` / `0.0.0.0` |
 | `SMTP_HOST` | für Einladungen | Vorhandener mailcow-SMTP |
 | `SMTP_PORT` | nein | Default `587` (STARTTLS erzwungen); `465` spricht TLS von Anfang an |

@@ -784,7 +784,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'email-bestaetigen.eta': { titel: 'E-Mail-Adresse bestätigen', token: 'A'.repeat(43), email: 'lena.neu@example.org', fehler: 'Diese Adresse gehört inzwischen zu einem anderen Konto.' },
   'email-bestaetigt.eta': { titel: 'E-Mail-Adresse bestätigen', email: 'lena.neu@example.org' },
   'benutzer-hinweis.eta': { titel: 'Nicht geändert', nav: navBeispiel('verwaltung'), text: 'Es wurde nichts geändert.', zurueck: '/benutzer/konto-7' },
-  'anmelden.eta': { titel: 'Anmelden', fehler: 'Anmeldung nicht möglich.' },
+  'anmelden.eta': { titel: 'Anmelden', fehler: 'Anmeldung nicht möglich.', passkeyDirekt: true },
   'anmelden-code.eta': { titel: 'Zweiter Faktor', fehler: 'Code falsch.', passkeyAngeboten: true },
   'einladung.eta': {
     titel: 'Nutzer einladen',
