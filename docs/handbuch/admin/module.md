@@ -57,6 +57,20 @@ in Zustandsband und Kennzahlen des Dashboards. Erstes Modul: „KI-Verbrauch" (`
 Preise mit Staffel nach Prompt-Länge (Haiku 5.5 über 100.000 Tokens, COPI-223) sind eigene Zeilen in `cockpit.preis` mit `prompt_ab`;
 es gilt die höchste passende Staffel.
 
+Drei Felder im Block machen aus Summen eine Auswertung (Kern 2.5.0). Das Bild zeigt sie am Beispiel-Modul „Kundengewinnung"
+(`docs/beispiele/kundengewinnung.cockpit.yaml`) mit erfundenen Zahlen:
+
+![Kennzahlen-Seite mit Quoten-Kacheln, Trichter, Balkendiagramm und Vergleichstabelle je Standort](../bilder/modul-kennzahlen-desktop.png)
+
+- **Quoten** (`quoten`, COPI-265): eigene Kacheln wie „Kosten pro Lead", gerechnet als Summe durch Summe über den Zeitraum,
+  mit dem Wert des Zeitraums davor. Fehlt der Nenner oder ist er 0, steht „–". Spalten, die nur zum Rechnen dienen, blendet
+  `verborgen: true` aus.
+- **Trichter** (`trichter`, COPI-271): zwei bis sechs Spalten als Stufen, ab der zweiten mit dem Anteil der Stufe davor.
+- **Vergleichstabelle** (`tabelle: true` an der Aufteilung mit `filter: true`, COPI-272): eine Zeile je Wert mit allen Spalten
+  und Quoten, zuletzt „Alle". Ein Klick auf den Namen filtert die ganze Seite, die Tabelle entfällt dann.
+
+Die Regeln und Grenzen stehen im Vertrag, [`docs/modul-vertrag.md`](../../modul-vertrag.md). `./dev demo` spielt das Modul ein.
+
 ### Kacheln statt Liste (COPI-82)
 
 Mit `darstellung: kacheln` im Block (Standard `liste`, nur bei `ansicht: liste-detail`) zeigt `GET

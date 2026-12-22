@@ -21,19 +21,23 @@ import { sicherstellenLokaleDatenbankUrl } from './dev/lokal-schutz.js';
 
 export const GERAETE = {
   desktop: { width: 1440, height: 900 },
+  /** Für lange Seiten, die im Ganzen auf ein Bild gehören. */
+  'desktop-hoch': { width: 1440, height: 1424 },
   mobil: { width: 390, height: 844 },
 } as const;
 
 export interface Aufnahme {
   readonly rolle: Rolle;
-  /** Eine Route aus `ROUTEN`; `:id` löst das Skript über `dashboardTitel` auf. */
+  /** Eine Route aus `ROUTEN`; `:id` löst das Skript über `dashboardTitel` auf, `:kennung` über `modul`. */
   readonly pfad: string;
   /** `<bereich>-<seite>-<zustand>.png` */
   readonly datei: string;
-  readonly geraet: 'desktop' | 'mobil';
+  readonly geraet: keyof typeof GERAETE;
   readonly vorher?: 'schublade-offen' | 'glocke-offen' | 'dashboard' | 'dunkel' | 'vorschau-mitarbeiter';
   /** Der Titel des Demo-Dashboards, dessen ID für `:id` im Pfad eingesetzt wird. */
   readonly dashboardTitel?: string;
+  /** Die Kennung des Demo-Moduls, die für `:kennung` im Pfad eingesetzt wird. */
+  readonly modul?: string;
 }
 
 const START = '/';
@@ -72,6 +76,7 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betrieb_mitarbeiter', pfad: '/konto', datei: 'benutzer-konto-wege-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel' },
+  { rolle: 'betreuer', pfad: '/module/:kennung', datei: 'modul-kennzahlen-desktop.png', geraet: 'desktop-hoch', modul: 'kundengewinnung' },
 ];
 
 const DATEINAME = /^[a-z]+-[a-z0-9-]+-[a-z0-9-]+\.png$/;
@@ -243,7 +248,8 @@ async function main(): Promise<void> {
       if (vorschau === undefined) {
         throw new Error(`Keine Vorschau für ${aufnahme.rolle}.`);
       }
-      const pfad = aufnahme.dashboardTitel === undefined ? aufnahme.pfad : aufnahme.pfad.replace(':id', await dashboardIdLesen(pool, aufnahme.dashboardTitel));
+      const mitModul = aufnahme.pfad.replace(':kennung', aufnahme.modul ?? ':kennung');
+      const pfad = aufnahme.dashboardTitel === undefined ? mitModul : mitModul.replace(':id', await dashboardIdLesen(pool, aufnahme.dashboardTitel));
       await aufnehmen(browser, vorschau, aufnahme, pfad);
       // eslint-disable-next-line no-console
       console.log(`${aufnahme.datei} (${aufnahme.rolle}, ${aufnahme.geraet}) aufgenommen.`);
