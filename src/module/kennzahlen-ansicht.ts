@@ -9,8 +9,8 @@
  * Textalternative.
  */
 import { kennzahlenSpalten, type ModulAnteil, type ModulBlock, type ModulSpalte } from './block.js';
-import { quoteText, quoteWert, summeUeber as summe, QUOTE_OHNE_WERT } from './kennzahlen-quoten.js';
-import type { AufteilungDaten, Hinweis, KartenDaten, KennzahlenDaten, KennzahlenFilter, TagesSummen } from './kennzahlen-lesen.js';
+import { quoteText, quoteWert, summeUeber as summe, QUOTE_OHNE_WERT, type SpaltenSummen } from './kennzahlen-quoten.js';
+import type { AufteilungDaten, Hinweis, KartenDaten, KennzahlenDaten, KennzahlenFilter, TabellenDaten, TagesSummen } from './kennzahlen-lesen.js';
 import {
   ZEITRAEUME,
   ZEITRAUM_STANDARD,
@@ -114,8 +114,24 @@ export interface AufteilungZeile {
   readonly href: string | undefined;
 }
 
+/** Eine Zeile der Vergleichstabelle (COPI-272): Name, Link auf die gefilterte Seite und eine Zelle je Spalte. */
+export interface TabellenZeileAnsicht extends Omit<AufteilungZeile, 'wert' | 'anteil'> {
+  readonly zellen: readonly string[];
+}
+
+export interface Tabelle {
+  readonly caption: string;
+  /** Die Köpfe der Wertspalten: erst die sichtbaren Spalten, dann die Quoten. */
+  readonly spalten: readonly string[];
+  readonly zeilen: readonly TabellenZeileAnsicht[];
+  /** Die Zeile „Alle" aus den Gesamtsummen des Zeitraums. */
+  readonly gesamt: readonly string[];
+  readonly weitere: string | undefined;
+}
+
 export interface Aufteilung {
   readonly label: string;
+  readonly tabelle: Tabelle | undefined;
   readonly zeilen: readonly AufteilungZeile[];
   readonly weitere: string | undefined;
   readonly hinweis: string | undefined;
@@ -128,6 +144,18 @@ export interface AnteilAnsicht {
   readonly warnung: boolean;
 }
 
+export interface TrichterStufe {
+  readonly label: string;
+  readonly wert: string;
+  /** Die Übergangsquote von der Stufe davor; die erste Stufe hat keine. */
+  readonly quote: { readonly text: string; readonly bezug: string } | undefined;
+}
+
+export interface Trichter {
+  readonly titel: string;
+  readonly stufen: readonly TrichterStufe[];
+}
+
 export interface KennzahlenSeite {
   readonly chips: readonly Chip[];
   /** Nur gefiltert: die Marke und der Weg zurück. */
@@ -136,6 +164,8 @@ export interface KennzahlenSeite {
   /** Kein einziger Wert im Zeitraum und im Vergleich: die Seite zeigt den Leerzustand statt leerer Flächen. */
   readonly leer: boolean;
   readonly kennzahlen: readonly Kennzahl[];
+  /** Nur mit `trichter` im Block (COPI-271). */
+  readonly trichter: Trichter | undefined;
   readonly diagramm: { readonly titel: string; readonly spanne: string; readonly bild: Diagramm };
   readonly aufteilungen: readonly Aufteilung[];
   readonly anteile: readonly AnteilAnsicht[];
@@ -220,11 +250,38 @@ export function spanneText(spanne: Spanne): string {
   return spanne.von === spanne.bis ? tagLang(spanne.bis) : `${tagKurz(spanne.von)} bis ${tagLang(spanne.bis)}`;
 }
 
-function aufteilungAus(kennung: string, zeitraum: Zeitraum, daten: AufteilungDaten, gesamt: number, format: ModulSpalte['format']): Aufteilung {
+/** Die Zellen einer Tabellenzeile: die sichtbaren Spalten, dann die Quoten — jede Quote aus den Summen dieser Zeile. */
+function zellenAus(block: ModulBlock, summen: SpaltenSummen): string[] {
+  return [
+    ...block.spalten.filter((spalte) => spalte.verborgen !== true).map((spalte) => wertText(summen[spalte.name] ?? 0, spalte.format)),
+    ...(block.quoten ?? []).map((quote) => quoteText(quoteWert(quote, summen), quote.format)),
+  ];
+}
+
+/** Die Vergleichstabelle (COPI-272): eine Zeile je Wert, zuletzt „Alle" aus den Gesamtsummen des Zeitraums. */
+function tabelleAus(kennung: string, zeitraum: Zeitraum, block: ModulBlock, label: string, daten: TabellenDaten, tage: readonly TagesSummen[]): Tabelle {
+  const gesamt = Object.fromEntries(block.spalten.map((spalte) => [spalte.name, summe(tage, spalte.name)]));
+  return {
+    caption: `${label}: Kennzahlen und Quoten je Wert, ${spanneText(zeitraum.spanne)}`,
+    spalten: [...block.spalten.filter((spalte) => spalte.verborgen !== true).map((spalte) => spalte.label), ...(block.quoten ?? []).map((quote) => quote.label)],
+    zeilen: daten.zeilen.map((zeile) => ({
+      name: zeile.schluessel ?? OHNE_WERT,
+      leer: zeile.schluessel === null,
+      href: adresse(kennung, zeitraum.name, zeile.schluessel ?? FILTER_LEER),
+      zellen: zellenAus(block, zeile.summen),
+    })),
+    gesamt: zellenAus(block, gesamt),
+    weitere: daten.weitere === 0 ? undefined : `+ ${String(daten.weitere)} weitere`,
+  };
+}
+
+function aufteilungAus(kennung: string, zeitraum: Zeitraum, daten: AufteilungDaten, gesamt: number, block: ModulBlock, tage: readonly TagesSummen[]): Aufteilung {
+  const format = block.spalten[0]?.format;
   const sichtbar = daten.gruppen.slice(0, AUFTEILUNG_ZEILEN);
   const rest = daten.gruppen.slice(AUFTEILUNG_ZEILEN);
   return {
     label: daten.label,
+    tabelle: daten.tabelle === undefined ? undefined : tabelleAus(kennung, zeitraum, block, daten.label, daten.tabelle, tage),
     zeilen: sichtbar.map((gruppe) => ({
       name: gruppe.schluessel ?? OHNE_WERT,
       leer: gruppe.schluessel === null,
@@ -294,6 +351,26 @@ function quotenAus(block: ModulBlock, daten: KennzahlenDaten, zeitraum: Zeitraum
   });
 }
 
+/** Der Trichter (COPI-271): je Stufe die Summe, dazu die Übergangsquote (Stufe n+1 durch Stufe n); ohne Vorperiode. */
+function trichterAus(block: ModulBlock, daten: KennzahlenDaten): Trichter | undefined {
+  if (block.trichter === undefined) {
+    return undefined;
+  }
+  const summen = Object.fromEntries(block.trichter.map((name) => [name, summe(daten.tage, name)]));
+  const label = (name: string): string => block.spalten.find((spalte) => spalte.name === name)?.label ?? name;
+  return {
+    titel: 'Trichter',
+    stufen: block.trichter.map((name, stelle): TrichterStufe => {
+      const davor = block.trichter?.[stelle - 1];
+      return {
+        label: label(name),
+        wert: anzahlText(summen[name] ?? 0),
+        quote: davor === undefined ? undefined : { text: quoteText(quoteWert({ zaehler: name, nenner: davor }, summen), 'prozent'), bezug: `von ${label(davor)}` },
+      };
+    }),
+  };
+}
+
 /** Die ganze Seite `GET /module/:kennung` eines Kennzahlen-Moduls. */
 export function kennzahlenSeite(
   kennung: string,
@@ -312,8 +389,9 @@ export function kennzahlenSeite(
     hinweise,
     leer: daten.tage.length === 0 && daten.vergleich === null,
     kennzahlen: kennzahlenAus(block, daten, zeitraum, filter !== undefined),
+    trichter: trichterAus(block, daten),
     diagramm: { titel: `${haupt.label} je Tag`, spanne: spanneText(zeitraum.spanne), bild: diagrammAus(daten.tage, zeitraum.spanne, haupt) },
-    aufteilungen: daten.aufteilungen.map((aufteilung) => aufteilungAus(kennung, zeitraum, aufteilung, gesamt, haupt.format)),
+    aufteilungen: daten.aufteilungen.map((aufteilung) => aufteilungAus(kennung, zeitraum, aufteilung, gesamt, block, daten.tage)),
     anteile: (block.anteile ?? []).map((anteil) => anteilAus(anteil, daten.tage, gesamt)),
   };
 }
