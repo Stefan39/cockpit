@@ -1452,6 +1452,27 @@
     @apply grid min-w-0 content-start gap-3 rounded-[14px] border border-line bg-surface p-4;
   }
 
+  /* Trichter (COPI-271): schmal stehen die Stufen untereinander, ab `sm` nebeneinander. */
+  .trichter {
+    @apply grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))];
+  }
+
+  .trichter-stufe {
+    @apply grid min-w-0 content-start gap-1 rounded-[10px] border border-line px-3 py-2;
+  }
+
+  .trichter-label {
+    @apply text-xs text-ink-3 [overflow-wrap:anywhere];
+  }
+
+  .trichter-wert {
+    @apply text-xl font-semibold text-ink;
+  }
+
+  .trichter-quote {
+    @apply text-xs font-semibold text-accent;
+  }
+
   .kennzahl-block-zusatz {
     @apply text-xs text-ink-3;
   }
@@ -1535,6 +1556,53 @@
 
   .aufteilung-spur {
     @apply block h-1.5 w-full;
+  }
+
+  /* Die Vergleichstabelle (COPI-272) nimmt die ganze Breite; schmal scrollt nur ihr Rahmen, nicht die Seite. */
+  .aufteilung-breit {
+    @apply lg:col-span-3;
+  }
+
+  .vergleich-rahmen {
+    @apply max-w-full overflow-x-auto;
+  }
+
+  .vergleich {
+    @apply w-full border-collapse text-[13px]/5;
+  }
+
+  .vergleich caption {
+    @apply sr-only;
+  }
+
+  .vergleich th,
+  .vergleich td {
+    @apply border-b border-line px-2 py-2 text-right tabular-nums whitespace-nowrap;
+  }
+
+  .vergleich thead th {
+    @apply text-xs font-semibold text-ink-3;
+  }
+
+  .vergleich th[scope='row'] {
+    @apply text-left font-semibold text-ink whitespace-normal [overflow-wrap:anywhere];
+  }
+
+  .vergleich thead th:first-child {
+    @apply text-left;
+  }
+
+  .vergleich a {
+    @apply text-accent underline;
+  }
+
+  .vergleich .aufteilung-name-leer {
+    @apply font-normal text-ink-2;
+  }
+
+  .vergleich tfoot th,
+  .vergleich tfoot td {
+    @apply border-b-0 border-t-2 border-line font-semibold text-ink;
   }
 
   .aufteilung-hinweis {

@@ -1,6 +1,6 @@
 # Modul-Vertrag des Cockpits — der `cockpit:`-Block
 
-Stand: COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
+Stand: COPI-272 (Vergleichstabelle bei Kennzahlen), 22.12.2026; davor COPI-271 (Trichter bei Kennzahlen), 22.12.2026; davor COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
 Agent-Blueprints im Repo `agent-blueprints` (dort eigene PRs, Schema `schema/agent.schema.json`). Dieses Dokument
 soll genügen, um ein Fachmodul als Modulseite anzubinden, ohne in den Code des Cockpits zu sehen. Weicht der Code
 davon ab, ist das ein Fehler — im Code oder hier.
@@ -532,10 +532,12 @@ cockpit:
 | `spalten` | 1–8, davon höchstens 6 sichtbar; die **erste heißt `wert`**; `format` `zahl` (Standard) oder `euro` | Die Kennzahlen: je Spalte die Summe über den Zeitraum. `wert` ist der Hauptwert — ihn zeigen Diagramm, Aufteilungen, Anteile und die Karte der Übersicht. Dazu kommt von selbst „Je Tag" (Tagesschnitt und höchster Tag des Hauptwerts). |
 | `spalten[].verborgen` | optional; nur `true` (COPI-265) | Die Spalte wird gelesen, summiert und wie jede andere auf `numeric` geprüft, erscheint aber **nicht als Kachel** — sie dient nur als Rechengröße (etwa als Nenner einer Quote). Nicht an `wert`, nicht zusammen mit `davon`. |
 | `quoten` | optional, höchstens 6; je `name`, `label` (1–80 Zeichen), `zaehler`, `nenner`, `format` | Quoten (COPI-265), siehe „Quoten" unten. |
+| `trichter` | optional; 2–6 Spaltennamen in Stufenfolge (COPI-271) | Der Abschnitt „Trichter", siehe „Trichter" unten. |
 | `spalten[].davon` | optional; `name` (Spalte) und `text` (1–60 Zeichen) | Ein Teil dieser Kennzahl, gezeigt als „davon 95 % aus dem Cache gelesen". |
 | `aufteilungen` | optional, höchstens 4; je `name` (Textspalte), `label` | Der Hauptwert je Wert der Spalte, größte zuerst, fünf Zeilen und „+ n weitere". Zeilen ohne Wert (`NULL`) heißen „nicht zugeordnet". |
 | `aufteilungen[].filter` | optional, bei **höchstens einer** Aufteilung | Jede Zeile verlinkt auf die Seite, gefiltert auf ihren Wert (`?filter=<wert>`, `-` für „ohne Wert"). Der Filter gilt für alle Flächen der Seite. |
 | `aufteilungen[].darunter` | optional, nur mit `filter: true`; `name`, `label` | Die Spalte, die gefiltert an die Stelle der Aufteilung tritt („Je Ticket" statt „Je Projekt"). |
+| `aufteilungen[].tabelle` | optional, nur mit `filter: true` (COPI-272) | Statt der Balkenliste eine Vergleichstabelle, siehe „Vergleichstabelle" unten. Ohne `filter: true` wird der Block beim Einspielen abgelehnt (`aufteilungen[n].tabelle`). |
 | `anteile` | optional, höchstens 4; je `name` (numerische Spalte), `label`, optional `text` (bis 120 Zeichen) und `format` | Teilbeträge des Hauptwerts im Block „Wie belastbar sind die Zahlen?". `format: anteil` (Standard) zeigt Prozent des Hauptwerts, `format: anzahl` die Summe als Zahl — ab 1 als Warnung („Achtung:"). |
 | `hinweise` | optional; Viewname wie `view` | Eine View mit Warnzeilen (siehe unten). |
 | `uebersicht` | optional; nur `titel` und `reihenfolge` | Eine Karte auf der Übersicht: der Hauptwert des laufenden Monats, der Vormonat, die letzten 30 Tage. `kurztext` und `verlauf` gibt es hier nicht. Hat die Hinweis-View Zeilen, ist die Karte gelb und nennt die erste. |
@@ -543,6 +545,23 @@ cockpit:
 
 `darstellung` gibt es bei Kennzahlen nicht. Jede Spalte der View darf im Block nur einmal vorkommen. Die Grenze von
 4 Einträgen gilt weiter für `aufteilungen` und `anteile`.
+
+### Vergleichstabelle je Aufteilung (COPI-272)
+
+```yaml
+aufteilungen:
+  - { name: bereich, label: "Je Standort", filter: true, tabelle: true }
+```
+
+Eine Aufteilung mit `filter: true` kann `tabelle: true` tragen. Sie zeigt dann statt der Balkenliste eine Tabelle:
+
+- **Zeilen:** eine je Wert der Spalte, mit allen sichtbaren Spalten und allen Quoten; sortiert nach dem Hauptwert
+  `wert`, größte zuerst, bei Gleichstand nach Name. Höchstens 20 Zeilen, darunter „+ n weitere". Zeilen ohne Wert heißen
+  „nicht zugeordnet". Jeder Name verlinkt auf die gefilterte Seite. Einen Vergleich mit der Vorperiode gibt es hier nicht.
+- **„Alle"** steht als letzte Zeile und kommt aus den Gesamtsummen des Zeitraums, nicht aus den gezeigten Zeilen.
+- **Quoten** je Zeile: Summe des Zählers geteilt durch Summe des Nenners dieser Zeile; Nenner 0 oder leer ergibt „–".
+- **Gelesen** wird mit einer zusätzlichen Abfrage (`GROUP BY` über alle Spalten aus `spalten`, auch die verborgenen).
+- **Gefiltert** entfällt die Tabelle: es gilt `darunter` als Balkenliste, ohne `darunter` entfällt die Fläche.
 
 ### Quoten und verborgene Spalten (COPI-265)
 
@@ -577,6 +596,26 @@ Eine Quote teilt zwei Kennzahlen, etwa Kosten pro Lead. Das Beispiel
   nur einmal" bleibt, die View braucht für Quoten nichts Neues.
 - **Verborgene Spalten** (`verborgen: true`) zählen zu den höchstens 8 Spalten, aber nicht zu den höchstens 6
   sichtbaren. Bei anderen Ansichtstypen gibt es weder `quoten` noch `verborgen`.
+
+### Trichter (COPI-271)
+
+`trichter` zeigt Stufen eines Ablaufs nebeneinander mit der Übergangsquote zwischen je zwei Stufen. Das Beispiel
+[`docs/beispiele/kundengewinnung.cockpit.yaml`](beispiele/kundengewinnung.cockpit.yaml) hat:
+
+```yaml
+  trichter: [leads, termine, angebote, auftraege]
+```
+
+- **Regeln:** 2 bis 6 Namen. Jeder steht in `spalten`, ist dort sichtbar (nicht `verborgen`), hat das Format `zahl`
+  (Standard) und kommt im Trichter nur einmal vor. Sonst lehnt das Einspielen mit Feld und Grund ab. `trichter` gibt es
+  nur bei `ansicht: kennzahlen`.
+- **Nur Verweise:** `trichter` deklariert keine Spalten; die Regel „jede Spalte der View nur einmal" bleibt unverändert.
+- **Werte:** je Stufe die Summe der Spalte im Zeitraum, mit dem aktiven Filter. Die Übergangsquote ist Stufe n+1 geteilt
+  durch Stufe n, gerechnet und formatiert wie eine Quote mit `format: prozent` (`kennzahlen-quoten.ts`), als Text mit
+  Bezug („62,5 % von Leads"). Ist Stufe n gleich 0 oder leer, steht „–". Werte über 100 % werden nicht gekappt. Einen
+  Vergleich mit der Vorperiode gibt es im Trichter nicht.
+- **Seite:** eigener Abschnitt „Trichter" direkt nach den Kacheln, vor dem Diagramm, als geordnete Liste. Schmale
+  Bildschirme zeigen die Stufen untereinander. Ohne `trichter` gibt es den Abschnitt nicht.
 
 ### Die Kennzahlen-View
 

@@ -328,6 +328,10 @@ const QUOTEN_HOECHSTENS = 6;
 /** Wie eine Quote gezeigt wird: als Betrag, als Zahl oder als Prozent (Quotient mal 100). */
 export const QUOTEN_FORMATE = ['euro', 'zahl', 'prozent'] as const;
 
+/** So viele Stufen hat der Trichter einer Kennzahlen-Seite (COPI-271). */
+const TRICHTER_STUFEN_MIN = 2;
+const TRICHTER_STUFEN_MAX = 6;
+
 /** Eine Quote (COPI-265): Summe der Spalte `zaehler` geteilt durch Summe der Spalte `nenner`, etwa „Kosten pro Lead". */
 const QUOTE_SCHEMA = z.strictObject({
   name: z.string().regex(BEZEICHNER),
@@ -342,12 +346,14 @@ export type ModulQuote = z.infer<typeof QUOTE_SCHEMA>;
 /**
  * Eine Aufteilung des Hauptwerts nach einer Textspalte (COPI-98), etwa „Je Projekt". Mit `filter: true` verlinkt jede
  * Zeile auf die Seite, gefiltert auf ihren Wert; `darunter` nennt dann die Spalte, die gefiltert an ihre Stelle tritt
- * („Je Ticket").
+ * („Je Ticket"). Mit `tabelle: true` (COPI-272, nur zusammen mit `filter: true`) zeigt die Aufteilung statt der Balkenliste
+ * eine Vergleichstabelle: eine Zeile je Wert mit allen sichtbaren Spalten und allen Quoten.
  */
 const AUFTEILUNG_SCHEMA = z.strictObject({
   name: z.string().regex(BEZEICHNER),
   label: z.string().trim().min(1).max(40),
   filter: z.boolean().optional(),
+  tabelle: z.boolean().optional(),
   darunter: z.strictObject({ name: z.string().regex(BEZEICHNER), label: z.string().trim().min(1).max(40) }).optional(),
 });
 
@@ -407,6 +413,7 @@ const MODUL_BLOCK_SCHEMA = z
     aufteilungen: z.array(AUFTEILUNG_SCHEMA).max(KENNZAHLEN_HOECHSTENS).optional(),
     anteile: z.array(ANTEIL_SCHEMA).max(KENNZAHLEN_HOECHSTENS).optional(),
     quoten: z.array(QUOTE_SCHEMA).max(QUOTEN_HOECHSTENS).optional(),
+    trichter: z.array(z.string().regex(BEZEICHNER)).min(TRICHTER_STUFEN_MIN).max(TRICHTER_STUFEN_MAX).optional(),
     hinweise: z.string().regex(VIEW_NAME).optional(),
     fach: FACH.optional(),
     agent: z.string().regex(AGENT_KENNUNG).optional(),
@@ -479,6 +486,7 @@ interface BlockFelder {
   readonly aufteilungen?: readonly ModulAufteilung[] | undefined;
   readonly anteile?: readonly ModulAnteil[] | undefined;
   readonly quoten?: readonly ModulQuote[] | undefined;
+  readonly trichter?: readonly string[] | undefined;
   readonly hinweise?: string | undefined;
 }
 
@@ -493,7 +501,7 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
   };
   if (block.ansicht !== ANSICHT_KENNZAHLEN) {
     const nurDort = `nur für den Ansichtstyp „${ANSICHT_KENNZAHLEN}" möglich.`;
-    for (const feld of ['aufteilungen', 'anteile', 'quoten', 'hinweise'] as const) {
+    for (const feld of ['aufteilungen', 'anteile', 'quoten', 'trichter', 'hinweise'] as const) {
       if (block[feld] !== undefined) {
         melden([feld], nurDort);
       }
@@ -539,6 +547,9 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
     if (aufteilung.darunter !== undefined && aufteilung.filter !== true) {
       melden(['aufteilungen', stelle, 'darunter'], 'nur zusammen mit filter: true.');
     }
+    if (aufteilung.tabelle === true && aufteilung.filter !== true) {
+      melden(['aufteilungen', stelle, 'tabelle'], 'nur zusammen mit filter: true.');
+    }
   });
   // Jede Spalte der View hat genau eine Aufgabe; zwei Felder mit demselben Namen wären ein Tippfehler.
   const namen = kennzahlenSpalten(block);
@@ -548,6 +559,24 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
     melden([], `Die Spalte „${doppelt}" ist mehrfach deklariert.`);
   }
   quotenPruefen(block, melden);
+  trichterPruefen(block, melden);
+}
+
+/** Die Regeln des Trichters (COPI-271): nur Verweise auf sichtbare Spalten im Format `zahl`, jede höchstens einmal. */
+function trichterPruefen(block: BlockFelder, melden: (pfad: (string | number)[], message: string) => void): void {
+  (block.trichter ?? []).forEach((name, stelle, stufen) => {
+    const spalte = block.spalten.find((kandidat) => kandidat.name === name);
+    if (spalte === undefined) {
+      melden(['trichter', stelle], `Die Spalte „${name}" ist nicht in spalten deklariert.`);
+    } else if (spalte.verborgen === true) {
+      melden(['trichter', stelle], `Die Spalte „${name}" ist verborgen; eine Stufe muss sichtbar sein.`);
+    } else if ((spalte.format ?? 'zahl') !== 'zahl') {
+      melden(['trichter', stelle], `Die Spalte „${name}" hat das Format „${spalte.format ?? ''}"; eine Stufe ist eine Zahl.`);
+    }
+    if (stufen.indexOf(name) !== stelle) {
+      melden(['trichter', stelle], `Die Spalte „${name}" steht im Trichter mehrfach.`);
+    }
+  });
 }
 
 /** Die Regeln der Quoten (COPI-265): Zähler und Nenner sind verschiedene Spalten, der Name der Quote ist neu. */
