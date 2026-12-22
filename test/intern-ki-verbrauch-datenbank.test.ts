@@ -377,6 +377,12 @@ describe.skipIf(!datenbankUrl)('POST /intern/verbrauch (echte Datenbank)', () =>
       ]);
     });
 
+    it('rechnet Cache-Lesen bei Sonnet 5.5 mit 0,10 USD je Million, auch rückwirkend (COPI-270)', async () => {
+      await melden({ ...KNAPP, modell: 'claude-sonnet-5-5', tokens_eingabe: 0, tokens_cache_lesen: 1_000_000 });
+
+      expect((await zeilen())[0]).toMatchObject({ kosten: '0.100000', waehrung: 'USD' });
+    });
+
     it('rechnet Opus 5.6, Sonnet 5.6 und Fable 5.2 zum Listenpreis, gültig ab 01.12.2026 (COPI-270)', async () => {
       const dezember = { ...KNAPP, zeitpunkt: '2026-12-21T20:49:47Z', quelle: 'claude-code' };
       const jeArt = {
