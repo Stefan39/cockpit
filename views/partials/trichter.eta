@@ -1,0 +1,17 @@
+<%/*
+  Der Trichter der Kennzahlen-Seite (COPI-271): die Stufen als geordnete Liste, dazwischen die Übergangsquote als
+  lesbarer Text mit Bezug („62,5 % von Leads"), nie nur in Farbe oder Form. Angabe: `trichter` (aus `kennzahlenSeite`).
+  Ohne Skript und ohne `style`; alle Texte werden escaped. Schmal stehen die Stufen untereinander.
+*/%>
+<section class="kennzahl-block" aria-labelledby="kennzahlen-trichter">
+  <h2 id="kennzahlen-trichter"><%= it.trichter.titel %></h2>
+  <ol class="trichter">
+    <% for (const stufe of it.trichter.stufen) { %>
+    <li class="trichter-stufe">
+      <span class="trichter-label"><%= stufe.label %></span>
+      <span class="trichter-wert"><%= stufe.wert %></span>
+      <% if (stufe.quote) { %><span class="trichter-quote"><%= stufe.quote.text %> <%= stufe.quote.bezug %></span><% } %>
+    </li>
+    <% } %>
+  </ol>
+</section>
