@@ -8,7 +8,8 @@
  * steht hier als Zahlen, die Vorlage setzt sie als SVG-Attribute — nie als `style`. Jedes Diagramm trägt seine
  * Textalternative.
  */
-import type { ModulAnteil, ModulBlock, ModulSpalte } from './block.js';
+import { kennzahlenSpalten, type ModulAnteil, type ModulBlock, type ModulSpalte } from './block.js';
+import { quoteText, quoteWert, summeUeber as summe, QUOTE_OHNE_WERT } from './kennzahlen-quoten.js';
 import type { AufteilungDaten, Hinweis, KartenDaten, KennzahlenDaten, KennzahlenFilter, TagesSummen } from './kennzahlen-lesen.js';
 import {
   ZEITRAEUME,
@@ -151,10 +152,6 @@ function filterWert(filter: KennzahlenFilter | undefined): string | undefined {
   return filter === undefined ? undefined : (filter.wert ?? FILTER_LEER);
 }
 
-function summe(tage: readonly TagesSummen[], spalte: string): number {
-  return tage.reduce((gesamt, tag) => gesamt + (tag.summen[spalte] ?? 0), 0);
-}
-
 /** Eine „runde" Obergrenze für die Achse: der nächste glatte Schritt (1 · 1,5 · 2 · 2,5 · 3 · 4 · 5 · 7,5 · 10 mal Zehnerpotenz) über dem größten Wert. */
 function skalaFuer(groesster: number): number {
   if (groesster <= 0) {
@@ -258,7 +255,10 @@ function kennzahlenAus(block: ModulBlock, daten: KennzahlenDaten, zeitraum: Zeit
     return [];
   }
   const gesamt = summe(daten.tage, haupt.name);
-  const kennzahlen = block.spalten.map((spalte, stelle): Kennzahl => {
+  const kennzahlen = block.spalten.flatMap((spalte, stelle): Kennzahl[] => {
+    if (spalte.verborgen === true) {
+      return [];
+    }
     const wert = summe(daten.tage, spalte.name);
     let zusatz: string | undefined;
     if (stelle === 0) {
@@ -271,14 +271,27 @@ function kennzahlenAus(block: ModulBlock, daten: KennzahlenDaten, zeitraum: Zeit
     } else if (spalte.davon !== undefined) {
       zusatz = `davon ${String(prozent(summe(daten.tage, spalte.davon.name), wert))} % ${spalte.davon.text}`;
     }
-    return { label: spalte.label, wert: wertText(wert, spalte.format), zusatz };
+    return [{ label: spalte.label, wert: wertText(wert, spalte.format), zusatz }];
   });
   const tage = tageDer(zeitraum.spanne).length;
   if (tage > 1) {
     const hoechster = Math.max(0, ...daten.tage.map((tag) => tag.summen[haupt.name] ?? 0));
     kennzahlen.push({ label: 'Je Tag', wert: wertText(gesamt / tage, haupt.format), zusatz: `höchster Tag ${wertText(hoechster, haupt.format)}` });
   }
-  return kennzahlen;
+  return [...kennzahlen, ...quotenAus(block, daten, zeitraum)];
+}
+
+/** Die Quoten (COPI-265) als Kacheln: Summe durch Summe über den Zeitraum, der Zusatz nennt die Vorperiode. */
+function quotenAus(block: ModulBlock, daten: KennzahlenDaten, zeitraum: Zeitraum): Kennzahl[] {
+  const summen = Object.fromEntries(kennzahlenSpalten(block).zahlen.map((name) => [name, summe(daten.tage, name)]));
+  return (block.quoten ?? []).map((quote): Kennzahl => {
+    const vorher = quoteText(daten.vergleichSummen === undefined ? null : quoteWert(quote, daten.vergleichSummen), quote.format);
+    return {
+      label: quote.label,
+      wert: quoteText(quoteWert(quote, summen), quote.format),
+      zusatz: vorher === QUOTE_OHNE_WERT ? undefined : `${zeitraum.vergleichText}: ${vorher}`,
+    };
+  });
 }
 
 /** Die ganze Seite `GET /module/:kennung` eines Kennzahlen-Moduls. */

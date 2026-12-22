@@ -60,6 +60,21 @@ describe('manifestAusBlock', () => {
     }
   });
 
+  it('nimmt ein Manifest mit Kennzahlen-Block samt Quoten und verborgener Spalte an', () => {
+    const block = basisBlock({
+      ansicht: 'kennzahlen',
+      spalten: [
+        { name: 'wert', label: 'Werbeausgaben', format: 'euro' },
+        { name: 'leads', label: 'Leads' },
+        { name: 'leads_kennung', label: 'Leads mit Kennung', verborgen: true },
+      ],
+      quoten: [{ name: 'kosten_lead', label: 'Kosten pro Lead', zaehler: 'wert', nenner: 'leads_kennung', format: 'euro' }],
+    });
+
+    expect(block.quoten).toHaveLength(1);
+    expect(manifestPruefen(manifestAusBlock(block))).toMatchObject({ ok: true });
+  });
+
   it('übernimmt die Stammdaten des Bestands', () => {
     const block = basisBlock();
     expect(manifestAusBlock(block)).toMatchObject({

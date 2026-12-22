@@ -68,10 +68,10 @@ describe('Modul-Block: ansicht kennzahlen', () => {
     expect(grund(mit({ spalten: [{ name: 'wert', label: 'Kosten', format }] }))).toContain('spalten.0.format: Eine Kennzahl ist „zahl" oder „euro".');
   });
 
-  it('lehnt mehr als vier Kennzahlen ab', () => {
-    const spalten = ['wert', 'a', 'b', 'c', 'd'].map((name) => ({ name, label: name }));
+  it('lehnt mehr als acht Spalten ab', () => {
+    const spalten = ['wert', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name) => ({ name, label: name, ...(name === 'wert' ? {} : { verborgen: true }) }));
 
-    expect(grund(mit({ spalten }))).toContain('höchstens 4 Kennzahlen');
+    expect(grund(mit({ spalten }))).toContain('höchstens 8 Spalten');
   });
 
   it('kennt keine Eingriffe und keine Darstellung', () => {

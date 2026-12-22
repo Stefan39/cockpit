@@ -1,0 +1,27 @@
+# Modul „Kundengewinnung" (COPI-265): der Modul-Block zur View `docs/beispiele/v_modul_kundengewinnung.sql`.
+# Ansichtstyp `kennzahlen` mit `quoten` (Kosten pro Lead, Kosten pro Auftrag, ROAS) und verborgenen Spalten, die nur
+# als Nenner dienen. Aufgeteilt nach Standort (gefiltert möglich) und Kanal.
+cockpit:
+  kennung: kundengewinnung
+  art: betrieb
+  menuename: "Kundengewinnung"
+  ansicht: kennzahlen
+  view: v_modul_kundengewinnung
+  spalten:
+    - { name: wert, label: "Werbeausgaben", format: euro }
+    - { name: leads, label: "Leads" }
+    - { name: termine, label: "Termine" }
+    - { name: angebote, label: "Angebote" }
+    - { name: auftraege, label: "Aufträge" }
+    - { name: umsatz, label: "Umsatz netto", format: euro }
+    - { name: leads_kennung, label: "Leads mit Kennung", verborgen: true }
+    - { name: auftraege_kennung, label: "Aufträge mit Kennung", verborgen: true }
+  quoten:
+    - { name: kosten_lead, label: "Kosten pro Lead", zaehler: wert, nenner: leads_kennung, format: euro }
+    - { name: kosten_auftrag, label: "Kosten pro Auftrag", zaehler: wert, nenner: auftraege_kennung, format: euro }
+    - { name: roas, label: "ROAS", zaehler: umsatz, nenner: wert, format: zahl }
+  aufteilungen:
+    - { name: bereich, label: "Je Standort", filter: true }
+    - { name: kanal, label: "Je Kanal" }
+  rollen: [betreuer]
+  eingriffe: []
