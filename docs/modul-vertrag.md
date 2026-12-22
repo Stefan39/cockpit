@@ -1,6 +1,6 @@
 # Modul-Vertrag des Cockpits — der `cockpit:`-Block
 
-Stand: COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
+Stand: COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
 Agent-Blueprints im Repo `agent-blueprints` (dort eigene PRs, Schema `schema/agent.schema.json`). Dieses Dokument
 soll genügen, um ein Fachmodul als Modulseite anzubinden, ohne in den Code des Cockpits zu sehen. Weicht der Code
 davon ab, ist das ein Fehler — im Code oder hier.
@@ -529,7 +529,9 @@ cockpit:
 
 | Feld | Regel | Bedeutung |
 | --- | --- | --- |
-| `spalten` | 1–4; die **erste heißt `wert`**; `format` `zahl` (Standard) oder `euro` | Die Kennzahlen: je Spalte die Summe über den Zeitraum. `wert` ist der Hauptwert — ihn zeigen Diagramm, Aufteilungen, Anteile und die Karte der Übersicht. Dazu kommt von selbst „Je Tag" (Tagesschnitt und höchster Tag des Hauptwerts). |
+| `spalten` | 1–8, davon höchstens 6 sichtbar; die **erste heißt `wert`**; `format` `zahl` (Standard) oder `euro` | Die Kennzahlen: je Spalte die Summe über den Zeitraum. `wert` ist der Hauptwert — ihn zeigen Diagramm, Aufteilungen, Anteile und die Karte der Übersicht. Dazu kommt von selbst „Je Tag" (Tagesschnitt und höchster Tag des Hauptwerts). |
+| `spalten[].verborgen` | optional; nur `true` (COPI-265) | Die Spalte wird gelesen, summiert und wie jede andere auf `numeric` geprüft, erscheint aber **nicht als Kachel** — sie dient nur als Rechengröße (etwa als Nenner einer Quote). Nicht an `wert`, nicht zusammen mit `davon`. |
+| `quoten` | optional, höchstens 6; je `name`, `label` (1–80 Zeichen), `zaehler`, `nenner`, `format` | Quoten (COPI-265), siehe „Quoten" unten. |
 | `spalten[].davon` | optional; `name` (Spalte) und `text` (1–60 Zeichen) | Ein Teil dieser Kennzahl, gezeigt als „davon 95 % aus dem Cache gelesen". |
 | `aufteilungen` | optional, höchstens 4; je `name` (Textspalte), `label` | Der Hauptwert je Wert der Spalte, größte zuerst, fünf Zeilen und „+ n weitere". Zeilen ohne Wert (`NULL`) heißen „nicht zugeordnet". |
 | `aufteilungen[].filter` | optional, bei **höchstens einer** Aufteilung | Jede Zeile verlinkt auf die Seite, gefiltert auf ihren Wert (`?filter=<wert>`, `-` für „ohne Wert"). Der Filter gilt für alle Flächen der Seite. |
@@ -539,7 +541,42 @@ cockpit:
 | `uebersicht` | optional; nur `titel` und `reihenfolge` | Eine Karte auf der Übersicht: der Hauptwert des laufenden Monats, der Vormonat, die letzten 30 Tage. `kurztext` und `verlauf` gibt es hier nicht. Hat die Hinweis-View Zeilen, ist die Karte gelb und nennt die erste. |
 | `eingriffe` | immer `[]` | Es gibt keine Zeile, an der man eingreifen könnte. |
 
-`darstellung` gibt es bei Kennzahlen nicht. Jede Spalte der View darf im Block nur einmal vorkommen.
+`darstellung` gibt es bei Kennzahlen nicht. Jede Spalte der View darf im Block nur einmal vorkommen. Die Grenze von
+4 Einträgen gilt weiter für `aufteilungen` und `anteile`.
+
+### Quoten und verborgene Spalten (COPI-265)
+
+Eine Quote teilt zwei Kennzahlen, etwa Kosten pro Lead. Das Beispiel
+[`docs/beispiele/kundengewinnung.cockpit.yaml`](beispiele/kundengewinnung.cockpit.yaml) (View:
+[`v_modul_kundengewinnung.sql`](beispiele/v_modul_kundengewinnung.sql)):
+
+```yaml
+  spalten:
+    - { name: wert, label: "Werbeausgaben", format: euro }
+    - { name: leads, label: "Leads" }
+    - { name: leads_kennung, label: "Leads mit Kennung", verborgen: true }
+  quoten:
+    - { name: kosten_lead, label: "Kosten pro Lead", zaehler: wert, nenner: leads_kennung, format: euro }
+```
+
+| Feld | Regel | Bedeutung |
+| --- | --- | --- |
+| `quoten[].name` | Bezeichner wie bei Spalten; eindeutig, gleicht keiner Spalte | Nur Kennung der Quote; sie ist **keine** Spalte der View. |
+| `quoten[].label` | 1–80 Zeichen | Beschriftung der Kachel. |
+| `quoten[].zaehler`, `nenner` | je eine Spalte aus `spalten`, auch eine verborgene; verschieden | Was durch was geteilt wird. Verstöße lehnt das Einspielen mit Feld und Grund ab. |
+| `quoten[].format` | Pflicht: `euro`, `zahl` oder `prozent` | `euro` wie die übrigen Beträge („42,10 €"); `zahl` mit höchstens einer Nachkommastelle („5,8"); `prozent` ist der Quotient mal 100, höchstens eine Nachkommastelle, mit „ %" („12,5 %"). |
+
+- **Gerechnet wird** die Summe des Zählers geteilt durch die Summe des Nenners über den ganzen Zeitraum, mit dem aktiven
+  Filter — nie die Summe oder das Mittel von Tagesquoten (100 € bei 1 Lead und 100 € bei 9 Leads ergeben 20 € pro
+  Lead, nicht 55,56 €). Ein Nenner von 0 oder ohne Wert ergibt „–"; ein leerer Zähler zählt als 0.
+- **Kacheln:** Jede Quote ist eine eigene Kachel nach den Spalten-Kacheln und „Je Tag", in deklarierter Reihenfolge. Der
+  Zusatz nennt die Quote der Vorperiode mit demselben Text wie beim Hauptwert („Vormonat bis zum selben Tag: 42,10 €"),
+  aus den Summen der Vorperiode und mit demselben Filter — auch auf der gefilterten Seite. Ergibt die Vorperiode „–",
+  entfällt der Zusatz.
+- **Nur Verweise:** Quoten verweisen auf Spalten und bringen keine neuen Spaltennamen; die Regel „jede Spalte der View
+  nur einmal" bleibt, die View braucht für Quoten nichts Neues.
+- **Verborgene Spalten** (`verborgen: true`) zählen zu den höchstens 8 Spalten, aber nicht zu den höchstens 6
+  sichtbaren. Bei anderen Ansichtstypen gibt es weder `quoten` noch `verborgen`.
 
 ### Die Kennzahlen-View
 
@@ -547,7 +584,7 @@ cockpit:
 | --- | --- | --- |
 | `tag` | `date` | Der Kalendertag der Zeile. Das Cockpit summiert je Tag und je Zeitraum. |
 | `wert` | `numeric` | Der Hauptwert. `NULL` zählt nicht mit (etwa Kosten ohne Preis). |
-| jede Spalte aus `spalten`, `davon`, `anteile` | `numeric` | Wird summiert. Ganze Zahlen in der View casten (`einsaetze::numeric`). |
+| jede Spalte aus `spalten` (auch verborgene), `davon`, `anteile` | `numeric` | Wird summiert. Ganze Zahlen in der View casten (`einsaetze::numeric`). |
 | jede Spalte aus `aufteilungen`, `darunter` | `text` | Wird gruppiert. |
 
 Die View darf beliebig fein sein (eine Zeile je Tag und Kombination der Aufteilungen) — das Cockpit bildet die Summen

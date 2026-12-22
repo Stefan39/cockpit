@@ -134,6 +134,8 @@ const SPALTE_SCHEMA = z.strictObject({
   format: z.enum(SPALTEN_FORMATE).optional(),
   // Nur bei Kennzahlen (COPI-98): ein Teil dieser Kennzahl, gezeigt als „davon 95 % <text>".
   davon: z.strictObject({ name: z.string().regex(BEZEICHNER), text: z.string().trim().min(1).max(60) }).optional(),
+  // Nur bei Kennzahlen (COPI-265): eine reine Rechengröße für Quoten, ohne eigene Kachel.
+  verborgen: z.literal(true).optional(),
   // Nur bei `langtext` (COPI-103): eine Spalte der View, die „gekürzt" meldet, und der Satz, den die Seite dann zeigt.
   gekuerzt: z.strictObject({ spalte: z.string().regex(BEZEICHNER), hinweis: z.string().trim().min(1).max(160) }).optional(),
   // Nur bei `langtext` (COPI-131): `einfach` zeigt Absätze, Überschriften, Listen, fett und kursiv — maskiert, nie ein Link.
@@ -313,8 +315,29 @@ export type Darstellung = (typeof DARSTELLUNGEN)[number];
 /** Ohne eigene Angabe gilt ein Block als `liste` — genau das bisherige Verhalten (vor COPI-82). */
 export const DARSTELLUNG_STANDARD: Darstellung = 'liste';
 
-/** Höchstens so viele Kennzahlen, Aufteilungen und Anteile trägt eine Kennzahlen-Seite (COPI-98). */
+/** Höchstens so viele Aufteilungen und Anteile trägt eine Kennzahlen-Seite (COPI-98). */
 const KENNZAHLEN_HOECHSTENS = 4;
+
+/** Höchstens so viele Spalten hat ein Kennzahlen-Block (COPI-265), davon höchstens `KENNZAHLEN_SICHTBAR` als Kachel. */
+const KENNZAHLEN_SPALTEN_HOECHSTENS = 8;
+const KENNZAHLEN_SICHTBAR = 6;
+
+/** Höchstens so viele Quoten trägt eine Kennzahlen-Seite (COPI-265). */
+const QUOTEN_HOECHSTENS = 6;
+
+/** Wie eine Quote gezeigt wird: als Betrag, als Zahl oder als Prozent (Quotient mal 100). */
+export const QUOTEN_FORMATE = ['euro', 'zahl', 'prozent'] as const;
+
+/** Eine Quote (COPI-265): Summe der Spalte `zaehler` geteilt durch Summe der Spalte `nenner`, etwa „Kosten pro Lead". */
+const QUOTE_SCHEMA = z.strictObject({
+  name: z.string().regex(BEZEICHNER),
+  label: z.string().trim().min(1).max(80),
+  zaehler: z.string().regex(BEZEICHNER),
+  nenner: z.string().regex(BEZEICHNER),
+  format: z.enum(QUOTEN_FORMATE),
+});
+
+export type ModulQuote = z.infer<typeof QUOTE_SCHEMA>;
 
 /**
  * Eine Aufteilung des Hauptwerts nach einer Textspalte (COPI-98), etwa „Je Projekt". Mit `filter: true` verlinkt jede
@@ -383,6 +406,7 @@ const MODUL_BLOCK_SCHEMA = z
     navigation: z.literal(NAVIGATION_HAUPT).optional(),
     aufteilungen: z.array(AUFTEILUNG_SCHEMA).max(KENNZAHLEN_HOECHSTENS).optional(),
     anteile: z.array(ANTEIL_SCHEMA).max(KENNZAHLEN_HOECHSTENS).optional(),
+    quoten: z.array(QUOTE_SCHEMA).max(QUOTEN_HOECHSTENS).optional(),
     hinweise: z.string().regex(VIEW_NAME).optional(),
     fach: FACH.optional(),
     agent: z.string().regex(AGENT_KENNUNG).optional(),
@@ -454,6 +478,7 @@ interface BlockFelder {
   readonly erfassen?: ModulErfassen | undefined;
   readonly aufteilungen?: readonly ModulAufteilung[] | undefined;
   readonly anteile?: readonly ModulAnteil[] | undefined;
+  readonly quoten?: readonly ModulQuote[] | undefined;
   readonly hinweise?: string | undefined;
 }
 
@@ -468,7 +493,7 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
   };
   if (block.ansicht !== ANSICHT_KENNZAHLEN) {
     const nurDort = `nur für den Ansichtstyp „${ANSICHT_KENNZAHLEN}" möglich.`;
-    for (const feld of ['aufteilungen', 'anteile', 'hinweise'] as const) {
+    for (const feld of ['aufteilungen', 'anteile', 'quoten', 'hinweise'] as const) {
       if (block[feld] !== undefined) {
         melden([feld], nurDort);
       }
@@ -477,16 +502,28 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
       if (spalte.davon !== undefined) {
         melden(['spalten', stelle, 'davon'], nurDort);
       }
+      if (spalte.verborgen !== undefined) {
+        melden(['spalten', stelle, 'verborgen'], nurDort);
+      }
     });
     return;
   }
   if (block.spalten[0]?.name !== 'wert') {
     melden(['spalten'], 'Die erste Kennzahl muss die Spalte „wert" sein (der Hauptwert).');
   }
-  if (block.spalten.length > KENNZAHLEN_HOECHSTENS) {
-    melden(['spalten'], `höchstens ${String(KENNZAHLEN_HOECHSTENS)} Kennzahlen.`);
+  if (block.spalten.length > KENNZAHLEN_SPALTEN_HOECHSTENS) {
+    melden(['spalten'], `höchstens ${String(KENNZAHLEN_SPALTEN_HOECHSTENS)} Spalten.`);
+  }
+  if (block.spalten.filter((spalte) => spalte.verborgen !== true).length > KENNZAHLEN_SICHTBAR) {
+    melden(['spalten'], `höchstens ${String(KENNZAHLEN_SICHTBAR)} sichtbare Spalten (die übrigen mit verborgen: true).`);
   }
   block.spalten.forEach((spalte, stelle) => {
+    if (spalte.verborgen === true && stelle === 0) {
+      melden(['spalten', stelle, 'verborgen'], 'Der Hauptwert „wert" kann nicht verborgen sein.');
+    }
+    if (spalte.verborgen === true && spalte.davon !== undefined) {
+      melden(['spalten', stelle, 'verborgen'], 'nicht zusammen mit davon möglich.');
+    }
     if (spalte.format !== undefined && !KENNZAHL_FORMATE.includes(spalte.format)) {
       melden(['spalten', stelle, 'format'], `Eine Kennzahl ist „${KENNZAHL_FORMATE.join('" oder „')}".`);
     }
@@ -510,6 +547,27 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
   if (doppelt !== undefined) {
     melden([], `Die Spalte „${doppelt}" ist mehrfach deklariert.`);
   }
+  quotenPruefen(block, melden);
+}
+
+/** Die Regeln der Quoten (COPI-265): Zähler und Nenner sind verschiedene Spalten, der Name der Quote ist neu. */
+function quotenPruefen(block: BlockFelder, melden: (pfad: (string | number)[], message: string) => void): void {
+  const spalten = block.spalten.map((spalte) => spalte.name);
+  const gesehen = new Set<string>();
+  (block.quoten ?? []).forEach((quote, stelle) => {
+    if (spalten.includes(quote.name) || gesehen.has(quote.name)) {
+      melden(['quoten', stelle, 'name'], `Der Name „${quote.name}" ist schon vergeben (Spalte oder andere Quote).`);
+    }
+    gesehen.add(quote.name);
+    for (const feld of ['zaehler', 'nenner'] as const) {
+      if (!spalten.includes(quote[feld])) {
+        melden(['quoten', stelle, feld], `Die Spalte „${quote[feld]}" ist nicht in spalten deklariert.`);
+      }
+    }
+    if (quote.zaehler === quote.nenner) {
+      melden(['quoten', stelle, 'nenner'], 'Zähler und Nenner müssen verschiedene Spalten sein.');
+    }
+  });
 }
 
 /**

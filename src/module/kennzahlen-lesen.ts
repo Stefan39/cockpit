@@ -54,6 +54,8 @@ export interface KennzahlenDaten {
   readonly tage: readonly TagesSummen[];
   /** Der Hauptwert im Vergleichszeitraum, mit demselben Filter; `null` ohne Daten. */
   readonly vergleich: number | null;
+  /** Die Summen aller numerischen Spalten im Vergleichszeitraum, mit demselben Filter (für die Quoten, COPI-265). */
+  readonly vergleichSummen?: Readonly<Record<string, number | null>>;
   /** Nur gefiltert: der Hauptwert im Zeitraum **ohne** Filter — für „45 % von allem". */
   readonly ungefiltert: number | null;
   readonly aufteilungen: readonly AufteilungDaten[];
@@ -83,6 +85,21 @@ async function summeLesen(client: pg.PoolClient, view: string, spanne: Spanne, f
   const wo = bedingung(spanne, filter);
   const ergebnis = await client.query<{ wert: unknown }>(`SELECT sum(wert)::float8 AS wert FROM cockpit.${view} WHERE ${wo.sql}`, wo.werte);
   return zahl(ergebnis.rows[0]?.wert);
+}
+
+/** Die Summen aller numerischen Spalten über die ganze Spanne in einer Abfrage; ohne Zeilen überall `null`. */
+async function summenLesen(
+  client: pg.PoolClient,
+  view: string,
+  zahlen: readonly string[],
+  spanne: Spanne,
+  filter: KennzahlenFilter | undefined,
+): Promise<Record<string, number | null>> {
+  const wo = bedingung(spanne, filter);
+  const summen = zahlen.map((name, nummer) => `sum(${escapeIdentifier(name)})::float8 AS s${String(nummer)}`).join(', ');
+  const ergebnis = await client.query<Record<string, unknown>>(`SELECT ${summen} FROM cockpit.${view} WHERE ${wo.sql}`, wo.werte);
+  const zeile = ergebnis.rows[0] ?? {};
+  return Object.fromEntries(zahlen.map((name, nummer) => [name, zahl(zeile[`s${String(nummer)}`])]));
 }
 
 async function tageLesen(
@@ -142,9 +159,12 @@ export async function kennzahlenLesen(
         });
       }
     }
+    const zahlen = kennzahlenSpalten(block).zahlen;
+    const vergleichSummen = await summenLesen(client, view, zahlen, vergleich, filter);
     return {
-      tage: await tageLesen(client, view, kennzahlenSpalten(block).zahlen, spanne, filter),
-      vergleich: await summeLesen(client, view, vergleich, filter),
+      tage: await tageLesen(client, view, zahlen, spanne, filter),
+      vergleich: vergleichSummen.wert ?? null,
+      vergleichSummen,
       ungefiltert: filter === undefined ? null : await summeLesen(client, view, spanne, undefined),
       aufteilungen,
     };
