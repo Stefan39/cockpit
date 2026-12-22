@@ -20,6 +20,9 @@ const { escapeIdentifier } = pg;
 /** So viele Gruppen liest eine Aufteilung höchstens; gezeigt werden die größten, der Rest als „weitere". */
 const GRUPPEN_HOECHSTENS = 200;
 
+/** So viele Zeilen liest die Vergleichstabelle einer Aufteilung höchstens (COPI-272); die übrigen Werte zählt sie nur. */
+export const TABELLE_ZEILEN = 20;
+
 /** So viele Warnzeilen zeigt eine Seite höchstens. */
 const HINWEISE_HOECHSTENS = 5;
 
@@ -41,6 +44,20 @@ export interface Gruppe {
   readonly wert: number;
 }
 
+/** Eine Zeile der Vergleichstabelle: die Summen aller Spalten des Blocks für einen Wert der Aufteilung. */
+export interface TabellenZeile {
+  /** Der Wert der Textspalte; `null` für Zeilen ohne Wert („nicht zugeordnet"). */
+  readonly schluessel: string | null;
+  readonly summen: Readonly<Record<string, number | null>>;
+}
+
+export interface TabellenDaten {
+  /** Die größten Werte, höchstens `TABELLE_ZEILEN`. */
+  readonly zeilen: readonly TabellenZeile[];
+  /** Wie viele Werte es über die gelesenen Zeilen hinaus noch gibt. */
+  readonly weitere: number;
+}
+
 export interface AufteilungDaten {
   /** Die gelesene Spalte — die der Aufteilung oder, gefiltert, ihr `darunter`. */
   readonly spalte: string;
@@ -48,6 +65,8 @@ export interface AufteilungDaten {
   /** Ob die Zeilen auf die gefilterte Seite verlinken (`filter: true`, solange nicht schon gefiltert ist). */
   readonly verlinkt: boolean;
   readonly gruppen: readonly Gruppe[];
+  /** Nur bei `tabelle: true` und ungefilterter Seite: die Vergleichstabelle statt der Gruppen. */
+  readonly tabelle?: TabellenDaten;
 }
 
 export interface KennzahlenDaten {
@@ -133,6 +152,36 @@ async function gruppenLesen(client: pg.PoolClient, view: string, spalte: string,
 }
 
 /**
+ * Die Vergleichstabelle (COPI-272): je Wert der Textspalte die Summen aller Spalten des Blocks, auch der verborgenen
+ * (die Quoten brauchen sie). Sortiert nach dem Hauptwert, größter zuerst, dann nach Name; höchstens `TABELLE_ZEILEN`
+ * Zeilen, die Zahl aller Werte kommt aus derselben Abfrage.
+ */
+async function tabelleLesen(
+  client: pg.PoolClient,
+  view: string,
+  spalte: string,
+  zahlen: readonly string[],
+  spanne: Spanne,
+  filter: KennzahlenFilter | undefined,
+): Promise<TabellenDaten> {
+  const wo = bedingung(spanne, filter);
+  const name = escapeIdentifier(spalte);
+  const summen = zahlen.map((zahlName, nummer) => `sum(${escapeIdentifier(zahlName)})::float8 AS s${String(nummer)}`).join(', ');
+  const ergebnis = await client.query<Record<string, unknown>>(
+    `SELECT ${name} AS schluessel, ${summen}, count(*) OVER () AS anzahl FROM cockpit.${view} WHERE ${wo.sql}
+      GROUP BY ${name} ORDER BY coalesce(sum(wert), 0) DESC, 1 NULLS LAST LIMIT ${String(TABELLE_ZEILEN)}`,
+    wo.werte,
+  );
+  const zeilen = ergebnis.rows.map(
+    (zeile): TabellenZeile => ({
+      schluessel: typeof zeile.schluessel === 'string' ? zeile.schluessel : null,
+      summen: Object.fromEntries(zahlen.map((zahlName, nummer) => [zahlName, zahl(zeile[`s${String(nummer)}`])])),
+    }),
+  );
+  return { zeilen, weitere: Math.max(0, Number(ergebnis.rows[0]?.anzahl ?? 0) - zeilen.length) };
+}
+
+/**
  * Alles, was die Kennzahlen-Seite zeigt, in einer Katalogprüfung und einer Transaktion. Gefiltert tritt bei der
  * gefilterten Aufteilung ihr `darunter` an die Stelle (ohne `darunter` entfällt sie: sie hätte nur noch eine Zeile).
  */
@@ -147,15 +196,19 @@ export async function kennzahlenLesen(
   const { spanne, vergleich, filter } = auswahl;
   return modulLesen(pool, kennung, () => kennzahlenViewPruefen(pool, block), log, 'Kennzahlen konnten nicht gelesen werden', async (client) => {
     const aufteilungen: AufteilungDaten[] = [];
+    const spaltenZahlen = block.spalten.map((spalte) => spalte.name);
     for (const aufteilung of block.aufteilungen ?? []) {
       const gefiltert = filter !== undefined && aufteilung.filter === true;
       const gelesen = gefiltert ? aufteilung.darunter : aufteilung;
       if (gelesen !== undefined) {
+        // Die Tabelle ersetzt die Balkenliste nur auf der ungefilterten Seite (COPI-272).
+        const alsTabelle = aufteilung.tabelle === true && !gefiltert;
         aufteilungen.push({
           spalte: gelesen.name,
           label: gelesen.label,
           verlinkt: aufteilung.filter === true && !gefiltert,
-          gruppen: await gruppenLesen(client, view, gelesen.name, spanne, filter),
+          gruppen: alsTabelle ? [] : await gruppenLesen(client, view, gelesen.name, spanne, filter),
+          ...(alsTabelle ? { tabelle: await tabelleLesen(client, view, gelesen.name, spaltenZahlen, spanne, filter) } : {}),
         });
       }
     }

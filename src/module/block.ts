@@ -346,12 +346,14 @@ export type ModulQuote = z.infer<typeof QUOTE_SCHEMA>;
 /**
  * Eine Aufteilung des Hauptwerts nach einer Textspalte (COPI-98), etwa „Je Projekt". Mit `filter: true` verlinkt jede
  * Zeile auf die Seite, gefiltert auf ihren Wert; `darunter` nennt dann die Spalte, die gefiltert an ihre Stelle tritt
- * („Je Ticket").
+ * („Je Ticket"). Mit `tabelle: true` (COPI-272, nur zusammen mit `filter: true`) zeigt die Aufteilung statt der Balkenliste
+ * eine Vergleichstabelle: eine Zeile je Wert mit allen sichtbaren Spalten und allen Quoten.
  */
 const AUFTEILUNG_SCHEMA = z.strictObject({
   name: z.string().regex(BEZEICHNER),
   label: z.string().trim().min(1).max(40),
   filter: z.boolean().optional(),
+  tabelle: z.boolean().optional(),
   darunter: z.strictObject({ name: z.string().regex(BEZEICHNER), label: z.string().trim().min(1).max(40) }).optional(),
 });
 
@@ -544,6 +546,9 @@ function kennzahlenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
   aufteilungen.forEach((aufteilung, stelle) => {
     if (aufteilung.darunter !== undefined && aufteilung.filter !== true) {
       melden(['aufteilungen', stelle, 'darunter'], 'nur zusammen mit filter: true.');
+    }
+    if (aufteilung.tabelle === true && aufteilung.filter !== true) {
+      melden(['aufteilungen', stelle, 'tabelle'], 'nur zusammen mit filter: true.');
     }
   });
   // Jede Spalte der View hat genau eine Aufgabe; zwei Felder mit demselben Namen wären ein Tippfehler.

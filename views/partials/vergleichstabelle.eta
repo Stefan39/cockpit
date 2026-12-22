@@ -1,0 +1,39 @@
+<%/*
+  Die Vergleichstabelle einer Aufteilung mit `tabelle: true` (COPI-272): eine Zeile je Wert, jede sichtbare Spalte und
+  jede Quote eine Spalte, zuletzt „Alle" aus den Gesamtsummen des Zeitraums. Angaben: `tabelle` (aus `tabelleAus`),
+  `label` (Name der Aufteilung, Kopf der ersten Spalte).
+
+  Barrierefrei: `caption`, `th scope="col"` und `th scope="row"`, Zahlen rechtsbündig. Der Rahmen scrollt waagerecht,
+  die Seite nicht. Moduldaten stammen aus einer Fach-View: alles wird escaped, kein `style`, kein Skript.
+*/%>
+<% const t = it.tabelle; %>
+<% if (t.zeilen.length === 0) { %>
+<p class="aufteilung-hinweis">Keine Werte.</p>
+<% } else { %>
+<div class="vergleich-rahmen">
+  <table class="vergleich">
+    <caption><%= t.caption %></caption>
+    <thead>
+      <tr>
+        <th scope="col"><%= it.label %></th>
+        <% for (const kopf of t.spalten) { %><th scope="col"><%= kopf %></th><% } %>
+      </tr>
+    </thead>
+    <tbody>
+      <% for (const zeile of t.zeilen) { %>
+      <tr>
+        <th scope="row"><a href="<%= zeile.href %>"<% if (zeile.leer) { %> class="aufteilung-name-leer"<% } %>><%= zeile.name %></a></th>
+        <% for (const zelle of zeile.zellen) { %><td><%= zelle %></td><% } %>
+      </tr>
+      <% } %>
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">Alle</th>
+        <% for (const zelle of t.gesamt) { %><td><%= zelle %></td><% } %>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+<% if (t.weitere) { %><p class="aufteilung-hinweis"><%= t.weitere %></p><% } %>
+<% } %>
