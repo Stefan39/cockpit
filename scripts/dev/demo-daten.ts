@@ -2,7 +2,8 @@
  * `./dev demo` (COPI-80): füllt die lokale Dev-Datenbank mit realistischen Demodaten — sechs Wachen
  * mit einem 7-Tage-Befund-Verlauf (`demo-wachen.ts`), dem Beispiel-Modul „Server & Dienste"
  * (COPI-78, `docs/beispiele/`), dem Demo-Modul „Anfragen" mit Übernahme (COPI-85, `demo-anfragen.ts`) und dem Modul
- * „KI-Verbrauch" mit 35 Tagen Verbrauch (COPI-98, `demo-ki-verbrauch.ts`) und den neutralen Demo-Modulen „Eingang" mit vier
+ * „KI-Verbrauch" mit 35 Tagen Verbrauch (COPI-98, `demo-ki-verbrauch.ts`), dem Beispiel-Modul „Kundengewinnung" (COPI-272,
+ * `demo-kundengewinnung.ts`) und den neutralen Demo-Modulen „Eingang" mit vier
  * Nachrichten (COPI-88, `demo-eingang.ts`) und „Auswahl" (COPI-91, `demo-auswahl.ts`) sowie den Demodaten der Oberfläche (COPI-259, `demo-oberflaeche.ts`: Navigationsgruppen,
  * Rollen-Dashboards, ein geteiltes Dashboard).
  * Danach zeigt `./dev vorschau` dieselben Daten wie auf dem Pilotserver, in jeder Rolle, ohne Anmeldung.
@@ -33,6 +34,7 @@ import { auswahlEinspielen } from './demo-auswahl.js';
 import { anfragenEinspielen } from './demo-anfragen.js';
 import { fachMigrationenEinspielen } from './fach-migrationen.js';
 import { kiVerbrauchEinspielen } from './demo-ki-verbrauch.js';
+import { kundengewinnungEinspielen } from './demo-kundengewinnung.js';
 import { eingangEinspielen } from './demo-eingang.js';
 import { DEMO_PRAEFIX, wachenDefinitionen } from './demo-wachen.js';
 import { demoOberflaecheAbraeumen, demoOberflaecheEinspielen } from './demo-oberflaeche.js';
@@ -184,6 +186,7 @@ export async function demoDatenEinspielen(pool: pg.Pool, jetzt: Date, ausgabe: A
   await modulEinspielenAusVorlage(pool, ausgabe);
   ausgabe(await anfragenEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await kiVerbrauchEinspielen(pool, jetzt, AKTEUR));
+  ausgabe(await kundengewinnungEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await eingangEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await auswahlEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await agentenEinspielen(pool, jetzt));
