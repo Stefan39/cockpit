@@ -56,9 +56,11 @@
   <% if (s.aufteilungen.length > 0) { %>
   <div class="aufteilungen">
     <% s.aufteilungen.forEach((aufteilung, nummer) => { %>
-    <section class="kennzahl-block" aria-labelledby="aufteilung-<%= nummer %>">
+    <section class="kennzahl-block<% if (aufteilung.tabelle) { %> aufteilung-breit<% } %>" aria-labelledby="aufteilung-<%= nummer %>">
       <h2 id="aufteilung-<%= nummer %>"><%= aufteilung.label %></h2>
-      <% if (aufteilung.zeilen.length === 0) { %>
+      <% if (aufteilung.tabelle) { %>
+      <%~ include('partials/vergleichstabelle', { tabelle: aufteilung.tabelle, label: aufteilung.label }) %>
+      <% } else if (aufteilung.zeilen.length === 0) { %>
       <p class="aufteilung-hinweis">Keine Werte.</p>
       <% } else { %>
       <ul class="aufteilung">

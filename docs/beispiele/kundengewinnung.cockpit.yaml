@@ -1,6 +1,6 @@
 # Modul „Kundengewinnung" (COPI-265): der Modul-Block zur View `docs/beispiele/v_modul_kundengewinnung.sql`.
 # Ansichtstyp `kennzahlen` mit `quoten` (Kosten pro Lead, Kosten pro Auftrag, ROAS) und verborgenen Spalten, die nur
-# als Nenner dienen. Aufgeteilt nach Standort (gefiltert möglich) und Kanal.
+# als Nenner dienen. Aufgeteilt nach Standort (gefiltert möglich, als Vergleichstabelle, COPI-272) und Kanal.
 cockpit:
   kennung: kundengewinnung
   art: betrieb
@@ -21,7 +21,7 @@ cockpit:
     - { name: kosten_auftrag, label: "Kosten pro Auftrag", zaehler: wert, nenner: auftraege_kennung, format: euro }
     - { name: roas, label: "ROAS", zaehler: umsatz, nenner: wert, format: zahl }
   aufteilungen:
-    - { name: bereich, label: "Je Standort", filter: true }
+    - { name: bereich, label: "Je Standort", filter: true, tabelle: true }
     - { name: kanal, label: "Je Kanal" }
   rollen: [betreuer]
   eingriffe: []

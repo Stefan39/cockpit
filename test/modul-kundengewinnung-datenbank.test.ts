@@ -110,12 +110,93 @@ describe.skipIf(!datenbankUrl)('Modul „Kundengewinnung": Quoten und verborgene
       expect(text).toContain('ROAS 5 Zeitraum davor: 10');
     });
 
+    // Handrechnung der Vergleichstabelle, 7 Tage: Nord 200 € Ausgaben, 12 Leads, 3 Termine, 2 Angebote, 1 Auftrag, 1.000 € Umsatz,
+    // 10 Leads und 1 Auftrag mit Kennung; Süd 60 €, 5, 1, 1, 1, 500 €, 3 und 1; Alle ist die Summe über den Zeitraum.
+    it('zeigt die Vergleichstabelle je Standort mit Quoten je Zeile und „Alle" als letzter Zeile', async () => {
+      const { text, html, status } = await seite('/module/kundengewinnung?zeitraum=7');
+
+      expect(status).toBe(200);
+      expect(html).toContain('<caption>');
+      expect(html).toContain('<th scope="col">');
+      expect(html).toContain('<th scope="row">');
+      expect(html).toContain('<tfoot>');
+      expect(html).toContain('href="/module/kundengewinnung?zeitraum=7&amp;filter=N');
+      const nord = text.indexOf('Nord 200,00 € 12 3 2 1 1.000,00 € 20,00 € 200,00 € 5 ');
+      const sued = text.indexOf('Süd 60,00 € 5 1 1 1 500,00 € 20,00 € 60,00 € 8,3 ');
+      const alle = text.indexOf('Alle 260,00 € 17 4 3 2 1.500,00 € 20,00 € 130,00 € 5,8 ');
+      expect(nord).toBeGreaterThan(-1);
+      expect(sued).toBeGreaterThan(nord);
+      expect(alle).toBeGreaterThan(sued);
+      // Die Balkenliste des Standorts entfällt, die des Kanals bleibt.
+      expect(html).not.toContain('href="/module/kundengewinnung?zeitraum=7&amp;filter=Nord" class="aufteilung-name"');
+      expect(html).toContain('Je Kanal');
+    });
+
+    it('zeigt gefiltert keine Tabelle, und ohne darunter keine Fläche für den Standort', async () => {
+      const { html, text } = await seite('/module/kundengewinnung?zeitraum=7&filter=Nord');
+
+      expect(html).not.toContain('<table');
+      expect(html).not.toContain('<tfoot');
+      expect(text).not.toContain('Je Standort');
+      expect(text).toContain('Je Kanal');
+    });
+
+    it('zeigt ohne tabelle die Balkenliste wie bisher', async () => {
+      await modulEinspielen(pool, { rohtext: BLOCK_YAML.replace(', tabelle: true', ''), akteur: 'konsole' });
+      const { html, text } = await seite('/module/kundengewinnung?zeitraum=7');
+
+      expect(html).not.toContain('<table');
+      expect(html).toContain('aufteilung-zeile');
+      expect(text).toContain('Je Standort');
+    });
+
     it('zeigt „–" bei Nenner 0, die Vorperiode (gestern) bleibt als Zusatz', async () => {
       const { text } = await seite('/module/kundengewinnung?zeitraum=heute');
 
       // Heute: 100 € bei 1 Lead mit Kennung und 0 Aufträgen; gestern: 100 € bei 9 Leads und 1 Auftrag.
       expect(text).toContain('Kosten pro Lead 100,00 € Gestern: 11,11 €');
       expect(text).toContain('Kosten pro Auftrag – Gestern: 100,00 €');
+    });
+  });
+
+  describe('Vergleichstabelle mit eigenen Daten', () => {
+    /** Ersetzt die Beispiel-View durch eine mit denselben Spalten und den Zeilen aus `auswahl`. */
+    async function viewMit(auswahl: string): Promise<void> {
+      await pool.query(DROP_VIEW);
+      await pool.query(`CREATE VIEW cockpit.v_modul_kundengewinnung AS ${auswahl}`);
+      await modulEinspielen(pool, { rohtext: BLOCK_YAML, akteur: 'konsole' });
+    }
+
+    const SPALTEN = `t.wert::numeric AS wert, t.leads::numeric AS leads, 0::numeric AS termine, 0::numeric AS angebote, t.auftraege::numeric AS auftraege,
+      t.umsatz::numeric AS umsatz, t.leads_kennung::numeric AS leads_kennung, t.auftraege_kennung::numeric AS auftraege_kennung, t.bereich::text AS bereich, 'Suche'::text AS kanal`;
+
+    // Handrechnung, heute: Nord = (100 € + 50 €) bei 4 + 1 = 5 Leads mit Kennung und 0 Aufträgen mit Kennung, 300 € Umsatz;
+    // ohne Wert: 40 € bei 2 Leads und 1 Auftrag mit Kennung, 80 € Umsatz; Alle: 190 € bei 7 Leads, 1 Auftrag, 380 €.
+    it('rechnet je Zeile aus Summen: Nenner 0 ergibt „–", ohne Wert heißt „nicht zugeordnet"', async () => {
+      await viewMit(`SELECT '2026-09-30'::date AS tag, ${SPALTEN} FROM (VALUES
+        (100, 5, 0, 300, 4, 0, 'Nord'), (50, 0, 0, 0, 1, 0, 'Nord'), (40, 2, 1, 80, 2, 1, NULL)
+      ) AS t (wert, leads, auftraege, umsatz, leads_kennung, auftraege_kennung, bereich)`);
+      const { text } = await seite('/module/kundengewinnung?zeitraum=heute');
+
+      expect(text).toContain('Nord 150,00 € 5 0 0 0 300,00 € 30,00 € – 2 ');
+      expect(text).toContain('nicht zugeordnet 40,00 € 2 0 0 1 80,00 € 20,00 € 40,00 € 2 ');
+      expect(text).toContain('Alle 190,00 € 7 0 0 1 380,00 € 27,14 € 190,00 € 2 ');
+    });
+
+    // 25 Standorte mit 99 € bis 75 € und ein Wert ohne Standort mit 10 €: zusammen 26 Werte und 2.185 €.
+    it('zeigt höchstens 20 Zeilen, „+ n weitere" und „Alle" über alle Werte', async () => {
+      await viewMit(`SELECT '2026-09-30'::date AS tag, (100 - g)::numeric AS wert, 1::numeric AS leads, 0::numeric AS termine, 0::numeric AS angebote,
+        0::numeric AS auftraege, 0::numeric AS umsatz, 1::numeric AS leads_kennung, 0::numeric AS auftraege_kennung,
+        ('S' || lpad(g::text, 2, '0'))::text AS bereich, 'Suche'::text AS kanal FROM generate_series(1, 25) AS g
+        UNION ALL SELECT '2026-09-30'::date, 10, 0, 0, 0, 0, 0, 0, 0, NULL::text, 'Suche'::text`);
+      const { html, text } = await seite('/module/kundengewinnung?zeitraum=heute');
+
+      expect(html.match(/<th scope="row"><a /g)).toHaveLength(20);
+      expect(text).toContain('S01 99,00 €');
+      expect(text).toContain('S20 80,00 €');
+      expect(text).not.toContain('S21');
+      expect(text).toContain('+ 6 weitere');
+      expect(text).toContain('Alle 2.185,00 € 25 ');
     });
   });
 });
