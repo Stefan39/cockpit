@@ -377,6 +377,41 @@ describe.skipIf(!datenbankUrl)('POST /intern/verbrauch (echte Datenbank)', () =>
       ]);
     });
 
+    it('rechnet Opus 5.6, Sonnet 5.6 und Fable 5.2 zum Listenpreis, gültig ab 01.12.2026 (COPI-270)', async () => {
+      const dezember = { ...KNAPP, zeitpunkt: '2026-12-21T20:49:47Z', quelle: 'claude-code' };
+      const jeArt = {
+        ...dezember,
+        tokens_ausgabe: 1_000_000,
+        tokens_cache_schreiben_5m: 1_000_000,
+        tokens_cache_schreiben_1h: 1_000_000,
+        tokens_cache_lesen: 1_000_000,
+      };
+      const antwort = await melden({
+        eintraege: [
+          {
+            ...dezember,
+            schluessel: 'cc:kontrolle',
+            modell: 'claude-opus-5-6',
+            tokens_eingabe: 2,
+            tokens_ausgabe: 789,
+            tokens_cache_schreiben_1h: 61_453,
+            tokens_cache_lesen: 41_605,
+          },
+          { ...jeArt, schluessel: 'cc:fable', modell: 'claude-fable-5-2' },
+          { ...jeArt, schluessel: 'cc:opus', modell: 'claude-opus-5-6' },
+          { ...jeArt, schluessel: 'cc:sonnet', modell: 'claude-sonnet-5-6' },
+        ],
+      });
+
+      expect(antwort.json).toMatchObject({ eintraege: 4, ohne_preis: 0 });
+      expect((await zeilen()).map((zeile) => [zeile.schluessel, zeile.kosten, zeile.waehrung]).sort()).toEqual([
+        ['cc:fable', '74.200000', 'USD'],
+        ['cc:kontrolle', '0.515733', 'USD'],
+        ['cc:opus', '37.200000', 'USD'],
+        ['cc:sonnet', '18.600000', 'USD'],
+      ]);
+    });
+
     it('rechnet Haiku 5.5 über 100K Prompt mit der oberen Staffel (COPI-223)', async () => {
       const haiku = { ...KNAPP, zeitpunkt: '2026-10-08T14:00:00Z', modell: 'claude-haiku-5-5' };
       await melden({
@@ -562,6 +597,8 @@ describe.skipIf(!datenbankUrl)('POST /intern/verbrauch (echte Datenbank)', () =>
         'BAAI/bge-m3',
         'claude-fable-5',
         'claude-fable-5-1',
+        // Nachgetragen mit COPI-270 (Migration 0079), ebenso Opus 5.6 und Sonnet 5.6.
+        'claude-fable-5-2',
         'claude-haiku-4-5',
         // Nachgetragen mit COPI-129 (Migration 0047): nur die Staffel bis 100K Prompt.
         'claude-haiku-5-5',
@@ -569,10 +606,12 @@ describe.skipIf(!datenbankUrl)('POST /intern/verbrauch (echte Datenbank)', () =>
         'claude-haiku-5-5',
         'claude-opus-5',
         'claude-opus-5-5',
+        'claude-opus-5-6',
         // Nachgetragen mit COPI-209 (Migration 0053): keine Staffel.
         'claude-sonnet-4-6',
         'claude-sonnet-5',
         'claude-sonnet-5-5',
+        'claude-sonnet-5-6',
         // Nachgetragen mit COPI-120 (Migration 0046): Bild-Ausgabe als eigenes Modell `:bild`.
         'gemini-2.5-flash-image',
         'gemini-2.5-flash-image:bild',
