@@ -92,7 +92,7 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
 
     expect(zahlen.every((zahl) => zahl > 0)).toBe(true);
     const module = await pool.query<{ kennung: string }>('SELECT kennung FROM cockpit.modul WHERE aktiv ORDER BY kennung');
-    expect(module.rows.map((zeile) => zeile.kennung)).toEqual(expect.arrayContaining(['auswahl', 'eingang', 'ki-verbrauch', 'server-zustand']));
+    expect(module.rows.map((zeile) => zeile.kennung)).toEqual(expect.arrayContaining(['auswahl', 'eingang', 'ki-verbrauch', 'kundengewinnung', 'server-zustand']));
     expect(meldungen.at(-1)).toMatch(/^Demodaten angelegt: \d+ Wachen, \d+ Befunde\.$/);
   });
 

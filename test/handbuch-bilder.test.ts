@@ -41,8 +41,15 @@ describe('Handbuch-Bilder', () => {
     expect(AUFNAHMEN.find((aufnahme) => aufnahme.datei === 'navigation-schublade-offen.png')).toMatchObject({ geraet: 'mobil', vorher: 'schublade-offen' });
   });
 
-  it('kennt zwei Gerätegrößen', () => {
-    expect(GERAETE).toEqual({ desktop: { width: 1440, height: 900 }, mobil: { width: 390, height: 844 } });
+  it('kennt drei Gerätegrößen', () => {
+    expect(GERAETE).toEqual({ desktop: { width: 1440, height: 900 }, 'desktop-hoch': { width: 1440, height: 1424 }, mobil: { width: 390, height: 844 } });
+  });
+
+  it('nennt zu jedem Platzhalter im Pfad, was dort eingesetzt wird', () => {
+    for (const aufnahme of AUFNAHMEN) {
+      expect(aufnahme.pfad.includes(':kennung'), aufnahme.datei).toBe(aufnahme.modul !== undefined);
+      expect(aufnahme.pfad.includes(':id'), aufnahme.datei).toBe(aufnahme.dashboardTitel !== undefined);
+    }
   });
 
   it('weicht auf einen anderen Browser nur aus, wenn HANDBUCH_BROWSER_PFAD ihn nennt (Punkt 85)', () => {
