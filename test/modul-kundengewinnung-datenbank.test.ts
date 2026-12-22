@@ -110,6 +110,23 @@ describe.skipIf(!datenbankUrl)('Modul „Kundengewinnung": Quoten und verborgene
       expect(text).toContain('ROAS 5 Zeitraum davor: 10');
     });
 
+    // Trichter, 7 Tage: Leads 17, Termine 4, Angebote 3, Aufträge 2; Nord allein: 12, 3, 2, 1 (Süd: 5, 1, 1, 1).
+    it('zeigt den Trichter nach den Kacheln und vor dem Diagramm, gerechnet über alle Standorte', async () => {
+      const { text, html } = await seite('/module/kundengewinnung?zeitraum=7');
+
+      expect(text).toContain('Trichter Leads 17 Termine 4 23,5 % von Leads Angebote 3 75 % von Termine Aufträge 2 66,7 % von Angebote');
+      expect(html.indexOf('ROAS')).toBeLessThan(html.indexOf('kennzahlen-trichter'));
+      expect(html.indexOf('kennzahlen-trichter')).toBeLessThan(html.indexOf('kennzahlen-verlauf'));
+    });
+
+    it('wirkt mit dem Filter über die Datenbank: andere Stufen und Quoten als ungefiltert', async () => {
+      const nord = await seite('/module/kundengewinnung?zeitraum=7&filter=Nord');
+      const sued = await seite('/module/kundengewinnung?zeitraum=7&filter=S%C3%BCd');
+
+      expect(nord.text).toContain('Trichter Leads 12 Termine 3 25 % von Leads Angebote 2 66,7 % von Termine Aufträge 1 50 % von Angebote');
+      expect(sued.text).toContain('Trichter Leads 5 Termine 1 20 % von Leads Angebote 1 100 % von Termine Aufträge 1 100 % von Angebote');
+    });
+
     it('zeigt „–" bei Nenner 0, die Vorperiode (gestern) bleibt als Zusatz', async () => {
       const { text } = await seite('/module/kundengewinnung?zeitraum=heute');
 
