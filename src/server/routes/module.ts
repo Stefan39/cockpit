@@ -411,7 +411,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       freigabe: freigabeAnsicht(handelnd, modul, id, entwurf?.ok === true ? entwurf.wert : undefined, freigaben, sperren.has(id), query),
       entscheidung: zeile ? entscheidung.ansicht(entscheidend, modul, id, geltende.get(id), entscheidungEntwurf?.ok === true ? entscheidungEntwurf.wert : undefined, query.hinweis, eingabe) : undefined,
       verlauf: entscheidung.verlauf(verlauf),
-      anhaenge: anhaenge?.ok === true ? anhaenge.wert.map((anhang) => anhangZeileAnsicht(anhang, anhangPfad(modul.kennung, id, anhang.id))) : [],
+      anhaenge: anhaenge?.ok === true ? anhaenge.wert.map((anhang) => anhangZeileAnsicht(anhang, adresseMitFilter(anhangPfad(modul.kennung, id, anhang.id), listenFilter))) : [],
       // Bildvorschau (COPI-124): nur mit `bildvorschau: true` und nur erkannte Bilder (PNG, JPEG, WebP).
       bilder:
         anhaenge?.ok === true && modul.block.bildvorschau === true

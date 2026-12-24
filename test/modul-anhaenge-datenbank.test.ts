@@ -208,6 +208,48 @@ describe.skipIf(!datenbankUrl)('Anhänge einer Modulzeile (echte Datenbank)', ()
     });
   });
 
+  describe('der Listenfilter (COPI-260)', () => {
+    const FILTER = 'f_kunde=Peters';
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+      const rohtext = BLOCK_YAML.replace(/^( *)ansicht: liste-detail$/m, '$&\n$1filter: [kunde]');
+      const eingespielt = await modulEinspielen(pool, { rohtext, akteur: 'konsole' });
+      if (!eingespielt.ok) {
+        throw new Error(eingespielt.grund);
+      }
+      await betreuerDarf(pool, 'eingang');
+    });
+
+    it('bleibt vom Anhang-Link über die Warnseite bis zum Zurück erhalten, ohne fremde Parameter', async () => {
+      const link = `${warnseite('Anforderungen.pdf')}?${FILTER}`;
+      expect((await seite(`${detail()}?${FILTER}&f_titel=x`)).html).toContain(`<a class="anhang anhang-normal" href="${link}">`);
+
+      const { html } = await seite(`${link}&f_titel=x`);
+
+      expect(html).toContain(`<form method="post" action="${link}" class="warn-form">`);
+      expect(html).toContain(`href="${detail()}?${FILTER}" class="knopf knopf-sekundaer">Abbrechen</a>`);
+      expect(html).not.toContain('f_titel');
+    });
+
+    it('bleibt beim „Zurück zum Vorgang" einer gesperrten Datei erhalten', async () => {
+      const { html } = await seite(`${warnseite('setup.exe')}?${FILTER}`);
+
+      expect(html).toContain(`href="${detail()}?${FILTER}" class="knopf knopf-sekundaer">Zurück zum Vorgang</a>`);
+    });
+
+    it('bleibt im Fehler-Redirect eines abgewiesenen Downloads erhalten', async () => {
+      const antwort = await app.inject({
+        method: 'POST',
+        url: `${warnseite('Anforderungen.pdf')}?${FILTER}`,
+        headers: { ...FORMULAR_KOPF, ...HERKUNFT },
+        payload: formular({ sha256: '0'.repeat(64) }),
+      });
+
+      expect(antwort.headers.location).toBe(`${warnseite('Anforderungen.pdf')}?hinweis=abgelaufen&${FILTER}`);
+    });
+  });
+
   describe('die Warnseite', () => {
     it('bietet eine normale Datei mit einfacher Bestätigung an, mit SHA-256', async () => {
       const { status, html } = await seite(warnseite('Anforderungen.pdf'));
