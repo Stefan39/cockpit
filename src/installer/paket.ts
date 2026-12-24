@@ -68,11 +68,18 @@ export interface Paket {
   readonly inhaltSumme: string;
   /** Nur was der Installer braucht: das Manifest und alle `*.sql`, als Text, Pfade ab der Wurzel des Repos. */
   readonly dateien: ReadonlyMap<string, string>;
+  /** Alle Dateien des Pakets, auch die ohne Text in `dateien`. */
+  readonly pfade: readonly string[];
 }
 
 interface Netz {
   readonly holen: typeof fetch;
   readonly signal: AbortSignal;
+}
+
+/** Bricht das Lesen ab. Scheitert das, bleibt der Grund für den Abbruch der, der zählt. */
+async function verwerfen(strom: { cancel(): Promise<void> } | null): Promise<void> {
+  await strom?.cancel().catch(() => undefined);
 }
 
 function zielPruefen(ziel: string, von: URL): URL {
@@ -97,7 +104,7 @@ async function abrufen(netz: Netz, url: string): Promise<Response> {
     if (antwort.status < 300 || antwort.status >= 400 || ziel === null) {
       return antwort;
     }
-    await antwort.body?.cancel();
+    await verwerfen(antwort.body);
     adresse = zielPruefen(ziel, adresse);
   }
   throw abgelehnt('GitHub leitet zu oft weiter.');
@@ -108,7 +115,7 @@ function statusFehler(antwort: Response): PaketFehler {
   if (status === 429 || (status === 403 && (headers.get('x-ratelimit-remaining') === '0' || headers.has('retry-after')))) {
     return spaeter('GitHub begrenzt gerade die Zahl der Anfragen.');
   }
-  return status >= 500 ? spaeter(`GitHub antwortet mit Status ${String(status)}.`) : abgelehnt(`GitHub antwortet mit Status ${String(status)}.`);
+  return status >= 500 || status === 408 ? spaeter(`GitHub antwortet mit Status ${String(status)}.`) : abgelehnt(`GitHub antwortet mit Status ${String(status)}.`);
 }
 
 /** Liest den Körper und bricht ab, sobald er die Grenze überschreitet. */
@@ -125,7 +132,7 @@ async function inhaltLesen(antwort: Response, grenze: number, zuGross: string): 
     }
     laenge += stueck.value.length;
     if (laenge > grenze) {
-      await leser.cancel();
+      await verwerfen(leser);
       throw abgelehnt(zuGross);
     }
     teile.push(stueck.value);
@@ -137,11 +144,11 @@ async function inhaltLesen(antwort: Response, grenze: number, zuGross: string): 
 async function apiLesen(netz: Netz, url: string): Promise<unknown> {
   const antwort = await abrufen(netz, url);
   if (antwort.status === 404) {
-    await antwort.body?.cancel();
+    await verwerfen(antwort.body);
     return undefined;
   }
   if (!antwort.ok) {
-    await antwort.body?.cancel();
+    await verwerfen(antwort.body);
     throw statusFehler(antwort);
   }
   const text = (await inhaltLesen(antwort, ANTWORT_HOECHSTENS, 'Die Antwort von GitHub ist zu groß.')).toString('utf8');
@@ -184,7 +191,7 @@ async function commitAufloesen(netz: Netz, quelle: Quelle, version: string): Pro
 async function archivHolen(netz: Netz, quelle: Quelle, commit: string): Promise<Buffer> {
   const antwort = await abrufen(netz, `${ARCHIV}/${quelle.besitzer}/${quelle.repo}/tar.gz/${commit}`);
   if (!antwort.ok) {
-    await antwort.body?.cancel();
+    await verwerfen(antwort.body);
     throw statusFehler(antwort);
   }
   return inhaltLesen(antwort, ARCHIV_HOECHSTENS, `Das Archiv ist größer als ${String(ARCHIV_HOECHSTENS / MB)} MB.`);
@@ -300,7 +307,7 @@ export async function paketHolen(quelle: Quelle, version: string, holen: typeof 
   const netz: Netz = { holen, signal: AbortSignal.timeout(ZEIT_MS) };
   const commit = await commitAufloesen(netz, quelle, version);
   const dateien = archivLesen(auspacken(await archivHolen(netz, quelle, commit)));
-  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien) };
+  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), pfade: [...dateien.keys()] };
 }
 
 export interface Migration {
@@ -404,18 +411,21 @@ function nummerText(nummer: number): string {
   return String(nummer).padStart(4, '0');
 }
 
-/** Alle `*.sql` direkt im Ordner, nummeriert ab 0001 ohne Lücke und ohne Dopplung. */
-function migrationenSammeln(dateien: ReadonlyMap<string, string>, angabe: string): Migration[] {
+/**
+ * Alles im Ordner, nummeriert ab 0001 ohne Lücke und ohne Dopplung. Was keine Migration ist, wird abgelehnt statt übergangen: es ist
+ * meist eine mit falschem Namen. Nur `rechte.sql` und die Views dürfen darin liegen, falls der Ordner `sql` heißt.
+ */
+function migrationenSammeln({ dateien, pfade }: Paket, angabe: string): Migration[] {
   const ordner = angabe.split('/').filter((teil) => teil !== '' && teil !== '.').map((teil) => `${teil}/`).join('');
+  if (ordner === '') {
+    throw abgelehnt('Die Migrationen brauchen einen eigenen Ordner, nicht das Wurzelverzeichnis (migrationen im Manifest).');
+  }
   const migrationen: Migration[] = [];
-  for (const [datei, sql] of [...dateien].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const name = datei.slice(ordner.length);
-    if (!datei.startsWith(ordner) || name.includes('/') || !name.endsWith('.sql') || datei === RECHTE_DATEI) {
-      continue;
-    }
-    const nummer = Number(MIGRATION_DATEI.exec(name)?.[1]);
-    if (Number.isNaN(nummer)) {
-      throw abgelehnt(`${datei} ist keine Migration: erwartet NNNN_name.sql in Kleinbuchstaben.`);
+  for (const datei of pfade.filter((pfad) => pfad.startsWith(ordner) && pfad !== RECHTE_DATEI && !pfad.startsWith(VIEW_ORDNER)).sort()) {
+    const nummer = Number(MIGRATION_DATEI.exec(datei.slice(ordner.length))?.[1]);
+    const sql = dateien.get(datei);
+    if (Number.isNaN(nummer) || sql === undefined) {
+      throw abgelehnt(`${datei} ist keine Migration: erwartet NNNN_name.sql in Kleinbuchstaben, direkt in ${ordner}`);
     }
     const erwartet = migrationen.length + 1;
     if (nummer < erwartet) {
@@ -437,7 +447,7 @@ export function genannteViews(manifest: ModulManifest): string[] {
 }
 
 /** Genau eine Datei je genannter View, keine weitere. */
-function viewsSammeln(dateien: ReadonlyMap<string, string>, manifest: ModulManifest): ViewDatei[] {
+function viewsSammeln({ dateien, pfade }: Paket, manifest: ModulManifest): ViewDatei[] {
   const views = genannteViews(manifest).map((name) => {
     const sql = dateien.get(`${VIEW_ORDNER}${name}.sql`);
     if (sql === undefined) {
@@ -446,7 +456,7 @@ function viewsSammeln(dateien: ReadonlyMap<string, string>, manifest: ModulManif
     return { name, sql };
   });
   const genannt = new Set(views.map((view) => `${VIEW_ORDNER}${view.name}.sql`));
-  const fremd = [...dateien.keys()].find((datei) => datei.startsWith(VIEW_ORDNER) && !genannt.has(datei));
+  const fremd = pfade.find((datei) => datei.startsWith(VIEW_ORDNER) && !genannt.has(datei));
   if (fremd !== undefined) {
     throw abgelehnt(`${fremd} gehört zu keiner View, die das Manifest nennt.`);
   }
@@ -457,12 +467,12 @@ function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
   const fach = fachPruefen(manifest, umgebung);
-  const migrationen = migrationenSammeln(paket.dateien, manifest.migrationen ?? `sql/${fach.schema}`);
+  const migrationen = migrationenSammeln(paket, manifest.migrationen ?? `sql/${fach.schema}`);
   if (fach.mindestens > migrationen.length) {
     throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
   }
   const rechte = paket.dateien.get(RECHTE_DATEI);
-  return { manifest, migrationen, views: viewsSammeln(paket.dateien, manifest), ...(rechte === undefined ? {} : { rechte }) };
+  return { manifest, migrationen, views: viewsSammeln(paket, manifest), ...(rechte === undefined ? {} : { rechte }) };
 }
 
 export function paketPruefen(paket: Paket, umgebung: PruefUmgebung): PaketErgebnis {

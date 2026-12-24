@@ -183,9 +183,10 @@ Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
   (`^[a-z][a-z0-9_]{0,40}$`), ist weder `cockpit`, `public`, `information_schema` noch `pg_*` und gehört keinem anderen
   Modul.
 - Die Migrationen heißen `NNNN_name.sql` (vier Ziffern, Kleinbuchstaben, Ziffern, `_`), liegen direkt in ihrem Ordner und
-  sind ab `0001` ohne Lücke und Dopplung nummeriert. `fach.mindestens` ist nicht höher als die letzte Nummer.
+  sind ab `0001` ohne Lücke und Dopplung nummeriert. Der Ordner ist nicht das Wurzelverzeichnis und enthält sonst nichts, auch
+  kein README, keine Unterordner und keine Datei auf `.SQL` (heißt er `sql`, dürfen darin `rechte.sql` und `views/` liegen). `fach.mindestens` ist nicht höher als die letzte Nummer.
 - Jede View, die das Manifest nennt (`ansicht.view`, `ansicht.hinweise`, `ansicht.anhaenge`, `ansicht.uebersicht.verlauf`,
-  `widgets[].quelle.view`), hat ihre Datei unter `sql/views/`; dort liegt keine weitere `.sql`-Datei.
+  `widgets[].quelle.view`), hat ihre Datei unter `sql/views/`; dort liegt keine weitere Datei.
 - Manifest und `.sql`-Dateien sind gültiges UTF-8, das Manifest höchstens 256 KB groß.
 - Das Repo enthält nur Dateien und Ordner, keine symbolischen Links. Grenzen: Archiv 5 MB, entpackt 20 MB, 1000 Dateien,
   30 Sekunden für das Holen.
@@ -210,7 +211,8 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
 - **`sql/rechte.sql`** läuft bei jeder Installation und muss wiederholbar sein. Hier stehen die Rechte für `<schema>_agent`
   (auch `USAGE` auf dem Schema). Eine offene Transaktion am Ende ist ein Fehler.
 - **View-Dateien** legen `<schema>.<view>` an, mit vollem Namen. Alle laufen in einer Transaktion des Installers, die sie nicht
-  beenden dürfen. Zuvor entfernt der Installer die Views der bisherigen und der neuen Version. Angelegt wird in der
+  beenden dürfen. Zuvor entfernt der Installer alle Views im Schema, die mit `v_modul_` beginnen, auch solche aus einer
+  Migration; eigene Hilfs-Views brauchen deshalb einen anderen Namen und bauen nicht auf `v_modul_*` auf. Angelegt wird in der
   Reihenfolge der Namen; baut eine View auf einer anderen auf, muss sie also im Alphabet dahinter stehen.
 - **Aufschiebbare Trigger** (`CREATE CONSTRAINT TRIGGER … DEFERRABLE`) sind nicht erlaubt: Sie liefen erst nach der Prüfung.
   Aufschiebbare Fremdschlüssel und eindeutige Schlüssel sind es.
@@ -222,7 +224,8 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
   Minuten. Auf einer Verbindung darf die Datenbank höchstens 8 MB zurückschicken; große `SELECT`-Ausgaben gehören in keine Datei.
 
 Ein Paket ersetzt ein vorhandenes Modul derselben Kennung nur, wenn dessen Manifest dieselbe `quelle` nennt und das Schema
-gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt. Dieselbe Version mit
+gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt. Ist das vorhandene
+Modul von Hand eingespielt, zählt die Version in dessen Manifest, und dieselbe Version darf es übernehmen. Dieselbe Version mit
 demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, aber keine Migration.
 
 ## Der Kern als Manifest

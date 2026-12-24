@@ -89,11 +89,26 @@ CREATE TRIGGER "installer_nie_loeschen" BEFORE DELETE ON "cockpit"."installer"
 
 -- Die Sperre des Installers: `LOCK TABLE … IN EXCLUSIVE MODE` in einer offenen Transaktion, mit dem Zugang des Cockpits. Einen
 -- Advisory-Lock dürfte jede Datenbankrolle nehmen, auch die eines Moduls; eine Tabelle sperrt nur, wer Rechte an ihr hat. Deshalb
--- bekommt außer dem Eigentümer keine Rolle ein Recht. `pg_dump` (ACCESS SHARE) sperrt sie nicht aus.
+-- hat außer dem Eigentümer keine Rolle ein Recht, auch keins aus `ALTER DEFAULT PRIVILEGES`. `pg_dump` (ACCESS SHARE) sperrt sie nicht aus.
 CREATE TABLE "cockpit"."installer_sperre" (
     id boolean PRIMARY KEY DEFAULT true,
     CONSTRAINT installer_sperre_genau_eine_zeile CHECK (id)
 );
+
+DO $$
+DECLARE
+    empfaenger text;
+BEGIN
+    FOR empfaenger IN
+        SELECT DISTINCT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END
+          FROM pg_class c, aclexplode(c.relacl) a
+         WHERE c.oid = '"cockpit"."installer_sperre"'::regclass
+           AND a.grantee <> c.relowner
+    LOOP
+        EXECUTE format('REVOKE ALL ON TABLE "cockpit"."installer_sperre" FROM %s', empfaenger);
+    END LOOP;
+END;
+$$;
 
 CREATE TRIGGER "installer_sperre_nie_loeschen" BEFORE DELETE ON "cockpit"."installer_sperre"
     FOR EACH ROW EXECUTE FUNCTION "cockpit"."nie_loeschen"();

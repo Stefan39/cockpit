@@ -126,7 +126,7 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       const ohneWidget = paketBauen(s, { version: '1.2.0', migrationen: [grundMigration(s), migration(s, 2, '')], manifest: { widgets: [] } });
       const dateien = new Map(ohneWidget.dateien);
       dateien.delete('sql/views/v_modul_anzahl.sql');
-      expect(await installieren({ ...ohneWidget, dateien })).toMatchObject({ ok: true });
+      expect(await installieren({ ...ohneWidget, dateien, pfade: [...dateien.keys()] })).toMatchObject({ ok: true });
       expect((await e.pool.query('SELECT to_regclass($1) AS da', [`${s}.v_modul_anzahl`])).rows).toEqual([{ da: null }]);
       await modulRolleGesperrt();
     });

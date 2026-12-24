@@ -125,6 +125,7 @@ describe('paketHolen', () => {
     expect(paket.quelle).toEqual(QUELLE);
     expect([...paket.dateien.keys()].sort()).toEqual(Object.keys(dateienStandard()).sort());
     expect(paket.dateien.get('sql/tickets/0001_vorgang.sql')).toBe('CREATE TABLE a ();');
+    expect([...paket.pfade].sort()).toEqual([...Object.keys(dateienStandard()), 'README.md', 'bild.png'].sort());
     expect(aufrufe.map((aufruf) => aufruf.url)).toEqual([`${API}/git/ref/tags/v1.0.0`, ARCHIV]);
     for (const { init } of aufrufe) {
       expect(init?.redirect).toBe('manual');
@@ -188,6 +189,7 @@ describe('paketHolen', () => {
     ['429', json({}, 429), 'begrenzt'],
     ['403 mit retry-after', json({}, 403, { 'retry-after': '60' }), 'begrenzt'],
     ['500', json({}, 500), 'später erneut versuchen'],
+    ['408', json({}, 408), 'Status 408'],
     ['Netzfehler', (): Response => {
       throw new TypeError('fetch failed');
     }, 'später erneut versuchen'],
@@ -254,6 +256,28 @@ describe('paketHolen', () => {
     expect(gelesen).toBeLessThanOrEqual(8 * 1024 * 1024);
   });
 
+  it('ein Fehler beim Abbrechen der Antwort verdeckt den Grund nicht', async () => {
+    const kaputt = (status: number, headers: Record<string, string> = {}): Antwort => () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(steuerung) {
+            steuerung.enqueue(new Uint8Array(6 * 1024 * 1024));
+          },
+          cancel() {
+            throw new Error('Abbruch gescheitert');
+          },
+        }),
+        { status, headers },
+      );
+    const grund = async (tabelle: Record<string, Antwort>): Promise<string> => (await fehlerVon(paketHolen(QUELLE, '1.0.0', standardNetz(Buffer.alloc(0), tabelle).holen))).message;
+    const tag = `${API}/git/ref/tags/v1.0.0`;
+    expect(await grund({ [ARCHIV]: kaputt(200) })).toContain('5 MB');
+    expect(await grund({ [ARCHIV]: kaputt(503) })).toContain('Status 503');
+    expect(await grund({ [ARCHIV]: kaputt(302, { location: 'https://evil.example/x' }) })).toContain('nicht erlaubte Adresse');
+    expect(await grund({ [tag]: kaputt(500) })).toContain('Status 500');
+    expect(await grund({ [tag]: kaputt(404) })).toContain('nicht gefunden');
+  });
+
   it('bricht eine Archivbombe beim Entpacken ab', async () => {
     const fehler = await fehlerVon(holenAus(gzipSync(Buffer.alloc(21 * 1024 * 1024))));
     expect(fehler).toMatchObject({ art: 'abgelehnt' });
@@ -268,22 +292,24 @@ describe('paketHolen', () => {
 
   const ORDNER = `modul-${COMMIT}`;
 
-  it.each<[string, Eintrag]>([
-    ['Symlink', { path: `${ORDNER}/sql/rechte.sql`, type: 'SymbolicLink', linkpath: '/etc/passwd' }],
-    ['Hardlink', { path: `${ORDNER}/x`, type: 'Link', linkpath: `${ORDNER}/cockpit-modul.yaml` }],
-    ['Gerät', { path: `${ORDNER}/x`, type: 'CharacterDevice' }],
-    ['FIFO', { path: `${ORDNER}/x`, type: 'FIFO' }],
-    ['..', { path: `${ORDNER}/../x`, inhalt: 'x' }],
-    ['.. als Ordner', { path: `${ORDNER}/..`, type: 'Directory' }],
-    ['absoluter Pfad', { path: '/etc/passwd', inhalt: 'x' }],
-    ['Backslash', { path: `${ORDNER}/a\\..\\b`, inhalt: 'x' }],
-    ['leeres Segment', { path: `${ORDNER}//x`, inhalt: 'x' }],
-    ['zweiter oberster Ordner', { path: 'anderer/x', inhalt: 'x' }],
-    ['Datei ohne Ordner', { path: 'x', inhalt: 'x' }],
-    ['doppelter Pfad', { path: `${ORDNER}/cockpit-modul.yaml`, inhalt: 'x' }],
-  ])('lehnt ab: %s', async (_fall, eintrag) => {
-    const fehler = await fehlerVon(holenAus(archiv(dateienStandard(), [eintrag])));
-    expect(fehler.art).toBe('abgelehnt');
+  const nurDateien = (pfad: string, typ: string): string => `Das Paket enthält „${pfad}“ (${typ}); erlaubt sind nur Dateien und Ordner.`;
+  const unzulaessig = (pfad: string): string => `Das Paket enthält den unzulässigen Pfad „${pfad}“.`;
+
+  it.each<[string, Eintrag, string]>([
+    ['Symlink', { path: `${ORDNER}/sql/rechte.sql`, type: 'SymbolicLink', linkpath: '/etc/passwd' }, nurDateien(`${ORDNER}/sql/rechte.sql`, 'SymbolicLink')],
+    ['Hardlink', { path: `${ORDNER}/x`, type: 'Link', linkpath: `${ORDNER}/cockpit-modul.yaml` }, nurDateien(`${ORDNER}/x`, 'Link')],
+    ['Gerät', { path: `${ORDNER}/x`, type: 'CharacterDevice' }, nurDateien(`${ORDNER}/x`, 'CharacterDevice')],
+    ['FIFO', { path: `${ORDNER}/x`, type: 'FIFO' }, nurDateien(`${ORDNER}/x`, 'FIFO')],
+    ['..', { path: `${ORDNER}/../x`, inhalt: 'x' }, unzulaessig(`${ORDNER}/../x`)],
+    ['.. als Ordner', { path: `${ORDNER}/..`, type: 'Directory' }, unzulaessig(`${ORDNER}/..`)],
+    ['absoluter Pfad', { path: '/etc/passwd', inhalt: 'x' }, unzulaessig('/etc/passwd')],
+    ['Backslash', { path: `${ORDNER}/a\\..\\b`, inhalt: 'x' }, unzulaessig(`${ORDNER}/a\\..\\b`)],
+    ['leeres Segment', { path: `${ORDNER}//x`, inhalt: 'x' }, unzulaessig(`${ORDNER}//x`)],
+    ['zweiter oberster Ordner', { path: 'anderer/x', inhalt: 'x' }, unzulaessig('anderer/x')],
+    ['Datei ohne Ordner', { path: 'x', inhalt: 'x' }, unzulaessig('x')],
+    ['doppelter Pfad', { path: `${ORDNER}/cockpit-modul.yaml`, inhalt: 'x' }, 'Das Paket enthält „cockpit-modul.yaml“ doppelt.'],
+  ])('lehnt ab: %s', async (_fall, eintrag, meldung) => {
+    expect(await fehlerVon(holenAus(archiv(dateienStandard(), [eintrag])))).toMatchObject({ art: 'abgelehnt', message: meldung });
   });
 
   it.each([
@@ -292,7 +318,7 @@ describe('paketHolen', () => {
     ['abgeschnitten', gzipSync(tarBlock({ path: 'o/a', inhalt: 'y'.repeat(2000) }).subarray(0, 700))],
     ['leer', gzipSync(Buffer.alloc(1024))],
   ])('lehnt ein kaputtes Archiv ab: %s', async (_fall, tgz) => {
-    expect((await fehlerVon(holenAus(tgz))).art).toBe('abgelehnt');
+    expect(await fehlerVon(holenAus(tgz))).toMatchObject({ art: 'abgelehnt', message: 'Das Archiv ist beschädigt.' });
   });
 
   it.each(['cockpit-modul.yaml', 'sql/views/v_modul_x.sql'])('lehnt %s ohne gültiges UTF-8 ab', async (pfad) => {
@@ -303,8 +329,10 @@ describe('paketHolen', () => {
 
 const UMGEBUNG: PruefUmgebung = { kernVersion: '2.8.0', belegteSchemata: new Map(), rollen: new Set(['dienst']) };
 
+/** Wie `paketHolen`: Text gibt es nur zum Manifest und zu `*.sql`, Pfade zu allem. */
 function paket(dateien: Record<string, string> = dateienStandard()): Paket {
-  return { quelle: QUELLE, version: '1.0.0', commit: COMMIT, inhaltSumme: 'c'.repeat(64), dateien: new Map(Object.entries(dateien)) };
+  const texte = Object.entries(dateien).filter(([pfad]) => pfad === 'cockpit-modul.yaml' || pfad.endsWith('.sql'));
+  return { quelle: QUELLE, version: '1.0.0', commit: COMMIT, inhaltSumme: 'c'.repeat(64), dateien: new Map(texte), pfade: Object.keys(dateien) };
 }
 
 function mit(aenderung: object): Paket {
@@ -353,6 +381,11 @@ describe('paketPruefen', () => {
     expect(ergebnis).not.toHaveProperty('rechte');
   });
 
+  it('Migrationen direkt unter sql/ vertragen sich mit rechte.sql und den Views', () => {
+    const rest = dateienOhne(['sql/tickets/0001_vorgang.sql', 'sql/tickets/0002_frist.sql'], { ...MANIFEST, migrationen: 'sql' });
+    expect(paketPruefen(paket({ ...rest, 'sql/0001_a.sql': '', 'sql/0002_b.sql': '' }), UMGEBUNG)).toMatchObject({ ok: true, migrationen: [{ datei: 'sql/0001_a.sql' }, { datei: 'sql/0002_b.sql' }] });
+  });
+
   it('dasselbe Modul darf sein Schema behalten, die Quelle zählt ohne Groß- und Kleinschreibung', () => {
     const umgebung = { ...UMGEBUNG, belegteSchemata: new Map([['tickets', 'tickets']]) };
     expect(paketPruefen(mit({ quelle: 'https://github.com/stefan39/Modul' }), umgebung).ok).toBe(true);
@@ -391,7 +424,17 @@ describe('paketPruefen', () => {
     ['Anhänge ohne Datei', ohne('sql/views/v_modul_tickets_anhaenge.sql'), 'v_modul_tickets_anhaenge.sql fehlt'],
     ['Widget ohne Datei', ohne('sql/views/v_modul_tickets_offen.sql'), 'v_modul_tickets_offen.sql fehlt'],
     ['Hinweise ohne Datei', mit({ widgets: [], ansicht: { kennung: 'tickets', menuename: 'T', ansicht: 'kennzahlen', view: 'v_modul_tickets', hinweise: 'v_modul_tickets_hinweise', spalten: [{ name: 'wert', label: 'W' }], rollen: ['betriebs_admin'], eingriffe: [], fach: { schema: 'tickets', mindestens: 1 } } }), 'v_modul_tickets_hinweise.sql fehlt'],
-    ['überzählige View', paket({ ...dateienStandard(), 'sql/views/v_modul_heimlich.sql': '' }), 'sql/views/v_modul_heimlich.sql'],
+    ...['sql/tickets/0003_x.SQL', 'sql/tickets/0003_X.sql', 'sql/tickets/liesmich.md', 'sql/tickets/.gitkeep', 'sql/tickets/alt/0003_x.sql'].map((pfad): [string, Paket, string] => [
+      `Migrationen mit ${pfad}`,
+      paket({ ...dateienStandard(), [pfad]: '' }),
+      `${pfad} ist keine Migration`,
+    ]),
+    ...['v_modul_heimlich.sql', 'v_modul_tickets.SQL', 'V_modul_tickets.sql', 'liesmich.md', 'alt/v_modul_tickets.sql'].map((name): [string, Paket, string] => [
+      `Views mit ${name}`,
+      paket({ ...dateienStandard(), [`sql/views/${name}`]: '' }),
+      `sql/views/${name} gehört zu keiner View`,
+    ]),
+    ['Migrationen im Wurzelverzeichnis', mit({ migrationen: './' }), 'eigenen Ordner'],
   ])('lehnt ab: %s', (_fall, geprueft, text) => {
     expect(grundVon(geprueft)).toContain(text);
   });

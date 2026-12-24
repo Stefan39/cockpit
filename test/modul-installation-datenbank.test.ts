@@ -4,6 +4,7 @@
  *
  * Läuft nur mit `TEST_DATABASE_URL`.
  */
+import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -147,16 +148,17 @@ describe.skipIf(!testDatenbankUrl)('Modul-Installation: Datenmodell (echte Daten
     });
 
     it.each([
-      ['geprueft ohne Ergebnis', `status = 'geprueft'`],
-      ['abgelehnt ohne Grund', `status = 'abgelehnt'`],
-      ['offen mit Grund', `grund = 'x'`],
-      ['ein Commit, der keiner ist', `status = 'abgelehnt', grund = 'x', "commit" = 'abc'`],
-      ['eine Inhaltssumme, die keine ist', `status = 'abgelehnt', grund = 'x', inhalt_summe = 'abc'`],
-      ['eine andere Quelle', `quelle = 'anderswo'`],
-    ])('weist ab: %s', async (_name, setzen) => {
+      ['geprueft ohne Ergebnis', `status = 'geprueft'`, /modul_pruefung_ergebnis_passt/],
+      ['abgelehnt ohne Grund', `status = 'abgelehnt'`, /modul_pruefung_ergebnis_passt/],
+      ['offen mit Grund', `grund = 'x'`, /modul_pruefung_ergebnis_passt/],
+      ['ein Commit, der keiner ist', `status = 'abgelehnt', grund = 'x', "commit" = 'abc'`, /modul_pruefung_commit_form/],
+      ['eine Inhaltssumme, die keine ist', `status = 'abgelehnt', grund = 'x', inhalt_summe = 'abc'`, /modul_pruefung_inhalt_summe_form/],
+      ['eine andere Quelle', `quelle = 'anderswo'`, /modul_pruefung_unveraenderlich/],
+    ])('weist ab: %s', async (_name, setzen, grund) => {
       const id = await anfragen(pool);
 
-      await expect(pool.query(`UPDATE cockpit.modul_pruefung SET ${setzen} WHERE id = $1`, [id])).rejects.toThrow();
+      await expect(pool.query(`UPDATE cockpit.modul_pruefung SET ${setzen} WHERE id = $1`, [id])).rejects.toThrow(grund);
+      expect(await pruefungLesen(pool, id)).toMatchObject({ status: 'offen', quelle: 'github.com/beispiel/modul' });
     });
 
     it('beginnt nie abgeschlossen', async () => {
@@ -215,15 +217,31 @@ describe.skipIf(!testDatenbankUrl)('Modul-Installation: Datenmodell (echte Daten
       await expect(installationAnlegen(pool, await geprueftePruefung(pool), 'anderes')).rejects.toThrow(/eingriff_ohne_pruefung/);
     });
 
-    it.each([
-      ['ohne Prüfung', `('modul-installieren', 'installtest', NULL, NULL, 'k')`],
-      ['mit Ziel-Commit', `('modul-installieren', 'installtest', $1, '8d41e07', 'k')`],
-    ])('weist ab: %s', async (_name, werte) => {
-      const pruefung = await geprueftePruefung(pool);
+    const digest = (zeichen: string): string => `sha256:${zeichen.repeat(64)}`;
+    const IMAGE = { art: 'cockpit-image', ziel_digest: digest('a'), digest_vorher: digest('b') };
+    const MODUL = { art: 'modul', modul_kennung: KENNUNG, ziel_commit: '8d41e07', herkunft_vorher: 'x' };
+    const INSTALLATION = { art: 'modul-installieren', modul_kennung: KENNUNG };
 
-      await expect(
-        pool.query(`INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, ziel_commit, beantragt_von) VALUES ${werte}`, werte.includes('$1') ? [pruefung] : []),
-      ).rejects.toThrow(/eingriff_art_passt|eingriff_ohne_pruefung/);
+    async function einfuegen(zeile: Readonly<Record<string, string>>, mitPruefung: boolean): Promise<void> {
+      const werte: Record<string, string | number> = { ...zeile, beantragt_von: 'k', ...(mitPruefung ? { pruefung_id: await geprueftePruefung(pool) } : {}) };
+      const spalten = Object.keys(werte);
+      await pool.query(`INSERT INTO cockpit.eingriff (${spalten.join(', ')}) VALUES (${spalten.map((_, i) => `$${String(i + 1)}`).join(', ')})`, Object.values(werte));
+    }
+
+    it.each<[string, Record<string, string>, boolean, RegExp]>([
+      ['ohne Prüfung', INSTALLATION, false, /eingriff_ohne_pruefung/],
+      ['mit Ziel-Commit', { ...INSTALLATION, ziel_commit: '8d41e07' }, true, /eingriff_art_passt/],
+      ['cockpit-image mit Prüfung', IMAGE, true, /eingriff_art_passt/],
+      ['modul mit Prüfung', MODUL, true, /eingriff_art_passt/],
+    ])('weist ab: %s', async (_name, zeile, mitPruefung, grund) => {
+      await expect(einfuegen(zeile, mitPruefung)).rejects.toThrow(grund);
+    });
+
+    it('nimmt cockpit-image und modul ohne Prüfung: abgewiesen war nur sie', async () => {
+      await einfuegen(IMAGE, false);
+      await einfuegen(MODUL, false);
+
+      expect((await pool.query('SELECT art FROM cockpit.eingriff ORDER BY id')).rows).toEqual([{ art: 'cockpit-image' }, { art: 'modul' }]);
     });
 
     it('lässt die Prüfung nach dem Antrag nicht mehr wechseln', async () => {
@@ -465,6 +483,37 @@ describe.skipIf(!testDatenbankUrl)('Migration 0082 vor und zurück', { timeout: 
     await migrationenAnwenden(pool);
 
     expect(await stand()).toEqual(oben);
+  });
+
+  it('gibt die Sperre des Installers niemandem, auch nicht über voreingestellte Rechte', async () => {
+    const rolle = `voreingestellt_${randomBytes(5).toString('hex')}`;
+    await zurueck();
+    await pool.query(`CREATE ROLE ${rolle}`);
+    try {
+      await pool.query(`GRANT USAGE ON SCHEMA cockpit TO ${rolle};
+        ALTER DEFAULT PRIVILEGES IN SCHEMA cockpit GRANT ALL ON TABLES TO ${rolle} WITH GRANT OPTION;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA cockpit GRANT SELECT ON TABLES TO PUBLIC;`);
+
+      await migrationenAnwenden(pool);
+
+      const sperren = async (tabelle: string): Promise<void> => {
+        const client = await pool.connect();
+        try {
+          await client.query(`BEGIN; SET LOCAL ROLE ${rolle}`);
+          await client.query(`LOCK TABLE cockpit.${tabelle} IN ACCESS SHARE MODE`);
+        } finally {
+          await client.query('ROLLBACK');
+          client.release();
+        }
+      };
+      // Die Voreinstellung wirkt: an der Nachbartabelle hat die Rolle ihre Rechte.
+      await sperren('installer');
+      await expect(sperren('installer_sperre')).rejects.toThrow(/permission denied/);
+      const fremde = await pool.query(`SELECT 1 FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = 'cockpit.installer_sperre'::regclass AND a.grantee <> c.relowner`);
+      expect(fremde.rowCount).toBe(0);
+    } finally {
+      await pool.query(`DROP OWNED BY ${rolle}; DROP ROLE ${rolle};`);
+    }
   });
 
   it('scheitert laut, solange es einen Installations-Antrag gibt', async () => {

@@ -195,7 +195,7 @@ export function paketBauen(schema: string, wunsch: PaketWunsch = {}): Paket {
     dateien.set('sql/rechte.sql', wunsch.rechte);
   }
   const inhaltSumme = createHash('sha256').update(JSON.stringify([...dateien])).digest('hex');
-  return { quelle: { besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien };
+  return { quelle: { besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, pfade: [...dateien.keys()] };
 }
 
 /** Der Antrag zu einem Paket, bestätigt und in Arbeit, wie ihn der Dienst übergibt. */
