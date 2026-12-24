@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { Parser } from 'tar/core';
 import { istSemver, kernFehler, manifestAusText, type ModulManifest } from '../module/manifest/schema.js';
+import { INSTALLER_ROLLE, LESER_ROLLE } from './rollen.js';
 import { istQuelle, type Quelle } from './quelle.js';
 
 const API = 'https://api.github.com';
@@ -318,6 +319,8 @@ export interface PruefUmgebung {
   readonly kernVersion: string;
   /** Schema → Kennung des Moduls, dem es gehört. */
   readonly belegteSchemata: ReadonlyMap<string, string>;
+  /** Alle Rollen des Datenbankservers (`pg_roles`). */
+  readonly rollen: ReadonlySet<string>;
 }
 
 export interface PaketInhalt {
@@ -367,8 +370,19 @@ function quellePruefen(genannt: string | undefined, geholt: Quelle): void {
   }
 }
 
+/** Namen, die Rollen gehören oder gehören werden, auch wenn es sie auf diesem Server gerade nicht gibt. */
+const ROLLENNAMEN: readonly string[] = ['postgres', INSTALLER_ROLLE, LESER_ROLLE];
+
+/**
+ * Ob ein Schema wie eine Rolle heißt. PostgreSQL sucht unqualifizierte Namen zuerst im Schema, das wie die angemeldete Rolle heißt
+ * (`"$user"`): ein Modul mit so einem Schema bekäme seine Funktionen in jeder Sitzung dieser Rolle ausgeführt.
+ */
+export function heisstWieRolle(schema: string, rollen: ReadonlySet<string> = new Set()): boolean {
+  return /_(?:modul|agent)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
+}
+
 /** Ein installiertes Modul braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. */
-function fachPruefen(manifest: ModulManifest, belegt: ReadonlyMap<string, string>): Fach {
+function fachPruefen(manifest: ModulManifest, { belegteSchemata, rollen }: PruefUmgebung): Fach {
   const fach = manifest.ansicht?.fach;
   if (fach === undefined) {
     throw abgelehnt('Ein installierbares Modul braucht eine ansicht mit eigenem Schema (ansicht.fach).');
@@ -376,7 +390,10 @@ function fachPruefen(manifest: ModulManifest, belegt: ReadonlyMap<string, string
   if (fach.schema.length > SCHEMA_HOECHSTENS) {
     throw abgelehnt(`Das Schema „${fach.schema}“ ist zu lang: höchstens ${String(SCHEMA_HOECHSTENS)} Zeichen.`);
   }
-  const besitzer = belegt.get(fach.schema);
+  if (heisstWieRolle(fach.schema, rollen)) {
+    throw abgelehnt(`Das Schema „${fach.schema}“ heißt wie eine Datenbankrolle. Das Modul braucht einen anderen Schemanamen.`);
+  }
+  const besitzer = belegteSchemata.get(fach.schema);
   if (besitzer !== undefined && besitzer !== manifest.kennung) {
     throw abgelehnt(`Das Schema „${fach.schema}“ gehört schon dem Modul „${besitzer}“.`);
   }
@@ -439,7 +456,7 @@ function viewsSammeln(dateien: ReadonlyMap<string, string>, manifest: ModulManif
 function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
-  const fach = fachPruefen(manifest, umgebung.belegteSchemata);
+  const fach = fachPruefen(manifest, umgebung);
   const migrationen = migrationenSammeln(paket.dateien, manifest.migrationen ?? `sql/${fach.schema}`);
   if (fach.mindestens > migrationen.length) {
     throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);

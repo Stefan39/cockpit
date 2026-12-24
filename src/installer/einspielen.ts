@@ -1,6 +1,7 @@
 /**
- * Ein Modul-Paket einspielen (COPI-261): prüfen → Rollen und Schema → offene Migrationen einzeln → `sql/rechte.sql` → Views, Leserechte und
- * Katalogprüfung in einer Transaktion → Modulrolle sperren → Registry und Antrag in einer Transaktion.
+ * Ein Modul-Paket einspielen (COPI-261): Modulrollen sperren (ein Absturz kann eine offen gelassen haben) → prüfen → Rollen und Schema →
+ * offene Migrationen einzeln → `sql/rechte.sql` → Views, Leserechte und Katalogprüfung in einer Transaktion → dieselbe Prüfung nach dem
+ * COMMIT → Modulrolle sperren → Registry und Antrag in einer Transaktion.
  *
  * Bis zum Eintrag gilt das bisherige Modul. Bricht der Lauf ab, setzt derselbe Aufruf dort wieder an: eine Migration, die sich gebucht hat,
  * läuft nicht noch einmal, alles andere ist wiederholbar. Gesperrt wird vor dem Eintrag, damit kein Modul aktiv wird, dessen Rolle offen blieb.
@@ -20,7 +21,7 @@ import { kernVersion } from '../status/instanz.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 import { genannteViews, MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
-import { InstallationsFehler, LESER_ROLLE, ModulRollen } from './rollen.js';
+import { InstallationsFehler, LESER_ROLLE, ModulRollen, modulRollenSperren } from './rollen.js';
 
 export { STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 
@@ -56,6 +57,7 @@ export interface Vorhaben {
  */
 export async function modulInstallieren(zugaenge: Zugaenge, paket: Paket, eingriffId: number, grenzen: Grenzen = STANDARD_GRENZEN): Promise<InstallationErgebnis> {
   try {
+    await modulRollenSperren(zugaenge.installer);
     const vorhaben = await vorhabenPruefen(zugaenge.kern, paket);
     await antragPruefen(zugaenge.kern, paket, vorhaben, eingriffId);
     if (!vorhaben.unveraendert) {
@@ -86,7 +88,8 @@ function grundAus(fehler: unknown): string {
   if (!(fehler instanceof InstallationsFehler) && !ausDatenbank) {
     throw fehler;
   }
-  const text = [...(fehler as Error).message.replace(ZUGANG, '…').replace(/[\s\p{Cc}]+/gu, ' ').trim()];
+  // Die Meldung kommt aus dem Paket und kann Megabytes lang sein: kürzen, bevor etwas sie zerlegt.
+  const text = [...(fehler as Error).message.slice(0, 20 * FEHLER_GRUND_HOECHSTENS).replace(ZUGANG, '…').replace(/[\s\p{Cc}]+/gu, ' ').trim()];
   return text.length > FEHLER_GRUND_HOECHSTENS ? `${text.slice(0, FEHLER_GRUND_HOECHSTENS - 1).join('')}…` : text.join('') || 'unbekannter Fehler';
 }
 
@@ -119,6 +122,11 @@ async function belegteSchemataLesen(db: Abfrager): Promise<ReadonlyMap<string, s
       WHERE s.name IS NOT NULL GROUP BY s.name`,
   );
   return new Map(ergebnis.rows.map((zeile) => [zeile.name, zeile.kennungen]));
+}
+
+async function rollenLesen(db: Abfrager): Promise<ReadonlySet<string>> {
+  const ergebnis = await db.query<{ name: string }>('SELECT rolname AS name FROM pg_catalog.pg_roles');
+  return new Set(ergebnis.rows.map((zeile) => zeile.name));
 }
 
 interface BisherigesModul {
@@ -166,7 +174,7 @@ function ersetzbarPruefen(bisher: BisherigesModul, paket: Paket, kennung: string
 }
 
 async function vorhabenPruefen(kern: pg.Pool, paket: Paket): Promise<Vorhaben> {
-  const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern) });
+  const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern), rollen: await rollenLesen(kern) });
   if (!inhalt.ok) {
     return abbruch(inhalt.grund);
   }
@@ -212,6 +220,7 @@ async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: V
     await lauf.migrieren();
     await lauf.rechteVergeben();
     await lauf.viewsErsetzen(leserRolle);
+    await lauf.nachpruefen(leserRolle);
   } finally {
     await rollen.sperren();
   }
@@ -283,9 +292,13 @@ class ModulLauf {
     }
   }
 
-  /** Alte Views weg, neue da, geprüft und lesbar: alles oder nichts. */
+  /**
+   * Alte Views weg, neue da, geprüft und lesbar: alles oder nichts. Was sich auf das COMMIT verschieben lässt, liefe nach der Prüfung, auch
+   * nach `SET CONSTRAINTS ALL IMMEDIATE` (ein Trigger kann sich selbst wieder aufschieben). Aufschiebbare Trigger sind deshalb nicht erlaubt;
+   * andere Wege, etwa über den Ausdruck eines aufgeschobenen Ausschlusses, findet `nachpruefen`.
+   */
   async viewsErsetzen(leserRolle: string): Promise<void> {
-    const { inhalt, bisherigeViews, modul, schema } = this.vorhaben;
+    const { inhalt, bisherigeViews, schema } = this.vorhaben;
     const namen = inhalt.views.map((eintrag) => eintrag.name);
     const liste = (auswahl: readonly string[]): string => auswahl.map((name) => `${escapeIdentifier(schema)}.${escapeIdentifier(name)}`).join(', ');
     await this.verbunden(async (verbindung) => {
@@ -300,20 +313,93 @@ class ModulLauf {
       // Aufgeschobene Trigger laufen jetzt und nicht erst nach der Prüfung; Namen des Moduls überdecken in der Prüfung keine des Systems.
       await db.query('SET CONSTRAINTS ALL IMMEDIATE');
       await db.query('SET LOCAL search_path = pg_catalog, pg_temp');
-      await this.angelegtPruefen(db, namen);
-      const katalog = await katalogPruefen(db, modul.block, schema);
-      if (!katalog.ok) {
-        abbruch(katalog.grund);
-      }
+      await this.aufschiebbarePruefen(db);
+      await this.viewsPruefen(db);
       const rolle = escapeIdentifier(leserRolle);
       const modulSchema = escapeIdentifier(schema);
       await db.query(`REVOKE ALL ON SCHEMA ${modulSchema} FROM ${rolle}`);
-      await db.query(`REVOKE ALL ON ALL TABLES IN SCHEMA ${modulSchema} FROM ${rolle}`);
-      await db.query(`REVOKE ALL ON ALL TABLES IN SCHEMA ${modulSchema} FROM PUBLIC`);
+      for (const art of ['TABLES', 'SEQUENCES']) {
+        await db.query(`REVOKE ALL ON ALL ${art} IN SCHEMA ${modulSchema} FROM ${rolle}`);
+        await db.query(`REVOKE ALL ON ALL ${art} IN SCHEMA ${modulSchema} FROM PUBLIC`);
+      }
+      // Nicht von PUBLIC: eine Funktion in einer View läuft mit dem Recht dessen, der die View liest.
+      await db.query(`REVOKE ALL ON ALL ROUTINES IN SCHEMA ${modulSchema} FROM ${rolle}`);
       await db.query(`GRANT USAGE ON SCHEMA ${modulSchema} TO ${rolle}`);
       await db.query(`GRANT SELECT ON ${liste(namen)} TO ${rolle}`);
-      await db.query('COMMIT');
+      try {
+        await db.query('COMMIT');
+      } catch (fehler) {
+        // Ob es galt, ist offen: der Code des Pakets kann die Verbindung während des COMMIT verlieren lassen, und die Datenbank schließt es ab.
+        await this.rollen.sperren();
+        if (await this.abgeschlossen(transaktion)) {
+          await this.nachpruefen(leserRolle);
+        }
+        throw fehler;
+      }
     });
+  }
+
+  private abgeschlossen(transaktion: string): Promise<boolean> {
+    return this.verbunden(async ({ db }) => {
+      const ergebnis = await db.query<{ stand: string | null }>('SELECT pg_catalog.pg_xact_status($1::pg_catalog.xid8) AS stand', [transaktion]);
+      return ergebnis.rows[0]?.stand === 'committed';
+    });
+  }
+
+  /** Was nach dem COMMIT wirklich gilt, auf einer frischen Verbindung. Stimmt es nicht, liest niemand mehr aus dem Schema. */
+  async nachpruefen(leserRolle: string): Promise<void> {
+    await this.verbunden(async ({ db }) => {
+      await db.query('SET search_path = pg_catalog, pg_temp');
+      try {
+        await this.viewsPruefen(db);
+        await this.leserechtePruefen(db, leserRolle);
+      } catch (fehler) {
+        const rolle = escapeIdentifier(leserRolle);
+        await db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(this.vorhaben.schema)} FROM PUBLIC, ${rolle}`);
+        throw fehler;
+      }
+    });
+  }
+
+  private async viewsPruefen(db: Abfrager): Promise<void> {
+    const { inhalt, modul, schema } = this.vorhaben;
+    await this.angelegtPruefen(db, inhalt.views.map((eintrag) => eintrag.name));
+    const katalog = await katalogPruefen(db, modul.block, schema);
+    if (!katalog.ok) {
+      abbruch(katalog.grund);
+    }
+  }
+
+  private async aufschiebbarePruefen(db: Abfrager): Promise<void> {
+    const ergebnis = await db.query<{ name: string }>(
+      `SELECT t.tgname || ' an ' || c.relname AS name FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE t.tgdeferrable AND NOT t.tgisinternal AND (n.nspname = $1 OR pg_get_userbyid(c.relowner) = $2) LIMIT 1`,
+      [this.vorhaben.schema, this.rollen.modulRolle],
+    );
+    const trigger = ergebnis.rows[0]?.name;
+    if (trigger !== undefined) {
+      abbruch(`Aufschiebbare Trigger (DEFERRABLE) sind in einem Paket nicht erlaubt: ${trigger}.`);
+    }
+  }
+
+  /** Lesen darf die Leserolle genau die genannten Views, auf welchem Weg auch immer sie ein Recht bekam. */
+  private async leserechtePruefen(db: Abfrager, leserRolle: string): Promise<void> {
+    const ergebnis = await db.query<{ name: string }>(
+      `SELECT o.name FROM (
+         SELECT c.relname AS name, CASE c.relkind WHEN 'S' THEN has_sequence_privilege($2, c.oid, 'USAGE, SELECT, UPDATE')
+                  ELSE has_table_privilege($2, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') OR has_any_column_privilege($2, c.oid, 'INSERT, UPDATE, REFERENCES')
+                    OR (c.relname = ANY($3)) <> (has_table_privilege($2, c.oid, 'SELECT') OR has_any_column_privilege($2, c.oid, 'SELECT')) END AS falsch
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+         UNION ALL
+         SELECT p.proname, EXISTS (SELECT 1 FROM aclexplode(p.proacl) a JOIN pg_roles r ON r.oid = a.grantee WHERE r.rolname = $2)
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1
+       ) o WHERE o.falsch ORDER BY 1 LIMIT 1`,
+      [this.vorhaben.schema, leserRolle, this.vorhaben.inhalt.views.map((eintrag) => eintrag.name)],
+    );
+    const falsch = ergebnis.rows[0]?.name;
+    if (falsch !== undefined) {
+      abbruch(`Die Rechte der Leserolle an ${this.vorhaben.schema}.${falsch} haben sich nach der Prüfung geändert.`);
+    }
   }
 
   private async angelegtPruefen(db: Abfrager, namen: readonly string[]): Promise<void> {
@@ -341,7 +427,15 @@ async function eintragen(kern: pg.Pool, paket: Paket, { modul, schema }: Vorhabe
   await inTransaktion(kern, async (client) => {
     const { kennung } = modul.block;
     await modulSperren(client, kennung);
+    // Seit der Prüfung am Anfang können Minuten vergangen sein, in denen ein Server-Kommando ein Modul eingespielt hat.
+    const besitzer = (await belegteSchemataLesen(client)).get(schema);
+    if (besitzer !== undefined && besitzer !== kennung) {
+      abbruch(`Das Schema „${schema}“ gehört inzwischen dem Modul „${besitzer}“.`);
+    }
     const bisher = await bisherigesLesen(client, kennung);
+    if (bisher !== undefined) {
+      ersetzbarPruefen(bisher, paket, kennung, schema);
+    }
     if (bisher?.aktiv !== true || bisher.inhalt_summe !== paket.inhaltSumme) {
       await modulEintragen(client, modul, {
         herkunft: herkunftZu(paket),

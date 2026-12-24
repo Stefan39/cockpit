@@ -127,7 +127,7 @@ async function rolleVerwaltbar(client: pg.PoolClient, rolle: string): Promise<bo
 }
 
 function nichtVerwaltet(schema: string, was: string): InstallationsFehler {
-  return new InstallationsFehler(`${was} Führen Sie zuerst als Superuser das SQL aus „installer-sql --schema ${schema}“ aus.`);
+  return new InstallationsFehler(`${was} Nur wenn das Schema schon zu diesem Modul gehört: als Superuser das SQL aus „installer-sql --schema ${schema}“ ausführen.`);
 }
 
 /** Setzt der Agentenrolle eines Moduls ein neues Passwort und gibt es zurück. Es steht sonst nirgends. */
@@ -171,10 +171,7 @@ export class ModulRollen {
       }
       await this.verbindenErlauben(client, this.modulRolle);
       await this.rechtePruefen(client);
-      const darf = await client.query<{ setzen: boolean }>(`SELECT pg_has_role($1, 'SET') AS setzen`, [this.modulRolle]);
-      if (darf.rows[0]?.setzen !== true) {
-        await client.query(`GRANT ${escapeIdentifier(this.modulRolle)} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`);
-      }
+      await wechselErlauben(client, this.modulRolle);
       if (!bestand.schema) {
         await client.query(`CREATE SCHEMA ${escapeIdentifier(this.schema)} AUTHORIZATION ${escapeIdentifier(this.modulRolle)}`);
       }
@@ -182,6 +179,9 @@ export class ModulRollen {
   }
 
   private async bestandPruefen(client: pg.PoolClient): Promise<{ modul: boolean; agent: boolean; schema: boolean }> {
+    if ((await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [this.schema])).rowCount !== 0) {
+      throw new InstallationsFehler(`Das Schema „${this.schema}“ heißt wie eine Datenbankrolle. Das Modul braucht einen anderen Schemanamen.`);
+    }
     if ((await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [this.leserRolle])).rowCount === 0) {
       throw new InstallationsFehler(`Die Leserolle „${this.leserRolle}“ gibt es nicht. Führen Sie zuerst als Superuser das SQL aus „installer-sql“ aus.`);
     }
@@ -193,7 +193,15 @@ export class ModulRollen {
     }
     const schema = await client.query<{ eigen: boolean; objekte: boolean }>(
       `SELECT pg_get_userbyid(n.nspowner) = $2 AS eigen,
-              NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND pg_get_userbyid(c.relowner) <> $2) AS objekte
+              NOT EXISTS (
+                SELECT 1 FROM (
+                  SELECT 'pg_class'::regclass AS katalog, oid, relowner AS besitzer FROM pg_class WHERE relnamespace = n.oid AND relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+                  UNION ALL SELECT 'pg_proc'::regclass, oid, proowner FROM pg_proc WHERE pronamespace = n.oid
+                  UNION ALL SELECT 'pg_type'::regclass, oid, typowner FROM pg_type WHERE typnamespace = n.oid AND typtype IN ('c', 'd', 'e', 'r')
+                  UNION ALL SELECT 'pg_statistic_ext'::regclass, oid, stxowner FROM pg_statistic_ext WHERE stxnamespace = n.oid
+                ) o WHERE pg_get_userbyid(o.besitzer) <> $2
+                      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = o.katalog AND d.objid = o.oid AND d.deptype = 'e')
+              ) AS objekte
          FROM pg_namespace n WHERE n.nspname = $1`,
       [this.schema, this.modulRolle],
     );
@@ -213,16 +221,31 @@ export class ModulRollen {
     }
   }
 
-  /** Bevor fremder Code als diese Rolle läuft: sie darf nichts, was über ihr Schema hinausgeht. */
+  /**
+   * Bevor fremder Code als diese Rolle läuft: sie darf nichts anlegen und kommt an keine Tabelle, View oder Folge außerhalb ihres Schemas.
+   * Objekte einer Erweiterung zählen nicht, die sind oft für alle lesbar (`pg_stat_statements`).
+   */
   private async rechtePruefen(client: pg.PoolClient): Promise<void> {
-    const ergebnis = await client.query<{ besondere: boolean; mitglied: boolean; kern: boolean; oeffentlich: boolean; datenbank: boolean }>(
+    const ergebnis = await client.query<{ besondere: boolean; mitglied: boolean; kern: boolean; oeffentlich: boolean; datenbank: boolean; anderswo: string | null }>(
       `SELECT r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls AS besondere,
               EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid) AS mitglied,
               EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'cockpit' AND has_schema_privilege(r.oid, n.oid, 'USAGE, CREATE')) AS kern,
               EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'public' AND has_schema_privilege(r.oid, n.oid, 'CREATE')) AS oeffentlich,
-              has_database_privilege(r.oid, current_database(), 'CREATE') AS datenbank
+              has_database_privilege(r.oid, current_database(), 'CREATE') AS datenbank,
+              (SELECT string_agg(f.name, ', ') FROM (
+                 SELECT n.nspname || '.*' AS name FROM pg_namespace n
+                  WHERE n.nspname NOT IN ($2, 'public', 'cockpit') AND n.nspname !~ '^pg_' AND has_schema_privilege(r.oid, n.oid, 'CREATE')
+                 UNION ALL
+                 SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                  WHERE n.nspname NOT IN ($2, 'information_schema') AND n.nspname !~ '^pg_' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+                    AND has_schema_privilege(r.oid, n.oid, 'USAGE')
+                    AND CASE c.relkind WHEN 'S' THEN has_sequence_privilege(r.oid, c.oid, 'USAGE, SELECT, UPDATE')
+                                       ELSE has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                                         OR has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') END
+                    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+                 LIMIT 3) f) AS anderswo
          FROM pg_roles r WHERE r.rolname = $1`,
-      [this.modulRolle],
+      [this.modulRolle, this.schema],
     );
     const stand = ergebnis.rows[0];
     const zuViel = [
@@ -231,6 +254,7 @@ export class ModulRollen {
       stand?.kern === true ? 'sie hat Rechte am Schema cockpit' : undefined,
       stand?.oeffentlich === true ? 'sie darf im Schema public anlegen (REVOKE CREATE ON SCHEMA public FROM PUBLIC)' : undefined,
       stand?.datenbank === true ? 'sie darf Schemata anlegen' : undefined,
+      typeof stand?.anderswo === 'string' ? `sie kommt an andere Schemata (${stand.anderswo})` : undefined,
     ].filter((grund) => grund !== undefined);
     if (zuViel.length > 0) {
       throw new InstallationsFehler(`Die Rolle „${this.modulRolle}“ darf zu viel: ${zuViel.join(', ')}.`);
@@ -244,56 +268,89 @@ export class ModulRollen {
   async oeffnen(): Promise<string> {
     const passwort = zufallsPasswort();
     await alsInstaller(this.installer, async (client) => {
-      await this.einstellungenVerwerfen(client);
+      await einstellungenVerwerfen(client, this.modulRolle);
       await passwortSetzen(client, this.modulRolle, passwort);
     });
     return passwort;
   }
 
-  private async einstellungenVerwerfen(client: pg.PoolClient): Promise<void> {
-    const rolle = escapeIdentifier(this.modulRolle);
-    const datenbank = (await client.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name ?? '';
-    await client.query(`ALTER ROLE ${rolle} RESET ALL; ALTER ROLE ${rolle} IN DATABASE ${escapeIdentifier(datenbank)} RESET ALL;`);
+  sperren(): Promise<void> {
+    return modulRolleSperren(this.installer, this.modulRolle);
   }
+}
 
-  /**
-   * Schließt die Modulrolle: keine Anmeldung, kein Passwort (auch kein selbst gesetztes), keine offene Sitzung. Beendet wird zuerst, denn
-   * eine laufende Migration kann die Zeile der Rolle sperren; wer dazwischen noch hineinkam, endet im nächsten Durchgang.
-   */
-  async sperren(): Promise<void> {
-    const frist = Date.now() + SPERREN_MS;
-    let gesperrt = false;
-    let zuletzt: unknown;
-    while (Date.now() < frist) {
-      const offen = await this.sitzungenBeenden();
-      if (gesperrt && offen === 0) {
-        return;
-      }
-      if (!gesperrt) {
-        try {
-          await alsInstaller(this.installer, async (client) => {
-            await this.einstellungenVerwerfen(client);
-            await client.query(`ALTER ROLE ${escapeIdentifier(this.modulRolle)} WITH NOLOGIN PASSWORD NULL`);
-          });
-          gesperrt = true;
-        } catch (fehler) {
-          if (!NOCHMAL.includes((fehler as { code?: string }).code)) {
-            throw fehler;
-          }
-          zuletzt = fehler;
-        }
-      }
-      await warten(50);
+async function einstellungenVerwerfen(client: pg.PoolClient, modulRolle: string): Promise<void> {
+  const rolle = escapeIdentifier(modulRolle);
+  const datenbank = (await client.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name ?? '';
+  await client.query(`ALTER ROLE ${rolle} RESET ALL; ALTER ROLE ${rolle} IN DATABASE ${escapeIdentifier(datenbank)} RESET ALL;`);
+}
+
+/** Der Installer legt Modulrollen an und verwaltet sie; ihre Rechte bekommt er nur mit einem ausdrücklichen Wechsel. */
+async function wechselErlauben(client: pg.PoolClient, modulRolle: string): Promise<void> {
+  const darf = await client.query<{ setzen: boolean }>(`SELECT pg_has_role($1, 'SET') AS setzen`, [modulRolle]);
+  if (darf.rows[0]?.setzen !== true) {
+    await client.query(`GRANT ${escapeIdentifier(modulRolle)} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`);
+  }
+}
+
+/**
+ * Sperrt jede Modulrolle, die dieser Installer verwaltet. Nach einem Absturz kann eine offen geblieben sein; deshalb ruft das der Dienst
+ * beim Start auf und `modulInstallieren` vor allem anderen. Nur aufrufen, wenn kein anderer Lauf arbeitet: er verlöre seine Verbindung.
+ */
+export async function modulRollenSperren(installer: pg.Pool): Promise<void> {
+  const rollen = await alsInstaller(installer, async (client) => {
+    const ergebnis = await client.query<{ name: string }>(
+      `SELECT rolname AS name FROM pg_roles WHERE rolname LIKE '%\\_modul' AND pg_has_role(oid, 'MEMBER WITH ADMIN OPTION') ORDER BY 1`,
+    );
+    for (const { name } of ergebnis.rows) {
+      await wechselErlauben(client, name);
     }
-    throw new InstallationsFehler(`Die Rolle „${this.modulRolle}“ ließ sich nicht sperren oder hat noch offene Sitzungen.`, { cause: zuletzt });
+    return ergebnis.rows;
+  });
+  const ergebnisse = await Promise.allSettled(rollen.map(({ name }) => modulRolleSperren(installer, name)));
+  const gescheitert = ergebnisse.find((ergebnis) => ergebnis.status === 'rejected');
+  if (gescheitert !== undefined) {
+    throw gescheitert.reason;
   }
+}
 
-  /** Beenden darf nur, wer die Rechte der Rolle hat; der Wechsel gilt nur für diese Transaktion, Code des Moduls läuft darin nicht. */
-  private async sitzungenBeenden(): Promise<number> {
-    return alsInstaller(this.installer, async (client) => {
-      await client.query(`SET LOCAL ROLE ${escapeIdentifier(this.modulRolle)}`);
-      const ergebnis = await client.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1', [this.modulRolle]);
-      return ergebnis.rowCount ?? 0;
-    });
+/**
+ * Schließt eine Modulrolle: keine Anmeldung, kein Passwort (auch kein selbst gesetztes), keine offene Sitzung. Beendet wird zuerst, denn
+ * eine laufende Migration kann die Zeile der Rolle sperren; wer dazwischen noch hineinkam, endet im nächsten Durchgang.
+ */
+async function modulRolleSperren(installer: pg.Pool, modulRolle: string): Promise<void> {
+  const frist = Date.now() + SPERREN_MS;
+  let gesperrt = false;
+  let zuletzt: unknown;
+  while (Date.now() < frist) {
+    const offen = await sitzungenBeenden(installer, modulRolle);
+    if (gesperrt && offen === 0) {
+      return;
+    }
+    if (!gesperrt) {
+      try {
+        await alsInstaller(installer, async (client) => {
+          await einstellungenVerwerfen(client, modulRolle);
+          await client.query(`ALTER ROLE ${escapeIdentifier(modulRolle)} WITH NOLOGIN PASSWORD NULL`);
+        });
+        gesperrt = true;
+      } catch (fehler) {
+        if (!NOCHMAL.includes((fehler as { code?: string }).code)) {
+          throw fehler;
+        }
+        zuletzt = fehler;
+      }
+    }
+    await warten(50);
   }
+  throw new InstallationsFehler(`Die Rolle „${modulRolle}“ ließ sich nicht sperren oder hat noch offene Sitzungen.`, { cause: zuletzt });
+}
+
+/** Beenden darf nur, wer die Rechte der Rolle hat; der Wechsel gilt nur für diese Transaktion, Code des Moduls läuft darin nicht. */
+async function sitzungenBeenden(installer: pg.Pool, modulRolle: string): Promise<number> {
+  return alsInstaller(installer, async (client) => {
+    await client.query(`SET LOCAL ROLE ${escapeIdentifier(modulRolle)}`);
+    const ergebnis = await client.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1', [modulRolle]);
+    return ergebnis.rowCount ?? 0;
+  });
 }

@@ -27,7 +27,7 @@ describe('installer-sql: Bedienung', () => {
   it('liest --schema mehrfach und lehnt alles andere ab', () => {
     expect(befehlLesen(['installer-sql'])).toEqual({ befehl: 'installer-sql', schemata: [] });
     expect(befehlLesen(['installer-sql', '--schema', 'tickets', '--schema', 'kunden', '--schema', 'tickets'])).toEqual({ befehl: 'installer-sql', schemata: ['tickets', 'kunden'] });
-    for (const schema of ['cockpit', 'public', 'pg_x', 'information_schema', 'Gross', "a'b", 'a'.repeat(42), '']) {
+    for (const schema of ['x_modul', 'x_agent', 'postgres', 'cockpit_leser', 'cockpit', 'public', 'pg_x', 'information_schema', 'Gross', "a'b", 'a'.repeat(42), '']) {
       expect(befehlLesen(['installer-sql', '--schema', schema])).toHaveProperty('fehler');
     }
     expect(befehlLesen(['module-auflisten', '--schema', 'tickets'])).toHaveProperty('fehler');
@@ -85,7 +85,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
   afterAll(async () => {
     await registryLeeren(e.pool);
     await e.pool.query(`DROP SCHEMA IF EXISTS ${s}_nebenan CASCADE`);
-    await e.pool.query(`DROP ROLE IF EXISTS ${s}_alt, ${s}_dienst`);
+    await e.pool.query(`DROP ROLE IF EXISTS ${s}_alt, ${s}_dienst, ${s}`);
     await e.abbauen();
   });
 
@@ -127,6 +127,15 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
     expect((await e.pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [e.modulRolle])).rowCount).toBe(0);
   });
 
+  it('übergibt kein Schema, das wie eine Rolle heißt', async () => {
+    await e.pool.query(`CREATE SCHEMA ${s}; CREATE ROLE ${s};`);
+    try {
+      await expect(e.einrichten([s])).rejects.toThrow(/heißt wie eine Datenbankrolle/);
+    } finally {
+      await e.pool.query(`DROP ROLE ${s}`);
+    }
+  });
+
   describe('Übernahme eines Schemas', () => {
     /** Wie die Module von heute: alles gehört `postgres`, ein Teil einer eigenen Rolle; ein Dienst schreibt über Rechte. */
     async function bestandAnlegen(): Promise<void> {
@@ -146,6 +155,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
         CREATE AGGREGATE ${s}.summe(int) (sfunc = int4pl, stype = int);
         CREATE VIEW ${s}.alte_sicht AS SELECT id FROM ${s}.zeile;
         CREATE MATERIALIZED VIEW ${s}.stand AS SELECT 1 AS a;
+        CREATE STATISTICS ${s}.zusammenhang ON id, titel FROM ${s}.zeile;
         GRANT SELECT, INSERT ON ${s}.zeile, ${s}.mit_folge TO ${s}_dienst;
         GRANT USAGE ON ALL SEQUENCES IN SCHEMA ${s} TO ${s}_dienst;
         CREATE TABLE ${s}.der_alten (id serial, t text);
@@ -180,6 +190,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
         `SELECT relname AS name FROM pg_class WHERE relnamespace = $1::text::regnamespace AND relowner <> $2::text::regrole
          UNION ALL SELECT proname FROM pg_proc WHERE pronamespace = $1::text::regnamespace AND proowner <> $2::text::regrole
          UNION ALL SELECT typname FROM pg_type WHERE typnamespace = $1::text::regnamespace AND typowner <> $2::text::regrole
+         UNION ALL SELECT stxname FROM pg_statistic_ext WHERE stxnamespace = $1::text::regnamespace AND stxowner <> $2::text::regrole
          UNION ALL SELECT nspname FROM pg_namespace WHERE nspname = $1::text AND nspowner <> $2::text::regrole`,
         [s, e.modulRolle],
       );
@@ -187,6 +198,27 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
       expect((await e.pool.query(`SELECT relowner::regrole::text AS wem FROM pg_class WHERE oid = '${s}_nebenan.t'::regclass`)).rows).toEqual([{ wem: 'postgres' }]);
       await vorher();
       await expect(als(`${s}_alt`, `SELECT * FROM ${s}.zeile`)).rejects.toThrow(/permission denied/);
+    });
+
+    it.each<[string, (x: string) => string, string]>([
+      ['eine View, die außerhalb liest', (x) => `CREATE VIEW ${x}.sicht_aussen AS SELECT id FROM ${x}_nebenan.t;`, 'sicht_aussen'],
+      ['eine Regel, die außerhalb schreibt', (x) => `CREATE RULE r AS ON INSERT TO ${x}.zeile DO ALSO INSERT INTO ${x}_nebenan.t VALUES (1);`, 'zeile'],
+      ['eine Funktion mit SECURITY DEFINER', (x) => `CREATE FUNCTION ${x}.zaehlen() RETURNS bigint LANGUAGE sql SECURITY DEFINER AS 'SELECT count(*) FROM ${x}_nebenan.t';`, 'zaehlen()'],
+    ])('bricht ab, bevor etwas die Rechte wechselt und danach scheitert: %s', async (_name, sql, genannt) => {
+      await bestandAnlegen();
+      await e.pool.query(`DROP SCHEMA IF EXISTS ${s}_nebenan CASCADE; CREATE SCHEMA ${s}_nebenan; CREATE TABLE ${s}_nebenan.t (id int); ${sql(s)}`);
+
+      await expect(e.einrichten([s])).rejects.toThrow(genannt);
+
+      expect((await e.pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [e.modulRolle])).rowCount).toBe(0);
+      expect((await e.pool.query('SELECT pg_get_userbyid(nspowner) AS wem FROM pg_namespace WHERE nspname = $1', [s])).rows).toEqual([{ wem: 'postgres' }]);
+    });
+
+    it('eine View mit security_invoker und eine auf den Systemkatalog stören nicht', async () => {
+      await bestandAnlegen();
+      await e.pool.query(`CREATE SCHEMA IF NOT EXISTS ${s}_nebenan; CREATE TABLE IF NOT EXISTS ${s}_nebenan.t (id int);
+        CREATE VIEW ${s}.a WITH (security_invoker = true) AS SELECT count(*) AS n FROM ${s}_nebenan.t; CREATE VIEW ${s}.b AS SELECT relname FROM pg_class;`);
+      await e.einrichten([s]);
     });
 
     it('danach installiert der Installer das Paket darauf: nur die offene Migration läuft', async () => {

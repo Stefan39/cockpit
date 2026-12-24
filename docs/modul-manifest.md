@@ -198,6 +198,8 @@ ein: SHA-256 über die nach Pfad sortierten Paare aus Pfad und SHA-256 des Inhal
 Das SQL eines Pakets läuft nie mit der Rolle des Cockpits, sondern angemeldet als `<schema>_modul`. Diese Rolle besitzt das
 Schema und darf sonst nichts. Für die Dateien heißt das:
 
+- **Der Name des Schemas** darf keiner Datenbankrolle gehören und nicht auf `_modul` oder `_agent` enden: PostgreSQL sucht
+  Funktionen und Tabellen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle heißt.
 - **Das Schema gibt es schon**, wenn `0001` läuft. `CREATE SCHEMA` darf die Rolle nicht, auch nicht mit `IF NOT EXISTS`.
 - **Rechte an die Rolle `cockpit` sind überflüssig:** Das Cockpit liest nur die Views, über seine Leserolle, und die Rechte
   dafür vergibt der Installer.
@@ -210,10 +212,13 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
 - **View-Dateien** legen `<schema>.<view>` an, mit vollem Namen. Alle laufen in einer Transaktion des Installers, die sie nicht
   beenden dürfen. Zuvor entfernt der Installer die Views der bisherigen und der neuen Version. Angelegt wird in der
   Reihenfolge der Namen; baut eine View auf einer anderen auf, muss sie also im Alphabet dahinter stehen.
-- Danach darf die Leserolle genau die genannten Views lesen. Leserechte für sie oder für `PUBLIC` an allem anderen im Schema
-  nimmt der Installer zurück.
+- **Aufschiebbare Trigger** (`CREATE CONSTRAINT TRIGGER … DEFERRABLE`) sind nicht erlaubt: Sie liefen erst nach der Prüfung.
+  Aufschiebbare Fremdschlüssel und eindeutige Schlüssel sind es.
+- Danach darf die Leserolle genau die genannten Views lesen. Rechte für sie oder für `PUBLIC` an allen anderen Tabellen,
+  Views und Folgen im Schema nimmt der Installer zurück, ebenso ein eigenes Recht der Leserolle an Funktionen. Nach dem
+  Abschluss prüft er Views und Rechte noch einmal.
 - Eine Anweisung läuft höchstens 5 Minuten und wartet höchstens 15 Sekunden auf eine Sperre, eine Datei läuft höchstens 10
-  Minuten.
+  Minuten. Auf einer Verbindung darf die Datenbank höchstens 8 MB zurückschicken; große `SELECT`-Ausgaben gehören in keine Datei.
 
 Ein Paket ersetzt ein vorhandenes Modul derselben Kennung nur, wenn dessen Manifest dieselbe `quelle` nennt und das Schema
 gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt.

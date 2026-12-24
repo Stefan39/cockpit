@@ -62,7 +62,7 @@ import {
 } from '../datenbank/migrationen.js';
 import { einrichtenSql, rollenAusAdressen } from '../installer/einrichten-sql.js';
 import { agentPasswortSetzen, InstallationsFehler } from '../installer/rollen.js';
-import { SCHEMA_HOECHSTENS } from '../installer/paket.js';
+import { heisstWieRolle, SCHEMA_HOECHSTENS } from '../installer/paket.js';
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../intern/token-speicher.js';
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
 import { istBetriebsmodul, istFachSchema, istModulKennung } from '../module/block.js';
@@ -426,9 +426,9 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
       const fremd = unerlaubteOptionen(optionen, ['schema']);
       if (fremd) return fremd;
       const schemata = [...new Set(values.schema ?? [])];
-      return schemata.every((schema) => istFachSchema(schema) && schema.length <= SCHEMA_HOECHSTENS)
+      return schemata.every((schema) => istFachSchema(schema) && schema.length <= SCHEMA_HOECHSTENS && !heisstWieRolle(schema))
         ? { befehl: 'installer-sql', schemata }
-        : { fehler: `--schema muss ein Fachschema sein: Kleinbuchstaben, Ziffern und „_“, höchstens ${String(SCHEMA_HOECHSTENS)} Zeichen, nicht das des Cockpits oder von Postgres.` };
+        : { fehler: `--schema muss ein Fachschema sein: Kleinbuchstaben, Ziffern und „_“, höchstens ${String(SCHEMA_HOECHSTENS)} Zeichen, nicht das des Cockpits oder von Postgres und nicht der Name einer Rolle (auch nicht …_modul oder …_agent).` };
     }
     case 'agent-zugang': {
       const fremd = unerlaubteOptionen(optionen, []);

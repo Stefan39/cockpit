@@ -52,10 +52,19 @@ fragt `psql`, in der Datei stehen sie nicht. Andere Rollennamen nimmt der Befehl
 `COCKPIT_LESER_URL`, wenn sie gesetzt sind. Ein zweiter Lauf ist erlaubt und setzt die Passwörter neu.
 
 **Ein vorhandenes Schema übergeben.** Meldet eine Installation, dass ein Schema oder eine Rolle nicht dem Installer gehört,
-führen Sie die Ausgabe von `installer-sql --schema <name>` aus (mehrfach möglich). Schema, Tabellen, Folgen, Views, Funktionen
-und Typen gehören danach `<schema>_modul`; eine vorhandene Rolle `<schema>_agent` kann der Installer dann verwalten. Vergebene
-Rechte bleiben: Agenten und das Cockpit lesen und schreiben weiter wie zuvor. Heißt die Rolle eines Agenten anders, bleibt sie
-unberührt. Ein `--schema`, das es nicht gibt, bricht das ganze Skript ab.
+führen Sie die Ausgabe von `installer-sql --schema <name>` aus (mehrfach möglich), aber **nur, wenn das Schema schon zu diesem
+Modul gehört**: Das Paket kann danach alles darin lesen, ändern und löschen. Schema, Tabellen, Folgen, Views, Funktionen,
+Typen und erweiterte Statistiken gehören danach `<schema>_modul`; eine vorhandene Rolle `<schema>_agent` kann der Installer dann verwalten. Vergebene
+Rechte an diesen Objekten bleiben, auch die eines bisherigen Eigentümers. Heißt die Rolle eines Agenten anders, bleibt sie
+unberührt. Das Skript bricht ganz ab, ohne etwas zu ändern, wenn
+
+- es das Schema nicht gibt oder eine Datenbankrolle genauso heißt,
+- eine View oder Regel darin auf Tabellen außerhalb des Schemas zugreift, oder
+- eine Funktion darin `SECURITY DEFINER` ist.
+
+Solche Views und Funktionen laufen mit den Rechten ihres Eigentümers. Als `<schema>_modul` kämen sie an nichts außerhalb des
+Schemas und scheiterten erst beim nächsten Gebrauch. Die Meldung nennt sie: Entfernen Sie sie, beschränken Sie Views auf das
+Schema, oder stellen Sie Funktionen auf `SECURITY INVOKER` um, und führen Sie das Skript dann noch einmal aus.
 
 **Agentenzugang (`agent-zugang`).** Nennt das Manifest eines Moduls einen Agenten mit `datenbank: true`, legt der Installer die
 Rolle `<schema>_agent` an, ohne Passwort und ohne Anmeldung. Dieser Befehl setzt ihr ein Passwort und zeigt es einmal; jeder

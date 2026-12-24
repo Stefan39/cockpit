@@ -1,8 +1,10 @@
 /**
  * Eine Verbindung, auf der das SQL eines Pakets läuft (COPI-261), angemeldet als `<schema>_modul`. Der Code darin gilt als feindlich:
  * Antworten werden nicht gesammelt, und jede Anweisung hat auch hier eine Zeitgrenze, denn eine Funktion kann den Abbruch durch
- * `statement_timeout` abfangen. Danach ist die Verbindung verloren; den Prozess in der Datenbank beendet `ModulRollen.sperren`.
+ * `statement_timeout` abfangen. Auch die Menge der Antwort ist begrenzt, schon am Socket: `pg` baut aus jedem Feld einen Text, bevor es ihn
+ * verwirft, und ein zu großes Feld wirft dort, wo es niemand fängt. Danach ist die Verbindung verloren; den Prozess in der Datenbank beendet `ModulRollen.sperren`.
  */
+import type { Duplex } from 'node:stream';
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
 import type { Abfrager } from '../auth/protokoll.js';
@@ -15,9 +17,11 @@ export interface Grenzen {
   readonly anweisungMs: number;
   /** So lange läuft eine ganze Datei, von hier aus gemessen. */
   readonly dateiMs: number;
+  /** So viel schickt die Datenbank auf einer Verbindung höchstens zurück. */
+  readonly antwortBytes: number;
 }
 
-export const STANDARD_GRENZEN: Grenzen = { sperreMs: 15_000, anweisungMs: 5 * 60_000, dateiMs: 10 * 60_000 };
+export const STANDARD_GRENZEN: Grenzen = { sperreMs: 15_000, anweisungMs: 5 * 60_000, dateiMs: 10 * 60_000, antwortBytes: 8 * 1024 * 1024 };
 
 const SCHLIESSEN_MS = 5000;
 
@@ -26,12 +30,23 @@ const { escapeLiteral } = pg;
 export class ModulVerbindung {
   /** Für Abfragen des Installers auf dieser Verbindung (Katalog, Buchführung). */
   readonly db: Abfrager;
+  private zuViel = false;
 
   constructor(
     private readonly client: pg.Client,
     private readonly grenzen: Grenzen,
   ) {
     this.db = { query: ((text: string, werte?: unknown[]) => this.begrenzt(() => client.query(text, werte))) as Abfrager['query'] };
+    // `pg` nennt die Verbindung nicht in seinen Typen. Vor dessen Empfänger eingereiht: mehr als ein Stück über der Grenze sieht er nie.
+    const { stream } = (client as unknown as { readonly connection: { readonly stream: Duplex } }).connection;
+    let gelesen = 0;
+    stream.prependListener('data', (stueck: Buffer) => {
+      gelesen += stueck.length;
+      if (gelesen > grenzen.antwortBytes) {
+        this.zuViel = true;
+        stream.destroy();
+      }
+    });
   }
 
   /** Prüft, wer angemeldet ist, bevor irgendetwas aus dem Paket läuft, und setzt die Grenzen und die Herkunft für die Buchung. */
@@ -87,6 +102,12 @@ export class ModulVerbindung {
     });
   }
 
+  private mengePruefen(ursache?: unknown): void {
+    if (this.zuViel) {
+      throw new InstallationsFehler(`Die Datenbank schickt zu viel zurück (höchstens ${String(this.grenzen.antwortBytes)} Bytes), Verbindung verworfen.`, { cause: ursache });
+    }
+  }
+
   private async begrenzt<T>(arbeit: () => Promise<T>): Promise<T> {
     let abgelaufen = false;
     const uhr = setTimeout(() => {
@@ -94,8 +115,11 @@ export class ModulVerbindung {
       void this.schliessen();
     }, this.grenzen.dateiMs);
     try {
-      return await arbeit();
+      const ergebnis = await arbeit();
+      this.mengePruefen();
+      return ergebnis;
     } catch (fehler) {
+      this.mengePruefen(fehler);
       throw abgelaufen ? new InstallationsFehler('Zeitgrenze überschritten, Verbindung verworfen.', { cause: fehler }) : modulFehler(fehler);
     } finally {
       clearTimeout(uhr);

@@ -3,7 +3,8 @@
  * ausgeführt wird nichts. Wiederholbar, in einer Transaktion; die Passwörter kommen als psql-Variablen hinein.
  *
  * Je Schema aus `--schema` geht ein bestehendes Fachschema samt Inhalt an `<schema>_modul`: was einem Superuser gehört, kann der Installer
- * nicht selbst übernehmen. Vergebene Rechte bleiben, und ein bisheriger Eigentümer ohne Superuser behält den Zugriff auf seine Objekte.
+ * nicht selbst übernehmen. Views und Funktionen mit `SECURITY DEFINER`, die mit den Rechten ihres Eigentümers außerhalb des Schemas lesen
+ * können, scheiterten danach still; das Skript bricht vorher ab und nennt sie. Vergebene Rechte bleiben, und ein bisheriger Eigentümer ohne Superuser behält den Zugriff auf seine Objekte.
  */
 import pg from 'pg';
 import { agentRolleZu, INSTALLER_ROLLE, LESER_ROLLE, modulRolleZu } from './rollen.js';
@@ -98,11 +99,36 @@ DECLARE
     modul     constant text := ${escapeLiteral(modulRolleZu(schema))};
     agent     constant text := ${escapeLiteral(agentRolleZu(schema))};
     installer constant text := ${escapeLiteral(installer)};
+    gefunden  text;
     o         record;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = ziel) THEN
         RAISE EXCEPTION 'Das Schema % gibt es nicht.', ziel;
     END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ziel) THEN
+        RAISE EXCEPTION 'Das Schema % heißt wie eine Datenbankrolle: Seine Funktionen liefen in deren Sitzungen. Benennen Sie eins von beiden um.', ziel;
+    END IF;
+
+    -- Views, Regeln und SECURITY-DEFINER-Funktionen laufen mit den Rechten ihres Eigentümers; ${modulRolleZu(schema)} darf nur in dieses Schema.
+    SELECT string_agg(f.name, ', ' ORDER BY f.name) INTO gefunden FROM (
+        SELECT DISTINCT c.oid::regclass::text AS name
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_rewrite w ON w.ev_class = c.oid
+          JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_class'::regclass
+          JOIN pg_class b ON b.oid = d.refobjid JOIN pg_namespace bn ON bn.oid = b.relnamespace
+         WHERE n.nspname = ziel AND pg_get_userbyid(c.relowner) <> modul AND bn.nspname NOT IN (ziel, 'pg_catalog', 'information_schema')
+           AND NOT coalesce((SELECT option_value::boolean FROM pg_options_to_table(c.reloptions) WHERE option_name = 'security_invoker'), false)
+           AND NOT EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = c.oid AND e.deptype = 'e')
+        UNION ALL
+        SELECT p.oid::regprocedure::text
+          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = ziel AND p.prosecdef AND pg_get_userbyid(p.proowner) <> modul
+           AND NOT EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_proc'::regclass AND e.objid = p.oid AND e.deptype = 'e')
+    ) f;
+    IF gefunden IS NOT NULL THEN
+        RAISE EXCEPTION 'Schema % nicht übergeben: % laufen mit den Rechten ihres Eigentümers und können außerhalb des Schemas lesen, die Rolle % darf das nicht.', ziel, gefunden, modul
+            USING HINT = 'Views entfernen oder auf dieses Schema beschränken, Funktionen entfernen oder auf SECURITY INVOKER umstellen, dann wiederholen.';
+    END IF;
+
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = modul) THEN
         EXECUTE format('CREATE ROLE %I NOLOGIN', modul);
     END IF;
@@ -149,6 +175,14 @@ BEGIN
         IF NOT o.rolsuper THEN
             EXECUTE format('GRANT EXECUTE ON ROUTINE %s TO %I', o.name, o.alt);
         END IF;
+    END LOOP;
+
+    -- Erweiterte Statistiken wechseln nicht mit ihrer Tabelle.
+    FOR o IN
+        SELECT format('%I.%I', n.nspname, x.stxname) AS name
+          FROM pg_statistic_ext x JOIN pg_namespace n ON n.oid = x.stxnamespace WHERE n.nspname = ziel AND pg_get_userbyid(x.stxowner) <> modul
+    LOOP
+        EXECUTE format('ALTER STATISTICS %s OWNER TO %I', o.name, modul);
     END LOOP;
 
     -- Eigene Typen; die einer Tabelle und die Arrays wechseln mit.

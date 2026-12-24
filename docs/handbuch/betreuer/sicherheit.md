@@ -136,11 +136,19 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
 | `cockpit_leser` | das Cockpit, für die Views installierter Module | immer |
 
 - **SQL aus einem Paket läuft angemeldet als `<schema>_modul`.** Die Rolle besitzt ihr Schema, ist in keiner anderen Rolle
-  Mitglied und darf im Schema `cockpit` nichts. Hat sie mehr Rechte, etwa weil jemand sie von Hand vergeben hat oder weil alle
-  Rollen im Schema `public` anlegen dürfen, bricht der Installer vorher ab.
+  Mitglied und darf im Schema `cockpit` nichts. Vor jedem Lauf prüft der Installer außerdem, dass sie nirgends sonst anlegen
+  darf und an keine Tabelle, View oder Folge in einem anderen Schema kommt, auch nicht über `PUBLIC`; sonst bricht er ab.
+  Ausgenommen sind Objekte von Erweiterungen. Nicht geprüft sind Funktionen in anderen Schemata, die `PUBLIC` ausführen darf.
 - **Nach jedem Lauf ist die Rolle zu**, auch nach einem gescheiterten: keine Anmeldung, kein Passwort, keine offene Sitzung.
   Auch ein Passwort, das eine Migration sich selbst gesetzt hat, gilt dann nicht mehr. Gelingt das nicht, gilt der Lauf als
-  gescheitert und das Modul wird nicht aktiv.
+  gescheitert und das Modul wird nicht aktiv. Blieb nach einem Absturz eine Rolle offen, sperrt der Installer sie zu Beginn des
+  nächsten Laufs.
+- **Was die Leserolle sieht, prüft der Installer zweimal:** vor dem Abschluss und noch einmal danach. Hat sich dazwischen etwas
+  geändert, nimmt er der Leserolle das ganze Schema. Dann zeigt auch die bisherige Version des Moduls keine Daten mehr, bis eine
+  Installation gelingt.
+- **Kein Schema heißt wie eine Rolle.** PostgreSQL sucht Namen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle
+  heißt; der Code des Moduls liefe sonst in deren Sitzungen. Der Installer lehnt solche Pakete ab. Legen Sie deshalb auch später
+  **nie eine Datenbankrolle an, die wie das Schema eines Moduls heißt**.
 - **Passwörter** entstehen je Verbindung zufällig. Die Datenbank bekommt nur den Prüfwert (SCRAM), damit sie auch in deren Log
   nicht stehen. Gründe im Antrag sind gekürzt und nennen keine Verbindungsadressen.
 - **Ein Paket ersetzt nur ein Modul aus derselben Quelle.** Sonst bekäme ein fremdes Paket Schema und Daten eines vorhandenen.
@@ -149,6 +157,9 @@ Was die Trennung **nicht** leistet:
 
 - Alle installierten Module teilen sich `cockpit_leser`. Eine bösartige View kann darüber lesen, was andere installierte Module
   in ihren Views zeigen; schreiben oder auf Tabellen zugreifen kann sie nicht.
+- Ein Paket kann Large Objects anlegen (`lo_create`). Sie liegen außerhalb jedes Schemas, gehören `<schema>_modul`, und der
+  Installer sieht sie nicht; sie belegen Platz und kommen mit in jede Sicherung. `SELECT oid, lomowner::regrole FROM
+  pg_largeobject_metadata` zeigt sie.
 - Trigger an Tabellen eines Moduls laufen mit den Rechten dessen, der schreibt, also des Agenten. Geben Sie `<schema>_agent`
   deshalb keine Rechte außerhalb des Modulschemas.
 - Wird ein bisher von Hand eingespieltes Modul durch ein Paket ersetzt, liest das Cockpit bis zum Abschluss die alten Views noch

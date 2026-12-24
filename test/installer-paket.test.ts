@@ -314,7 +314,7 @@ describe('paketHolen', () => {
   });
 });
 
-const UMGEBUNG: PruefUmgebung = { kernVersion: '2.8.0', belegteSchemata: new Map() };
+const UMGEBUNG: PruefUmgebung = { kernVersion: '2.8.0', belegteSchemata: new Map(), rollen: new Set(['dienst']) };
 
 function paket(dateien: Record<string, string> = dateienStandard()): Paket {
   return { quelle: QUELLE, version: '1.0.0', commit: COMMIT, inhaltSumme: 'c'.repeat(64), dateien: new Map(Object.entries(dateien)) };
@@ -392,6 +392,8 @@ describe('paketPruefen', () => {
     ['Schema public', ansicht({ fach: { schema: 'public', mindestens: 1 } }), 'kein Fachschema'],
     ['Schema information_schema', ansicht({ fach: { schema: 'information_schema', mindestens: 1 } }), 'kein Fachschema'],
     ['Schema pg_*', ansicht({ fach: { schema: 'pg_toast', mindestens: 1 } }), 'kein Fachschema'],
+    ['Schema heißt wie eine Rolle', ansicht({ fach: { schema: 'dienst', mindestens: 1 } }), 'heißt wie eine Datenbankrolle'],
+    ...['x_modul', 'x_agent', 'postgres', 'cockpit_installer', 'cockpit_leser'].map((schema): [string, Paket, string] => [`Schema ${schema}`, ansicht({ fach: { schema, mindestens: 1 } }), 'heißt wie eine Datenbankrolle']),
     ['Lücke in den Nummern', ohne('sql/tickets/0002_frist.sql', { 'sql/tickets/0003_frist.sql': '' }), '0002 fehlt'],
     ['erste Nummer fehlt', ohne('sql/tickets/0001_vorgang.sql'), '0001 fehlt'],
     ['Nummer doppelt', paket({ ...dateienStandard(), 'sql/tickets/0002_b.sql': '' }), 'doppelt'],

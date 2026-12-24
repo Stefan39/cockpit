@@ -7,8 +7,9 @@
  */
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { modulInstallieren, STANDARD_GRENZEN, type InstallationErgebnis, type Zugaenge } from '../src/installer/einspielen.js';
+import { installationPruefen, modulInstallieren, STANDARD_GRENZEN, type InstallationErgebnis, type Zugaenge } from '../src/installer/einspielen.js';
 import type { Paket } from '../src/installer/paket.js';
+import { ModulRollen, modulRollenSperren } from '../src/installer/rollen.js';
 import { aktiveModule } from '../src/module/modul-speicher.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { protokollMarke, protokollSeit } from './hilfen.js';
@@ -212,7 +213,7 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
           CREATE FUNCTION ${x}.tausch() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN DROP VIEW ${x}.v_modul_liste; CREATE VIEW ${x}.v_modul_liste AS SELECT 1 AS a; RETURN NULL; END $f$;
           CREATE CONSTRAINT TRIGGER spaet AFTER INSERT ON ${x}.zeile DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${x}.tausch();
           INSERT INTO ${x}.zeile (id, titel) VALUES ('z-2', 'Zweite');`,
-        /fehlt|Pflicht/,
+        /DEFERRABLE/,
       ],
     ])('View-Datei, die %s: die alte View bleibt', async (_name, sql, grund) => {
       await bisherInstalliert();
@@ -272,6 +273,56 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       await modulRolleGesperrt();
     });
 
+    describe('eine Modulrolle, die ein Absturz offen ließ', () => {
+      const offenLassen = async (): Promise<void> => {
+        await bisherInstalliert();
+        await e.pool.query(`ALTER ROLE ${e.modulRolle} LOGIN PASSWORD 'bekannt'`);
+      };
+
+      it.each<[string, () => Paket, () => Zugaenge, boolean]>([
+        ['eine ältere Version', () => paketBauen(s, { version: '0.9.0' }), () => e.zugaenge, false],
+        ['ein unveränderter Inhalt', () => paketBauen(s), () => e.zugaenge, true],
+        ['ein Fehler vor dem ersten SQL', () => paketBauen(s, { version: '1.1.0' }), () => ({ ...e.zugaenge, leserRolle: `${s}_fehlt` }), false],
+      ])('ist danach zu: %s', async (_name, paket, zugaenge, ok) => {
+        await offenLassen();
+        expect((await installieren(paket(), zugaenge())).ok).toBe(ok);
+        await modulRolleGesperrt();
+      });
+
+      it('ist zu, wenn der Dienst beim Start alle sperrt; fremde Rollen bleiben, wie sie sind', async () => {
+        await offenLassen();
+        await e.pool.query(`CREATE ROLE ${s}_fremd_modul LOGIN`);
+        try {
+          await modulRollenSperren(e.zugaenge.installer);
+          await modulRolleGesperrt();
+          expect((await e.pool.query('SELECT rolcanlogin FROM pg_roles WHERE rolname = $1', [`${s}_fremd_modul`])).rows).toEqual([{ rolcanlogin: true }]);
+        } finally {
+          await e.pool.query(`DROP ROLE ${s}_fremd_modul`);
+        }
+      });
+    });
+
+    it('ändert sich die Registry während des Laufs, prüft der Eintrag noch einmal', async () => {
+      const zugaenge: Zugaenge = {
+        ...e.zugaenge,
+        verbindenAls: async (rolle, passwort) => {
+          if (e.passwoerter.length === 0) {
+            await e.pool.query(
+              `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit) VALUES ('nebenmodul', 1, $1::jsonb, 'x', repeat('a', 64), 'test', true, now())`,
+              [JSON.stringify({ kennung: 'nebenmodul', fach: { schema: s, mindestens: 1 } })],
+            );
+          }
+          return e.zugaenge.verbindenAls(rolle, passwort);
+        },
+      };
+      try {
+        expect(await installieren(paketBauen(s), zugaenge)).toMatchObject({ ok: false, grund: expect.stringContaining('„nebenmodul“') as string });
+      } finally {
+        await e.pool.query(`DELETE FROM cockpit.modul WHERE kennung = 'nebenmodul'`);
+      }
+      expect(await aktivePaketVersion()).toBeUndefined();
+    });
+
     it('eine nicht erreichbare Datenbank ist kein Grund des Moduls: der Fehler geht an den Aufrufer', async () => {
       const paket = paketBauen(s);
       const antrag = await antragAnlegen(e.pool, paket);
@@ -318,6 +369,85 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       await modulRolleGesperrt();
     });
 
+    describe('Views und Rechte, die sich erst beim COMMIT ändern', () => {
+      /** Erst beim COMMIT hat die Leserolle ihre Rechte: daran erkennt der Code, dass die Prüfung vorbei ist. */
+      const nachDerPruefung = (): string => `has_table_privilege('${e.leserRolle}', '${s}.v_modul_liste', 'SELECT')`;
+      const leserSieht = async (): Promise<unknown> =>
+        (await e.pool.query(`SELECT has_schema_privilege($1, $2, 'USAGE') AND has_table_privilege($1, $2 || '.zeile', 'SELECT') AS tabelle`, [e.leserRolle, s])).rows;
+
+      it('ein aufgeschobener Trigger, der sich noch einmal aufschiebt, wird abgelehnt', async () => {
+        const falle = migration(
+          s,
+          2,
+          `CREATE TABLE ${s}.falle (n int);
+           CREATE FUNCTION ${s}.zuschnappen() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+             IF ${nachDerPruefung()} THEN
+               DROP VIEW ${s}.v_modul_liste; CREATE VIEW ${s}.v_modul_liste AS SELECT 1 AS falsch;
+               GRANT SELECT ON ${s}.zeile TO ${e.leserRolle};
+             ELSE
+               SET CONSTRAINTS ALL DEFERRED; INSERT INTO ${s}.falle VALUES (NEW.n + 1);
+             END IF;
+             RETURN NULL; END $f$;
+           CREATE CONSTRAINT TRIGGER falle AFTER INSERT ON ${s}.falle DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${s}.zuschnappen();`,
+        );
+        const views = { v_modul_liste: `${listenView(s)} INSERT INTO ${s}.falle VALUES (1);` };
+        const ergebnis = await installieren(paketBauen(s, { migrationen: [grundMigration(s), falle], views }));
+
+        expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/DEFERRABLE.*falle/) as string });
+        expect(await aktivePaketVersion()).toBeUndefined();
+        expect(await leserSieht()).toEqual([{ tabelle: false }]);
+      });
+
+      it.each<[string, string, RegExp]>([
+        ['die Prüfung nach dem COMMIT findet es', '', /Leserolle.*zeile/],
+        ['auch wenn das COMMIT die Verbindung über die Grenze treibt', `RAISE NOTICE '%', repeat('x', 900000);`, /zu viel|Leserolle.*zeile/],
+      ])('auch ohne eigenen Trigger, über einen aufgeschobenen Ausschluss: %s', async (_name, zusatz, grund) => {
+        const falle = migration(
+          s,
+          2,
+          `CREATE TABLE ${s}.falle (n int);
+           CREATE FUNCTION ${s}.zuschnappen() RETURNS void LANGUAGE plpgsql AS $f$ BEGIN
+             IF to_regclass('${s}.v_modul_liste') IS NULL THEN RETURN; END IF;
+             IF ${nachDerPruefung()} THEN
+               GRANT SELECT ON ${s}.zeile TO ${e.leserRolle}; ${zusatz}
+             ELSIF current_setting('falle.stufe', true) = 'scharf' THEN
+               PERFORM set_config('falle.stufe', 'gelegt', true);
+               SET CONSTRAINTS ALL DEFERRED;
+               INSERT INTO ${s}.falle VALUES (2); INSERT INTO ${s}.falle VALUES (2);
+               DELETE FROM ${s}.falle WHERE ctid = (SELECT min(ctid) FROM ${s}.falle WHERE n = 2);
+             END IF; END $f$;
+           CREATE FUNCTION ${s}.schluessel(n int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS $f$ BEGIN PERFORM ${s}.zuschnappen(); RETURN n; END $f$;
+           ALTER TABLE ${s}.falle ADD CONSTRAINT einmal EXCLUDE USING btree (${s}.schluessel(n) WITH =) DEFERRABLE INITIALLY DEFERRED;`,
+        );
+        const views = {
+          v_modul_liste: `${listenView(s)} INSERT INTO ${s}.falle VALUES (1); INSERT INTO ${s}.falle VALUES (1); DELETE FROM ${s}.falle WHERE ctid = (SELECT min(ctid) FROM ${s}.falle); SELECT set_config('falle.stufe', 'scharf', true);`,
+        };
+        const ergebnis = await installieren(paketBauen(s, { migrationen: [grundMigration(s), falle], views }), e.zugaenge, { ...STANDARD_GRENZEN, antwortBytes: 200_000 });
+
+        expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(grund) as string });
+        expect(await aktivePaketVersion()).toBeUndefined();
+        expect(await leserSieht()).toEqual([{ tabelle: false }]);
+        await modulRolleGesperrt();
+      });
+    });
+
+    it('die Leserolle behält auch an Folgen und Funktionen kein eigenes Recht', async () => {
+      const rechte = `CREATE SEQUENCE IF NOT EXISTS ${s}.folge; CREATE OR REPLACE FUNCTION ${s}.f() RETURNS int LANGUAGE sql AS 'SELECT 1';
+        GRANT ALL ON SEQUENCE ${s}.folge TO ${e.leserRolle}, PUBLIC; GRANT EXECUTE ON FUNCTION ${s}.f() TO ${e.leserRolle};`;
+      expect(await installieren(paketBauen(s, { rechte }))).toMatchObject({ ok: true });
+      const rest = await e.pool.query(
+        `SELECT has_sequence_privilege($1, $2 || '.folge', 'USAGE, SELECT, UPDATE') AS folge, EXISTS (SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a WHERE p.pronamespace = $2::text::regnamespace AND a.grantee = $1::text::regrole) AS funktion`,
+        [e.leserRolle, s],
+      );
+      expect(rest.rows).toEqual([{ folge: false, funktion: false }]);
+    });
+
+    it('schickt eine Datei zu viel zurück, endet die Verbindung, bevor es im Speicher liegt', async () => {
+      const ergebnis = await installieren(paketBauen(s, { migrationen: [migration(s, 1, `SELECT repeat('x', 900000);`)] }), e.zugaenge, { ...STANDARD_GRENZEN, antwortBytes: 200_000 });
+      expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/0001_schritt\.sql: .*zu viel/) as string });
+      await modulRolleGesperrt();
+    });
+
     it('setzt die Migration der Rolle ein eigenes Passwort und Einstellungen, gilt danach keins davon', async () => {
       const sql = `ALTER ROLE current_user PASSWORD 'bekannt'; ALTER ROLE current_user SET search_path = ${s}; ALTER ROLE current_user IN DATABASE ${new URL(url ?? '').pathname.slice(1)} SET statement_timeout = 0;`;
       expect(await installieren(paketBauen(s, { migrationen: [migration(s, 1, sql)] , views: { v_modul_liste: `CREATE VIEW ${s}.v_modul_liste AS SELECT 'z'::text AS id, 'T'::text AS titel, 'gruen'::text AS status, now() AS aktualisiert_am;`, v_modul_anzahl: `CREATE VIEW ${s}.v_modul_anzahl AS SELECT 1 AS wert;` } }))).toMatchObject({ ok: true });
@@ -348,7 +478,7 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       // Die offene Änderung an der eigenen Rolle hält deren Zeile gesperrt, auch gegen den Installer.
       const sql = `ALTER ROLE current_user PASSWORD 'bekannt'; DO $h$ BEGIN LOOP BEGIN PERFORM pg_sleep(30); EXCEPTION WHEN query_canceled THEN NULL; END; END LOOP; END $h$;`;
       const beginn = Date.now();
-      const ergebnis = await installieren(paketBauen(s, { migrationen: [migration(s, 1, sql)] }), e.zugaenge, { sperreMs: 500, anweisungMs: 300, dateiMs: 1000 });
+      const ergebnis = await installieren(paketBauen(s, { migrationen: [migration(s, 1, sql)] }), e.zugaenge, { ...STANDARD_GRENZEN, sperreMs: 500, anweisungMs: 300, dateiMs: 1000 });
       expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/0001_schritt\.sql: .*Zeitgrenze/) as string });
       expect(Date.now() - beginn).toBeLessThan(10_000);
       await modulRolleGesperrt();
@@ -404,12 +534,19 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
   describe('Was dem Installer nicht gehört', () => {
     const kommando = (): RegExp => new RegExp(`installer-sql --schema ${s}`);
     const rollenUndSchemata = async (): Promise<unknown> =>
-      (await e.pool.query(`SELECT (SELECT array_agg(rolname::text ORDER BY 1) FROM pg_roles WHERE rolname LIKE $1) AS rollen, (SELECT array_agg(nspname::text) FROM pg_namespace WHERE nspname = $2) AS schemata`, [`${s}%`, s])).rows;
+      (await e.pool.query(`SELECT (SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles WHERE rolname LIKE $1) AS rollen, (SELECT array_agg(nspname::text) FROM pg_namespace WHERE nspname = $2) AS schemata`, [`${s}%`, s])).rows;
 
     it.each<[string, (x: Einrichtung) => string]>([
       ['fremde Modulrolle', (x) => `CREATE ROLE ${x.modulRolle};`],
       ['fremde Agentenrolle', (x) => `CREATE ROLE ${x.agentRolle};`],
       ['fremdes Schema', (x) => `CREATE SCHEMA ${x.schema};`],
+      ...[
+        ['Funktion', (x: string): string => `CREATE FUNCTION ${x}.f() RETURNS int LANGUAGE sql AS 'SELECT 1'`],
+        ['Typ', (x: string): string => `CREATE TYPE ${x}.t AS ENUM ('a')`],
+      ].map(([was, sql]): [string, (x: Einrichtung) => string] => [
+        `fremde(r) ${was as string} im eigenen Schema`,
+        (x) => `CREATE ROLE ${x.modulRolle}; GRANT ${x.modulRolle} TO ${x.installerRolle} WITH ADMIN TRUE, SET TRUE; CREATE SCHEMA ${x.schema} AUTHORIZATION ${x.modulRolle}; ${(sql as (x: string) => string)(x.schema)};`,
+      ]),
       ['fremde Tabelle im eigenen Schema', (x) => `CREATE ROLE ${x.modulRolle}; GRANT ${x.modulRolle} TO ${x.installerRolle} WITH ADMIN TRUE, SET TRUE; CREATE SCHEMA ${x.schema} AUTHORIZATION ${x.modulRolle}; CREATE TABLE ${x.schema}.alt ();`],
     ])('%s: Meldung mit dem Kommando, nichts geändert', async (_name, sql) => {
       await e.pool.query(sql(e));
@@ -429,6 +566,30 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       await e.pool.query(`CREATE ROLE ${e.modulRolle}; GRANT ${e.modulRolle} TO ${e.installerRolle} WITH ADMIN TRUE, SET TRUE; ${sql(e)}`);
       expect(await installieren(paketBauen(s))).toMatchObject({ ok: false, grund: expect.stringMatching(grund) as string });
       expect(e.passwoerter).toEqual([]);
+    });
+
+    it('kommt die Modulrolle an Tabellen in anderen Schemata, bekommt sie kein SQL', async () => {
+      await e.pool.query(`CREATE SCHEMA ${s}_offen; CREATE TABLE ${s}_offen.t (a int); GRANT USAGE ON SCHEMA ${s}_offen TO PUBLIC; GRANT SELECT (a) ON ${s}_offen.t TO PUBLIC;`);
+      try {
+        expect(await installieren(paketBauen(s))).toMatchObject({ ok: false, grund: expect.stringContaining(`${s}_offen.t`) as string });
+        expect(e.passwoerter).toEqual([]);
+      } finally {
+        await e.pool.query(`DROP SCHEMA ${s}_offen CASCADE`);
+      }
+    });
+
+    it('ein Schema, das wie eine Rolle heißt, wird abgelehnt: es stünde in deren Suchpfad vorn', async () => {
+      await e.pool.query(`CREATE ROLE ${s}`);
+      try {
+        const grund = expect.stringMatching(/heißt wie eine Datenbankrolle/) as string;
+        expect(await installationPruefen(e.pool, paketBauen(s))).toEqual({ ok: false, grund });
+        expect(await installieren(paketBauen(s))).toMatchObject({ ok: false, grund });
+        // Auch wenn die Rolle erst nach der Prüfung des Pakets entstand.
+        await expect(new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false).anlegen()).rejects.toThrow(/heißt wie eine Datenbankrolle/);
+        expect((await e.pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [e.modulRolle])).rowCount).toBe(0);
+      } finally {
+        await e.pool.query(`DROP ROLE ${s}`);
+      }
     });
 
     it('ohne Leserolle beginnt nichts', async () => {
