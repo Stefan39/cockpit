@@ -89,8 +89,10 @@ Manifest; hat es keine Einstellungen, sagt die Seite „Dieses Modul hat keine E
   entfällt), gilt er als nicht gesetzt.
 - **Erlaubte Link-Domains** (ab Cockpit 2.10): Manche Module fragen, wohin ihre Links führen dürfen, etwa nach dem
   Ticketsystem. Tragen Sie Domains wie `atlassian.net` ein, mehrere durch Komma getrennt, ohne `https://`, Pfad oder `*`;
-  Subdomains gelten mit. Ohne Wert und ohne Standard des Moduls bleiben Adressen reiner Text, und Aufträge an ein anderes
-  Modul, deren Ergebnis dorthin verlinken würde, werden nicht angeboten. Schon gestellte Aufträge behalten ihre Domains.
+  Subdomains gelten mit. Höchstens 20 Domains; eine Domain mit Umlauten tragen Sie in der ASCII-Form (Punycode) ein, etwa
+  `xn--mller-kva.example` für `müller.example`. Ohne Wert und ohne Standard des Moduls bleiben Adressen reiner Text, und
+  Aufträge an ein anderes Modul, deren Ergebnis dorthin verlinken würde, werden nicht angeboten: Statt des Knopfs nennt die
+  Karte den Grund. Schon gestellte Aufträge behalten ihre Domains.
 
 Im Protokoll steht, welche Einstellung welches Moduls geändert wurde, nie der Wert.
 
@@ -275,7 +277,7 @@ an einer Zeile die Fähigkeit eines anderen Moduls, das sie im Manifest unter `b
 - **Zugang für den Agenten des Zielmoduls:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Der
   Agent des beauftragenden Moduls braucht zum Lesen der Ergebnisse nur `vorgang_lesen`.
 - **Der Knopf fehlt:** Ist das Zielmodul eingespielt und aktiv, und nennt sein Manifest die Fähigkeit? Passt die Zeile zu `wenn`, und
-  hat das Konto das `recht` des Auftrags? Kommen die Domains aus einer Einstellung (`domains_aus`), ist dort ein Wert nötig. Beim Einspielen meldet das Cockpit ein fehlendes Zielmodul nicht.
+  hat das Konto das `recht` des Auftrags? Steht auf der Karte „Nicht möglich, solange …“, fehlt unter „Einrichten“ die Einstellung mit den erlaubten Domains (`domains_aus`). Beim Einspielen meldet das Cockpit ein fehlendes Zielmodul nicht.
 - **Ein Auftrag bleibt auf „Beauftragt" oder „In Arbeit":** meist läuft der Agent des Zielmoduls nicht, oder das Zielmodul ist
   deaktiviert (seine Abfragen bekommen dann `404`). Aufträge bleiben liegen und kommen nach dem Aktivieren wieder.
 - **Das Zielsystem lehnt ab:** Die Karte bleibt auch dann auf „In Arbeit" stehen; beheben Sie die Ursache dort, der Agent versucht

@@ -6,7 +6,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { modulDetailAnsicht } from '../src/module/ansicht.js';
 import { auftragAnlegen, auftragMoeglich } from '../src/module/auftrag.js';
-import { blockOhneManifestPruefen, domainListe, domainsEinsetzen, modulBlockPruefen, type ModulBlock } from '../src/module/block.js';
+import { blockOhneManifestPruefen, domainListe, domainsEinsetzen, modulBlockPruefen, type AufgeloesterBlock, type ModulBlock } from '../src/module/block.js';
 import { einstellungenSpeichern, einstellungenStand } from '../src/module/einstellungen-speicher.js';
 import type { EinstellungAnsicht } from '../src/module/einstellungen.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
@@ -43,7 +43,7 @@ const ansicht = (wert?: string): EinstellungAnsicht[] => [
 ];
 
 /** Die Zeile, wie die Detailseite sie zeigt: Link oder Text. */
-function adresse(modulBlock: ModulBlock, url: string): 'link' | 'text' {
+function adresse(modulBlock: AufgeloesterBlock, url: string): 'link' | 'text' {
   const felder = modulDetailAnsicht(modulBlock.spalten, { werte: { titel: 'T', status: 'gelb', url } }, new Date());
   return felder.find((feld) => feld.label === 'Adresse')?.art === 'link' ? 'link' : 'text';
 }
@@ -106,7 +106,28 @@ describe('domainListe', () => {
   );
 });
 
+describe('domainListe: Grenzen', () => {
+  const liste = (anzahl: number): string => Array.from({ length: anzahl }, (_wert, stelle) => `d${String(stelle)}.example`).join(',');
+
+  it('nimmt 20 Domains, 21 nicht', () => {
+    expect(domainListe(liste(20))).toHaveLength(20);
+    expect(domainListe(liste(21))).toBeUndefined();
+  });
+
+  it('nimmt Umlaute nur in der Punycode-Form', () => {
+    expect(domainListe('xn--mller-kva.example')).toEqual(['xn--mller-kva.example']);
+    expect(domainListe('müller.example')).toBeUndefined();
+  });
+});
+
 describe('domainsEinsetzen', () => {
+  it('ist Voraussetzung: ein Block mit domains_aus passt nicht, wo ein aufgelöster gebraucht wird (Typprüfung)', () => {
+    const braucht = (aufgeloest: AufgeloesterBlock): string => aufgeloest.kennung;
+
+    // @ts-expect-error -- `ModulBlock` kann noch `domains_aus` tragen.
+    expect(braucht(block())).toBe('wissen');
+  });
+
   it('verlinkt nur die eingetragene Domain samt Subdomains', () => {
     const eingesetzt = domainsEinsetzen(block(), ansicht('jira.firma.example'));
 
@@ -207,6 +228,15 @@ describe.skipIf(!testDatenbankUrl)('domains_aus (echte Datenbank)', () => {
     await speichern('https://firma.example');
 
     expect(await auftragDomains()).toEqual(['atlassian.net']);
+  });
+
+  it('lässt ohne Standard und ohne Wert die Listen leer', async () => {
+    await einspielen(pool, manifest({ kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text' }));
+
+    const modul = await wissen();
+
+    expect([modul.block.spalten.at(-1)?.domains, modul.block.auftraege?.[0]?.domains]).toEqual([[], []]);
+    expect(JSON.stringify(modul.block)).not.toContain('domains_aus');
   });
 
   it('lässt einem gestellten Auftrag seine Domains', async () => {

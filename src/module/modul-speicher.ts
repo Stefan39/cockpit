@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
-import { blockOhneManifestPruefen, domainsEinsetzen, domainVerweise, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
+import { blockOhneManifestPruefen, domainsEinsetzen, domainVerweise, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type AufgeloesterBlock, type ModulBlock } from './block.js';
 import { einstellungenJeModul } from './einstellungen-speicher.js';
 import { modulEinstellungenAnsicht } from './einstellungen.js';
 import { fachVersionPruefen } from './fach-migration.js';
@@ -272,7 +272,8 @@ async function modulUpdateBelegen(client: pg.PoolClient, kennung: string): Promi
 export interface AktivesModul {
   readonly kennung: string;
   readonly version: number;
-  readonly block: ModulBlock;
+  /** Mit eingesetzten Domains (`domains_aus`); im Manifest bleibt die Angabe. */
+  readonly block: AufgeloesterBlock;
   readonly eingespieltAm: Date;
   /** Das Datenbankschema der Modul-View (COPI-261); Bestandsmodule liegen in `cockpit`. */
   readonly viewSchema: string;
@@ -289,7 +290,7 @@ export interface AktivesModul {
 /**
  * Alle aktiven Module ohne die Kennung `kern`, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
  * zwischengespeichert — die Registry lebt in der Datenbank, damit ein Modul-Update ohne Neustart wirkt
- * (ADR); ein Cache widerspräche genau dem. Im Block stehen die Domains eingesetzt (`domains_aus`), im Manifest bleibt die Angabe.
+ * (ADR); ein Cache widerspräche genau dem.
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
   const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null; paket_version: string | null; view_schema: string | null }>(
@@ -303,7 +304,7 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
     if (!geprueft.ok) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${geprueft.grund}`);
     }
-    const modul: AktivesModul = {
+    const modul: Omit<AktivesModul, 'block'> & { readonly block: ModulBlock } = {
       kennung: zeile.kennung,
       version: zeile.version,
       block: geprueft.block,
@@ -323,17 +324,11 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
 }
 
 /** Setzt die Domains aus den Einstellungen ein; liest nur, wenn ein Modul `domains_aus` nennt, und dann alle in einer Abfrage. */
-async function domainsAusEinstellungen(db: Abfrager, module: AktivesModul[]): Promise<AktivesModul[]> {
+async function domainsAusEinstellungen(db: Abfrager, module: (Omit<AktivesModul, 'block'> & { readonly block: ModulBlock })[]): Promise<AktivesModul[]> {
   const betroffen = new Set(module.filter((modul) => domainVerweise(modul.block).length > 0).map((modul) => modul.kennung));
-  if (betroffen.size === 0) {
-    return module;
-  }
-  const gespeichert = await einstellungenJeModul(db, [...betroffen]);
+  const gespeichert = betroffen.size === 0 ? new Map<string, never>() : await einstellungenJeModul(db, [...betroffen]);
   return module.map((modul) => {
-    if (!betroffen.has(modul.kennung)) {
-      return modul;
-    }
-    const ansicht = modul.manifest === undefined ? [] : modulEinstellungenAnsicht(modul.manifest, gespeichert.get(modul.kennung) ?? new Map());
+    const ansicht = modul.manifest === undefined || !betroffen.has(modul.kennung) ? [] : modulEinstellungenAnsicht(modul.manifest, gespeichert.get(modul.kennung) ?? new Map());
     return { ...modul, block: domainsEinsetzen(modul.block, ansicht) };
   });
 }

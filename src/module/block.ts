@@ -999,19 +999,27 @@ export function domainVerweise(block: BlockMitDomains): readonly { readonly pfad
   );
 }
 
+/** Eine Spalte, wie die Leser sie sehen: nie mehr mit `domains_aus`. */
+export type AufgeloesteSpalte = Omit<ModulSpalte, 'domains_aus'> & { readonly domains_aus?: never };
+
+/** Ein Auftrag, wie die Leser ihn sehen: die Hosts stehen fest, ohne gültigen Wert der Einstellung als leere Liste. */
+export type AufgeloesterAuftrag = Omit<ModulAuftrag, 'domains' | 'domains_aus'> & { readonly domains: string[]; readonly domains_aus?: never };
+
+/** Der Block eines aktiven Moduls (`aktiveModule`). */
+export type AufgeloesterBlock = Omit<ModulBlock, 'spalten' | 'auftraege'> & {
+  readonly spalten: AufgeloesteSpalte[];
+  readonly auftraege?: AufgeloesterAuftrag[] | undefined;
+};
+
 /**
  * Der Block, wie ihn alle Leser sehen: statt `domains_aus` steht `domains` mit den Hosts, die die Einstellung nennt. Ohne gültigen
  * Wert ist die Liste leer: die Adresse bleibt Text, und ein Auftrag wird nicht angeboten (`auftragMoeglich`).
  */
-export function domainsEinsetzen(block: ModulBlock, ansicht: readonly EinstellungAnsicht[]): ModulBlock {
-  const einsetzen = <Stelle extends DomainAngabe>(stelle: Stelle): Stelle | Omit<Stelle, 'domains_aus'> => {
-    const { domains_aus: einstellung, ...rest } = stelle;
-    if (einstellung === undefined) {
-      return stelle;
-    }
-    return { ...rest, domains: domainListe(ansicht.find(({ feld }) => feld.kennung === einstellung)?.wert) ?? [] };
-  };
-  return { ...block, spalten: block.spalten.map(einsetzen), ...(block.auftraege === undefined ? {} : { auftraege: block.auftraege.map(einsetzen) }) };
+export function domainsEinsetzen(block: ModulBlock, ansicht: readonly EinstellungAnsicht[]): AufgeloesterBlock {
+  const hosts = (einstellung: string): string[] => domainListe(ansicht.find(({ feld }) => feld.kennung === einstellung)?.wert) ?? [];
+  const spalte = ({ domains_aus: einstellung, ...rest }: ModulSpalte): AufgeloesteSpalte => (einstellung === undefined ? rest : { ...rest, domains: hosts(einstellung) });
+  const auftrag = ({ domains_aus: einstellung, domains, ...rest }: ModulAuftrag): AufgeloesterAuftrag => ({ ...rest, domains: einstellung === undefined ? (domains ?? []) : hosts(einstellung) });
+  return { ...block, spalten: block.spalten.map(spalte), auftraege: block.auftraege?.map(auftrag) };
 }
 
 /**

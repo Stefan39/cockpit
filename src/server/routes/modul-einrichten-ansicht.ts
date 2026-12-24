@@ -99,6 +99,8 @@ const FORMAT_TEXT: Partial<Record<EinstellungAnsicht['feld']['typ'], string>> = 
   secret: 'Verschlüsselt gespeichert, wird nie wieder angezeigt. Genutzt wird der Wert erst von Modulen mit eigenem Code; Agenten bekommen ihn nicht.',
 };
 
+const DOMAIN_HILFE = `${DOMAIN_LISTE_FORM}. Höchstens 20; Umlaute in der Punycode-Form (xn--…). Ohne eingetragene Domains bleiben Adressen reiner Text, und Aufträge werden nicht angeboten.`;
+
 /** Ein gescheiterter Versuch mit Zugangsdaten in der Adresse kommt nicht zurück auf die Seite. */
 function echo(feld: EinstellungAnsicht['feld'], eingabe: string): string {
   return feld.typ === 'url' && eingabe.includes('@') && !einstellungWertPruefen(feld, eingabe).ok ? '' : eingabe;
@@ -161,7 +163,7 @@ export function feldAnsicht(ansicht: EinstellungAnsicht, formular?: Formular, fe
     label: feld.label,
     typ: feld.typ,
     pflicht: feld.pflicht === true,
-    hilfe: [standText(ansicht), ansicht.domains === true ? `${DOMAIN_LISTE_FORM}.` : FORMAT_TEXT[feld.typ]].filter((satz) => satz !== undefined).join(' '),
+    hilfe: [standText(ansicht), ansicht.domains === true ? DOMAIN_HILFE : FORMAT_TEXT[feld.typ]].filter((satz) => satz !== undefined).join(' '),
     fehler,
     ...auswahlAnsicht(feld),
     ...hakenAnsicht(ansicht, formular),

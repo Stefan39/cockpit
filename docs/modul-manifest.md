@@ -138,10 +138,10 @@ ansicht:
 - Genau eines von `domains` und `domains_aus`. Die Einstellung steht in `einstellungen` der obersten Ebene und hat den Typ
   `text`; ein Block ohne Manifest kann `domains_aus` nicht verwenden.
 - Ihr Wert ist eine Liste von Domains, durch Komma getrennt (`jira.firma.example, atlassian.net`), höchstens 20, ohne Schema,
-  Port, Pfad oder `*`; Groß- und Kleinschreibung ist gleich. Jede Domain erlaubt sich selbst und ihre Subdomains. Ein `standard`
+  Port, Pfad oder `*`; Umlaut-Domains in der ASCII-Form (Punycode, `xn--…`); Groß- und Kleinschreibung ist gleich. Jede Domain erlaubt sich selbst und ihre Subdomains. Ein `standard`
   muss selbst eine solche Liste sein, sonst wird das Manifest abgelehnt.
 - Ohne gültigen Wert (nichts gespeichert und kein `standard`) bleibt die Adresse Text, und der Knopf eines Auftrags wird nicht
-  angeboten. Ein gespeicherter Wert, der keine Domain-Liste ist (etwa aus der Zeit vor einem Update des Moduls), zählt als nicht
+  angeboten (die Karte nennt den Grund). Ein gespeicherter Wert, der keine Domain-Liste ist (etwa aus der Zeit vor einem Update des Moduls), zählt als nicht
   gesetzt. Ist die Einstellung Pflicht, nennt die Modulliste sie dann als fehlend.
 - Eine Änderung wirkt sofort auf die Seiten. Ein schon gestellter Auftrag behält die Domains, die beim Klick galten.
 

@@ -6,11 +6,11 @@
  * fehlende Rolle und eine abgelaufene Sitzung enden alle in derselben neutralen 404 — nicht in vieren.
  */
 import { hatModulRecht, ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
-import { entscheidungAlsAufgabe, freigabeErlaubt, istBetriebsmodul } from './block.js';
+import { entscheidungAlsAufgabe, freigabeErlaubt, istBetriebsmodul, type ModulBlock } from './block.js';
 import type { AktivesModul } from './modul-speicher.js';
 
 /** Was die Regel von einem Modul braucht: Kennung, Block und Betreuer-Zugriff. */
-export type SichtbaresModul = Pick<AktivesModul, 'kennung' | 'block' | 'betreuerZugriff'>;
+export type SichtbaresModul = Pick<AktivesModul, 'kennung' | 'betreuerZugriff'> & { readonly block: ModulBlock };
 
 /** Sitzung und aktiver zweiter Faktor: die Grundbedingung für alles, was ein Zugang im Cockpit sieht. */
 export function angemeldetMitFaktor(zugang: Zugang | undefined): zugang is Zugang {

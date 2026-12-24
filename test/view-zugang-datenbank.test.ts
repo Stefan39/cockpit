@@ -16,6 +16,7 @@ import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { domainsEinsetzen } from '../src/module/block.js';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { agentPfad } from '../src/agenten/detail.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
@@ -138,7 +139,7 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
     if (!geprueft.ok || geprueft.manifest.ansicht === undefined) {
       throw new Error('Manifest ungültig');
     }
-    return { kennung: 'paket', block: geprueft.manifest.ansicht, viewSchema: schema, installiert: true };
+    return { kennung: 'paket', block: domainsEinsetzen(geprueft.manifest.ansicht, []), viewSchema: schema, installiert: true };
   }
 
   async function seite(url: string, von = app): Promise<{ status: number; html: string }> {

@@ -19,7 +19,7 @@ import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { langtextBereinigen, modulLink } from './ansicht.js';
-import type { ModulAuftrag } from './block.js';
+import type { AufgeloesterAuftrag, ModulAuftrag } from './block.js';
 import type { ModulZeileRoh } from './liste-detail.js';
 import type { AktivesModul } from './modul-speicher.js';
 import { kontoAnzeigename } from './vorgang-sperre.js';
@@ -77,16 +77,15 @@ function auftragZiel(auftrag: Pick<ModulAuftrag, 'an'>): { readonly modul: strin
   return { modul, faehigkeit };
 }
 
-/**
- * Ob das Zielmodul unter den aktiven Modulen ist und die Fähigkeit in seinem Manifest anbietet, und ob es Domains für das Ergebnis
- * gibt: ohne sie (`domains_aus` ohne Wert) ließe sich der Auftrag nie erledigen.
- */
-export function auftragMoeglich(auftrag: Pick<ModulAuftrag, 'an' | 'domains'>, aktive: readonly AktivesModul[]): boolean {
-  if ((auftrag.domains ?? []).length === 0) {
-    return false;
-  }
+/** Ob das Zielmodul unter den aktiven Modulen ist und die Fähigkeit in seinem Manifest anbietet. */
+export function zielBietet(auftrag: Pick<ModulAuftrag, 'an'>, aktive: readonly AktivesModul[]): boolean {
   const ziel = auftragZiel(auftrag);
   return aktive.find((modul) => modul.kennung === ziel.modul)?.manifest?.bietet?.some((angebot) => angebot.kennung === ziel.faehigkeit) === true;
+}
+
+/** `zielBietet`, und es gibt Domains für das Ergebnis: ohne sie (`domains_aus` ohne Wert) ließe sich der Auftrag nie erledigen. */
+export function auftragMoeglich(auftrag: Pick<AufgeloesterAuftrag, 'an' | 'domains'>, aktive: readonly AktivesModul[]): boolean {
+  return auftrag.domains.length > 0 && zielBietet(auftrag, aktive);
 }
 
 /** Die Zeile, an der beauftragt wird. */
@@ -145,7 +144,7 @@ export async function lebendeAuftraege(db: Abfrager, stelle: AuftragStelle): Pro
  * Legt einen Auftrag an, mit dem Eintrag `auftrag_angelegt` in derselben Transaktion. `false`, wenn es an dieser Zeile schon einen
  * lebenden Auftrag dieser Kennung gibt — auch wenn ihn jemand im selben Augenblick anlegt.
  */
-export async function auftragAnlegen(pool: pg.Pool, stelle: AuftragStelle, auftrag: ModulAuftrag, inhalt: AuftragInhalt, konto: string): Promise<boolean> {
+export async function auftragAnlegen(pool: pg.Pool, stelle: AuftragStelle, auftrag: AufgeloesterAuftrag, inhalt: AuftragInhalt, konto: string): Promise<boolean> {
   const ziel = auftragZiel(auftrag);
   const angelegt = await inTransaktion(pool, async (client) => {
     const zeile = await client.query<{ id: string }>(
@@ -153,7 +152,7 @@ export async function auftragAnlegen(pool: pg.Pool, stelle: AuftragStelle, auftr
        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::text[], $8)
        ON CONFLICT (von_modul, vorgang_id, kennung) WHERE geloescht_am IS NULL DO NOTHING
        RETURNING id::text AS id`,
-      [stelle.modul, stelle.vorgangId, auftrag.kennung, ziel.modul, ziel.faehigkeit, JSON.stringify(inhalt), auftrag.domains ?? [], konto],
+      [stelle.modul, stelle.vorgangId, auftrag.kennung, ziel.modul, ziel.faehigkeit, JSON.stringify(inhalt), auftrag.domains, konto],
     );
     const id = zeile.rows[0]?.id;
     if (id === undefined) {
