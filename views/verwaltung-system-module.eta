@@ -1,7 +1,7 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Module (COPI-261). Angaben: `installer` (`verbunden`, `fehlt`, `nie`) und `installerText`, `hinweis`, `fehler`,
-  `module` (je `name`, `version`, `herkunft`, `art`, `href`) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
+  `module` (je `name`, `version`, `herkunft`, `art`, `href`, `einrichten`, `fehlt`: Namen der fehlenden Pflichtwerte) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
   `pruefungId`). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
 */%>
 <div class="seite-schmal umbrechen">
@@ -54,7 +54,16 @@
         <% if (modul.art) { %>
         <div><dt>Art der Quelle</dt><dd><%= modul.art %></dd></div>
         <% } %>
+        <% if (modul.fehlt && modul.fehlt.length > 0) { %>
+        <div><dt>Es fehlt</dt><dd><%= modul.fehlt.join(', ') %></dd></div>
+        <% } %>
       </dl>
+      <% if (modul.fehlt && modul.fehlt.length > 0) { %>
+      <p><span class="plakette plakette-gelb">Einstellungen fehlen</span></p>
+      <% } %>
+      <% if (modul.einrichten) { %>
+      <p><a href="<%= modul.einrichten %>">Einrichten<span class="sr-only">: <%= modul.name %></span></a></p>
+      <% } %>
     </li>
     <% } %>
   </ul>

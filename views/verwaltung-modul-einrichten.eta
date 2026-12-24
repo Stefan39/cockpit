@@ -1,0 +1,67 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Module → Einrichten (COPI-261). Angaben: `name`, `pfad`, `felder` (`routes/modul-einrichten-ansicht.ts`),
+  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler`, `neuAnmelden`. Name, Beschriftungen und Möglichkeiten stammen
+  aus dem Paket: maskiert, nie verlinkt. Ein Secret steht nie im Formular.
+*/%>
+<div class="seite-schmal umbrechen">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, unterzeile: it.name, zurueck: { href: '/verwaltung/system/module', ziel: 'Module' } }) %>
+<% if (it.hinweis) { %>
+<%~ include('partials/hinweis', { art: 'ok', text: it.hinweis }) %>
+<% } %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
+<% } %>
+<% if (it.neuAnmelden) { %>
+<%~ include('partials/neu-anmelden', { satz: 'Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.' }) %>
+<% } %>
+<section class="seiten-abschnitt" aria-labelledby="einstellungen-titel">
+  <h2 id="einstellungen-titel">Einstellungen</h2>
+  <% if (it.felder.length === 0) { %>
+  <p class="bereich-satz">Dieses Modul hat keine Einstellungen.</p>
+  <% } else { %>
+  <% if (it.fehlt.length > 0) { %>
+  <%~ include('partials/hinweis', { art: 'info', text: `Es fehlen noch Pflichtangaben: ${it.fehlt.join(', ')}.` }) %>
+  <% } %>
+  <form method="post" action="<%= it.pfad %>" class="formular" novalidate>
+    <% for (const feld of it.felder) { %>
+    <% const id = `einstellung-${feld.kennung}`; %>
+    <% const beschrieben = feld.fehler ? `${id}-hilfe ${id}-fehler` : `${id}-hilfe`; %>
+    <div class="feld">
+      <% if (feld.typ === 'schalter') { %>
+      <input type="hidden" name="da-<%= feld.kennung %>" value="1" />
+      <div class="flex items-center gap-2">
+        <input type="checkbox" id="<%= id %>" name="wert-<%= feld.kennung %>" value="ja" aria-describedby="<%= beschrieben %>"<% if (feld.an) { %> checked<% } %> />
+        <label for="<%= id %>"><%= feld.label %><% if (feld.pflicht) { %> (Pflicht)<% } %></label>
+      </div>
+      <% } else { %>
+      <label for="<%= id %>"><%= feld.label %><% if (feld.pflicht) { %> (Pflicht)<% } %></label>
+      <% if (feld.typ === 'auswahl') { %>
+      <select class="eingabe" id="<%= id %>" name="wert-<%= feld.kennung %>" aria-describedby="<%= beschrieben %>"<% if (feld.fehler) { %> aria-invalid="true"<% } %>>
+        <option value=""><%= feld.hatStandard ? 'Standard des Moduls verwenden' : 'Keine Auswahl' %></option>
+        <% for (const option of feld.optionen) { %>
+        <option value="<%= option %>"<% if (option === feld.wert) { %> selected<% } %>><%= option %></option>
+        <% } %>
+      </select>
+      <% } else if (feld.typ === 'secret') { %>
+      <input class="eingabe" type="password" id="<%= id %>" name="wert-<%= feld.kennung %>" autocomplete="new-password" aria-describedby="<%= beschrieben %>"<% if (feld.fehler) { %> aria-invalid="true"<% } %> />
+      <% } else { %>
+      <input class="eingabe" type="<%= feld.typ === 'url' ? 'url' : 'text' %>" id="<%= id %>" name="wert-<%= feld.kennung %>" value="<%= feld.wert %>" autocomplete="off"<% if (feld.typ === 'zahl') { %> inputmode="decimal"<% } %> aria-describedby="<%= beschrieben %>"<% if (feld.fehler) { %> aria-invalid="true"<% } %> />
+      <% } %>
+      <% } %>
+      <p class="hilfe" id="<%= id %>-hilfe"><%= feld.hilfe %></p>
+      <% if (feld.fehler) { %><p class="feld-fehler" id="<%= id %>-fehler"><%= feld.fehler %></p><% } %>
+      <% if (feld.gesetzt && (feld.typ === 'secret' || feld.typ === 'schalter')) { %>
+      <% const haken = feld.typ === 'secret' ? 'entfernen' : 'standard'; %>
+      <div class="flex items-center gap-2">
+        <input type="checkbox" id="<%= id %>-<%= haken %>" name="<%= haken %>-<%= feld.kennung %>" value="ja" />
+        <label for="<%= id %>-<%= haken %>"><% if (feld.typ === 'secret') { %>Gespeicherten Wert entfernen<% } else if (feld.hatStandard) { %>Auf den Standard zurücksetzen<% } else { %>Angabe zurücksetzen<% } %><span class="sr-only">: <%= feld.label %></span></label>
+      </div>
+      <% } %>
+    </div>
+    <% } %>
+    <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Speichern' }) %></div>
+  </form>
+  <% } %>
+</section>
+</div>

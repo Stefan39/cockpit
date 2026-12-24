@@ -1,0 +1,331 @@
+/**
+ * Verwaltung → System → Module → Einrichten (COPI-261): mit echten Anfragen gegen die echte Datenbank. Läuft nur mit
+ * `TEST_DATABASE_URL`.
+ */
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { randomBytes } from 'node:crypto';
+import { Writable } from 'node:stream';
+import pg from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
+import { tresorAusUmgebung, type Tresor } from '../src/geheimnisse/tresor.js';
+import { einstellungenLesen } from '../src/module/einstellungen-speicher.js';
+import { buildApp } from '../src/server/app.js';
+import { FORMULAR_KOPF, formular, protokollMarke, protokollSeit } from './hilfen.js';
+import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert } from './modul-installation-hilfen.js';
+import { testDatenbankUrl } from './testdatenbank.js';
+
+const HOST = 'cockpit.example';
+const EIGENE_HERKUNFT = { host: HOST, origin: `https://${HOST}` };
+const KONTO = 'module-einrichten-konto';
+const SEITE = `/verwaltung/system/module/${KENNUNG}/einrichten`;
+const KLARTEXT = 'streng-geheimer-wert-4711';
+
+const FELDER = [
+  { kennung: 'adresse', label: 'Adresse des Lagers', typ: 'url', pflicht: true },
+  { kennung: 'standort', label: '<script>alert(1)</script>', typ: 'text', standard: 'Nord' },
+  { kennung: 'menge', label: 'Menge', typ: 'zahl' },
+  { kennung: 'farbe', label: 'Farbe', typ: 'auswahl', optionen: ['rot', '"><script>x()</script>'], standard: 'rot' },
+  { kennung: 'aktiv', label: 'Aktiv', typ: 'schalter', standard: true },
+  { kennung: 'leise', label: 'Leise', typ: 'schalter', pflicht: true },
+  { kennung: 'schluessel', label: 'API-Schlüssel', typ: 'secret', pflicht: true },
+];
+
+/** Was das Formular mitschickt, wenn jemand nichts ändert: Vorgaben in den Feldern, die Schalter als Marke mit Haken. */
+const UNVERAENDERT: Record<string, string> = {
+  'wert-adresse': '',
+  'wert-standort': 'Nord',
+  'wert-menge': '',
+  'wert-farbe': 'rot',
+  'da-aktiv': '1',
+  'wert-aktiv': 'ja',
+  'da-leise': '1',
+  'wert-schluessel': '',
+};
+
+describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
+  let pool: pg.Pool;
+  let app: FastifyInstance;
+  let rolle: Rolle;
+  let angemeldetVorMs: number;
+  let tresor: Tresor | undefined;
+  let logs: string;
+
+  const get = (url = SEITE): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url });
+  const post = (felder: Record<string, string | string[]>, url = SEITE, kopf: Record<string, string> = EIGENE_HERKUNFT): Promise<LightMyRequestResponse> =>
+    app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf }, payload: formular(felder) });
+  const speichern = (aenderungen: Record<string, string | string[]> = {}): Promise<LightMyRequestResponse> => post({ ...UNVERAENDERT, ...aenderungen });
+  const gespeichert = async (): Promise<Record<string, unknown>> => Object.fromEntries(await einstellungenLesen(pool, KENNUNG));
+  const zeilen = async (): Promise<number> => (await pool.query('SELECT 1 FROM cockpit.modul_einstellung')).rowCount ?? 0;
+
+  async function appBauen(): Promise<void> {
+    const zugang = (): Promise<Zugang> =>
+      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, angemeldetSeit: new Date(Date.now() - angemeldetVorMs) });
+    app = buildApp(
+      { nodeEnv: 'test' },
+      {
+        pool,
+        sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
+        zugangLesen: zugang,
+        ...(tresor ? { tresor } : {}),
+        logStrom: new Writable({ write: (teil, _k, fertig) => { logs += String(teil); fertig(); } }),
+      },
+    );
+    await app.ready();
+  }
+
+  async function installiert(einstellungen: object[] = FELDER): Promise<void> {
+    await installationenAbraeumen(pool);
+    await modulInstalliert(pool, manifestBeispiel({ einstellungen }));
+  }
+
+  beforeAll(async () => {
+    pool = new pg.Pool({ connectionString: testDatenbankUrl });
+    await pool.query(
+      `INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Module Test', $2, true, 'betriebs_admin') ON CONFLICT (id) DO NOTHING`,
+      [KONTO, `${KONTO}@example.org`],
+    );
+  });
+
+  afterAll(async () => {
+    await installationenAbraeumen(pool);
+    await pool.query('DELETE FROM cockpit.modul_einstellung');
+    await pool.query('DELETE FROM cockpit."user" WHERE id = $1', [KONTO]);
+    await pool.end();
+  });
+
+  beforeEach(async () => {
+    await pool.query('DELETE FROM cockpit.modul_einstellung');
+    await installiert();
+    rolle = 'betriebs_admin';
+    angemeldetVorMs = 0;
+    tresor = tresorAusUmgebung(randomBytes(32).toString('base64'));
+    logs = '';
+    await appBauen();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  describe('Rechte und Ziele', () => {
+    it('antwortet ohne Recht mit 403 und ändert nichts', async () => {
+      rolle = 'betrieb_mitarbeiter';
+
+      expect([(await get()).statusCode, (await speichern({ 'wert-menge': '3' })).statusCode]).toEqual([403, 403]);
+      expect(await zeilen()).toBe(0);
+    });
+
+    it('lässt den Betreuer einrichten', async () => {
+      rolle = 'betreuer';
+
+      expect((await speichern({ 'wert-menge': '3' })).statusCode).toBe(303);
+    });
+
+    it('weist eine fremde oder fehlende Herkunft ab', async () => {
+      const fremd = await post({ 'wert-menge': '3' }, SEITE, { host: HOST, origin: 'https://boese.example' });
+      const ohne = await post({ 'wert-menge': '3' }, SEITE, { host: HOST });
+
+      expect([fremd.statusCode, ohne.statusCode]).toEqual([403, 403]);
+      expect(await zeilen()).toBe(0);
+    });
+
+    it('antwortet für ein unbekanntes Modul und für eines ohne Manifest mit der neutralen 404', async () => {
+      const unbekannt = '/verwaltung/system/module/gibt-es-nicht/einrichten';
+      expect((await get(unbekannt)).statusCode).toBe(404);
+      expect((await post({}, unbekannt)).statusCode).toBe(404);
+
+      // Ein Bestandsmodul: eingespielt vor dem Manifest.
+      await installationenAbraeumen(pool);
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+         VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', true, now())`,
+        [KENNUNG, JSON.stringify(manifestBeispiel().ansicht), 'f'.repeat(64)],
+      );
+      expect((await get()).statusCode).toBe(404);
+    });
+
+    it('sagt bei einem Modul ohne Einstellungen, dass es keine hat', async () => {
+      await installiert([]);
+
+      const seite = await get();
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).toContain('Dieses Modul hat keine Einstellungen.');
+      expect(seite.body).not.toContain('<button type="submit" class="knopf knopf-primaer">Speichern</button>');
+    });
+  });
+
+  describe('Seite', () => {
+    it('zeigt Felder, Standardwerte und was fehlt, mit maskiertem Fremdtext und ohne Zwischenspeicher', async () => {
+      const seite = await get();
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.headers['cache-control']).toBe('no-store');
+      expect(seite.body).not.toContain('<script>alert(1)</script>');
+      expect(seite.body).not.toContain('<script>x()</script>');
+      expect(seite.body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(seite.body).toContain('Es fehlen noch Pflichtangaben: Adresse des Lagers, Leise, API-Schlüssel.');
+      expect(seite.body).toContain('value="Nord"');
+      expect(seite.body).toContain('Verschlüsselt gespeichert, wird nie wieder angezeigt. Genutzt wird der Wert erst von Modulen mit eigenem Code; Agenten bekommen ihn nicht.');
+    });
+
+    it('verlinkt in der Modulliste „Einrichten“ und nennt, was fehlt', async () => {
+      const liste = await get('/verwaltung/system/module');
+
+      expect(liste.body).toContain(`href="${SEITE}"`);
+      expect(liste.body).toContain('Einstellungen fehlen');
+      expect(liste.body).toContain('Adresse des Lagers, Leise, API-Schlüssel');
+      expect(liste.body).not.toContain('<script>alert(1)</script>');
+    });
+
+    it('zeigt ohne fehlende Pflichtwerte keine Marke', async () => {
+      await installiert([{ kennung: 'menge', label: 'Menge', typ: 'zahl' }]);
+
+      expect((await get('/verwaltung/system/module')).body).not.toContain('Einstellungen fehlen');
+    });
+
+    it('lädt mit Werten, die nicht mehr zum Manifest passen, und zeigt ein altes Secret nie', async () => {
+      await speichern({ 'wert-farbe': '"><script>x()</script>', 'wert-menge': '12', 'wert-schluessel': KLARTEXT });
+      await installiert([
+        { kennung: 'farbe', label: 'Farbe', typ: 'auswahl', optionen: ['rot'], standard: 'rot' },
+        { kennung: 'menge', label: 'Menge', typ: 'schalter', pflicht: true },
+        { kennung: 'schluessel', label: 'Früher ein Secret', typ: 'text', pflicht: true },
+      ]);
+
+      const seite = await get();
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).not.toContain(KLARTEXT);
+      expect(seite.body).toContain('Es fehlen noch Pflichtangaben: Menge, Früher ein Secret.');
+    });
+  });
+
+  describe('Speichern', () => {
+    it('zeigt für einen unbekannten Stand in der Adresse keinen Hinweis', async () => {
+      expect((await get(`${SEITE}?stand=constructor`)).body).not.toContain('hinweis-ok');
+    });
+
+    it('speichert nur, was sich geändert hat, und protokolliert Modul und Kennung', async () => {
+      const marke = await protokollMarke(pool);
+
+      const antwort = await speichern({ 'wert-adresse': 'https://lager.example', 'wert-menge': '2,5' });
+
+      expect(antwort.statusCode).toBe(303);
+      expect(antwort.headers.location).toBe(`${SEITE}?stand=gespeichert`);
+      // `leise` ist Pflicht ohne Standard: ein leerer Haken heißt „nein“ und wird gespeichert.
+      expect(await gespeichert()).toEqual({ adresse: { wert: 'https://lager.example' }, menge: { wert: 2.5 }, leise: { wert: false } });
+      expect(await protokollSeit(pool, marke)).toEqual(
+        ['adresse', 'menge', 'leise'].map((einstellung) => ({ art: 'modul_einstellung_geaendert', akteur: KONTO, ziel: null, einzelheiten: { modul: KENNUNG, einstellung } })),
+      );
+      expect((await get(antwort.headers.location as string)).body).toContain('Gespeichert.');
+
+      const nochmal = await speichern({ 'wert-adresse': 'https://lager.example', 'wert-menge': '2,5' });
+      expect(nochmal.headers.location).toBe(`${SEITE}?stand=unveraendert`);
+      expect(await zeilen()).toBe(3);
+    });
+
+    it('setzt mit einem leeren Feld auf den Standard zurück', async () => {
+      await speichern({ 'wert-standort': 'Süd', 'wert-menge': '4', 'wert-farbe': '"><script>x()</script>' });
+
+      await speichern({ 'wert-standort': '', 'wert-menge': '', 'wert-farbe': '' });
+
+      expect(await gespeichert()).toEqual({ leise: { wert: false } });
+      expect((await get()).body).toContain('value="Nord"');
+    });
+
+    it('speichert einen abgewählten Schalter, lässt einen nicht gesendeten und setzt auf Wunsch zurück', async () => {
+      const ohneHaken: Record<string, string> = { ...UNVERAENDERT };
+      delete ohneHaken['wert-aktiv'];
+      await post(ohneHaken);
+      expect(await gespeichert()).toMatchObject({ aktiv: { wert: false } });
+
+      await post({ 'wert-menge': '1' });
+      expect(await gespeichert()).toMatchObject({ aktiv: { wert: false }, menge: { wert: 1 } });
+
+      await speichern({ 'standard-aktiv': 'ja' });
+      expect(await gespeichert()).not.toHaveProperty('aktiv');
+    });
+
+    it('speichert bei einem Fehler nichts, nennt ihn am Feld und behält die Eingaben', async () => {
+      const antwort = await speichern({ 'wert-adresse': 'http://lager.example', 'wert-menge': '7', 'wert-farbe': 'grün', 'wert-standort': ['a', 'b'] });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain('Es wurde nichts gespeichert.');
+      expect(antwort.body).toContain('erwartet: eine Adresse, die mit https:// beginnt');
+      expect(antwort.body).toContain('value="http://lager.example"');
+      expect(antwort.body).toContain('value="7"');
+      expect(await zeilen()).toBe(0);
+    });
+  });
+
+  describe('Secrets', () => {
+    it('speichert verschlüsselt und zeigt den Klartext nirgends', async () => {
+      const antwort = await speichern({ 'wert-schluessel': KLARTEXT });
+      const seite = await get();
+
+      expect(antwort.statusCode).toBe(303);
+      const zeile = await pool.query<{ wert: unknown; geheimnis: Buffer }>('SELECT wert, geheimnis FROM cockpit.modul_einstellung WHERE einstellung = $1', ['schluessel']);
+      expect(zeile.rows[0]?.wert).toBeNull();
+      expect(tresor?.entschluesseln(zeile.rows[0]?.geheimnis as Buffer)).toBe(KLARTEXT);
+      expect(`${antwort.body}${String(antwort.headers.location)}${seite.body}${logs}`).not.toContain(KLARTEXT);
+    });
+
+    it('gibt den Klartext auch bei einem Fehler in einem anderen Feld nicht zurück', async () => {
+      const antwort = await speichern({ 'wert-schluessel': KLARTEXT, 'wert-menge': 'viele' });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.body).not.toContain(KLARTEXT);
+      expect(logs).not.toContain(KLARTEXT);
+      expect(await zeilen()).toBe(0);
+    });
+
+    it('behält das Secret bei leerem Feld und entfernt es nur mit dem Häkchen', async () => {
+      await speichern({ 'wert-schluessel': KLARTEXT });
+
+      await speichern({ 'wert-menge': '1' });
+      expect(await gespeichert()).toMatchObject({ schluessel: { geheim: true } });
+
+      await speichern({ 'entfernen-schluessel': 'ja' });
+      expect(await gespeichert()).not.toHaveProperty('schluessel');
+    });
+
+    it('weist neuen Wert und Entfernen zugleich ab', async () => {
+      await speichern({ 'wert-schluessel': KLARTEXT });
+
+      const antwort = await speichern({ 'wert-schluessel': 'neu', 'entfernen-schluessel': 'ja' });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(await gespeichert()).toMatchObject({ schluessel: { geheim: true } });
+    });
+
+    it('verlangt zum Setzen und Entfernen eine frische Anmeldung, für anderes nicht', async () => {
+      await speichern({ 'wert-schluessel': KLARTEXT });
+      angemeldetVorMs = 16 * 60_000;
+
+      const setzen = await speichern({ 'wert-schluessel': 'neuer-wert-0815', 'wert-menge': '9' });
+      const entfernen = await speichern({ 'entfernen-schluessel': 'ja' });
+
+      expect([setzen.statusCode, entfernen.statusCode]).toEqual([403, 403]);
+      expect(setzen.body).toContain('Bitte neu anmelden');
+      expect(setzen.body).not.toContain('neuer-wert-0815');
+      expect(await gespeichert()).not.toHaveProperty('menge');
+      expect(await gespeichert()).toMatchObject({ schluessel: { geheim: true } });
+      expect((await speichern({ 'wert-menge': '9' })).statusCode).toBe(303);
+    });
+
+    it('speichert ohne COCKPIT_SCHLUESSEL nichts vom Formular und sagt warum', async () => {
+      await app.close();
+      tresor = undefined;
+      await appBauen();
+
+      const antwort = await speichern({ 'wert-schluessel': KLARTEXT, 'wert-menge': '9' });
+
+      expect(antwort.statusCode).toBe(409);
+      expect(antwort.body).toContain('COCKPIT_SCHLUESSEL');
+      expect(antwort.body).not.toContain(KLARTEXT);
+      expect(await zeilen()).toBe(0);
+    });
+  });
+});

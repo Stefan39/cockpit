@@ -175,6 +175,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/module/pruefung/:id': 'geschuetzt',
   'POST /verwaltung/system/module/pruefung/:id/installieren': 'geschuetzt',
   'POST /verwaltung/system/module/pruefung/:id/zurueckziehen': 'geschuetzt',
+  'GET /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
+  'POST /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
   // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
   'GET /verwaltung': 'geschuetzt',
   'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',

@@ -103,7 +103,22 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `standard` | nein | Text, Zahl oder Wahrheitswert; **nie** bei `secret`; bei `auswahl` eine der `optionen` | Vorgabewert |
 | `optionen` | bei `auswahl` | 1 bis 50 Texte à 1 bis 80 Zeichen; **nur** bei `auswahl` | Auswahlmöglichkeiten |
 
-Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie wieder angezeigt.
+Die Werte trägt man unter Verwaltung → Module → Einrichten ein (Recht `module_installieren`). Es gilt:
+
+| `typ` | Wert |
+| --- | --- |
+| `text` | eine Zeile, höchstens 500 Zeichen, ohne Steuerzeichen |
+| `url` | nur `https:`, ohne Zugangsdaten, höchstens 500 Zeichen |
+| `zahl` | eine endliche Zahl |
+| `auswahl` | eine der `optionen` |
+| `schalter` | wahr oder falsch |
+| `secret` | eine Zeile, höchstens 4000 Zeichen; verschlüsselt gespeichert und nie wieder angezeigt, Agenten bekommen es nicht |
+
+Umgebende Leerzeichen werden entfernt; ein leerer Wert ist keiner. Es gilt der gespeicherte Wert, sonst der `standard`,
+sonst fehlt er. Ein gespeicherter Wert oder `standard`, der nicht zum Typ oder zu den `optionen` passt (etwa `standard: "5"`
+bei `zahl`), zählt nicht; so bleibt ein Modul nach einem Update mit geändertem Feld bedienbar. Fehlende Pflichtwerte halten
+das Modul nicht an, die Oberfläche nennt sie. Eingetragen werden nur die `einstellungen` der obersten Ebene, nicht die der
+Widgets.
 
 ### `rechte[]`
 

@@ -849,6 +849,20 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     paket: { name: 'Lagerliste', version: '1.0.0', herausgeber: 'Beispiel', lizenz: 'Apache-2.0', versionVorher: '0.9.0', rechte: [{ text: 'Buchen', neu: true }], einstellungen: [], agenten: [], views: ['v_modul_lager'], migrationen: [] },
     bestaetigen: { modus: 'rueckfrage', bis: '1790000000000', token: 'A'.repeat(43) },
   },
+  'verwaltung-modul-einrichten.eta': {
+    titel: 'Modul einrichten',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/module/lager/einrichten',
+    name: 'Lagerliste',
+    fehlt: ['Adresse'],
+    neuAnmelden: true,
+    felder: [
+      { kennung: 'adresse', label: 'Adresse', typ: 'url', pflicht: true, wert: '', hilfe: 'Noch nicht gesetzt.', fehler: 'erwartet: eine Adresse' },
+      { kennung: 'farbe', label: 'Farbe', typ: 'auswahl', optionen: ['rot'], wert: 'rot', hilfe: 'Standard des Moduls.', hatStandard: true },
+      { kennung: 'leise', label: 'Leise', typ: 'schalter', an: true, gesetzt: true, hilfe: 'Gesetzt.' },
+      { kennung: 'schluessel', label: 'Schlüssel', typ: 'secret', gesetzt: true, hilfe: 'Gesetzt.' },
+    ],
+  },
   'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
   'erststart.eta': {
     titel: 'Cockpit einrichten',
@@ -1698,6 +1712,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'update-hinweis.eta',
         'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
+        'verwaltung-modul-einrichten.eta',
         'verwaltung-modul-hinzufuegen.eta',
         'verwaltung-modul-pruefung.eta',
         'verwaltung-navigation.eta',

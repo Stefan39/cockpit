@@ -62,8 +62,30 @@ Seite das; noch einmal installieren stellt ihre Views und Rechte wieder her.
 kann es nicht lesen. Die installierten Module teilen sich aber die Leserolle für ihre Views: Ein böswilliges Modul könnte
 lesen, was andere installierte Module anzeigen.
 
-**Einstellungen** eines Pakets lassen sich noch nicht in der Oberfläche eintragen. Ein Modul, das eingespielt wurde, ohne
-Quelle im Manifest, lässt sich nicht durch ein Paket ersetzen.
+Ein Modul, das eingespielt wurde, ohne Quelle im Manifest, lässt sich nicht durch ein Paket ersetzen.
+
+### Module einrichten (COPI-261)
+
+Unter **Verwaltung → Module** führt **Einrichten** zu den Einstellungen eines Moduls; das Modul selbst legt fest, welche es
+gibt. Ändern darf sie, wer Module installieren darf (Betriebs-Admin und Betreuer). Den Weg gibt es für jedes Modul mit
+Manifest; hat es keine Einstellungen, sagt die Seite „Dieses Modul hat keine Einstellungen.“
+
+- **Speichern** übernimmt nur, was Sie geändert haben. Ist ein Feld falsch ausgefüllt, wird nichts gespeichert und die
+  Seite nennt das Feld.
+- **Arten:** Text (eine Zeile, höchstens 500 Zeichen), Adresse (nur `https://`, ohne Zugangsdaten), Zahl (Dezimalstellen mit
+  Komma, ohne Tausenderpunkt), Auswahl, Schalter und Secret.
+- **Zurücksetzen:** Leeren Sie das Feld, gilt wieder der Standard des Moduls, falls es einen hat. Bei einem gesetzten
+  Schalter gibt es dafür ein eigenes Häkchen.
+- **Fehlende Pflichtangaben** halten das Modul nicht an. Die Modulliste zeigt „Einstellungen fehlen“ und nennt sie, die
+  Seite „Modul einrichten“ ebenso.
+- **Secrets** (etwa ein API-Schlüssel) werden verschlüsselt gespeichert und nie wieder angezeigt. Ein leeres Feld behält den
+  Wert; entfernt wird er mit „Gespeicherten Wert entfernen“. Zum Setzen oder Entfernen darf die Anmeldung höchstens 15
+  Minuten alt sein. Ohne den Schlüssel der Instanz (`COCKPIT_SCHLUESSEL`) lässt sich kein Secret speichern. Genutzt wird der
+  Wert erst von Modulen mit eigenem Code; Agenten bekommen ihn nicht.
+- Ändert eine neue Version des Moduls ein Feld so, dass Ihr Wert nicht mehr passt (etwa eine Möglichkeit der Auswahl
+  entfällt), gilt er als nicht gesetzt.
+
+Im Protokoll steht, welche Einstellung welches Moduls geändert wurde, nie der Wert.
 
 ### Demo-Modul „Eingang" (COPI-88)
 

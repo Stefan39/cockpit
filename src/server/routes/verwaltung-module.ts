@@ -24,6 +24,8 @@ import { herkunftBelegt } from '../../auth/herkunft.js';
 import { installerZustand, type InstallerZustand } from '../../installer/installer-speicher.js';
 import { pruefungAnfragen, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
 import { quelleLesen } from '../../installer/quelle.js';
+import { einstellungenLesen } from '../../module/einstellungen-speicher.js';
+import { einstellungenAnsicht } from '../../module/einstellungen.js';
 import { INSTALLATION_STATUS_TEXT, paketAnsicht, type PruefungSchritte } from '../../module/installation-ansicht.js';
 import { istSemver, type ModulManifest } from '../../module/manifest/schema.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
@@ -33,6 +35,7 @@ import { aktiveInhaltSumme, herkunftJeModul, installationenLesen, installationZu
 import { modulInstallationBeantragen, offenerAntragVorhanden, updateZurueckziehen } from '../../status/update-antrag-speicher.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { text } from './formular.js';
+import { fehlendeNamen } from './modul-einrichten-ansicht.js';
 import { nichtGefunden } from './neutral.js';
 
 export const MODULE_VERWALTUNG_PFAD = '/verwaltung/system/module';
@@ -129,11 +132,8 @@ interface Zusatz {
 type Formular = Record<string, unknown> | undefined;
 type MitNummer = { Params: { id: string }; Body: Formular };
 
-export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungModuleAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
-  // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
-  const schluessel = randomBytes(32);
-
+/** Was alle Seiten unter Verwaltung → Module gemeinsam haben: Ausgabe, Hinweisseite und die Prüfung von Recht und Herkunft. */
+export function moduleSeiten(app: FastifyInstance, zugangLesen: ZugangLesen) {
   async function senden(reply: FastifyReply, zugang: Zugang, vorlage: string, daten: Record<string, unknown>, status = 200): Promise<FastifyReply> {
     const html = await app.render(vorlage, { nav: navigationFuerZugang('verwaltung', zugang, MODULE_VERWALTUNG_PFAD), ...daten });
     return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
@@ -141,12 +141,6 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
 
   function hinweisSeite(reply: FastifyReply, zugang: Zugang, status: 403 | 409 | 500, meldung: string): Promise<FastifyReply> {
     return senden(reply, zugang, 'benutzer-hinweis.eta', { titel: status === 403 ? 'Nicht erlaubt' : 'Nicht gespeichert', text: meldung, zurueck: MODULE_VERWALTUNG_PFAD }, status);
-  }
-
-  /** Ein Fehler der Datenbank beim Schreiben: nach außen ein fester Satz, in den Log nur die Meldung. */
-  function gescheitert(request: FastifyRequest, reply: FastifyReply, zugang: Zugang, fehler: unknown): Promise<FastifyReply> {
-    request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Modul-Installation: Schreiben fehlgeschlagen');
-    return hinweisSeite(reply, zugang, 500, FEHLER.gescheitert);
   }
 
   /** Recht auf jeder Route, beim Schreiben auch die Herkunft. */
@@ -158,6 +152,21 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     }
     request.log.warn('Module: Anfrage abgewiesen (Recht oder Herkunft)');
     return hinweisSeite(reply, zugang, 403, FEHLER.recht);
+  }
+
+  return { senden, hinweisSeite, nurMitRecht };
+}
+
+export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungModuleAbhaengigkeiten): void {
+  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
+  const schluessel = randomBytes(32);
+  const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
+
+  /** Ein Fehler der Datenbank beim Schreiben: nach außen ein fester Satz, in den Log nur die Meldung. */
+  function gescheitert(request: FastifyRequest, reply: FastifyReply, zugang: Zugang, fehler: unknown): Promise<FastifyReply> {
+    request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Modul-Installation: Schreiben fehlgeschlagen');
+    return hinweisSeite(reply, zugang, 500, FEHLER.gescheitert);
   }
 
   async function lageLesen(id: string): Promise<Lage | undefined> {
@@ -295,7 +304,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       installerText: INSTALLER_TEXT[installer],
       hinweis: request.query.antrag === 'zurueckgezogen' ? 'Antrag zurückgezogen.' : undefined,
       fehler: request.query.antrag === 'nicht-zurueckgezogen' ? FEHLER.nichtZurueck : undefined,
-      module: module.map((modul) => installiertAnsicht(zugang, modul, herkunft.get(modul.kennung))),
+      module: await Promise.all(module.map(async (modul) => ({ ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)), ...(await einrichtenAnsicht(pool, modul)) }))),
       antraege: antraege
         .filter((antrag) => istOffen(antrag) || antrag.status === 'fehlgeschlagen')
         .map((antrag) => ({ ...antrag, stand: INSTALLATION_STATUS_TEXT[antrag.status] })),
@@ -400,4 +409,13 @@ function installiertAnsicht(zugang: Zugang, modul: AktivesModul, herkunft: strin
     art: gelesen?.ok === true ? (gelesen.fremd ? 'fremde Quelle' : 'eigene Quelle') : undefined,
     href: modulZugriffErlaubt(zugang, modul) ? `/module/${modul.kennung}` : undefined,
   };
+}
+
+/** Der Weg zum Einrichten und die Namen der fehlenden Pflichtwerte; nur ein Modul mit Manifest hat Einstellungen. */
+async function einrichtenAnsicht(pool: pg.Pool, modul: AktivesModul) {
+  if (modul.manifest === undefined) {
+    return {};
+  }
+  const ansicht = einstellungenAnsicht(modul.manifest.einstellungen, await einstellungenLesen(pool, modul.kennung));
+  return { einrichten: `${MODULE_VERWALTUNG_PFAD}/${modul.kennung}/einrichten`, fehlt: fehlendeNamen(ansicht) };
 }

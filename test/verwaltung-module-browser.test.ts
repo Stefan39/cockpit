@@ -16,8 +16,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserPfadAus } from '../scripts/handbuch-bilder.js';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { installerMelden } from '../src/installer/installer-speicher.js';
+import { einstellungenSpeichern } from '../src/module/einstellungen-speicher.js';
 import { buildApp } from '../src/server/app.js';
-import { installationenAbraeumen, manifestBeispiel, modulInstalliert, pruefungGeprueft } from './modul-installation-hilfen.js';
+import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert, pruefungGeprueft } from './modul-installation-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const BROWSER_PFAD = browserPfadAus(process.env);
@@ -36,7 +37,16 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
     await installationenAbraeumen(pool);
     await installerMelden(pool, '2.8.0');
     const quelle = `https://github.com/${LANG}/${LANG}`;
-    const manifest = manifestBeispiel({ quelle, herausgeber: LANG.slice(0, 80) });
+    const einstellungen = [
+      { kennung: 'adresse', label: 'Adresse des Lagers', typ: 'url', pflicht: true },
+      { kennung: 'standort', label: LANG.slice(0, 80), typ: 'text', standard: 'Nord' },
+      { kennung: 'menge', label: 'Mindestbestand', typ: 'zahl', standard: 2.5 },
+      { kennung: 'farbe', label: 'Farbe der Etiketten', typ: 'auswahl', optionen: ['rot', LANG.slice(0, 80)] },
+      { kennung: 'leise', label: 'Ohne Benachrichtigung', typ: 'schalter' },
+      { kennung: 'schluessel', label: 'API-Schlüssel', typ: 'secret', pflicht: true },
+    ];
+    const manifest = manifestBeispiel({ quelle, herausgeber: LANG.slice(0, 80), einstellungen });
+    await einstellungenSpeichern(pool, { modul: KENNUNG, konto: 'konto-1', aenderungen: [{ einstellung: 'leise', wert: true }, { einstellung: 'schluessel', geheimnis: Buffer.from('x') }] });
     await modulInstalliert(pool, manifest);
     pruefung = await pruefungGeprueft(pool, { quelle, manifest, versionVorher: '0.9.0' });
     const zugangLesen = (): Promise<Zugang> =>
@@ -59,6 +69,7 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
     await browser.close();
     await app.close();
     await installationenAbraeumen(pool);
+    await pool.query('DELETE FROM cockpit.modul_einstellung');
     await pool.end();
   });
 
@@ -72,6 +83,7 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
     const seite = await kontext.newPage();
     for (const [name, pfad] of [
       ['module', '/verwaltung/system/module'],
+      ['einrichten', `/verwaltung/system/module/${KENNUNG}/einrichten`],
       ['hinzufuegen', '/verwaltung/system/module/hinzufuegen'],
       ['pruefung', `/verwaltung/system/module/pruefung/${String(pruefung)}`],
     ] as const) {
