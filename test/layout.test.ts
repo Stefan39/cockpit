@@ -859,7 +859,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     neuAnmelden: true,
     felder: [
       { kennung: 'adresse', label: 'Adresse', typ: 'url', pflicht: true, wert: '', hilfe: 'Noch nicht gesetzt.', fehler: 'erwartet: eine Adresse' },
-      { kennung: 'farbe', label: 'Farbe', typ: 'auswahl', wahl: [{ wert: 'rot', text: 'rot' }], leer: 'Standard des Moduls verwenden', wert: 'rot', hilfe: 'Standard des Moduls.', hatStandard: true },
+      { kennung: 'farbe', label: 'Farbe', typ: 'auswahl', wahl: [{ wert: 'rot', text: 'rot' }], leer: 'Standard des Moduls verwenden', wert: 'rot', hilfe: 'Standard des Moduls.' },
       { kennung: 'leise', label: 'Leise', typ: 'schalter', an: true, hilfe: 'Gesetzt.', zuruecknehmen: { name: 'standard', text: 'Auf den Standard zurücksetzen', an: false } },
       { kennung: 'schluessel', label: 'Schlüssel', typ: 'secret', hilfe: 'Gesetzt.', zuruecknehmen: { name: 'entfernen', text: 'Gespeicherten Wert entfernen', an: true } },
     ],

@@ -63,7 +63,8 @@ interface Lage {
 interface Abweisung {
   readonly status: 403 | 409 | 422;
   readonly meldung: string;
-  readonly formular: Formular;
+  /** Fehlt bei einem veralteten Stand: dann zeigt die Seite, was gilt, samt neuem Stand. */
+  readonly formular?: Formular;
   readonly schritte: ReadonlyMap<string, Schritt>;
 }
 
@@ -116,7 +117,8 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
         name: lage.name,
         pfad: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten`,
         felder,
-        fassung: typeof abweisung?.formular['stand'] === 'string' ? abweisung.formular['stand'] : lage.stand,
+        // Fehlt der abgeschickte Stand oder ist er unbrauchbar, bleibt er ungültig.
+        fassung: abweisung?.formular === undefined ? lage.stand : text(abweisung.formular['stand']),
         fehlt: fehlendeNamen(lage.ansicht),
         hinweis: zusatz.stand,
         fehler: abweisung?.meldung,
@@ -170,7 +172,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       await nichtGefunden(app, reply);
       return reply;
     }
-    return seite(reply, zugang, lage, { abweisung: { status: 409, meldung: FEHLER.veraltet, formular: {}, schritte: new Map() } });
+    return seite(reply, zugang, lage, { abweisung: { status: 409, meldung: FEHLER.veraltet, schritte: new Map() } });
   }
 
   app.post<Anfrage>(ROUTE, { preHandler: nurMitRecht }, async (request, reply) => {

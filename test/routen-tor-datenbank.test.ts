@@ -38,6 +38,7 @@ import { FORMULAR_KOPF, kontenLoeschen, kontoEinrichten } from './hilfen.js';
 import {
   AUTH_PFADE,
   beispielPfad,
+  ohneBedingung,
   KATEGORIEN,
   ROUTEN,
   UNBEKANNTE_PFADE,
@@ -82,7 +83,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
   /** Der Haken, der jede Route beobachtet und ihren Handler durch eine Marke ersetzt. */
   function routenSammler(route: RouteOptions): void {
     for (const methode of [route.method].flat()) {
-      gesammelt.push({ methode, muster: route.url });
+      gesammelt.push({ methode, muster: ohneBedingung(route.url) });
     }
     // Vorn, vor allen Haken der Route selbst: wer hier ankommt, hat das Tor passiert.
     route.preHandler = [

@@ -420,6 +420,15 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       expect(standAus(antwort.body)).toBe(alt);
     });
 
+    it.each([undefined, 'murks', ['0.1', '0.1']])('macht nach einem Fehler aus dem Stand %o keinen gültigen: das nächste Speichern ist veraltet', async (falsch) => {
+      const antwort = await post({ ...UNVERAENDERT, 'wert-menge': 'viele', ...(falsch === undefined ? {} : { stand: falsch }) });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(standAus(antwort.body)).not.toBe(await stand());
+      await erwarteKonflikt(await post({ ...UNVERAENDERT, stand: standAus(antwort.body), 'wert-menge': '5' }));
+      expect(await zeilen()).toBe(0);
+    });
+
     it('lässt von zwei gleichzeitigen Speichern nur eines durch', async () => {
       const alt = await stand();
 
