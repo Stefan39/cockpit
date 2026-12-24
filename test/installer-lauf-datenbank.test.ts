@@ -4,7 +4,6 @@
  */
 import { spawn } from 'node:child_process';
 import { setTimeout as warten } from 'node:timers/promises';
-import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { installerDienst, verbindungenErstellen, type DienstOptionen } from '../src/installer/dienst.js';
@@ -13,7 +12,7 @@ import { installerStand } from '../src/installer/installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
 import type { Paket } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
-import { ModulRollen, verbindenAlsErstellen } from '../src/installer/rollen.js';
+import { agentPasswortSetzen, ModulRollen, verbindenAlsErstellen } from '../src/installer/rollen.js';
 import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
@@ -351,9 +350,26 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       return dienst;
     }
 
-    /** Wie viele die Sperre des Installers halten (`granted`) oder auf sie warten. */
+    /** Wie viele Sitzungen dieser Datenbank die Sperre des Installers halten (`granted`) oder auf sie warten. */
     const sperren = async (gehalten: boolean): Promise<number> =>
-      (await e.pool.query(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted = $1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`, [gehalten])).rowCount ?? 0;
+      (
+        await e.pool.query(
+          `SELECT 1 FROM pg_locks WHERE locktype = 'relation' AND mode = 'ExclusiveLock' AND granted = $1 AND relation = 'cockpit.installer_sperre'::regclass
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+          [gehalten],
+        )
+      ).rowCount ?? 0;
+
+    /** Beendet jede Sitzung der Installer dieser Datenbank und nennt ihre Prozesse. */
+    async function verbindungenBeenden(): Promise<number[]> {
+      const sitzungen = await e.pool.query<{ pid: number }>(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND application_name LIKE 'cockpit-installer%'`);
+      const pids = sitzungen.rows.map((zeile) => zeile.pid);
+      await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = ANY($1)', [pids]);
+      return pids;
+    }
+
+    /** Nimmt die Sperre in einer eigenen Transaktion; wartet, wenn ein anderer sie hat. */
+    const SPERRE_NEHMEN = 'BEGIN; LOCK TABLE cockpit.installer_sperre IN EXCLUSIVE MODE';
 
     const gemeldet = async (): Promise<unknown> => (await e.pool.query('SELECT version FROM cockpit.installer')).rows[0]?.version;
 
@@ -387,7 +403,7 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       starten('dienst');
       await bis(async () => (await gemeldet()) === 'dienst');
 
-      await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1', [e.installerRolle]);
+      await verbindungenBeenden();
       await e.pool.query('UPDATE cockpit.installer SET version = $1', ['alt']);
 
       await bis(async () => (await gemeldet()) === 'dienst');
@@ -415,10 +431,9 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       // Der Test stellt sich nach der Sperre an und bekommt sie vor dem Dienst: eine neue Amtszeit beginnt erst später.
       const nachfolger = await e.pool.connect();
       try {
-        const erlangt = nachfolger.query(`SELECT pg_advisory_lock(hashtext('cockpit.installer'))`);
+        const erlangt = nachfolger.query(SPERRE_NEHMEN);
         await bis(async () => (await sperren(false)) === 1);
-        const beendet = (await e.pool.query<{ pid: number }>('SELECT pid FROM pg_stat_activity WHERE usename = $1', [e.installerRolle])).rows.map((zeile) => zeile.pid);
-        await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = ANY($1)', [beendet]);
+        const beendet = await verbindungenBeenden();
         await erlangt;
         // Sonst greift der alte Schritt manchmal eine sterbende Verbindung aus dem Pool und scheitert auch ohne Kappen.
         await bis(async () => (await e.pool.query('SELECT 1 FROM pg_stat_activity WHERE pid = ANY($1)', [beendet])).rowCount === 0);
@@ -431,63 +446,85 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
         expect((await antrag(id))?.status).toBe('laeuft');
         expect((await e.pool.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [s])).rowCount).toBe(0);
       } finally {
-        await nachfolger.query('SELECT pg_advisory_unlock_all()');
+        await nachfolger.query('ROLLBACK');
         nachfolger.release();
       }
       await bis(async () => (await antrag(id))?.status === 'erledigt');
     });
 
-    const SPERRE_NEHMEN = `SELECT pg_advisory_lock(hashtext('cockpit.installer'))`;
-
-    async function anmelden(rolle: string, passwort: string): Promise<pg.Client> {
-      return verbindenAlsErstellen(e.installerUrl)(rolle, passwort);
-    }
-
-    it('beendet beim Warten die Sitzungen verwalteter Rollen, die seine Sperre halten oder auf sie warten', async () => {
-      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false);
+    it('lässt Modul-, Agenten- und Leserolle nicht an die Sperre: sie verzögern den Installer nicht', async () => {
+      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, true);
       await rollen.anlegen();
-      const halter = await anmelden(e.modulRolle, await rollen.oeffnen());
-      // Wie `installer-sql` es anlegt: der Installer verwaltet die Agentenrolle, darf aber noch nicht zu ihr wechseln.
-      await e.pool.query(`CREATE ROLE ${e.agentRolle} LOGIN PASSWORD 'agent'; GRANT ${e.agentRolle} TO ${e.installerRolle} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;`);
-      const wartend = await anmelden(e.agentRolle, 'agent');
+      const verbinden = verbindenAlsErstellen(e.installerUrl);
+      const modul = await verbinden(e.modulRolle, await rollen.oeffnen());
+      const agent = await verbinden(e.agentRolle, (await agentPasswortSetzen(e.zugaenge.installer, s)).passwort);
+      const leser = await e.leser.connect();
       try {
-        await halter.query(SPERRE_NEHMEN);
-        const ansteht = wartend.query(SPERRE_NEHMEN).then(
-          () => 'erlangt',
-          () => 'beendet',
-        );
-        await bis(async () => (await sperren(false)) === 1);
-
+        for (const sitzung of [modul, agent, leser]) {
+          await sitzung.query('BEGIN');
+          await expect(sitzung.query('LOCK TABLE cockpit.installer_sperre IN ACCESS EXCLUSIVE MODE')).rejects.toThrow(/permission denied/);
+        }
+        // Die Transaktionen bleiben offen: was sie bekommen hätten, hielten sie noch.
         starten('dienst');
 
         await bis(async () => (await gemeldet()) === 'dienst');
-        await ansteht;
-        await expect(halter.query('SELECT 1')).rejects.toThrow();
-        await expect(wartend.query('SELECT 1')).rejects.toThrow();
       } finally {
-        await Promise.all([halter.end(), wartend.end()].map((ende) => ende.catch(() => undefined)));
+        leser.release(true);
+        await Promise.all([modul.end(), agent.end()]);
+      }
+      const rechte = await e.pool.query(
+        `SELECT rolle, has_table_privilege(rolle, 'cockpit.installer_sperre', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') AS darf
+           FROM unnest($1::text[]) AS rolle`,
+        [[e.modulRolle, e.agentRolle, e.leserRolle, e.installerRolle]],
+      );
+      expect(rechte.rows.map((zeile: { darf: boolean }) => zeile.darf)).toEqual([false, false, false, false]);
+      expect((await e.pool.query(`SELECT relacl FROM pg_class WHERE oid = 'cockpit.installer_sperre'::regclass`)).rows).toEqual([{ relacl: null }]);
+    });
+
+    it('hält die Sperre ohne Snapshot und Transaktionsnummer, auch nach der Lebenszeichen-Abfrage', async () => {
+      starten('dienst');
+      await bis(async () => (await gemeldet()) === 'dienst');
+      const sitzung = async (): Promise<unknown[]> =>
+        (
+          await e.pool.query(
+            `SELECT state, query, backend_xmin AS xmin, backend_xid AS xid FROM pg_stat_activity
+              WHERE datname = current_database() AND application_name = 'cockpit-installer-sperre'`,
+          )
+        ).rows;
+
+      await bis(async () => JSON.stringify(await sitzung()).includes('"query":"SELECT 1"'));
+      await warten(100);
+
+      expect(await sitzung()).toEqual([{ state: 'idle in transaction', query: 'SELECT 1', xmin: null, xid: null }]);
+    });
+
+    it('behält die Sperre, wo die Datenbank untätige Transaktionen beendet', async () => {
+      const datenbank = (await e.pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name ?? '';
+      await e.pool.query(`ALTER DATABASE "${datenbank}" SET idle_in_transaction_session_timeout = '100ms'`);
+      try {
+        const warnungen: string[] = [];
+        const merken = (_felder: object, meldung: string): void => void warnungen.push(meldung);
+        starten('dienst', githubNachbauen([]), { meldeMs: 60_000, log: { info: merken, warn: merken, error: merken } });
+        await bis(async () => (await sperren(true)) === 1);
+
+        await warten(500);
+
+        expect(await sperren(true)).toBe(1);
+        expect(warnungen).toEqual(['Installer arbeitet']);
+      } finally {
+        await e.pool.query(`ALTER DATABASE "${datenbank}" RESET idle_in_transaction_session_timeout`);
       }
     });
 
-    it('lässt beim Warten in Ruhe, was die Sperre nicht anfasst, und jeden anderen, der sie hält', async () => {
-      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false);
-      await rollen.anlegen();
-      const arbeitet = await anmelden(e.modulRolle, await rollen.oeffnen());
-      const andererInstaller = await e.pool.connect();
+    it('lässt pg_dump lesen, während er die Sperre hält', async () => {
+      starten('dienst');
+      await bis(async () => (await sperren(true)) === 1);
+      const sicherung = await e.pool.connect();
       try {
-        await arbeitet.query(`SELECT pg_advisory_lock(hashtext('etwas.anderes'))`);
-        await andererInstaller.query(SPERRE_NEHMEN);
-
-        starten('dienst');
-        await warten(400);
-
-        await expect(arbeitet.query('SELECT 1')).resolves.toBeDefined();
-        await expect(andererInstaller.query('SELECT 1')).resolves.toBeDefined();
-        expect(await gemeldet()).toBeUndefined();
+        await sicherung.query('BEGIN; LOCK TABLE cockpit.installer_sperre IN ACCESS SHARE MODE NOWAIT');
       } finally {
-        await andererInstaller.query('SELECT pg_advisory_unlock_all()');
-        andererInstaller.release();
-        await arbeitet.end();
+        await sicherung.query('ROLLBACK');
+        sicherung.release();
       }
     });
 
@@ -500,7 +537,8 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
 
       await warten(300);
 
-      expect(meldungen).toEqual([{ felder: { halter: e.installerRolle }, meldung: 'Installer wartet: ein anderer arbeitet' }]);
+      const kern = (await e.pool.query<{ rolle: string }>('SELECT current_user AS rolle')).rows[0]?.rolle;
+      expect(meldungen).toEqual([{ felder: { halter: kern }, meldung: 'Installer wartet: ein anderer arbeitet' }]);
     });
 
     it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
@@ -569,7 +607,7 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       await dienst.stoppen();
 
       expect(await rolleOffen()).toBe(false);
-      expect((await e.pool.query(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)).rowCount).toBe(0);
+      expect(await sperren(true)).toBe(0);
     });
   });
 });

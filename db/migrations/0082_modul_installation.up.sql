@@ -4,6 +4,7 @@
 --      schließt sie einmal als `geprueft` (Commit, Inhaltssumme, Manifest, geplante Schritte, fremde Quelle) oder
 --      `abgelehnt` (Grund). Danach ändert sich nichts mehr.
 --   2. **`cockpit.installer`:** genau eine Zeile, das Lebenszeichen des Dienstes.
+--      **`cockpit.installer_sperre`:** bleibt leer; an ihr sperrt sich der arbeitende Installer (`LOCK TABLE`).
 --   3. **Art `modul-installieren`** in `cockpit.eingriff`: Ziel ist eine geprüfte Prüfung (`pruefung_id`) und die Kennung
 --      ihres Manifests. Erledigt nur, wenn die aktive Modul-Zeile die Inhaltssumme der Prüfung trägt. Höchstens ein
 --      offener Antrag je Modul, über `modul` und `modul-installieren` hinweg (der Index behält seinen Namen).
@@ -84,6 +85,17 @@ CREATE TABLE "cockpit"."installer" (
 );
 
 CREATE TRIGGER "installer_nie_loeschen" BEFORE DELETE ON "cockpit"."installer"
+    FOR EACH ROW EXECUTE FUNCTION "cockpit"."nie_loeschen"();
+
+-- Die Sperre des Installers: `LOCK TABLE … IN EXCLUSIVE MODE` in einer offenen Transaktion, mit dem Zugang des Cockpits. Einen
+-- Advisory-Lock dürfte jede Datenbankrolle nehmen, auch die eines Moduls; eine Tabelle sperrt nur, wer Rechte an ihr hat. Deshalb
+-- bekommt außer dem Eigentümer keine Rolle ein Recht. `pg_dump` (ACCESS SHARE) sperrt sie nicht aus.
+CREATE TABLE "cockpit"."installer_sperre" (
+    id boolean PRIMARY KEY DEFAULT true,
+    CONSTRAINT installer_sperre_genau_eine_zeile CHECK (id)
+);
+
+CREATE TRIGGER "installer_sperre_nie_loeschen" BEFORE DELETE ON "cockpit"."installer_sperre"
     FOR EACH ROW EXECUTE FUNCTION "cockpit"."nie_loeschen"();
 
 ALTER TABLE "cockpit"."eingriff"

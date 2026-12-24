@@ -2,7 +2,9 @@
  * Der Installer als Dienst (COPI-261): wartet auf die Sperre, sperrt liegen gebliebene Modulrollen und arbeitet dann Schritt für
  * Schritt (`lauf.ts`).
  *
- * Die Sperre ist ein `pg_advisory_lock` auf einer eigenen Verbindung; eine Amtszeit reicht vom Erlangen bis zum Verlust. Alle anderen
+ * Die Sperre ist `LOCK TABLE cockpit.installer_sperre IN EXCLUSIVE MODE` in einer offenen Transaktion auf einer eigenen Verbindung mit
+ * dem Zugang des Cockpits: sperren kann die Tabelle nur, wer Rechte an ihr hat, also keine Rolle eines Moduls. `pg_dump` (ACCESS SHARE)
+ * verträgt sich damit. Eine Amtszeit reicht vom Erlangen der Sperre bis zu ihrem Verlust. Alle anderen
  * Verbindungen gehören zur Amtszeit und werden mit ihr gekappt: ein Schritt, der dann noch läuft, bekommt keine Anweisung mehr zur
  * Datenbank, sein Antrag bleibt in Arbeit und wird in der nächsten Amtszeit fortgesetzt. Eine Anweisung, die auf dem Server schon
  * läuft, endet damit nicht; die Sitzung einer Modulrolle beendet erst `modulRollenSperren` zu Beginn der nächsten Amtszeit.
@@ -17,7 +19,7 @@ import { anzeigeVersion } from '../status/instanz.js';
 import { kurzText, STANDARD_GRENZEN, type Grenzen, type Zugaenge } from './einspielen.js';
 import { installerMelden } from './installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from './lauf.js';
-import { modulRollenSperren, sperrSitzungenBeenden, verbindenAlsErstellen } from './rollen.js';
+import { modulRollenSperren, verbindenAlsErstellen } from './rollen.js';
 
 const TAKT_MS = 5000;
 /** Das Cockpit hält den Installer nach zwei Minuten ohne Meldung für weg. */
@@ -26,8 +28,9 @@ const MELDE_MS = 20_000;
 const STOPP_MS = 30_000;
 const VERBINDEN_MS = 10_000;
 const NAME = 'cockpit-installer';
-/** Ein Schlüssel für den Advisory-Lock; er gilt je Datenbank. */
-const SPERRE = 'cockpit.installer';
+const SPERRE_TABELLE = 'cockpit.installer_sperre';
+/** `lock_not_available`: ein anderer hat die Sperre. */
+const BELEGT = '55P03';
 
 export interface DienstOptionen {
   /** Der Zugang der Installer-Rolle (`COCKPIT_INSTALLER_URL`). */
@@ -98,7 +101,7 @@ async function abwarten(schritt: Promise<void>, stopp: AbortSignal, verloren: Ab
 async function amtszeit(o: DienstOptionen): Promise<void> {
   const verloren = new AbortController();
   const sperre = new pg.Client({
-    connectionString: o.installerUrl,
+    connectionString: o.kernUrl,
     application_name: `${NAME}-sperre`,
     keepAlive: true,
     connectionTimeoutMillis: VERBINDEN_MS,
@@ -108,6 +111,7 @@ async function amtszeit(o: DienstOptionen): Promise<void> {
   sperre.on('end', () => verloren.abort());
   await sperre.connect();
   try {
+    await zeitgrenzenAbschalten(sperre);
     if (!(await sperreErlangen(o, sperre))) {
       return;
     }
@@ -117,53 +121,53 @@ async function amtszeit(o: DienstOptionen): Promise<void> {
   }
 }
 
+/** Die Transaktion mit der Sperre ist die ganze Amtszeit untätig; `transaction_timeout` gibt es erst ab PostgreSQL 17. */
+async function zeitgrenzenAbschalten(sperre: pg.Client): Promise<void> {
+  await sperre.query(
+    `SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name IN ('idle_in_transaction_session_timeout', 'transaction_timeout')`,
+  );
+}
+
 /**
- * Wartet, solange ein anderer die Sperre hat; `false` beim Stoppsignal. Hält oder verlangt sie die Sitzung einer Rolle, die nur das
- * SQL eines Pakets benutzt, wird diese Sitzung beendet: auf die Sperre wartet sie in der Datenbank auch nach dem Kappen weiter.
+ * Ein Versuch in eigener Transaktion, ohne zu warten; gelingt er, bleibt sie offen. READ COMMITTED: untätig hält sie dann weder
+ * Snapshot noch Transaktionsnummer und damit VACUUM nicht auf.
  */
-async function sperreErlangen(o: DienstOptionen, sperre: pg.Client): Promise<boolean> {
-  const helfer = new pg.Pool({ connectionString: o.installerUrl, max: 1, application_name: `${NAME}-sperre`, connectionTimeoutMillis: VERBINDEN_MS });
-  helfer.on('error', () => undefined);
-  let gemeldet = false;
+async function sperreVersuchen(sperre: pg.Client): Promise<boolean> {
   try {
-    while (!o.signal.aborted) {
-      const ergebnis = await sperre.query<{ frei: boolean }>('SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtext($1)) AS frei', [SPERRE]);
-      if (ergebnis.rows[0]?.frei === true) {
-        return true;
-      }
-      if (!gemeldet) {
-        gemeldet = true;
-        o.log.info({ halter: await halterLesen(sperre) }, 'Installer wartet: ein anderer arbeitet');
-      }
-      await fremdeSitzungenBeenden(o, helfer);
-      await pause(o.taktMs ?? TAKT_MS, o.signal);
+    await sperre.query(`BEGIN ISOLATION LEVEL READ COMMITTED; LOCK TABLE ${SPERRE_TABELLE} IN EXCLUSIVE MODE NOWAIT`);
+    return true;
+  } catch (fehler) {
+    if (!(fehler instanceof pg.DatabaseError && fehler.code === BELEGT)) {
+      throw fehler;
     }
+    await sperre.query('ROLLBACK');
     return false;
-  } finally {
-    await helfer.end();
   }
 }
 
-/** Scheitert das, wartet der Dienst weiter und versucht es im nächsten Takt noch einmal. */
-async function fremdeSitzungenBeenden(o: DienstOptionen, helfer: pg.Pool): Promise<void> {
-  try {
-    const rollen = await sperrSitzungenBeenden(helfer, SPERRE);
-    if (rollen.length > 0) {
-      o.log.warn({ rollen }, 'Installer: Sitzungen beendet, die seine Sperre hielten oder verlangten');
+/** Wartet, solange ein anderer die Sperre hat; `false` beim Stoppsignal. */
+async function sperreErlangen(o: DienstOptionen, sperre: pg.Client): Promise<boolean> {
+  let gemeldet = false;
+  while (!o.signal.aborted) {
+    if (await sperreVersuchen(sperre)) {
+      return true;
     }
-  } catch (fehler) {
-    o.log.warn({ grund: grundAus(fehler) }, 'Installer: Sitzungen an seiner Sperre nicht beendet');
+    if (!gemeldet) {
+      gemeldet = true;
+      o.log.info({ halter: await halterLesen(sperre) }, 'Installer wartet: ein anderer arbeitet');
+    }
+    await pause(o.taktMs ?? TAKT_MS, o.signal);
   }
+  return false;
 }
 
 /** Die Rolle, die die Sperre hält; `unbekannt`, wenn sie inzwischen frei oder nicht zu lesen ist. */
 async function halterLesen(sperre: pg.Client): Promise<string> {
-  // Ein Schlüssel aus einer Zahl steht in `pg_locks` geteilt in `classid` (obere 32 Bit) und `objid`.
   const ergebnis = await sperre.query<{ rolle: string | null }>(
     `SELECT a.usename AS rolle FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid
-      WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1 AND a.datname = pg_catalog.current_database()
-        AND ((l.classid::bigint << 32) | l.objid::bigint) = pg_catalog.hashtext($1)::bigint LIMIT 1`,
-    [SPERRE],
+      WHERE l.locktype = 'relation' AND l.granted AND l.mode = 'ExclusiveLock' AND l.relation = $1::pg_catalog.regclass
+        AND a.datname = pg_catalog.current_database() LIMIT 1`,
+    [SPERRE_TABELLE],
   );
   return ergebnis.rows[0]?.rolle ?? 'unbekannt';
 }

@@ -59,6 +59,7 @@ const NACHWEISTABELLEN = [
   'erststart_token',
   'freigabe',
   'installer',
+  'installer_sperre',
   'instanz',
   'kanal',
   'konto_darstellung',

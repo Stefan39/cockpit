@@ -127,7 +127,7 @@ Läuft schon ein zweiter Installer auf derselben Datenbank, wartet dieser still 
 
 Der Installer läuft immer mit demselben Image wie das Cockpit: bei jedem Update und jedem Rückweg beide auf denselben Digest, und der Installer wird vorher angehalten (`docker compose stop cockpit-installer`), weil ein laufender Schritt nicht unterbrochen wird ([Update](../../installation.md#8-update-solange-es-cockpit-update-noch-nicht-gibt)). Er prüft das selbst: Ist die Datenbank neuer als sein Image oder meldet das Cockpit eine andere Version, nimmt er keine Arbeit an, meldet sich nicht mehr und schreibt `"msg":"Installer angehalten: …"` mit dem Grund ins Log. Sobald beide wieder passen, arbeitet er weiter.
 
-Wartet er auf einen anderen Installer, steht einmal `Installer wartet: ein anderer arbeitet` mit dessen Datenbankrolle im Log. Hält oder verlangt seine Sperre die Sitzung einer Modul- oder Agentenrolle, die er verwaltet, beendet er diese Sitzung und schreibt `Installer: Sitzungen beendet, die seine Sperre hielten oder verlangten` mit den Rollen ins Log: Dafür gibt es keinen guten Grund, prüfen Sie das Modul.
+Wartet er auf einen anderen Installer, steht einmal `Installer wartet: ein anderer arbeitet` mit dessen Datenbankrolle im Log. Gesperrt wird die leere Tabelle `cockpit.installer_sperre` mit dem Zugang des Cockpits (`DATABASE_URL`); die Rollen der Module haben kein Recht an ihr. `pg_dump` läuft trotzdem, ein `VACUUM` oder `ANALYZE` über die ganze Datenbank wartet dagegen an dieser Tabelle, solange der Installer läuft: Lassen Sie sie mit `--skip-locked` aus oder halten Sie den Installer dafür an.
 
 Eine Prüfung, die länger als 30 Minuten offen war (etwa weil der Installer nicht lief), schließt er als abgelehnt: „bitte erneut prüfen“.
 

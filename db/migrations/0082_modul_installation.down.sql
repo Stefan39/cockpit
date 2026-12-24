@@ -37,6 +37,7 @@ ALTER TABLE "cockpit"."eingriff" DROP COLUMN "pruefung_id";
 DROP TABLE "cockpit"."modul_pruefung";
 DROP FUNCTION "cockpit"."modul_pruefung_pruefen"();
 DROP TABLE "cockpit"."installer";
+DROP TABLE "cockpit"."installer_sperre";
 
 CREATE OR REPLACE FUNCTION "cockpit"."modul_pruefen"()
 RETURNS trigger
