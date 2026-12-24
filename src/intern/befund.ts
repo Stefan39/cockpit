@@ -118,6 +118,7 @@ export function registriereBefundRoute(router: InternerRouter, abhaengigkeiten: 
     methode: 'POST',
     url: '/befund',
     scope: 'befund_schreiben',
+    modulBezug: 'keiner',
     bodyLimit: BEFUND_RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const zugang = request.internerZugang;

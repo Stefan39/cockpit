@@ -39,6 +39,8 @@
  * `modul_schreiben`): Der Agent hat die Erfassung in sein Schema geschrieben und quittiert mit seiner Vorgangs-ID (dieselbe
  * Form wie die `id` einer Zeile der View, 1–200 Zeichen). Genau einmal: ein zweites Mal `409 schon_uebernommen`, eine
  * verworfene `409 verworfen`; unbekannt oder aus einem anderen Modul `404` — nichts geändert.
+ *
+ * Alle Routen hier nennen ihr Modul in `?modul=`; ein gebundenes Token (COPI-261) darf dort nur sein eigenes nennen.
  */
 import * as z from 'zod';
 import { istModulKennung } from '../module/block.js';
@@ -52,6 +54,7 @@ import { entwurfLesen, freigabenLesen, passendeFreigabe } from '../module/freiga
 import { sperreLesen, VORGANG_ID_HOECHSTENS } from '../module/vorgang-sperre.js';
 import { antworten } from './antwort.js';
 import { abfrageLesen, fehlerhafteFelder } from './eingabe.js';
+import { modulAusAbfrage } from './modul-bindung.js';
 import { zugangKennung } from './token-speicher.js';
 import type { InternAbhaengigkeiten, InternerRouter } from './zugang.js';
 
@@ -95,6 +98,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'GET',
     url: '/vorgaenge/sperre',
     scope: 'vorgang_lesen',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(ABFRAGE, request.query, reply);
       if (abfrage === undefined) {
@@ -113,6 +117,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'GET',
     url: '/vorgaenge/freigabe',
     scope: 'vorgang_lesen',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(FREIGABE_ABFRAGE, request.query, reply);
       if (abfrage === undefined) {
@@ -145,6 +150,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'GET',
     url: '/vorgaenge/entscheidungen',
     scope: 'vorgang_lesen',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(ENTSCHEIDUNGEN_ABFRAGE, request.query, reply);
       if (abfrage === undefined) {
@@ -163,6 +169,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'GET',
     url: '/vorgaenge/erfassungen',
     scope: 'vorgang_lesen',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(ENTSCHEIDUNGEN_ABFRAGE, request.query, reply);
       if (abfrage === undefined) {
@@ -180,6 +187,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'POST',
     url: '/vorgaenge/erfassungen/:id/uebernommen',
     scope: 'modul_schreiben',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(ENTSCHEIDUNGEN_ABFRAGE, request.query, reply);
       const pfad = abfrage === undefined ? undefined : abfrageLesen(ERFASSUNG_PFAD, request.params, reply);

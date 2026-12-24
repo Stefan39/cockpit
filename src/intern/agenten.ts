@@ -99,6 +99,7 @@ export function registriereAgentenRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'PUT',
     url: '/agenten',
     scope: 'agenten_schreiben',
+    modulBezug: 'keiner',
     bodyLimit: AGENTEN_RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       if (request.internerZugang === null) {
@@ -130,6 +131,7 @@ export function registriereAgentenRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'POST',
     url: '/agenten/ereignis',
     scope: 'agenten_schreiben',
+    modulBezug: 'keiner',
     bodyLimit: 8 * 1024,
     handler: async (request, reply) => {
       const zugang = request.internerZugang;

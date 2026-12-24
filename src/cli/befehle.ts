@@ -658,7 +658,8 @@ async function apiTokenAuflistenAusfuehren(umgebung: CliUmgebung): Promise<numbe
   }
   for (const zugang of zugaenge) {
     const stand = zugang.widerrufenAm === undefined ? 'gültig' : `widerrufen seit ${zugang.widerrufenAm.toISOString()}`;
-    umgebung.ausgabe(`${String(zugang.id).padStart(4)}  ${zugang.name.padEnd(24)} ${zugang.scopes.join(',')}  ${stand}`);
+    const bindung = zugang.bindung === undefined ? '' : `nur Modul ${zugang.bindung.modul}  `;
+    umgebung.ausgabe(`${String(zugang.id).padStart(4)}  ${zugang.name.padEnd(24)} ${zugang.scopes.join(',')}  ${bindung}${stand}`);
   }
   return EXIT_ERLEDIGT;
 }

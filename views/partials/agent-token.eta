@@ -1,0 +1,16 @@
+<%/* Die gültigen Token eines Agenten mit „Widerrufen" (COPI-261). Angaben: `token` (`TokenAnsicht[]`), `pfad` (des Moduls), `agentNennen`. */%>
+<ul class="bereiche">
+  <% for (const token of it.token) { %>
+  <li class="bereich-antrag">
+    <dl class="werte">
+      <% if (it.agentNennen) { %><div><dt>Agent</dt><dd><%= token.agent %></dd></div><% } %>
+      <div><dt>Token</dt><dd><%= token.name %> (Nr. <%= token.id %>)</dd></div>
+      <div><dt>Erzeugt</dt><dd><%= token.erzeugt %></dd></div>
+      <div><dt>Zuletzt benutzt</dt><dd><%= token.benutzt %></dd></div>
+    </dl>
+    <form method="post" action="<%= it.pfad %>/agent/<%= token.agent %>/token/<%= token.id %>/widerrufen">
+      <button type="submit" class="knopf knopf-sekundaer knopf-gefahr">Widerrufen<span class="sr-only">: Token Nr. <%= token.id %></span></button>
+    </form>
+  </li>
+  <% } %>
+</ul>

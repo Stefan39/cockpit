@@ -393,7 +393,7 @@ export function buildApp(
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
     registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt });
-    registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, tresor: abhaengigkeiten.tresor });
+    registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
     // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).

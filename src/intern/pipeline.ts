@@ -51,6 +51,7 @@ export function registrierePipelineRouten(router: InternerRouter, abhaengigkeite
     methode: 'POST',
     url: '/pipeline/jobs',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     bodyLimit: RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const eingabe = abfrageLesen(NEUER_JOB, request.body, reply);
@@ -81,6 +82,7 @@ export function registrierePipelineRouten(router: InternerRouter, abhaengigkeite
     methode: 'GET',
     url: '/pipeline/jobs',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(JOB_LISTE, request.query, reply);
       if (abfrage === undefined) {
@@ -95,6 +97,7 @@ export function registrierePipelineRouten(router: InternerRouter, abhaengigkeite
     methode: 'GET',
     url: '/pipeline/jobs/:id',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const pfad = abfrageLesen(JOB_PFAD, request.params, reply);
       if (pfad === undefined) {
@@ -121,6 +124,7 @@ export function registrierePipelineRouten(router: InternerRouter, abhaengigkeite
     methode: 'GET',
     url: '/pipeline/freigaben',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async () => {
       const freigaben = await offeneFreigaben(pool);
       return {
@@ -143,6 +147,7 @@ export function registrierePipelineRouten(router: InternerRouter, abhaengigkeite
     methode: 'POST',
     url: '/pipeline/jobs/:id/freigabe-erledigt',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const pfad = abfrageLesen(JOB_PFAD, request.params, reply);
       if (pfad === undefined) {
@@ -164,6 +169,7 @@ export function registrierePipelineRouten(router: InternerRouter, abhaengigkeite
     methode: 'POST',
     url: '/pipeline/aufraeumen',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async () => {
       const aufgeraeumt = await aufraeumen(pool, jetzt());
       return {

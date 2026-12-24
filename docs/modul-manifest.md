@@ -175,8 +175,13 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `kennung` | ja | `^[a-z0-9][a-z0-9_.-]{0,62}$`, je Liste eindeutig | Kennung des Agenten |
 | `name` | ja | 1 bis 40 Zeichen | Anzeigename |
 | `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
-| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON |
+| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON (siehe unten) |
 | `datenbank` | nein | Wahrheitswert; `true` bei höchstens einem Agenten je Modul (ab Cockpit 2.8) | Der Agent bekommt die Datenbankrolle `<schema>_agent`. Ein Manifest mit dem Feld lehnen ältere Kerne ab: `kern: ">=2.8.0"` angeben |
+
+**Vorlagen (ab Cockpit 2.10).** Der Installer legt die genannten Dateien ab, und die Seite „Modul einrichten“ bietet sie beim Agenten
+zum Herunterladen an, unverändert. Jede muss im Paket liegen (Groß- und Kleinschreibung zählt), höchstens 1 MB groß und
+Text in UTF-8 ohne U+0000 sein; sonst lehnt der Installer das Paket ab. Endet der Name auf `.n8n.json`, warnt die Seite vor
+falschen Zugängen nach dem Import in n8n. Schreiben Sie keine Zugangsdaten in eine Vorlage.
 
 ### `ereignisse[]`
 

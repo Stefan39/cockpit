@@ -255,6 +255,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
         'GET /intern/chat/verbrauch',
         'GET /intern/eingriffe',
         'GET /intern/eingriffe/:id',
+        'GET /intern/modul/einstellungen',
         'GET /intern/ping',
         'GET /intern/pipeline/freigaben',
         'GET /intern/pipeline/jobs',

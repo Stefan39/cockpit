@@ -177,6 +177,9 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /verwaltung/system/module/pruefung/:id/zurueckziehen': 'geschuetzt',
   'GET /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
   'POST /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
+  'GET /verwaltung/system/module/:kennung/vorlage/:nummer': 'geschuetzt',
+  'POST /verwaltung/system/module/:kennung/agent/:agent/token': 'geschuetzt',
+  'POST /verwaltung/system/module/:kennung/agent/:agent/token/:id/widerrufen': 'geschuetzt',
   // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
   'GET /verwaltung': 'geschuetzt',
   'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',
@@ -308,6 +311,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /intern/agenten/ereignis': 'maschinell',
   'GET /intern/zustand': 'maschinell',
   'GET /intern/chat/verbrauch': 'maschinell',
+  'GET /intern/modul/einstellungen': 'maschinell',
   'GET /intern/vorgaenge/sperre': 'maschinell',
   'GET /intern/vorgaenge/freigabe': 'maschinell',
   'GET /intern/vorgaenge/entscheidungen': 'maschinell',
@@ -399,6 +403,8 @@ export function beispielPfad(muster: string): string {
     // Die Prüfungen der Module: nur Nummern (sonst gäbe es die Route nicht).
     .replace('/module/pruefung/:id', '/module/pruefung/7')
     .replace(':id', 'beispiel-id')
+    .replace(':nummer', '1')
+    .replace(':agent', 'beispiel-agent')
     .replace('*', 'beispiel');
 }
 

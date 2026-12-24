@@ -1,7 +1,8 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Module → Einrichten (COPI-261). Angaben: `name`, `pfad`, `felder` (`routes/modul-einrichten-ansicht.ts`),
-  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler`, `neuAnmelden`, `fassung` (kommt als `stand` zurück; als `stand` hieße es im Seitenkopf „Stand: …“). Name, Beschriftungen und Möglichkeiten stammen
+  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler`, `neuAnmelden` (wofür es eine frische Anmeldung braucht), `basis` und
+  `kennung` des Moduls, `liste` (`module/agenten-pruefliste.ts`, dazu `erzeugen`: ob der Zugang Token erzeugen darf), `fassung` (kommt als `stand` zurück; als `stand` hieße es im Seitenkopf „Stand: …“). Name, Beschriftungen und Möglichkeiten stammen
   aus dem Paket: maskiert, nie verlinkt. Ein Secret steht nie im Formular.
 */%>
 <div class="seite-schmal umbrechen">
@@ -13,7 +14,7 @@
 <%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
 <% } %>
 <% if (it.neuAnmelden) { %>
-<%~ include('partials/neu-anmelden', { satz: 'Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.' }) %>
+<%~ include('partials/neu-anmelden', { satz: it.neuAnmelden }) %>
 <% } %>
 <section class="seiten-abschnitt" aria-labelledby="einstellungen-titel">
   <h2 id="einstellungen-titel">Einstellungen</h2>
@@ -63,6 +64,58 @@
     <% } %>
     <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Speichern' }) %></div>
   </form>
+  <% } %>
+</section>
+<section class="seiten-abschnitt" aria-labelledby="agenten-titel">
+  <h2 id="agenten-titel">Agenten</h2>
+  <% if (it.liste.agenten.length === 0) { %>
+  <p class="bereich-satz">Dieses Modul bringt keine Agenten mit.</p>
+  <% } else { %>
+  <p class="bereich-satz">Die Agenten dieses Moduls laufen außerhalb des Cockpits. Richten Sie jeden mit seinen Vorlagen und einem eigenen Token ein.</p>
+  <% if (!it.liste.erzeugen) { %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Token erzeugen kann hier der Betriebs-Admin. Die Betreuung braucht dafür seine Freigabe „Lesen und entscheiden“ für dieses Modul.' }) %>
+  <% } %>
+  <ul class="bereiche">
+    <% for (const agent of it.liste.agenten) { %>
+    <li class="bereich">
+      <div class="bereich-kopf">
+        <h3 class="bereich-name"><%= agent.name %></h3>
+        <span class="plakette plakette-<%= agent.verbindung.ok ? 'gruen' : 'gelb' %>"><%= agent.verbindung.text %></span>
+      </div>
+      <p class="bereich-satz"><%= agent.zweck %></p>
+      <% for (const vorlage of agent.vorlagen) { %>
+      <% if (vorlage.da) { %>
+      <% if (vorlage.n8n) { %>
+      <%~ include('partials/hinweis', { art: 'info', text: 'n8n trägt beim Import oft vorhandene, falsche Zugänge ein, auch ohne Warnzeichen. Prüfen Sie vor dem ersten Lauf an jedem Knoten den Zugang.' }) %>
+      <% } %>
+      <p><a href="<%= it.basis %>/vorlage/<%= vorlage.nummer %>" download>Vorlage herunterladen: <%= vorlage.pfad %></a></p>
+      <% } else { %>
+      <p class="bereich-satz"><%= vorlage.pfad %>: Diese Vorlage liegt nach dem nächsten Update des Moduls hier.</p>
+      <% } %>
+      <% } %>
+      <% if (agent.datenbankrolle) { %>
+      <p class="bereich-satz">Dieser Agent schreibt in die Datenbank, als Rolle <code><%= agent.datenbankrolle %></code>. Ein Passwort dafür setzt dieser Befehl auf dem Server, im Container des Installers:</p>
+      <p class="bereich-satz"><code>docker compose exec cockpit-installer node dist/cli/index.js agent-zugang <%= it.kennung %></code></p>
+      <% } %>
+      <% if (agent.token.length > 0) { %>
+      <%~ include('partials/agent-token', { token: agent.token, pfad: it.basis }) %>
+      <% } %>
+      <% if (it.liste.erzeugen) { %>
+      <form method="post" action="<%= it.basis %>/agent/<%= agent.kennung %>/token">
+        <input type="hidden" name="bisher" value="<%= agent.bisher %>" />
+        <%~ include('partials/knopf', { text: agent.token.length > 0 ? 'Weiteres Token erzeugen' : 'Token erzeugen', art: 'sekundaer' }) %>
+      </form>
+      <% } %>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+  <% if (it.liste.ohneAgent.length > 0) { %>
+  <div class="bereich">
+    <h3 class="bereich-name">Token ohne Agenten</h3>
+    <p class="bereich-satz">Diese Agenten nennt das Modul nicht mehr. Ihre Token gelten weiter, bis Sie sie widerrufen.</p>
+    <%~ include('partials/agent-token', { token: it.liste.ohneAgent, pfad: it.basis, agentNennen: true }) %>
+  </div>
   <% } %>
 </section>
 </div>

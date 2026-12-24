@@ -11,6 +11,7 @@
 import type pg from 'pg';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
 import type { Mailversand } from '../mail/versand.js';
+import type { Abfrager } from '../auth/protokoll.js';
 import { ereignisAusloesen, type NeuesEreignis } from './ausloesen.js';
 import { KERN_KATALOG } from './kern-ereignisse.js';
 import { juengstesEreignisLesen } from './speicher.js';
@@ -43,17 +44,33 @@ export async function zustellungenAbwarten(): Promise<void> {
  * geworfen. Gibt die Nummer zurück, oder `undefined`, wenn nichts gespeichert wurde.
  */
 export async function kernEreignisMelden(umgebung: MeldeUmgebung, ereignis: NeuesEreignis): Promise<number | undefined> {
-  const id = await ereignisAusloesen(umgebung.pool, ereignis, KERN_KATALOG, { mail: umgebung.versand !== undefined, log: umgebung.log, betreiberInstanz: umgebung.betreiberInstanz });
-  if (id !== undefined && umgebung.versand !== undefined) {
-    const zustellung = ereignisZustellen(sofortAbhaengigkeiten(umgebung.pool, umgebung.versand, umgebung.log), id, umgebung.jetzt)
-      .then(() => undefined)
-      .catch((fehler: unknown) => {
-      umgebung.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Ereignis: Zustellung abgebrochen');
-    });
-    laufend.add(zustellung);
-    void zustellung.finally(() => laufend.delete(zustellung));
+  const id = await kernEreignisSpeichern(umgebung.pool, umgebung, ereignis);
+  if (id !== undefined) {
+    zustellungStarten(umgebung, id);
   }
   return id;
+}
+
+/**
+ * Nur der erste Schritt von `kernEreignisMelden`, für ein Ereignis, ohne das die Handlung nicht gelten soll: in deren Transaktion mit
+ * `db`, danach `zustellungStarten`. `undefined`: nicht gespeichert, die Transaktion ist zurückzunehmen.
+ */
+export function kernEreignisSpeichern(db: Abfrager, { versand, log, betreiberInstanz }: MeldeUmgebung, ereignis: NeuesEreignis): Promise<number | undefined> {
+  return ereignisAusloesen(db, ereignis, KERN_KATALOG, { mail: versand !== undefined, log, betreiberInstanz });
+}
+
+/** Startet die Zustellung der Mails eines gespeicherten Ereignisses, ohne auf sie zu warten. */
+export function zustellungStarten({ pool, versand, log, jetzt }: MeldeUmgebung, id: number): void {
+  if (versand === undefined) {
+    return;
+  }
+  const zustellung = ereignisZustellen(sofortAbhaengigkeiten(pool, versand, log), id, jetzt)
+    .then(() => undefined)
+    .catch((fehler: unknown) => {
+      log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Ereignis: Zustellung abgebrochen');
+    });
+  laufend.add(zustellung);
+  void zustellung.finally(() => laufend.delete(zustellung));
 }
 
 /** Die Kennung des Ziels eines Cockpit-Updates: die ersten zwölf Hexstellen des Digests (`sha256:<hex>`). */

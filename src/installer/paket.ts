@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { Parser } from 'tar/core';
+import { genannteVorlagen, paketPfad } from '../module/modul-vorlagen.js';
 import { istSemver, kernFehler, manifestAusText, type ModulManifest } from '../module/manifest/schema.js';
 import { INSTALLER_ROLLE, LESER_ROLLE } from './rollen.js';
 import { istQuelle, type Quelle } from './quelle.js';
@@ -31,6 +32,7 @@ const TAGS_HOECHSTENS = 5;
 export const MANIFEST_DATEI = 'cockpit-modul.yaml';
 /** Das Manifest wird geparst und geprüft; ein übergroßes soll den Installer nicht aufhalten. */
 const MANIFEST_HOECHSTENS = 256 * 1024;
+const VORLAGE_HOECHSTENS = MB;
 export const VIEW_ORDNER = 'sql/views/';
 export const RECHTE_DATEI = 'sql/rechte.sql';
 const SQL_DATEI = /^sql\/[^/]+$/;
@@ -69,6 +71,8 @@ export interface Paket {
   readonly inhaltSumme: string;
   /** Nur was der Installer braucht: das Manifest und alle `*.sql`, als Text, Pfade ab der Wurzel des Repos. */
   readonly dateien: ReadonlyMap<string, string>;
+  /** Der Inhalt jeder Datei; welche davon Vorlagen sind, sagt erst das geprüfte Manifest. */
+  readonly roh: ReadonlyMap<string, Uint8Array>;
   /** Alle Dateien des Pakets, auch die ohne Text in `dateien`. */
   readonly pfade: readonly string[];
 }
@@ -308,7 +312,7 @@ export async function paketHolen(quelle: Quelle, version: string, holen: typeof 
   const netz: Netz = { holen, signal: AbortSignal.timeout(ZEIT_MS) };
   const commit = await commitAufloesen(netz, quelle, version);
   const dateien = archivLesen(auspacken(await archivHolen(netz, quelle, commit)));
-  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), pfade: [...dateien.keys()] };
+  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), roh: dateien, pfade: [...dateien.keys()] };
 }
 
 export interface Migration {
@@ -338,6 +342,8 @@ export interface PaketInhalt {
   /** Nach Name. */
   readonly views: ViewDatei[];
   readonly rechte?: string;
+  /** Pfad im Paket → Text, nur was die Agenten im Manifest nennen. */
+  readonly vorlagen: ReadonlyMap<string, string>;
 }
 
 export type PaketErgebnis = ({ readonly ok: true } & PaketInhalt) | { readonly ok: false; readonly grund: string };
@@ -417,10 +423,11 @@ function nummerText(nummer: number): string {
  * meist eine mit falschem Namen. Nur `rechte.sql` und die Views dürfen darin liegen, falls der Ordner `sql` heißt.
  */
 function migrationenSammeln({ dateien, pfade }: Paket, angabe: string): Migration[] {
-  const ordner = angabe.split('/').filter((teil) => teil !== '' && teil !== '.').map((teil) => `${teil}/`).join('');
-  if (ordner === '') {
+  const pfad = paketPfad(angabe);
+  if (pfad === '') {
     throw abgelehnt('Die Migrationen brauchen einen eigenen Ordner, nicht das Wurzelverzeichnis (migrationen im Manifest).');
   }
+  const ordner = `${pfad}/`;
   const migrationen: Migration[] = [];
   for (const datei of pfade.filter((pfad) => pfad.startsWith(ordner) && pfad !== RECHTE_DATEI && !pfad.startsWith(VIEW_ORDNER)).sort()) {
     const nummer = Number(MIGRATION_DATEI.exec(datei.slice(ordner.length))?.[1]);
@@ -472,6 +479,33 @@ function sqlOrdnerPruefen({ pfade }: Paket, migrationen: readonly Migration[]): 
   }
 }
 
+/**
+ * Die Vorlagen, die die Agenten nennen. Gespeichert werden sie als Text; damit der Download dieselben Bytes liefert, bleibt ein BOM
+ * stehen, und was Postgres nicht als Text aufnimmt, wird abgelehnt (S2).
+ */
+function vorlagenSammeln({ roh }: Paket, manifest: ModulManifest): ReadonlyMap<string, string> {
+  const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  const vorlagen = new Map<string, string>();
+  for (const pfad of genannteVorlagen(manifest.agenten)) {
+    const inhalt = roh.get(pfad);
+    if (inhalt === undefined) {
+      throw abgelehnt(`Die Vorlage „${pfad}“ fehlt: das Manifest nennt sie bei einem Agenten.`);
+    }
+    if (inhalt.length > VORLAGE_HOECHSTENS) {
+      throw abgelehnt(`Die Vorlage „${pfad}“ ist größer als ${String(VORLAGE_HOECHSTENS / MB)} MB.`);
+    }
+    if (inhalt.includes(0)) {
+      throw abgelehnt(`Die Vorlage „${pfad}“ ist keine Textdatei: sie enthält U+0000.`);
+    }
+    try {
+      vorlagen.set(pfad, utf8.decode(inhalt));
+    } catch {
+      throw abgelehnt(`Die Vorlage „${pfad}“ ist kein gültiges UTF-8.`);
+    }
+  }
+  return vorlagen;
+}
+
 function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
@@ -482,7 +516,7 @@ function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
     throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
   }
   const rechte = paket.dateien.get(RECHTE_DATEI);
-  return { manifest, migrationen, views: viewsSammeln(paket, manifest), ...(rechte === undefined ? {} : { rechte }) };
+  return { manifest, migrationen, views: viewsSammeln(paket, manifest), vorlagen: vorlagenSammeln(paket, manifest), ...(rechte === undefined ? {} : { rechte }) };
 }
 
 export function paketPruefen(paket: Paket, umgebung: PruefUmgebung): PaketErgebnis {

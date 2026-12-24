@@ -170,19 +170,18 @@ interface GesperrterAuftrag {
   readonly von_modul: string;
   readonly vorgang_id: string;
   readonly kennung: string;
-  readonly an_modul: string;
   readonly domains: readonly string[];
   readonly stand: Stand;
 }
 
-/** Sperrt die Zeile eines Auftrags bis zum Ende der Transaktion und liest dann ihren Stand (siehe Kopf, „Gleichzeitig"). */
-async function auftragSperren(client: pg.PoolClient, id: string): Promise<GesperrterAuftrag | undefined> {
+/** Sperrt die Zeile eines Auftrags bis zum Ende der Transaktion und liest dann ihren Stand (siehe Kopf, „Gleichzeitig"). Mit `anModul` nur, wenn er an dieses Modul geht. */
+async function auftragSperren(client: pg.PoolClient, id: string, anModul?: string): Promise<GesperrterAuftrag | undefined> {
   const ergebnis = await client.query<GesperrterAuftrag>(
-    `SELECT von_modul, vorgang_id, kennung, an_modul, domains,
+    `SELECT von_modul, vorgang_id, kennung, domains,
             CASE WHEN geloescht_am IS NOT NULL THEN 'zurueckgezogen' WHEN erledigt_am IS NOT NULL THEN 'schon_erledigt'
                  WHEN angenommen_am IS NOT NULL THEN 'angenommen' ELSE 'offen' END AS stand
-       FROM cockpit.auftrag WHERE id = $1::bigint FOR UPDATE`,
-    [id],
+       FROM cockpit.auftrag WHERE id = $1::bigint AND ($2::text IS NULL OR an_modul = $2) FOR UPDATE`,
+    [id, anModul ?? null],
   );
   return ergebnis.rows[0];
 }
@@ -221,8 +220,8 @@ export type AuftragAblehnung = 'unbekannt' | 'zurueckgezogen' | 'schon_erledigt'
  */
 export async function auftragAnnehmen(pool: pg.Pool, meldung: AuftragMeldung): Promise<'ok' | AuftragAblehnung> {
   const ergebnis = await inTransaktion(pool, async (client): Promise<'ok' | AuftragAblehnung> => {
-    const auftrag = await auftragSperren(client, meldung.id);
-    if (auftrag?.an_modul !== meldung.modul) {
+    const auftrag = await auftragSperren(client, meldung.id, meldung.modul);
+    if (auftrag === undefined) {
       return 'unbekannt';
     }
     if (auftrag.stand === 'zurueckgezogen' || auftrag.stand === 'schon_erledigt') {
@@ -245,8 +244,8 @@ export type ErledigtErgebnis = { readonly ok: true; readonly url: string } | { r
  */
 export async function auftragErledigen(pool: pg.Pool, meldung: AuftragMeldung & { readonly schluessel: string; readonly url: string }): Promise<ErledigtErgebnis> {
   const ergebnis = await inTransaktion(pool, async (client): Promise<ErledigtErgebnis> => {
-    const auftrag = await auftragSperren(client, meldung.id);
-    if (auftrag?.an_modul !== meldung.modul) {
+    const auftrag = await auftragSperren(client, meldung.id, meldung.modul);
+    if (auftrag === undefined) {
       return { ok: false, grund: 'unbekannt' };
     }
     if (auftrag.stand !== 'angenommen') {

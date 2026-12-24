@@ -322,7 +322,7 @@ describe.skipIf(!datenbankUrl)('Zugänge der Agenten-API (echte Datenbank)', () 
       const text = JSON.stringify(liste);
       expect(text).not.toContain(tokenHashen(erster.token));
       expect(text).not.toContain(erster.token);
-      expect(Object.keys(liste[0] ?? {}).sort()).toEqual(['erzeugtAm', 'id', 'name', 'scopes', 'widerrufenAm']);
+      expect(Object.keys(liste[0] ?? {}).sort()).toEqual(['erzeugtAm', 'id', 'name', 'scopes', 'widerrufenAm', 'zuletztBenutztAm']);
     });
 
     it('liefert eine leere Liste, wenn es keinen Zugang gibt', async () => {

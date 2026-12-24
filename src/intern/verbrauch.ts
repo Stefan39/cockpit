@@ -24,6 +24,7 @@ export function registriereVerbrauchRoute(router: InternerRouter, abhaengigkeite
     methode: 'GET',
     url: '/chat/verbrauch',
     scope: 'zustand_lesen',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(ABFRAGE, request.query, reply);
       if (abfrage === undefined) {

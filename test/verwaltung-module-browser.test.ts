@@ -11,13 +11,15 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import pg from 'pg';
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserPfadAus } from '../scripts/handbuch-bilder.js';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { installerMelden } from '../src/installer/installer-speicher.js';
+import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { einstellungenSpeichern, einstellungenStand } from '../src/module/einstellungen-speicher.js';
 import { buildApp } from '../src/server/app.js';
+import { ereignisseAbraeumen } from './hilfen.js';
 import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert, pruefungGeprueft } from './modul-installation-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -45,8 +47,18 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
       { kennung: 'leise', label: 'Ohne Benachrichtigung', typ: 'schalter' },
       { kennung: 'schluessel', label: 'API-Schlüssel', typ: 'secret', pflicht: true },
     ];
-    const manifest = manifestBeispiel({ quelle, herausgeber: LANG.slice(0, 80), einstellungen });
+    const agenten = [
+      { kennung: 'helfer', name: 'Lagerhelfer', zweck: 'Trägt Bestände ein und meldet, was zur Neige geht.', datenbank: true, vorlagen: ['n8n/bestand.n8n.json', `${LANG}.md`] },
+      { kennung: 'a'.repeat(60), name: LANG.slice(0, 40), zweck: LANG.slice(0, 120) },
+    ];
+    const manifest = manifestBeispiel({ quelle, herausgeber: LANG.slice(0, 80), einstellungen, agenten });
     await modulInstalliert(pool, manifest);
+    await pool.query('DELETE FROM cockpit.api_token');
+    await pool.query(`INSERT INTO cockpit.modul_vorlage (inhalt_summe, pfad, inhalt) VALUES ($1, 'n8n/bestand.n8n.json', '{}') ON CONFLICT DO NOTHING`, ['f'.repeat(64)]);
+    for (const agent of ['helfer', 'a'.repeat(60), 'frueher']) {
+      await apiTokenAnlegen(pool, { name: agent.slice(0, 40), scopes: ['vorgang_lesen'], bindung: { modul: KENNUNG, agent } });
+    }
+    await pool.query(`UPDATE cockpit.api_token SET zuletzt_benutzt_am = now() - interval '5 minutes' WHERE agent_kennung = 'helfer'`);
     const gespeichert = await einstellungenSpeichern(pool, { modul: KENNUNG, konto: 'konto-1', stand: await einstellungenStand(pool, KENNUNG), aenderungen: [{ einstellung: 'leise', wert: true }, { einstellung: 'schluessel', geheimnis: Buffer.from('x') }] });
     expect(gespeichert).toBe(true);
     pruefung = await pruefungGeprueft(pool, { quelle, manifest, versionVorher: '0.9.0' });
@@ -71,8 +83,19 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
     await app.close();
     await installationenAbraeumen(pool);
     await pool.query('DELETE FROM cockpit.modul_einstellung');
+    await pool.query('DELETE FROM cockpit.modul_vorlage');
+    await pool.query('DELETE FROM cockpit.api_token');
+    await ereignisseAbraeumen(pool);
     await pool.end();
   });
+
+  async function breitePruefen(seite: Page, name: string): Promise<void> {
+    const masse = await seite.evaluate<{ inhalt: number; fenster: number }>('({ inhalt: document.documentElement.scrollWidth, fenster: document.documentElement.clientWidth })');
+    expect(masse.inhalt, name).toBeLessThanOrEqual(masse.fenster);
+    if (process.env.MODUL_BILD_ORDNER) {
+      await seite.screenshot({ path: join(process.env.MODUL_BILD_ORDNER, `${name}.png`), fullPage: true });
+    }
+  }
 
   it.each([
     [390, 'light'],
@@ -90,12 +113,19 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
     ] as const) {
       const antwort = await seite.goto(`${basis}${pfad}`, { waitUntil: 'networkidle' });
       expect(antwort?.status(), name).toBe(200);
-      const masse = await seite.evaluate<{ inhalt: number; fenster: number }>('({ inhalt: document.documentElement.scrollWidth, fenster: document.documentElement.clientWidth })');
-      expect(masse.inhalt, `${name} ${String(breite)} px`).toBeLessThanOrEqual(masse.fenster);
-      if (process.env.MODUL_BILD_ORDNER) {
-        await seite.screenshot({ path: join(process.env.MODUL_BILD_ORDNER, `${name}-${String(breite)}-${colorScheme}.png`), fullPage: true });
-      }
+      await breitePruefen(seite, `${name}-${String(breite)}-${colorScheme}`);
     }
+    await seite.goto(`${basis}/verwaltung/system/module/${KENNUNG}/einrichten`);
+    const formular = seite.locator(`form[action$="/agent/helfer/token"]`);
+    const bisher = await formular.locator('input[name="bisher"]').inputValue();
+    await formular.getByRole('button').click();
+    const token = await seite.locator('#agent-token').textContent();
+    expect(token).toMatch(/^cpk_/);
+    await breitePruefen(seite, `token-${String(breite)}-${colorScheme}`);
+    await seite.reload();
+    expect(await seite.content()).not.toContain(token);
+    await breitePruefen(seite, `token-neu-geladen-${String(breite)}-${colorScheme}`);
+    expect((await pool.query('SELECT 1 FROM cockpit.api_token WHERE id > $1 AND agent_kennung = $2', [bisher, 'helfer'])).rowCount).toBe(1);
     await kontext.close();
   });
 });

@@ -29,6 +29,7 @@ export function registrierePipelineVerbrauchRouten(router: InternerRouter, abhae
     methode: 'GET',
     url: '/pipeline/verbrauch',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(ABFRAGE, request.query, reply);
       if (abfrage === undefined) {

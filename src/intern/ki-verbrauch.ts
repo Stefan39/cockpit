@@ -143,6 +143,7 @@ export function registriereKiVerbrauchRoute(router: InternerRouter, abhaengigkei
     methode: 'POST',
     url: '/verbrauch',
     scope: 'verbrauch_schreiben',
+    modulBezug: 'keiner',
     bodyLimit: VERBRAUCH_RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const zugang = request.internerZugang;
@@ -184,6 +185,7 @@ export function registriereKiVerbrauchRoute(router: InternerRouter, abhaengigkei
     methode: 'GET',
     url: '/verbrauch/tickets',
     scope: 'verbrauch_lesen',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(TICKETS_ABFRAGE, request.query, reply);
       if (abfrage === undefined) {

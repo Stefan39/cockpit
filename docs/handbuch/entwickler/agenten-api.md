@@ -31,8 +31,9 @@ diesen Code braucht; wer hier eine Route ändert, ändert ihn mit. Hier steht, w
 | `pipeline_verwalten` | Koordinator: Jobs der Entwicklungspipeline anlegen und lesen, abgelaufene Leases aufräumen (`/intern/pipeline/*`, [`docs/pipeline-api.md`](../../pipeline-api.md)) | COPI-145 |
 | `modul_schreiben` | Modul-Agenten: was sie im Cockpit auslösen — eine Erfassung (Eingriff `erfassen`) als übernommen quittieren (`POST /intern/vorgaenge/erfassungen/:id/uebernommen`); die offenen Erfassungen liest `vorgang_lesen` (`GET /intern/vorgaenge/erfassungen`); einen Auftrag annehmen und erledigen (`POST /intern/vorgaenge/auftraege/:id/angenommen` und `…/erledigt`) | COPI-260 |
 
-Zugänge legt nur das Server-Kommando an (`api-token-erzeugen`, `-auflisten`, `-widerrufen`), nie die Oberfläche; das
-Token erscheint genau einmal auf der Konsole, gespeichert wird nur sein SHA-256-Hash, ein Widerruf ist endgültig. Die
+Zugänge legt das Server-Kommando an (`api-token-erzeugen`, `-auflisten`, `-widerrufen`), für den Agenten eines Moduls auch
+die Seite „Modul einrichten“ (COPI-261, `src/intern/agent-token.ts`); das Token erscheint genau einmal, gespeichert wird nur
+sein SHA-256-Hash, ein Widerruf ist endgültig. Die
 Zeitlogik einer Wache (`wachenZustand`, `src/status/zustand.ts`) ist eine reine Funktion mit dem Zeitpunkt als Parameter:
 das Cockpit rechnet beim Ansehen, ob eine Wache ausgeblieben ist — ohne Scheduler.
 
@@ -60,6 +61,12 @@ Daraus wird „Update installieren" (unten). Getestet in `test/intern-befund-dat
 - **Die Prüfung läuft für das ganze Plugin, vor dem Rumpf.** Ein kaputter Rumpf ohne Token ist ein `401`, kein
   `400`. Routen entstehen nur über den `InternerRouter` und **müssen** ein Recht nennen (oder `null` für „jedes
   gültige Token"); eine Route ohne Rechteprüfung gibt es nicht.
+- **Ein gebundenes Token gilt nur für sein Modul (COPI-261, `src/intern/modul-bindung.ts`).** Jede Route nennt ihren
+  `modulBezug`: `'keiner'`, `'egal'` (nur `/ping`) oder eine Funktion, die das Modul aus der Anfrage liest
+  (`modulAusAbfrage('modul')`, `modulAusSchluessel`). Der Router vergleicht es im `preHandler` und antwortet bei einer
+  Abweichung `403 falsches_modul`. Fehlt die Angabe an einer Route eines Aufsatzes ohne Typprüfung, sind gebundene Token dort
+  abgelehnt. `test/token-modul-bindung.test.ts` geht jede Route der Routenliste durch. Wer eine Zeile nach Nummer ändert, prüft
+  ihr Modul zusätzlich in der Abfrage.
 - **Nur ein wohlgeformtes Token löst eine Datenbankabfrage aus** (Präfix, Länge, base64url). Der Vergleich läuft
   über den Hash eines 256-Bit-Zufallswerts.
 - **Begrenzung:** je Client-IP höchstens 20 gescheiterte Versuche in 15 Minuten (wer besteht, bekommt die
@@ -68,7 +75,7 @@ Daraus wird „Update installieren" (unten). Getestet in `test/intern-befund-dat
   Abfrage — hängt ein Client das Token versehentlich an (`?token=…`), steht es nirgends. Auch nicht in Antworten
   und nicht im Protokoll.
 - **Protokoll (COPI-23):** Erzeugen und Widerrufen stehen in **derselben Transaktion** wie die Änderung. Ein
-  widerrufener Zugang oder ein fehlendes Recht (`api_zugriff_abgelehnt`, Grund `widerrufen` bzw. `scope`) ist ein
+  widerrufener Zugang, ein fehlendes Recht oder ein falsches Modul (`api_zugriff_abgelehnt`, Grund `widerrufen`, `scope` bzw. `falsches_modul`) ist ein
   Zeichen für ein durchgesickertes Token oder einen Fehler im Agenten und kommt ins Protokoll — je Zugang und
   Grund höchstens einmal je Stunde.
 

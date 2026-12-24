@@ -24,6 +24,7 @@ export function registriereZustandRoute(router: InternerRouter, abhaengigkeiten:
     methode: 'GET',
     url: '/zustand',
     scope: 'zustand_lesen',
+    modulBezug: 'keiner',
     handler: async () => {
       const zeitpunkt = jetzt();
       const uebersicht = kundenUebersicht(await kundenWachenLesen(pool), zeitpunkt);

@@ -130,6 +130,8 @@ export interface PaketWunsch {
   readonly migrationen?: readonly string[];
   readonly views?: Readonly<Record<string, string>>;
   readonly rechte?: string;
+  /** Weitere Dateien im Paket, etwa Vorlagen. */
+  readonly vorlagen?: Readonly<Record<string, Buffer>>;
   readonly manifest?: Readonly<Record<string, unknown>>;
   readonly ansicht?: Readonly<Record<string, unknown>>;
 }
@@ -194,8 +196,9 @@ export function paketBauen(schema: string, wunsch: PaketWunsch = {}): Paket {
   if (wunsch.rechte !== undefined) {
     dateien.set('sql/rechte.sql', wunsch.rechte);
   }
-  const inhaltSumme = createHash('sha256').update(JSON.stringify([...dateien])).digest('hex');
-  return { quelle: { besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, pfade: [...dateien.keys()] };
+  const roh = new Map([...[...dateien].map(([pfad, text]) => [pfad, Buffer.from(text)] as const), ...Object.entries(wunsch.vorlagen ?? {})]);
+  const inhaltSumme = createHash('sha256').update(JSON.stringify([...roh])).digest('hex');
+  return { quelle: { besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, roh, pfade: [...roh.keys()] };
 }
 
 /** Der Antrag zu einem Paket, bestätigt und in Arbeit, wie ihn der Dienst übergibt. */
@@ -238,7 +241,7 @@ export function githubNachbauen(pakete: readonly Paket[]): typeof fetch {
     const archiv = gzipSync(
       Buffer.concat([
         tarBlock({ path: `${ordner}/`, type: 'Directory' }),
-        ...[...paket.dateien].map(([pfad, inhalt]) => tarBlock({ path: `${ordner}/${pfad}`, inhalt })),
+        ...[...paket.roh].map(([pfad, inhalt]) => tarBlock({ path: `${ordner}/${pfad}`, inhalt })),
         Buffer.alloc(1024),
       ]),
     );

@@ -1,6 +1,6 @@
 /**
  * `POST /intern/ereignis` (COPI-260, E5/E6): Ein Modul-Agent löst eine Ereignisart aus, die das Manifest seines **aktiven**
- * Moduls unter `ereignisse[]` deklariert. Recht `modul_schreiben`; ein Token ist nicht an ein Modul gebunden (E5).
+ * Moduls unter `ereignisse[]` deklariert. Recht `modul_schreiben`; ein gebundenes Token (COPI-261) nur für Schlüssel seines Moduls, sonst `403`.
  *
  * Rumpf `{ "schluessel": "<modul>.<art>", "betrifft"?: "<konto-id>", "daten"?: { … } }`, Antwort `201 { "id": "<nummer>" }`.
  * Danach gilt, was für jedes Ereignis gilt (`ereignisAusloesen`): Zustellungen nach den Regeln der Instanz (Kanäle) und den
@@ -29,6 +29,7 @@ import { KERN_KENNUNG } from '../module/manifest/kern.js';
 import { ereignisArten, registryLesen, type EreignisArt } from '../module/manifest/registry.js';
 import { antworten } from './antwort.js';
 import { fehlerhafteFelder } from './eingabe.js';
+import { modulAusSchluessel } from './modul-bindung.js';
 import type { InternAbhaengigkeiten, InternerRouter } from './zugang.js';
 
 /** Größter Rumpf: 20 Felder mit Kennungen und ein Titel passen weit hinein. */
@@ -76,6 +77,7 @@ export function registriereEreignisRoute(router: InternerRouter, abhaengigkeiten
     methode: 'POST',
     url: '/ereignis',
     scope: 'modul_schreiben',
+    modulBezug: modulAusSchluessel,
     bodyLimit: RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const rumpf = RUMPF.safeParse(request.body);

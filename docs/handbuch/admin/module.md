@@ -66,7 +66,8 @@ Ein Modul, das eingespielt wurde, ohne Quelle im Manifest, lässt sich nicht dur
 
 ### Module einrichten (COPI-261)
 
-Unter **Verwaltung → Module** führt **Einrichten** zu den Einstellungen eines Moduls; das Modul selbst legt fest, welche es
+Unter **Verwaltung → Module** führt **Einrichten** zu den Einstellungen eines Moduls und zu seinen
+[Agenten](#agenten-einrichten-copi-261); das Modul selbst legt fest, welche es
 gibt. Ändern darf sie, wer Module installieren darf (Betriebs-Admin und Betreuer). Den Weg gibt es für jedes Modul mit
 Manifest; hat es keine Einstellungen, sagt die Seite „Dieses Modul hat keine Einstellungen.“
 
@@ -95,6 +96,42 @@ Manifest; hat es keine Einstellungen, sagt die Seite „Dieses Modul hat keine E
   Karte den Grund. Schon gestellte Aufträge behalten ihre Domains.
 
 Im Protokoll steht, welche Einstellung welches Moduls geändert wurde, nie der Wert.
+
+### Agenten einrichten (COPI-261)
+
+Manche Module bringen Agenten mit, etwa Workflows für n8n. Sie laufen außerhalb des Cockpits. Die Seite **Modul einrichten** zeigt
+je Agent, was zu tun ist (ab Cockpit 2.10):
+
+1. **Vorlage herunterladen** und beim Agenten einspielen. **Bei n8n:** Der Import trägt oft vorhandene, falsche Zugänge ein, auch
+   ohne Warnzeichen. Prüfen Sie vor dem ersten Lauf an jedem Knoten den Zugang. Steht statt des Downloads „Diese Vorlage liegt
+   nach dem nächsten Update des Moduls hier.“, wurde das Modul vor Cockpit 2.10 installiert.
+2. **Token erzeugen.** Das Cockpit zeigt es **genau einmal**; tragen Sie es gleich beim Agenten ein. Haben Sie es verloren,
+   widerrufen Sie es und erzeugen Sie ein neues. Es gilt nur für dieses Modul.
+3. **Datenbank:** Schreibt der Agent in die Datenbank, nennt die Seite seine Rolle und den Befehl, mit dem Ihr Betreuer auf dem
+   Server ein Passwort setzt.
+4. **Stand prüfen,** nachdem der Agent einmal gelaufen ist:
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| Kein Token | Für diesen Agenten gibt es kein gültiges Token. |
+| Noch nicht gemeldet | Es gibt eines, aber der Agent hat es noch nie benutzt. |
+| Verbunden, zuletzt vor … | Der Agent hat sein Token in den letzten 24 Stunden benutzt. |
+| Meldet sich nicht, zuletzt vor … | Seit mehr als 24 Stunden keine Anfrage. Läuft der Agent seltener, ist das in Ordnung. |
+
+„Verbunden“ sagt nur, dass sich der Agent mit seinem Token gemeldet hat, nicht, ob er richtig arbeitet.
+
+**Token wechseln:** Ein weiteres Token widerruft das bisherige nicht. Erzeugen Sie ein neues, tragen Sie es beim Agenten ein und
+widerrufen Sie dann das alte. **Widerrufen** gilt sofort und endgültig. Nennt eine neue Version des Moduls einen Agenten nicht
+mehr, stehen seine Token unter „Token ohne Agenten“, bis Sie sie widerrufen.
+
+**Wer das darf:** Ein Token erzeugen kann der Betriebs-Admin immer. Die Betreuung kann es bei technischen Modulen, bei
+Fachmodulen nur mit Ihrer Freigabe „Lesen und entscheiden“ (Verwaltung → Betreuung). Die Anmeldung darf dafür höchstens 15
+Minuten alt sein, und jedes neue Token meldet das Cockpit den Betriebs-Admins per Mail. Token sehen (Name und Zeiten, nie das
+Token selbst) und widerrufen kann jeder, der Module installieren darf, auch ohne Freigabe: Das nimmt nur Zugriff weg.
+
+Bevor ein Modul abgeschaltet wird, widerrufen Sie seine Token. Danach zeigt die Verwaltung sie nicht mehr; ein Token kann dann zwar
+nichts mehr lesen oder ändern, gilt aber wieder, sobald das Modul wieder aktiv ist. Auf dem Server widerruft es Ihr Betreuer
+([Befehle](../betreuer/befehle.md)).
 
 ### Demo-Modul „Eingang" (COPI-88)
 
@@ -258,7 +295,8 @@ Mit `eingriffe: [erfassen]` und dem Abschnitt `erfassen:` (`docs/modul-vertrag.m
 Cockpit neue Einträge an, etwa Ideen. Das Cockpit hält sie in `cockpit.erfassung` (Migration 0074, nie löschen,
 unveränderlich bis auf Übernahme oder Verwerfen, nie beides); der Agent des Moduls holt sie ab und quittiert die Übernahme.
 
-- **Zugang für den Agenten:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Das Recht
+- **Zugang für den Agenten:** ein Token von der Seite [Modul einrichten](#agenten-einrichten-copi-261), oder auf dem Server
+  `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Das Recht
   `modul_schreiben` ist neu in 2.1 (Migration 0074); vor einem Rückweg unter 0074 müssen Zugänge mit diesem Recht
   widerrufen und ersetzt sein, sonst scheitert der Rückweg bewusst.
 - **Verwerfen:** Als Betriebs-Admin sehen Sie auf der Modulseite neben Ihren eigenen auch die offenen Einträge der anderen
@@ -274,7 +312,8 @@ Mit `eingriffe: [beauftragen]` und dem Abschnitt `auftraege:` (`docs/modul-vertr
 an einer Zeile die Fähigkeit eines anderen Moduls, das sie im Manifest unter `bietet` nennt. Das Cockpit hält den Auftrag in
 `cockpit.auftrag` (Migration 0081, nie löschen, Inhalt unveränderlich, Übergänge nur vorwärts).
 
-- **Zugang für den Agenten des Zielmoduls:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Der
+- **Zugang für den Agenten des Zielmoduls:** ein Token von der Seite [Modul einrichten](#agenten-einrichten-copi-261), oder auf dem
+  Server `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Der
   Agent des beauftragenden Moduls braucht zum Lesen der Ergebnisse nur `vorgang_lesen`.
 - **Der Knopf fehlt:** Ist das Zielmodul eingespielt und aktiv, und nennt sein Manifest die Fähigkeit? Passt die Zeile zu `wenn`, und
   hat das Konto das `recht` des Auftrags? Steht auf der Karte „Nicht möglich, solange …“, fehlt unter „Einrichten“ die Einstellung mit den erlaubten Domains (`domains_aus`). Beim Einspielen meldet das Cockpit ein fehlendes Zielmodul nicht.

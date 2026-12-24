@@ -83,18 +83,21 @@ describe.skipIf(!datenbankUrl)('Agenten-API: Zugang (echte Datenbank)', () => {
             methode: 'GET',
             url: '/test/befund',
             scope: 'befund_schreiben',
+            modulBezug: 'keiner',
             handler: () => ({ ok: true }),
           });
           router.route({
             methode: 'GET',
             url: '/test/eingriff',
             scope: 'eingriff_verwalten',
+            modulBezug: 'keiner',
             handler: () => ({ ok: true }),
           });
           router.route({
             methode: 'POST',
             url: '/test/echo',
             scope: 'befund_schreiben',
+            modulBezug: 'keiner',
             handler: (anfrage) => ({ empfangen: anfrage.body }),
           });
         },
