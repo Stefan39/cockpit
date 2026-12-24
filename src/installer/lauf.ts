@@ -2,8 +2,9 @@
  * Ein Schritt des Installers (COPI-261): erst der Antrag (freigegeben, oder nach einem Abbruch noch in Arbeit), sonst die älteste
  * offene Prüfung; je Schritt nur eines. Wer den Schritt aufruft, hält die Sperre (`dienst.ts`): es arbeitet nur ein Installer.
  *
- * Was eine Störung ist (Datenbank weg, GitHub antwortet gerade nicht), bleibt liegen und kommt nach `PAUSE_MS` wieder dran; ein Antrag
- * höchstens `HOECHSTENS_MS` lang, damit ein Paket, das den Prozess beendet, ihn nicht ewig beschäftigt.
+ * Was eine Störung ist (Datenbank weg, GitHub antwortet gerade nicht), bleibt liegen und kommt nach `PAUSE_MS` wieder dran. Nach
+ * `HOECHSTENS` ist Schluss, für einen Antrag in Arbeit wie für eine offene Prüfung, damit ein Paket, das den Prozess beendet, ihn
+ * nicht ewig beschäftigt. Das Alter misst die Datenbank, die auch die Zeitpunkte setzt.
  */
 import pg from 'pg';
 import { aktiveModule } from '../module/modul-speicher.js';
@@ -19,10 +20,11 @@ import { agentRolleZu, modulRollenSperren } from './rollen.js';
 /** So lange ruht etwas, das an einer Störung scheiterte; GitHub erlaubt ohne Anmeldung nur 60 Anfragen je Stunde. */
 const PAUSE_MS = 2 * 60_000;
 
-/** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt. */
-const HOECHSTENS_MS = 30 * 60_000;
+/** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt, und so lange nach der Anfrage eine Prüfung versucht. */
+const HOECHSTENS = '30 minutes';
 
 const ABGEBROCHEN = 'abgebrochen, bitte neu beantragen';
+const VERFALLEN = 'Die Prüfung blieb länger als 30 Minuten offen, bitte erneut prüfen.';
 const GEAENDERT = 'Das Paket hat sich seit der Prüfung geändert. Bitte erneut prüfen lassen und neu beantragen.';
 
 /** Der Akteur im Protokoll. */
@@ -56,46 +58,57 @@ function ruht(abh: LaufAbhaengigkeiten, schluessel: string, jetzt: Date): boolea
   return (abh.pausen.get(schluessel) ?? 0) > jetzt.getTime();
 }
 
+/** Die Pause zählt ab dem Fehler: ein Schritt kann lange vor ihm begonnen haben. */
+function ruhenLassen(abh: LaufAbhaengigkeiten, schluessel: string): void {
+  abh.pausen.set(schluessel, Date.now() + PAUSE_MS);
+}
+
 /** Führt `arbeit` aus; scheitert sie an einer Störung, ruht `schluessel`, und der Fehler geht an den Aufrufer. */
-async function mitPause<T>(abh: LaufAbhaengigkeiten, schluessel: string, jetzt: Date, arbeit: () => Promise<T>): Promise<T> {
+async function mitPause<T>(abh: LaufAbhaengigkeiten, schluessel: string, arbeit: () => Promise<T>): Promise<T> {
   try {
     return await arbeit();
   } catch (fehler) {
-    abh.pausen.set(schluessel, jetzt.getTime() + PAUSE_MS);
+    ruhenLassen(abh, schluessel);
     throw fehler;
   }
 }
 
+interface NaechsterAntrag {
+  readonly id: number;
+  /** In Arbeit seit mehr als `HOECHSTENS`. */
+  readonly abgelaufen: boolean;
+}
+
 /** Der Antrag in Arbeit geht vor; solange einer läuft, beginnt kein zweiter. */
-async function naechsterAntrag(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<Eingriff | undefined> {
-  const { kern } = abh.zugaenge;
-  const ergebnis = await kern.query<{ id: number }>(
-    `SELECT id::int AS id FROM cockpit.eingriff WHERE art = $1 AND status IN ('freigegeben', 'laeuft') ORDER BY status = 'laeuft' DESC, id LIMIT 1`,
-    [INSTALLATION_ART],
+async function naechsterAntrag(abh: LaufAbhaengigkeiten): Promise<NaechsterAntrag | undefined> {
+  const ergebnis = await abh.zugaenge.kern.query<NaechsterAntrag>(
+    `SELECT id::int AS id, coalesce(laeuft_seit < now() - $2::interval, false) AS abgelaufen FROM cockpit.eingriff
+      WHERE art = $1 AND status IN ('freigegeben', 'laeuft') ORDER BY status = 'laeuft' DESC, id LIMIT 1`,
+    [INSTALLATION_ART, HOECHSTENS],
   );
-  const id = ergebnis.rows[0]?.id;
-  return id === undefined ? undefined : eingriffLesen(kern, id, jetzt);
+  return ergebnis.rows[0];
 }
 
 /** `undefined`: kein Antrag ist dran, der Schritt ist frei für eine Prüfung. */
 async function antragBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis | undefined> {
-  const antrag = await naechsterAntrag(abh, jetzt);
-  if (antrag === undefined) {
+  const naechster = await naechsterAntrag(abh);
+  if (naechster === undefined) {
     return undefined;
   }
-  if (antrag.laeuftSeit !== undefined && jetzt.getTime() - antrag.laeuftSeit.getTime() > HOECHSTENS_MS) {
+  if (naechster.abgelaufen) {
     // Erst sperren: ein abgebrochener Lauf kann die Modulrolle offen gelassen haben.
     await modulRollenSperren(abh.zugaenge.installer);
-    return scheitern(abh, antrag.id, ABGEBROCHEN, jetzt);
+    return scheitern(abh, naechster.id, ABGEBROCHEN, jetzt);
   }
-  const schluessel = `antrag:${String(antrag.id)}`;
+  const schluessel = `antrag:${String(naechster.id)}`;
   if (ruht(abh, schluessel, jetzt)) {
     return undefined;
   }
-  if (antrag.status === 'freigegeben' && !(await eingriffWeiterschalten(abh.zugaenge.kern, antrag.id, { nach: 'laeuft' }, AKTEUR, jetzt)).ok) {
+  const antrag = await eingriffLesen(abh.zugaenge.kern, naechster.id, jetzt);
+  if (antrag === undefined || (antrag.status === 'freigegeben' && !(await eingriffWeiterschalten(abh.zugaenge.kern, antrag.id, { nach: 'laeuft' }, AKTEUR, jetzt)).ok)) {
     return 'nichts';
   }
-  return mitPause(abh, schluessel, jetzt, () => installieren(abh, antrag, schluessel, jetzt));
+  return mitPause(abh, schluessel, () => installieren(abh, antrag, schluessel, jetzt));
 }
 
 async function scheitern(abh: LaufAbhaengigkeiten, id: number, grund: string, jetzt: Date): Promise<LaufErgebnis> {
@@ -128,7 +141,7 @@ async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluess
     if (fehler.art === 'abgelehnt') {
       return scheitern(abh, id, fehler.message, jetzt);
     }
-    abh.pausen.set(schluessel, jetzt.getTime() + PAUSE_MS);
+    ruhenLassen(abh, schluessel);
     abh.log.warn({ eingriff: id }, 'Paket gerade nicht zu holen, neuer Versuch folgt');
     return 'nichts';
   }
@@ -150,14 +163,26 @@ interface OffenePruefung {
   readonly version: string;
 }
 
+/** Schließt, was zu lange offen ist, bevor es wieder versucht wird; `true`, wenn es etwas zu schließen gab. */
+async function verfalleneAblehnen(kern: pg.Pool): Promise<boolean> {
+  const ergebnis = await kern.query(`UPDATE cockpit.modul_pruefung SET status = 'abgelehnt', grund = $1 WHERE status = 'offen' AND angefragt_am < now() - $2::interval`, [
+    VERFALLEN,
+    HOECHSTENS,
+  ]);
+  return (ergebnis.rowCount ?? 0) > 0;
+}
+
 async function pruefungBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis> {
   const { kern } = abh.zugaenge;
+  if (await verfalleneAblehnen(kern)) {
+    return 'fehlgeschlagen';
+  }
   const offen = await kern.query<OffenePruefung>(`SELECT id::int AS id, quelle, version FROM cockpit.modul_pruefung WHERE status = 'offen' ORDER BY id`);
   const pruefung = offen.rows.find((zeile) => !ruht(abh, `pruefung:${String(zeile.id)}`, jetzt));
   if (pruefung === undefined) {
     return 'nichts';
   }
-  return mitPause(abh, `pruefung:${String(pruefung.id)}`, jetzt, async () => {
+  return mitPause(abh, `pruefung:${String(pruefung.id)}`, async () => {
     const ergebnis = await abschliessen(kern, pruefung.id, await pruefen(abh, pruefung));
     abh.log.info({ pruefung: pruefung.id, status: ergebnis.status }, 'Prüfung abgeschlossen');
     return ergebnis.status === 'geprueft' ? 'geprueft' : 'fehlgeschlagen';

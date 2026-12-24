@@ -28,6 +28,9 @@ Eine Instanz vor 2.0 behält ihre Daten und ihre Module. Neu sind die Navigation
    docker compose run --rm cockpit node dist/cli/index.js migrieren --status
    ```
 
+   Den Installer für Module gibt es erst ab 2.8; wer ihn hat, tauscht bei jedem späteren Update auch sein Image
+   ([Update](../../installation.md#8-update-solange-es-cockpit-update-noch-nicht-gibt)).
+
    Bestehende Instanzen gelten durch die Migration als eingerichtet; der Assistent erscheint nicht.
 4. **Probelauf, dann ausführen.**
 

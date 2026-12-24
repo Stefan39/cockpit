@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { Header } from 'tar/core';
 import { installerDienst } from './dist/installer/dienst.js';
+import { kernVersion } from './dist/status/instanz.js';
 
 const { DATABASE_URL, COCKPIT_INSTALLER_URL, COCKPIT_LESER_URL, SMOKE_SCHEMA: schema } = process.env;
 const rollen = [COCKPIT_INSTALLER_URL, COCKPIT_LESER_URL].map((adresse) => new URL(adresse).username);
@@ -23,6 +24,8 @@ async function einrichten() {
   await pool.query(sql);
 }
 
+// Manifest, Dateien, `tarBlock` und das nachgebaute GitHub spiegeln `paketBauen` und `githubNachbauen` in
+// `test/installer-hilfen.ts` und `test/tar-hilfen.ts`; im Image gibt es die Tests nicht.
 const manifest = {
   manifest: 1,
   kennung: 'smokemodul',
@@ -105,7 +108,8 @@ async function installieren() {
     leserRolle: rollen[1],
     holen: github(),
     log: { info: zeile, warn: zeile, error: zeile },
-    version: 'smoke',
+    // Wie `index.ts`: bei einer anderen Version als der des Cockpits hielte der Installer an.
+    version: kernVersion(),
     signal: ende.signal,
     taktMs: 100,
   });

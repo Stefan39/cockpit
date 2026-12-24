@@ -2,7 +2,7 @@
 # Coolify-Service laufen (erster Einsatz: der eigene Server des Betreuers). Einzige Wahrheit für diesen Weg; der
 # Box-Weg mit eigenem Caddy steht in compose.fragment.yaml. Schritt für Schritt: docs/installation.md.
 #
-# Ersetzen: <DIGEST> (dreimal: zweimal image, einmal COCKPIT_IMAGE_DIGEST; mit Installer viermal), <DOMAIN>, <STACK_NETZ> (die UUID des
+# Ersetzen: <DIGEST> (dreimal: zweimal image, einmal COCKPIT_IMAGE_DIGEST; mit Installer viermal, bei jedem Update alle), <DOMAIN>, <STACK_NETZ> (die UUID des
 # Coolify-Service der Agenten = Name seines Docker-Netzes), <INSTANZNAME>, <ABSENDER>, <SMTP_HOST>. Die Werte in
 # ${…} legt man in Coolify als Umgebungsvariablen des Service an, nie hier.
 #

@@ -12,6 +12,8 @@ nachgezogen, **ohne dass jemand von Hand SQL ausführt**. Der Weg ist ein Befehl
 # Neue Instanz: einmal vor dem ersten Start. Update: nach jedem Wechsel des Images.
 docker compose run --rm cockpit node dist/cli/index.js migrieren
 docker compose up -d cockpit
+# Nur mit Installer, nach jedem Wechsel des Images: er braucht dasselbe wie das Cockpit.
+docker compose pull cockpit-installer && docker compose up -d cockpit-installer
 ```
 
 `run --rm`, nicht `exec`: das Cockpit **startet ohne Schema nicht**, und in einem beendeten Container

@@ -80,9 +80,11 @@ export async function installationPruefen(kern: pg.Pool, paket: Paket): Promise<
 /** Verbindungsadressen und Passwortangaben, wie sie in einer Meldung der Datenbank oder des Pakets stehen können. */
 const ZUGANG = /postgres(?:ql)?:\/\/\S+|\bpassword\s*=\s*\S+/gi;
 
+const VORUEBERGEHEND = /^(?:08|53|57P)/;
+
 /** Der Grund für den Antrag. Eine Störung ist keiner und wird weitergeworfen. */
 function grundAus(fehler: unknown): string {
-  const ausDatenbank = fehler instanceof pg.DatabaseError && !/^(?:08|53|57P)/.test(fehler.code ?? '');
+  const ausDatenbank = fehler instanceof pg.DatabaseError && !VORUEBERGEHEND.test(fehler.code ?? '');
   if (!(fehler instanceof InstallationsFehler) && !ausDatenbank) {
     throw fehler;
   }
@@ -100,11 +102,26 @@ function abbruch(grund: string): never {
   throw new InstallationsFehler(grund);
 }
 
+/** Die Anmeldung als Modulrolle scheiterte an Netz oder Datenbank, nicht an der Rolle: der Antrag bleibt in Arbeit. */
+class VerbindungsStoerung extends Error {}
+
+/** Ohne SQLSTATE war es das Netz; die Klassen 08, 53 und 57P sagen „gerade nicht“. Alles andere weist die Rolle ab. */
+function keineVerbindung(rolle: string, passwort: string, fehler: unknown): never {
+  const grund = `Keine Verbindung als „${rolle}“: ${(fehler instanceof Error ? fehler.message : 'unbekannter Fehler').replaceAll(passwort, '…')}`;
+  if (!(fehler instanceof pg.DatabaseError) || VORUEBERGEHEND.test(fehler.code ?? '')) {
+    throw new VerbindungsStoerung(grund);
+  }
+  return abbruch(grund);
+}
+
 /** Stellt dem Grund die Datei voran, in der er entstand. */
 async function mitDatei<T>(datei: string, arbeit: () => Promise<T>): Promise<T> {
   try {
     return await arbeit();
   } catch (fehler) {
+    if (fehler instanceof VerbindungsStoerung) {
+      throw fehler;
+    }
     const grund = modulFehler(fehler);
     throw new InstallationsFehler(`${datei}: ${grund.message}`, { cause: grund });
   }
@@ -244,7 +261,7 @@ class ModulLauf {
 
   private async verbunden<T>(arbeit: (verbindung: ModulVerbindung) => Promise<T>): Promise<T> {
     const passwort = await this.rollen.oeffnen();
-    const client = await this.verbindenAls(this.rollen.modulRolle, passwort).catch((fehler: unknown) => abbruch(`Keine Verbindung als „${this.rollen.modulRolle}“: ${modulFehler(fehler).message.replaceAll(passwort, '…')}`));
+    const client = await this.verbindenAls(this.rollen.modulRolle, passwort).catch((fehler: unknown) => keineVerbindung(this.rollen.modulRolle, passwort, fehler));
     const verbindung = new ModulVerbindung(client, this.grenzen);
     try {
       await verbindung.einrichten(this.rollen.modulRolle, this.herkunft);

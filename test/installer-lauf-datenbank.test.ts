@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as warten } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
-import { installerDienst, type DienstOptionen } from '../src/installer/dienst.js';
+import { installerDienst, verbindungenErstellen, type DienstOptionen } from '../src/installer/dienst.js';
 import type { Zugaenge } from '../src/installer/einspielen.js';
 import { installerStand } from '../src/installer/installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
@@ -38,6 +38,8 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
   beforeEach(async () => {
     await registryLeeren(e.pool);
     await e.pool.query('DELETE FROM cockpit.installer');
+    // Eine Selbstmeldung eines Cockpits aus einer anderen Testdatei hielte den Dienst an.
+    await e.pool.query('DELETE FROM cockpit.instanz');
     await e.schemaEntfernen();
   });
 
@@ -70,6 +72,18 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
     const pruefung = await pruefungNeu();
     expect(await laufSchritt(abh, new Date())).toBe('geprueft');
     return antragNeu(pruefung);
+  }
+
+  /** Der Zeitpunkt in der Datenbank lässt sich nur ohne den Trigger der Statuskette zurücksetzen. */
+  async function vor31Minuten(id: number): Promise<void> {
+    const client = await e.pool.connect();
+    try {
+      await client.query(`SET session_replication_role = replica`);
+      await client.query(`UPDATE cockpit.eingriff SET laeuft_seit = now() - interval '31 minutes' WHERE id = $1`, [id]);
+    } finally {
+      await client.query(`SET session_replication_role = DEFAULT`);
+      client.release();
+    }
   }
 
   const antrag = async (id: number) => eingriffLesen(e.pool, id, new Date());
@@ -160,7 +174,8 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       void laufSchritt(abhaengigkeiten(github, tot.zugaenge), new Date());
       await tot.erreicht;
 
-      expect(await laufSchritt(abhaengigkeiten(github), spaeter(31))).toBe('fehlgeschlagen');
+      await vor31Minuten(id);
+      expect(await laufSchritt(abhaengigkeiten(github), new Date())).toBe('fehlgeschlagen');
 
       expect(await antrag(id)).toMatchObject({ status: 'fehlgeschlagen', fehlerGrund: 'abgebrochen, bitte neu beantragen' });
       expect(await rolleOffen()).toBe(false);
@@ -200,6 +215,42 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       expect(await laufSchritt({ ...gestoert, holen: github }, spaeter(3))).toBe('installiert');
     });
 
+    it('zählt die Pause ab dem Fehler, nicht ab dem Beginn des Schritts', async () => {
+      await bestaetigt(abhaengigkeiten(githubNachbauen([paketBauen(s)])));
+      let aufrufe = 0;
+      const gestoert = abhaengigkeiten(() => {
+        aufrufe += 1;
+        return Promise.resolve(new Response('', { status: 503 }));
+      });
+
+      // Ein Schritt, der zehn Minuten vor seinem Fehler begann.
+      await laufSchritt(gestoert, spaeter(-10));
+      await laufSchritt(gestoert, new Date());
+
+      expect(aufrufe).toBe(1);
+    });
+
+    it('schließt eine Prüfung, die seit mehr als 30 Minuten offen ist, ohne sie noch einmal zu versuchen', async () => {
+      const alt = await e.pool.query<{ id: number }>(
+        `INSERT INTO cockpit.modul_pruefung (quelle, version, angefragt_von, angefragt_am) VALUES ($1, '1.0.0', 'konto-1', now() - interval '31 minutes') RETURNING id::int AS id`,
+        [QUELLE],
+      );
+      const neu = await pruefungNeu();
+      let aufrufe = 0;
+      const github = githubNachbauen([paketBauen(s)]);
+      const abh = abhaengigkeiten((eingabe, init) => {
+        aufrufe += 1;
+        return github(eingabe, init);
+      });
+
+      expect(await laufSchritt(abh, new Date())).toBe('fehlgeschlagen');
+
+      expect(await pruefungLesen(e.pool, alt.rows[0]?.id ?? 0)).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(/bitte erneut prüfen/) as string });
+      expect(aufrufe).toBe(0);
+      expect(await laufSchritt(abh, new Date())).toBe('geprueft');
+      expect((await pruefungLesen(e.pool, neu))?.status).toBe('geprueft');
+    });
+
     it('lässt den Antrag bei einer Störung der Datenbank in Arbeit und prüft inzwischen weiter', async () => {
       const github = githubNachbauen([paketBauen(s)]);
       const id = await bestaetigt(abhaengigkeiten(github));
@@ -228,6 +279,35 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
 
       expect(await pruefungLesen(e.pool, id)).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(grund) as string });
       expect(await laufSchritt(abh, new Date())).toBe('nichts');
+    });
+  });
+
+  describe('die Verbindungen einer Amtszeit', () => {
+    const optionen = () => ({ installerUrl: e.installerUrl, kernUrl: url ?? '', leserRolle: e.leserRolle, log: STUMM });
+
+    it.each(['installer', 'kern'] as const)('gekappt kommt auch eine Verbindung nicht durch, die gerade aufgebaut wird: %s', async (name) => {
+      const verbindungen = verbindungenErstellen(optionen());
+      const unterwegs = verbindungen.zugaenge[name].connect();
+      verbindungen.kappen();
+
+      await expect(
+        unterwegs.then(async (client) => {
+          try {
+            return await client.query('SELECT 1');
+          } finally {
+            client.release(true);
+          }
+        }),
+      ).rejects.toThrow();
+    });
+
+    it('gilt auch für die Verbindung als Modulrolle', async () => {
+      const verbindungen = verbindungenErstellen(optionen());
+      const passwort = new URL(e.installerUrl).password;
+      const unterwegs = verbindungen.zugaenge.verbindenAls(e.installerRolle, passwort);
+      verbindungen.kappen();
+
+      await expect(unterwegs).rejects.toThrow(/Sperre abgegeben/);
     });
   });
 
@@ -262,6 +342,10 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       laufend.push(dienst);
       return dienst;
     }
+
+    /** Wie viele die Sperre des Installers halten (`granted`) oder auf sie warten. */
+    const sperren = async (gehalten: boolean): Promise<number> =>
+      (await e.pool.query(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted = $1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`, [gehalten])).rowCount ?? 0;
 
     const gemeldet = async (): Promise<unknown> => (await e.pool.query('SELECT version FROM cockpit.installer')).rows[0]?.version;
 
@@ -320,13 +404,69 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       haengen = true;
       const id = await antragNeu(pruefung);
       await bis(() => Promise.resolve(haengt));
+      // Der Test stellt sich nach der Sperre an und bekommt sie vor dem Dienst: eine neue Amtszeit beginnt erst später.
+      const nachfolger = await e.pool.connect();
+      try {
+        const erlangt = nachfolger.query(`SELECT pg_advisory_lock(hashtext('cockpit.installer'))`);
+        await bis(async () => (await sperren(false)) === 1);
+        await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1', [e.installerRolle]);
+        await erlangt;
 
-      await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1', [e.installerRolle]);
+        // Der alte Schritt holt jetzt sein Paket und hat noch alles zu schreiben.
+        freigeben();
+        await warten(1000);
 
+        expect((await antrag(id))?.status).toBe('laeuft');
+        expect((await e.pool.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [s])).rowCount).toBe(0);
+      } finally {
+        await nachfolger.query('SELECT pg_advisory_unlock_all()');
+        nachfolger.release();
+      }
       await bis(async () => (await antrag(id))?.status === 'erledigt');
-      freigeben();
-      await warten(200);
-      expect((await antrag(id))?.status).toBe('erledigt');
+    });
+
+    it('wartet auf die Sperre mit genau einer Zeile im Log, die ihren Halter nennt', async () => {
+      starten('erster');
+      await bis(async () => (await gemeldet()) === 'erster');
+      const meldungen: { felder: object; meldung: string }[] = [];
+      const merken = (felder: object, meldung: string): void => void meldungen.push({ felder, meldung });
+      starten('zweiter', githubNachbauen([]), { log: { info: merken, warn: merken, error: merken } });
+
+      await warten(300);
+
+      expect(meldungen).toEqual([{ felder: { halter: e.installerRolle }, meldung: 'Installer wartet: ein anderer arbeitet' }]);
+    });
+
+    it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
+      [
+        'das Schema neuer ist als sein Image',
+        () => e.pool.query(`INSERT INTO cockpit.schema_migrations (id) VALUES ('9999_zukunft')`),
+        () => e.pool.query(`DELETE FROM cockpit.schema_migrations WHERE id = '9999_zukunft'`),
+      ],
+      [
+        'das Cockpit eine andere Version meldet',
+        () => e.pool.query(`INSERT INTO cockpit.instanz (id, version) VALUES (true, '2.9.0+0123456')`),
+        () => e.pool.query(`UPDATE cockpit.instanz SET version = '2.8.0+0123456'`),
+      ],
+    ])('nimmt keine Arbeit an, solange %s', async (_name, stoeren, beheben) => {
+      const meldungen: string[] = [];
+      const merken = (_felder: object, meldung: string): void => void meldungen.push(meldung);
+      await stoeren();
+      try {
+        starten('2.8.0', githubNachbauen([paketBauen(s)]), { log: { info: merken, warn: merken, error: merken } });
+        const pruefung = await pruefungNeu();
+        await warten(400);
+
+        expect((await pruefungLesen(e.pool, pruefung))?.status).toBe('offen');
+        expect(await gemeldet()).toBeUndefined();
+        expect(meldungen.filter((meldung) => meldung.startsWith('Installer angehalten'))).toHaveLength(1);
+
+        await beheben();
+        await bis(geprueft(pruefung));
+      } finally {
+        await e.pool.query(`DELETE FROM cockpit.schema_migrations WHERE id = '9999_zukunft'`);
+        await e.pool.query('DELETE FROM cockpit.instanz');
+      }
     });
 
     it('meldet sich auch während eines langen Schritts', async () => {

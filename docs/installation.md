@@ -147,6 +147,8 @@ docker compose up -d cockpit
 docker compose run --rm cockpit node dist/cli/index.js migrieren --status
 ```
 
+Bei einer neuen Instanz gibt es den Installer noch nicht; später gehört er bei jedem Image-Wechsel dazu (Schritt 8).
+
 `run --rm`, nicht `exec`: Das Cockpit **startet ohne Schema nicht** (Exit 3, mit Meldung), es gäbe also keinen
 laufenden Container. `migrieren` ist beliebig oft wiederholbar; ist die Datenbank auf dem Stand, tut es nichts.
 Der letzte Aufruf darf nichts „ausstehend“ mehr zeigen. Mehr dazu im Handbuch, „Schema und Migrationen“.
@@ -177,7 +179,7 @@ Nach dem zweiten Faktor öffnet sich der [Ersteinrichtungs-Assistent](handbuch/b
 | Verwaltung → Updates als Betreuer | zeigt Version und laufenden Digest, beide wie im Release |
 
 Die letzte Zeile ist die Selbstmeldung: Beim Start schreibt das Cockpit Version (aus dem Image) und Digest (aus
-der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt eine der beiden Stellen
+der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt eine der Stellen
 in der Compose-Datei nicht. Version und Digest gehören ins Kundenregister.
 
 ### Chat, Koordinator und Push (E4)
@@ -214,13 +216,22 @@ Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
 
 1. Der Betreuer stellt den Antrag im Cockpit (Verwaltung → Updates, „Update beantragen“, mit dem neuen Ziel-Digest).
 2. Stefan gibt außerhalb des Cockpits frei.
-3. Am Server: den neuen Digest an **beiden** Stellen eintragen, dann
+3. Am Server: den neuen Digest an **allen** Stellen eintragen (beide `image:`-Zeilen und `COCKPIT_IMAGE_DIGEST`), dann
 
    ```bash
    docker compose pull cockpit
    docker compose run --rm cockpit node dist/cli/index.js migrieren
    docker compose up -d cockpit
    ```
+
+   **Ist der Installer eingerichtet**, bekommt er immer dasselbe Image, denn beide teilen sich das Schema:
+
+   ```bash
+   docker compose pull cockpit-installer
+   docker compose up -d cockpit-installer
+   ```
+
+   Bleibt er auf dem alten Stand, hält er an und schreibt `Installer angehalten` ins Log.
 
 4. Die Versions-Wache des Admin-Agenten einmal anstoßen (`version-cockpit`, siehe
    [Agenten-API](agenten-api.md#die-versions-wache)). Ohne diesen Schritt zeigt „Verfügbar" bis zum nächsten
@@ -234,9 +245,12 @@ setzen. Das Update selbst läuft trotzdem durch — der offene Antrag ist sichtb
 
 ## 9. Rückweg
 
-Der Regelweg ist **das ältere Image auf der neueren Datenbank**: den vorherigen Digest wieder an beiden Stellen
-eintragen, `docker compose pull cockpit`, `docker compose up -d cockpit`. `migrieren` entfällt. Die meisten
-Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Den Weg
+Der Regelweg ist **das ältere Image auf der neueren Datenbank**: den vorherigen Digest wieder an allen Stellen
+eintragen, `docker compose pull cockpit`, `docker compose up -d cockpit`; mit Installer ebenso
+`docker compose pull cockpit-installer` und `docker compose up -d cockpit-installer`. `migrieren` entfällt. Die meisten
+Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Der Installer
+dagegen arbeitet nicht auf einer Datenbank, die neuer ist als sein Image: Bis zum nächsten neueren Image ruht er und
+schreibt das ins Log. Den Weg
 zurück muss man nicht suchen: Der vorherige Digest steht im Antrag.
 
 Erst wenn das nicht reicht, wird die Datenbank zurückgenommen — sie **löscht dabei Daten**. Vorgehen und

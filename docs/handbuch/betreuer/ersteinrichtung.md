@@ -123,6 +123,14 @@ Eine Zeile mit `"msg":"Installer arbeitet"` heißt: Rechte geprüft, Sperre erha
 
 Läuft schon ein zweiter Installer auf derselben Datenbank, wartet dieser still und meldet sich nicht; es arbeitet immer nur einer. Ist GitHub nicht erreichbar, endet eine Prüfung als abgelehnt mit „später erneut versuchen“; eine schon bestätigte Installation versucht er bis zu 30 Minuten lang weiter und gibt sie dann als „abgebrochen, bitte neu beantragen“ zurück.
 
+### Update und Rückweg
+
+Der Installer läuft immer mit demselben Image wie das Cockpit: bei jedem Update und jedem Rückweg beide auf denselben Digest ([Update](../../installation.md#8-update-solange-es-cockpit-update-noch-nicht-gibt)). Er prüft das selbst: Ist die Datenbank neuer als sein Image oder meldet das Cockpit eine andere Version, nimmt er keine Arbeit an, meldet sich nicht mehr und schreibt `"msg":"Installer angehalten: …"` mit dem Grund ins Log. Sobald beide wieder passen, arbeitet er weiter.
+
+Wartet er auf einen anderen Installer, steht einmal `Installer wartet: ein anderer arbeitet` mit dessen Datenbankrolle im Log.
+
+Eine Prüfung, die länger als 30 Minuten offen war (etwa weil der Installer nicht lief), schließt er als abgelehnt: „bitte erneut prüfen“.
+
 ### Wieder entfernen
 
 1. Die Zeile `COMPOSE_PROFILES` (oder `installer` darin) und `COCKPIT_INSTALLER_URL` aus der `.env` nehmen, in Coolify den Block wieder auskommentieren.

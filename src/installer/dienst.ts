@@ -3,11 +3,17 @@
  * Schritt (`lauf.ts`).
  *
  * Die Sperre ist ein `pg_advisory_lock` auf einer eigenen Verbindung; eine Amtszeit reicht vom Erlangen bis zum Verlust. Alle anderen
- * Verbindungen gehören zur Amtszeit und werden mit ihr gekappt: ein Schritt, der dann noch läuft, kann nichts mehr schreiben, sein
- * Antrag bleibt in Arbeit und wird in der nächsten Amtszeit fortgesetzt.
+ * Verbindungen gehören zur Amtszeit und werden mit ihr gekappt: ein Schritt, der dann noch läuft, bekommt keine Anweisung mehr zur
+ * Datenbank, sein Antrag bleibt in Arbeit und wird in der nächsten Amtszeit fortgesetzt. Eine Anweisung, die auf dem Server schon
+ * läuft, endet damit nicht; die Sitzung einer Modulrolle beendet erst `modulRollenSperren` zu Beginn der nächsten Amtszeit.
+ *
+ * Passen Datenbank oder Cockpit nicht mehr zu seinem Image (`hindernisLesen`), nimmt er keine Arbeit an und meldet sich nicht.
  */
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
+import { migrationsstand } from '../datenbank/migrationen.js';
+import { instanzLesen } from '../status/instanz-speicher.js';
+import { anzeigeVersion } from '../status/instanz.js';
 import { kurzText, STANDARD_GRENZEN, type Grenzen, type Zugaenge } from './einspielen.js';
 import { installerMelden } from './installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from './lauf.js';
@@ -60,13 +66,33 @@ async function pause(ms: number, signal: AbortSignal): Promise<void> {
   await warten(ms, undefined, { signal }).catch(() => undefined);
 }
 
-function sobaldAbgebrochen(signal: AbortSignal): Promise<void> {
-  return new Promise((fertig) => {
-    if (signal.aborted) {
+/**
+ * Wartet auf den Schritt, aber nicht über den Verlust der Sperre hinaus und nach dem Stoppsignal höchstens `stoppMs`. Die
+ * Empfänger gelten je Schritt: an einem Versprechen, das die ganze Amtszeit lebt, sammelte sich je Schritt eine Reaktion an.
+ */
+async function abwarten(schritt: Promise<void>, stopp: AbortSignal, verloren: AbortSignal, stoppMs: number): Promise<void> {
+  const fertigMit = new AbortController();
+  let frist: NodeJS.Timeout | undefined;
+  const abgebrochen = new Promise<void>((fertig) => {
+    const beginnen = (): void => {
+      frist = setTimeout(fertig, stoppMs);
+    };
+    const bis = { once: true, signal: fertigMit.signal };
+    verloren.addEventListener('abort', () => fertig(), bis);
+    stopp.addEventListener('abort', beginnen, bis);
+    if (stopp.aborted) {
+      beginnen();
+    }
+    if (verloren.aborted) {
       fertig();
     }
-    signal.addEventListener('abort', () => fertig(), { once: true });
   });
+  try {
+    await Promise.race([schritt, abgebrochen]);
+  } finally {
+    clearTimeout(frist);
+    fertigMit.abort();
+  }
 }
 
 async function amtszeit(o: DienstOptionen): Promise<void> {
@@ -93,14 +119,44 @@ async function amtszeit(o: DienstOptionen): Promise<void> {
 
 /** Wartet still, solange ein anderer Installer arbeitet; `false` beim Stoppsignal. */
 async function sperreErlangen(o: DienstOptionen, sperre: pg.Client): Promise<boolean> {
+  let gemeldet = false;
   while (!o.signal.aborted) {
     const ergebnis = await sperre.query<{ frei: boolean }>('SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtext($1)) AS frei', [SPERRE]);
     if (ergebnis.rows[0]?.frei === true) {
       return true;
     }
+    if (!gemeldet) {
+      gemeldet = true;
+      o.log.info({ halter: await halterLesen(sperre) }, 'Installer wartet: ein anderer arbeitet');
+    }
     await pause(o.taktMs ?? TAKT_MS, o.signal);
   }
   return false;
+}
+
+/** Die Rolle, die die Sperre hält; `unbekannt`, wenn sie inzwischen frei oder nicht zu lesen ist. */
+async function halterLesen(sperre: pg.Client): Promise<string> {
+  // Ein Schlüssel aus einer Zahl steht in `pg_locks` geteilt in `classid` (obere 32 Bit) und `objid`.
+  const ergebnis = await sperre.query<{ rolle: string | null }>(
+    `SELECT a.usename AS rolle FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid
+      WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1 AND a.datname = pg_catalog.current_database()
+        AND ((l.classid::bigint << 32) | l.objid::bigint) = pg_catalog.hashtext($1)::bigint LIMIT 1`,
+    [SPERRE],
+  );
+  return ergebnis.rows[0]?.rolle ?? 'unbekannt';
+}
+
+/**
+ * Warum dieser Installer gerade nicht arbeiten darf: er kennt das Schema nicht, oder das Cockpit meldet eine andere Version, als er
+ * selbst hat (beim Update wurde nur eines der beiden Images getauscht). Ohne Meldung des Cockpits gibt es nichts zu vergleichen.
+ */
+async function hindernisLesen(kern: pg.Pool, version: string): Promise<string | undefined> {
+  const { unbekannt } = await migrationsstand(kern);
+  if (unbekannt.length > 0) {
+    return `Die Datenbank ist neuer als dieses Image (${unbekannt.join(', ')}).`;
+  }
+  const cockpit = anzeigeVersion((await instanzLesen(kern))?.version);
+  return cockpit === undefined || cockpit === version ? undefined : `Das Cockpit läuft mit Version ${cockpit}, der Installer mit ${version}.`;
 }
 
 async function arbeitenMitSperre(o: DienstOptionen, sperre: pg.Client, verloren: AbortController): Promise<void> {
@@ -108,17 +164,20 @@ async function arbeitenMitSperre(o: DienstOptionen, sperre: pg.Client, verloren:
   const kappen = (): void => verbindungen.kappen();
   verloren.signal.addEventListener('abort', kappen, { once: true });
   const { zugaenge } = verbindungen;
+  const stand: Stand = { hindernis: undefined };
   // Auch während eines langen Schritts: die Sperre noch da, und das Cockpit sieht den Installer.
   const melder = setInterval(() => {
     sperre.query('SELECT 1').catch(() => verloren.abort());
-    installerMelden(zugaenge.kern, o.version).catch((fehler: unknown) => o.log.warn({ grund: grundAus(fehler) }, 'Installer: Meldung gescheitert'));
+    if (stand.hindernis === undefined) {
+      installerMelden(zugaenge.kern, o.version).catch((fehler: unknown) => o.log.warn({ grund: grundAus(fehler) }, 'Installer: Meldung gescheitert'));
+    }
   }, o.meldeMs ?? MELDE_MS);
   try {
     // Ohne Sperre wird nichts angefasst.
     verloren.signal.throwIfAborted();
     await modulRollenSperren(zugaenge.installer);
     o.log.info({ version: o.version }, 'Installer arbeitet');
-    await schritte(o, zugaenge, verloren.signal);
+    await schritte(o, zugaenge, stand, verloren.signal);
   } finally {
     clearInterval(melder);
     verbindungen.kappen();
@@ -128,8 +187,27 @@ async function arbeitenMitSperre(o: DienstOptionen, sperre: pg.Client, verloren:
   }
 }
 
+/** Was die Meldung im Takt von den Schritten wissen muss. */
+interface Stand {
+  hindernis: string | undefined;
+}
+
+/** Prüft vor jedem Schritt, ob gearbeitet werden darf; ins Log kommt nur der Wechsel. */
+async function darfArbeiten(o: DienstOptionen, kern: pg.Pool, stand: Stand): Promise<boolean> {
+  const hindernis = await hindernisLesen(kern, o.version);
+  if (hindernis !== stand.hindernis) {
+    stand.hindernis = hindernis;
+    if (hindernis === undefined) {
+      o.log.info({}, 'Installer arbeitet wieder');
+    } else {
+      o.log.error({ grund: hindernis }, 'Installer angehalten: bringen Sie cockpit und cockpit-installer auf dasselbe Image');
+    }
+  }
+  return hindernis === undefined;
+}
+
 /** Schritt um Schritt, bis zum Stoppsignal oder zum Verlust der Sperre. */
-async function schritte(o: DienstOptionen, zugaenge: Zugaenge, verloren: AbortSignal): Promise<void> {
+async function schritte(o: DienstOptionen, zugaenge: Zugaenge, stand: Stand, verloren: AbortSignal): Promise<void> {
   const abh: LaufAbhaengigkeiten = {
     zugaenge,
     holen: o.holen,
@@ -138,16 +216,18 @@ async function schritte(o: DienstOptionen, zugaenge: Zugaenge, verloren: AbortSi
     pausen: new Map(),
     grenzen: o.grenzen ?? STANDARD_GRENZEN,
   };
+  const schritt = async (): Promise<void> => {
+    try {
+      if (await darfArbeiten(o, zugaenge.kern, stand)) {
+        await laufSchritt(abh, new Date());
+      }
+    } catch (fehler) {
+      o.log.error({ grund: grundAus(fehler) }, 'Installer: Schritt gescheitert');
+    }
+  };
   const ende = AbortSignal.any([o.signal, verloren]);
-  // `any` je Amtszeit: die Empfänger hängen nicht für immer am Signal des Aufrufers.
-  const fristAbgelaufen = sobaldAbgebrochen(AbortSignal.any([o.signal])).then(() => warten(o.stoppMs ?? STOPP_MS));
-  const abgebrochen = Promise.race([fristAbgelaufen, sobaldAbgebrochen(verloren)]);
   while (!ende.aborted) {
-    const schritt = laufSchritt(abh, new Date()).then(
-      () => undefined,
-      (fehler: unknown) => o.log.error({ grund: grundAus(fehler) }, 'Installer: Schritt gescheitert'),
-    );
-    await Promise.race([schritt, abgebrochen]);
+    await abwarten(schritt(), o.signal, verloren, o.stoppMs ?? STOPP_MS);
     await pause(o.taktMs ?? TAKT_MS, ende);
   }
 }
@@ -170,19 +250,24 @@ function leitungTrennen(client: pg.ClientBase): void {
   (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy();
 }
 
-interface Verbindungen {
+export interface Verbindungen {
   readonly zugaenge: Zugaenge;
   /** Trennt jede Leitung sofort; danach lässt sich keine neue mehr öffnen. */
   kappen(): void;
 }
 
-function verbindungenErstellen(o: DienstOptionen): Verbindungen {
+export function verbindungenErstellen(o: Pick<DienstOptionen, 'installerUrl' | 'kernUrl' | 'leserRolle' | 'log'>): Verbindungen {
   const offen = new Set<pg.ClientBase>();
   let gekappt = false;
   const merken = (client: pg.ClientBase): void => {
-    offen.add(client);
     // Eine gekappte oder verlorene Leitung meldet die laufende Abfrage; ohne Empfänger endete der Prozess.
     client.on('error', () => undefined);
+    // War sie beim Kappen noch im Aufbau, gäbe der Pool sie trotz `end` noch heraus.
+    if (gekappt) {
+      leitungTrennen(client);
+      return;
+    }
+    offen.add(client);
     client.on('end', () => offen.delete(client));
   };
   const poolBauen = (connectionString: string): pg.Pool => {
@@ -202,11 +287,10 @@ function verbindungenErstellen(o: DienstOptionen): Verbindungen {
       leserRolle: o.leserRolle,
       verbindenAls: async (rolle, passwort) => {
         const client = await verbinden(rolle, passwort);
+        merken(client);
         if (gekappt) {
-          leitungTrennen(client);
           throw new Error('Der Installer hat die Sperre abgegeben.');
         }
-        merken(client);
         return client;
       },
     },

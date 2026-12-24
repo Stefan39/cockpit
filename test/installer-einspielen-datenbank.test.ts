@@ -607,6 +607,51 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       expect((await e.pool.query('SELECT to_regclass($1) AS da', [`${s}._migration`])).rows).toEqual([{ da: null }]);
     });
 
+    const datenbankFehler = (code: string): Error => Object.assign(new pg.DatabaseError('nicht jetzt', 0, 'error'), { code });
+    const scheitertBeimVerbinden = (fehler: (passwort: string) => Error): Zugaenge => {
+      let aufrufe = 0;
+      return {
+        ...e.zugaenge,
+        // Der zweite Aufruf ist der für die erste Migration.
+        verbindenAls: (rolle, passwort) => ((aufrufe += 1) === 2 ? Promise.reject(fehler(passwort)) : e.zugaenge.verbindenAls(rolle, passwort)),
+      };
+    };
+
+    it.each<[string, () => Error]>([
+      ['Netzfehler', () => Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
+      ['Klasse 08', () => datenbankFehler('08006')],
+      ['Klasse 53', () => datenbankFehler('53300')],
+      ['Klasse 57P', () => datenbankFehler('57P03')],
+    ])('lässt den Antrag in Arbeit, wenn die Anmeldung als Modulrolle an einer Störung scheitert: %s', async (_name, fehler) => {
+      const paket = paketBauen(s);
+      const antrag = await antragAnlegen(e.pool, paket);
+      let geheim = '';
+      const gestoert = scheitertBeimVerbinden((passwort) => {
+        geheim = passwort;
+        const original = fehler();
+        original.message = `${original.message} (${passwort})`;
+        return original;
+      });
+
+      const meldung = await modulInstallieren(gestoert, paket, antrag).then(
+        (ergebnis) => `Ergebnis ${JSON.stringify(ergebnis)}`,
+        (grund: unknown) => (grund as Error).message,
+      );
+
+      expect(meldung).toContain('…');
+      expect(meldung).not.toContain(geheim);
+      expect(meldung).not.toContain('Ergebnis');
+      expect(await status(antrag)).toBe('laeuft');
+      await modulRolleGesperrt();
+      expect(await modulInstallieren(e.zugaenge, paket, antrag)).toEqual({ ok: true });
+    });
+
+    it('beendet den Antrag, wenn die Anmeldung als Modulrolle abgewiesen wird', async () => {
+      const ergebnis = await installieren(paketBauen(s), scheitertBeimVerbinden(() => datenbankFehler('28P01')));
+
+      expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/Keine Verbindung als/) as string });
+    });
+
     it('Gründe sind höchstens 300 Zeichen lang, einzeilig und ohne Verbindungsadresse', async () => {
       const sql = `DO $r$ BEGIN RAISE EXCEPTION E'postgres://wer:geheim@db/x host=db password=geheim\\n%', repeat('lang ', 200); END $r$;`;
       const ergebnis = await installieren(paketBauen(s, { migrationen: [migration(s, 1, sql)] }));

@@ -41,8 +41,8 @@ Funktionen und Migrationen, die letzte für Fehlerbehebungen. Vorabversionen ver
 
 Das Image trägt genau ein Tag, die Version — kein `latest`, kein `X.Y`: Kundeninstanzen ziehen SemVer+Digest, nie
 ein bewegliches Tag (Architektur-Vorschlag Abschnitt 8/13.1). Version und Commit werden ins Image gebacken
-(`COCKPIT_VERSION`, `COCKPIT_COMMIT`). Den Digest aus dem Release trägt man **zweimal** ins Compose-Fragment ein:
-in die `image:`-Zeile und nach `COCKPIT_IMAGE_DIGEST` — derselbe Platzhalter `<DIGEST>` (COPI-39,
+(`COCKPIT_VERSION`, `COCKPIT_COMMIT`). Den Digest aus dem Release trägt man **dreimal** ins Compose-Fragment ein:
+in die `image:`-Zeilen von `cockpit` und `cockpit-installer` und nach `COCKPIT_IMAGE_DIGEST` — derselbe Platzhalter `<DIGEST>` (COPI-39,
 [`docs/adr/0001-digest-aus-der-umgebung.md`](../../adr/0001-digest-aus-der-umgebung.md)).
 
 Seit COPI-86 gibt es das Image für **amd64 und arm64** (etwa ein Hetzner cax21). Beide bauen nativ auf ihrem eigenen
