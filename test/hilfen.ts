@@ -470,7 +470,7 @@ export const DASHBOARD_TEST_VIEW = `CREATE OR REPLACE VIEW cockpit.v_modul_dash_
  * eine Bestandszeile (Widget `<kennung>.uebersicht`), mit ihr ein Manifest mit dem einen Widget `<kennung>.zahlen` über
  * diese View. Die Views legt der Test an (`DASHBOARD_TEST_VIEW`).
  */
-export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string, angeheftet = false): Promise<void> {
+export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, art: 'fach' | 'betrieb', rollen: string, manifestView?: string | { readonly view: string; readonly konto?: string; readonly verweis?: string }, angeheftet = false): Promise<void> {
   const text = [
     `kennung: ${kennung}`,
     `art: ${art}`,
@@ -495,7 +495,7 @@ export async function dashboardModulEinfuegen(pool: pg.Pool, kennung: string, ar
   const manifest =
     manifestView === undefined
       ? null
-      : JSON.stringify({ ...manifestAusBlock(geprueft.block), version: '1.0.0', widgets: [{ kennung: 'zahlen', titel: `Zahlen ${kennung}`, groessen: { min: '1x1', standard: '1x1' }, quelle: { view: manifestView } }] });
+      : JSON.stringify({ ...manifestAusBlock(geprueft.block), version: '1.0.0', widgets: [{ kennung: 'zahlen', titel: `Zahlen ${kennung}`, groessen: { min: '1x1', standard: '1x1' }, quelle: typeof manifestView === 'string' ? { view: manifestView } : manifestView }] });
   await pool.query(
     `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
      VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', true, now())`,

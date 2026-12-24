@@ -9,8 +9,10 @@
  *   - `bestand`: die Übersicht eines Bestandsmoduls, gerechnet wie das Dashboard der Übersicht
  *     (`dashboardModuleLesen` + `dashboardAnsicht` bzw. die Kennzahlen-Karte), auf das eine Modul gefiltert (E7).
  *   - `modul`: die View aus dem Manifest, `SELECT titel, wert, einheit, hinweis, stand … LIMIT 6` in einer lesenden
- *     Transaktion mit kurzem Timeout (E7). Der View-Name ist vom Manifest-Schema geprüft und wird trotzdem als Bezeichner
- *     gequotet.
+ *     Transaktion mit kurzem Timeout (E7). View- und Spaltennamen sind vom Manifest-Schema geprüft und werden trotzdem als
+ *     Bezeichner gequotet. Mit `konto` (COPI-260) zählen nur Zeilen, deren Spalte ohne Groß-/Kleinschreibung der E-Mail des
+ *     angemeldeten Kontos gleicht, gefiltert vor dem Limit; die E-Mail verlässt die Datenbank dabei nicht. Ohne Konto, bei
+ *     gelöschtem Konto oder leerer Spalte bleibt das Widget leer. Mit `verweis` führt eine Zeile auf die Detailseite des Moduls.
  *
  * Rechte prüft hier niemand: dass der Schlüssel im Widget-Katalog des Zugangs steht, prüft die Route vorher.
  * Ein Leser darf werfen; die Route zeigt dann den Fehlerzustand.
@@ -23,8 +25,10 @@ import { leseTransaktion } from '../module/liste-detail.js';
 import type { WidgetEintrag } from '../module/manifest/registry.js';
 import { dashboardAnsicht, type Dashboard as ModulAnsicht } from '../module/uebersicht-karten.js';
 import { dashboardModuleLesen, kennzahlenKartenLesen } from '../module/uebersicht-lesen.js';
+import { VORGANG_ID_HOECHSTENS } from '../module/vorgang-sperre.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
 import { pipelineSpalte } from '../posteingang/zu-tun.js';
+import { detailPfad } from '../server/routes/modul-ziel.js';
 import { agentenLesen } from '../status/agenten-speicher.js';
 import { agentenAnsicht } from '../status/agenten.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
@@ -60,6 +64,8 @@ interface KennzahlZeile {
   readonly einheit: string;
   readonly hinweis: string;
   readonly stand: string;
+  /** Die Detailseite der Zeile (`quelle.verweis`). */
+  readonly href?: string;
 }
 
 function text(wert: unknown): string {
@@ -174,19 +180,42 @@ async function bestandLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintra
   return karte === undefined ? { ok: false, grund: `Das Modul ${eintrag.modul} meldet keine Übersicht.` } : ok('kennzahlen-karte', { karte, stand: standText(jetzt), eigenerKopf: true });
 }
 
+/**
+ * Die Detailseite zu einer Zeile — nur für eine ID, die eine sein kann. `.` und `..` bleiben ohne Link: ein Browser löst sie
+ * als Pfadsegmente auf und verließe damit das Modul.
+ */
+function zeilenVerweis(modul: string, id: unknown): { href?: string } {
+  return typeof id === 'string' && !['', '.', '..'].includes(id) && id.length <= VORGANG_ID_HOECHSTENS ? { href: detailPfad(modul, id) } : {};
+}
+
+/** Die Abfrage eines Manifest-Widgets; mit `konto` vor dem Limit auf das Konto `$1` begrenzt (ohne Konto trifft nichts). */
+function modulSql(view: string, { konto, verweis }: WidgetEintrag): string {
+  const spalte = verweis === undefined ? '' : `, ${escapeIdentifier(verweis)}::text AS verweis_id`;
+  const bedingung =
+    konto === undefined
+      ? ''
+      : ` WHERE lower(${escapeIdentifier(konto)}::text) = (SELECT lower(email) FROM cockpit."user" WHERE id = $1 AND geloescht_am IS NULL)`;
+  return `SELECT titel, wert, einheit, hinweis, stand${spalte} FROM cockpit.${escapeIdentifier(view)}${bedingung} LIMIT ${String(MODUL_WIDGET_ZEILEN)}`;
+}
+
 /** Ein Manifest-Widget: höchstens `MODUL_WIDGET_ZEILEN` Zeilen aus der View des Manifests (siehe Kopf). */
-async function modulLesen(pool: pg.Pool, eintrag: WidgetEintrag): Promise<WidgetDaten> {
+async function modulLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintrag): Promise<WidgetDaten> {
   if (eintrag.view === undefined) {
     return { ok: false, grund: `Das Widget ${eintrag.schluessel} nennt keine View.` };
   }
-  const view = escapeIdentifier(eintrag.view);
-  const zeilen = await leseTransaktion(
-    pool,
-    (client) => client.query<Record<string, unknown>>(`SELECT titel, wert, einheit, hinweis, stand FROM cockpit.${view} LIMIT ${String(MODUL_WIDGET_ZEILEN)}`),
-    '2s',
-  );
+  const sql = modulSql(eintrag.view, eintrag);
+  const werte = eintrag.konto === undefined ? [] : [zugang.benutzerId ?? null];
+  const zeilen = await leseTransaktion(pool, (client) => client.query<Record<string, unknown>>(sql, werte), '2s');
   return ok('widget-modul', {
-    zeilen: zeilen.rows.map((zeile): KennzahlZeile => ({ titel: text(zeile.titel), wert: text(zeile.wert), einheit: text(zeile.einheit), hinweis: text(zeile.hinweis), stand: text(zeile.stand) })),
+    zeilen: zeilen.rows.map((zeile): KennzahlZeile => ({
+      titel: text(zeile.titel),
+      wert: text(zeile.wert),
+      einheit: text(zeile.einheit),
+      hinweis: text(zeile.hinweis),
+      stand: text(zeile.stand),
+      ...zeilenVerweis(eintrag.modul, zeile.verweis_id),
+    })),
+    ...(eintrag.konto === undefined ? {} : { leer: 'Keine Einträge für Sie.' }),
   });
 }
 
@@ -199,7 +228,7 @@ export async function widgetDatenLesen(pool: pg.Pool, zugang: Zugang, eintrag: W
     return bestandLesen(pool, zugang, eintrag, jetzt);
   }
   if (eintrag.quelle === 'modul') {
-    return modulLesen(pool, eintrag);
+    return modulLesen(pool, zugang, eintrag);
   }
   const leser = KERN_LESER[eintrag.schluessel.slice(eintrag.schluessel.indexOf('.') + 1)];
   return leser === undefined ? { ok: false, grund: `Für ${eintrag.schluessel} gibt es keinen Leser.` } : leser(pool, zugang, jetzt);

@@ -71,8 +71,25 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `titel` | ja | 1 bis 60 Zeichen | Titel auf der Übersicht |
 | `groessen` | ja | `min` und `standard`, je eines von `1x1`, `2x1`, `3x1`, `1x2`, `2x2`, `3x2` (Breite x Höhe) | Rasterfelder; `standard` darf in Breite und Höhe nicht kleiner sein als `min`. Das Dashboard rechnet sie ×4 auf sein 12-Spalten-Raster um (Breite W → 4·W Spalten, Höhe H → 4·H Zeilen): `min` ist die kleinste Größe, auf die Nutzer das Widget ziehen können, `standard` die Größe beim Hinzufügen (`2x1` → 8 × 4) |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Widget sehen darf |
-| `quelle` | ja | Objekt mit `view`: `^v_modul_[a-z0-9_]{1,55}$` | Datenquelle, deklarativ über eine View |
+| `quelle` | ja | Objekt, siehe unten | Datenquelle, deklarativ über eine View |
 | `einstellungen` | nein | Liste von Einstellungsfeldern (Regeln wie unten) | Einstellungen des einzelnen Widgets |
+
+#### `widgets[].quelle`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `view` | ja | `^v_modul_[a-z0-9_]{1,55}$` | View mit den Spalten `titel`, `wert`, `einheit`, `hinweis`, `stand`; das Widget zeigt höchstens 6 Zeilen |
+| `konto` | nein | Spaltenname wie im Block: `^[a-z_][a-z0-9_]{0,62}$` | Nur Zeilen, deren Spalte der E-Mail des angemeldeten Kontos gleicht (ab Cockpit 2.6) |
+| `verweis` | nein | Spaltenname, Regel wie bei `konto` | Spalte mit der Zeilen-`id` des Moduls; die Zeile führt auf `/module/<kennung>/<id>` (ab Cockpit 2.6) |
+
+- **`konto`:** Groß- und Kleinschreibung zählen nicht, sonst muss der Wert genau passen. Gefiltert wird in der Datenbank
+  vor der Grenze von 6 Zeilen. Zeilen ohne Wert erscheinen nie; ohne passende Zeile zeigt das Widget „Keine Einträge für
+  Sie.“. In der Ansicht als Rolle bleiben es die Zeilen der Person, die ansieht. `konto` ist eine Auswahl für das Widget,
+  keine Zugriffssperre: Wer das Modul sieht, sieht auf dessen Seiten weiterhin alle Zeilen.
+- **`verweis`:** Die Spalte liefert die `id`, unter der die View der `ansicht` die Zeile führt; das Modul braucht also
+  Detailseiten. Ohne Wert, mit `.` oder `..` oder mit mehr als 200 Zeichen bleibt die Zeile ohne Link.
+- Fehlt eine der genannten Spalten in der View, zeigt das Widget den Fehlerzustand.
+- Ein Manifest mit `konto` oder `verweis` lehnen ältere Kerne ab: `kern: ">=2.6.0"` angeben.
 
 ### `einstellungen[]`
 

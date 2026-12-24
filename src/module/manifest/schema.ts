@@ -21,7 +21,7 @@ import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
-import { blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
+import { BEZEICHNER, blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
@@ -100,12 +100,21 @@ const EINSTELLUNG_SCHEMA = z.strictObject({
 
 export type ManifestEinstellung = z.infer<typeof EINSTELLUNG_SCHEMA>;
 
+const SPALTENNAME = z.string().regex(BEZEICHNER, 'erwartet: ein Spaltenname aus Kleinbuchstaben, Ziffern und „_“, der nicht mit einer Ziffer beginnt, höchstens 63 Zeichen.');
+
+/** Die Quelle eines Widgets: die View, dazu die Spalte fürs Konto und die für den Verweis auf die Detailseite (COPI-260). */
+const WIDGET_QUELLE = z.strictObject({
+  view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_“.'),
+  konto: SPALTENNAME.optional(),
+  verweis: SPALTENNAME.optional(),
+});
+
 const WIDGET_SCHEMA = z.strictObject({
   kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
   titel: text(1, 60),
   groessen: z.strictObject({ min: z.enum(WIDGET_GROESSEN), standard: z.enum(WIDGET_GROESSEN) }),
   recht: z.string().optional(),
-  quelle: z.strictObject({ view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_“.') }),
+  quelle: WIDGET_QUELLE,
   einstellungen: z.array(EINSTELLUNG_SCHEMA).optional(),
 });
 

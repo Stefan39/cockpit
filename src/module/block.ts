@@ -127,7 +127,7 @@ const AGENT_KENNUNG = /^[a-z0-9][a-z0-9_.-]{0,62}$/;
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 /** Ein SQL-Bezeichner in Kleinbuchstaben: Spaltenname oder (ohne das Präfix) Viewname, höchstens 63 Zeichen. */
-const BEZEICHNER = /^[a-z_][a-z0-9_]{0,62}$/;
+export const BEZEICHNER = /^[a-z_][a-z0-9_]{0,62}$/;
 
 /** Der Name der View: `v_modul_` und mindestens ein weiteres Zeichen, zusammen höchstens 63 (Postgres-Grenze). */
 const VIEW_NAME = /^v_modul_[a-z0-9_]{1,55}$/;

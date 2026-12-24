@@ -153,6 +153,14 @@
               "view": {
                 "type": "string",
                 "pattern": "^v_modul_[a-z0-9_]{1,55}$"
+              },
+              "konto": {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+              },
+              "verweis": {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
               }
             },
             "required": [

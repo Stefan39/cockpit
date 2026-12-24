@@ -9,7 +9,7 @@ version: 1.0.0
 lizenz: Apache-2.0
 herausgeber: Beispiel GmbH
 quelle: https://example.org/beispiel
-kern: ">=1.9.0"
+kern: ">=2.6.0"
 art: betrieb
 gruppe:
   kennung: beispiel
@@ -29,6 +29,9 @@ widgets:
     recht: eigenes_recht
     quelle:
       view: v_modul_beispiel_zustand
+      # Ab Cockpit 2.6: nur die Zeilen des angemeldeten Kontos, je Zeile ein Link auf die Detailseite.
+      konto: bearbeiter_mail
+      verweis: vorgang_id
     einstellungen:
       - kennung: zeitraum
         label: Zeitraum

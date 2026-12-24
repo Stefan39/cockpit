@@ -1,15 +1,16 @@
 <%/*
   Ein Widget aus einem Modul-Manifest (COPI-259, E7) und der KI-Verbrauch: je Zeile Titel, Wert mit Einheit, Hinweis und
-  Stand, als Kennzahlen wie auf der Übersicht. Die Werte kommen aus einer Fach-View: alles escaped, nichts verlinkt.
-  Angabe: `zeilen` (`titel`, `wert`, `einheit`, `hinweis`, `stand`, alles Text).
+  Stand, als Kennzahlen wie auf der Übersicht. Die Werte kommen aus einer Fach-View: alles escaped. Verlinkt ist nur eine
+  Zeile mit `href` (`quelle.verweis`, die Adresse baut `widgets.ts`), dann die ganze Kachel.
+  Angaben: `zeilen` (`titel`, `wert`, `einheit`, `hinweis`, `stand`, alles Text; `href` optional), `leer` (optional).
 */%>
 <% if (it.zeilen.length === 0) { %>
-<p class="letzte letzte-leer">Noch keine Werte.</p>
+<p class="letzte letzte-leer"><%= it.leer ?? 'Noch keine Werte.' %></p>
 <% } else { %>
 <ul class="kennzahlen">
   <% for (const zeile of it.zeilen) { %>
-  <li class="kennzahl">
-    <span class="kennzahl-label"><%= zeile.titel %></span>
+  <li class="kennzahl<% if (zeile.href) { %> relative<% } %>">
+    <span class="kennzahl-label"><% if (zeile.href) { %><a href="<%= zeile.href %>" class="underline after:absolute after:inset-0"><%= zeile.titel %></a><% } else { %><%= zeile.titel %><% } %></span>
     <span class="kennzahl-wert"><%= zeile.wert %><% if (zeile.einheit !== '') { %> <%= zeile.einheit %><% } %></span>
     <% if (zeile.hinweis !== '') { %><span class="kennzahl-zusatz"><%= zeile.hinweis %></span><% } %>
     <% if (zeile.stand !== '') { %><span class="kennzahl-zusatz">Stand: <%= zeile.stand %></span><% } %>
