@@ -3,7 +3,7 @@
 # für den Dienstblock; wird beim Server-Setup eingefügt, nicht dupliziert.
 #
 # Ersetzen: <KUERZEL>, <DIGEST> (SemVer+Digest aus GHCR, nie ein bewegliches
-# Tag; steht zweimal, in image und COCKPIT_IMAGE_DIGEST), <INSTANZNAME> (etwa
+# Tag; steht dreimal: in beiden image-Zeilen und in COCKPIT_IMAGE_DIGEST), <INSTANZNAME> (etwa
 # den Namen des Betriebs). Die Werte in ${…} kommen aus der `.env` neben der
 # Compose-Datei; Schritt für Schritt steht das in `docs/installation.md`.
 #
@@ -63,5 +63,35 @@ services:
       COCKPIT_VAPID_KONTAKT: "${COCKPIT_VAPID_KONTAKT}"
       # Schlüssel für die Geheimnisse der Kanäle (COPI-259): 32 Byte base64, `openssl rand -base64 32`. Leer: Slack und Telegram nicht wählbar.
       COCKPIT_SCHLUESSEL: "${COCKPIT_SCHLUESSEL}"
+      # Leserolle für die Views installierter Module (COPI-261). Leer, solange kein Installer eingerichtet ist.
+      COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
     # Kein `ports`-Eintrag — Caddy erreicht den Dienst nur über das
     # `frontend`-Netz (Architektur-Vorschlag Abschnitt 3).
+
+  # Der Installer für Module (COPI-261), freiwillig: Er startet nur mit `COMPOSE_PROFILES=installer` in der `.env`; ohne die Zeile
+  # ändert sich an der Instanz nichts. Einrichten: docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“.
+  # Dasselbe Image und derselbe Digest wie `cockpit`. Kein Port, kein Docker-Socket, keine Volumes; er bekommt weder
+  # Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
+  cockpit-installer:
+    image: ghcr.io/stefan39/cockpit@<DIGEST>
+    profiles: ["installer"]
+    command: ["node", "dist/installer/index.js"]
+    restart: unless-stopped
+    # Er beendet den laufenden Schritt, sperrt die Modulrollen und gibt die Sperre frei.
+    stop_grace_period: 60s
+    # Der Healthcheck des Images fragt den Port des Cockpits, den es hier nicht gibt. Ob er arbeitet, sagt das Log.
+    healthcheck:
+      disable: true
+    # Erst nach dem Cockpit: Dann steht das Schema auf dem Stand des Images.
+    depends_on:
+      cockpit:
+        condition: service_healthy
+    # `backend` zur Datenbank, `frontend` für den Weg nach draußen zu github.com.
+    networks:
+      - frontend
+      - backend
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: "${COCKPIT_DATABASE_URL}"
+      COCKPIT_INSTALLER_URL: "${COCKPIT_INSTALLER_URL:-}"
+      COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"

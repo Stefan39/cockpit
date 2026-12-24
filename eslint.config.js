@@ -51,6 +51,16 @@ export default tseslint.config(
     },
   },
   {
+    // Der Helfer des Smoke-Tests (COPI-261) läuft nur im Image, gegen das gebaute `dist`.
+    ...tseslint.configs.disableTypeChecked,
+    files: ['docker/**/*.mjs'],
+    languageOptions: {
+      parserOptions: { projectService: false },
+      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', Response: 'readonly', URL: 'readonly', AbortController: 'readonly' },
+    },
+    rules: { 'no-console': 'off' },
+  },
+  {
     // Der Service Worker (COPI-58) läuft nicht im Fenster, sondern im Worker: dort heißt der globale Kontext `self`.
     files: ['assets/js/sw.js'],
     languageOptions: {

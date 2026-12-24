@@ -86,9 +86,14 @@ function grundAus(fehler: unknown): string {
   if (!(fehler instanceof InstallationsFehler) && !ausDatenbank) {
     throw fehler;
   }
-  // Die Meldung kommt aus dem Paket und kann Megabytes lang sein: kürzen, bevor etwas sie zerlegt.
-  const text = [...(fehler as Error).message.slice(0, 20 * FEHLER_GRUND_HOECHSTENS).replace(ZUGANG, '…').replace(/[\s\p{Cc}]+/gu, ' ').trim()];
-  return text.length > FEHLER_GRUND_HOECHSTENS ? `${text.slice(0, FEHLER_GRUND_HOECHSTENS - 1).join('')}…` : text.join('') || 'unbekannter Fehler';
+  return kurzText((fehler as Error).message, FEHLER_GRUND_HOECHSTENS);
+}
+
+/** Eine Meldung, die aus einem Paket stammen kann, für Antrag, Prüfung und Log: eine Zeile, ohne Zugangsdaten, begrenzt. */
+export function kurzText(meldung: string, hoechstens: number): string {
+  // Die Meldung kann Megabytes lang sein: kürzen, bevor etwas sie zerlegt.
+  const text = [...meldung.slice(0, 20 * hoechstens).replace(ZUGANG, '…').replace(/[\s\p{Cc}]+/gu, ' ').trim()];
+  return text.length > hoechstens ? `${text.slice(0, hoechstens - 1).join('')}…` : text.join('') || 'unbekannter Fehler';
 }
 
 function abbruch(grund: string): never {

@@ -4,12 +4,14 @@
  * Rollen gelten für den ganzen Server und die Worker laufen gleichzeitig: jeder Lauf hat eigene Namen, `abbauen` entfernt alles wieder.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { stringify } from 'yaml';
 import { einrichtenSql } from '../src/installer/einrichten-sql.js';
 import type { Zugaenge } from '../src/installer/einspielen.js';
 import type { Paket } from '../src/installer/paket.js';
 import { verbindenAlsErstellen } from '../src/installer/rollen.js';
+import { tarBlock } from './tar-hilfen.js';
 
 const { escapeIdentifier, escapeLiteral } = pg;
 
@@ -67,6 +69,8 @@ export async function einrichtungAnlegen(url: string): Promise<Einrichtung> {
   const leserUrl = adresseAls(url, namen.leser, werte.leser_passwort);
   const installer = new pg.Pool({ connectionString: installerUrl, max: 3 });
   const leser = new pg.Pool({ connectionString: leserUrl, max: 2 });
+  // Tests beenden Verbindungen der Installer-Rolle; die ruhenden hier melden das sonst ohne Empfänger.
+  installer.on('error', () => undefined);
   const verbinden = verbindenAlsErstellen(installerUrl);
   const passwoerter: string[] = [];
   const modulRollen = [`${schema}_modul`, `${schema}_agent`];
@@ -222,4 +226,24 @@ export async function registryLeeren(pool: pg.Pool): Promise<void> {
   await pool.query('DELETE FROM cockpit.eingriff');
   await pool.query('DELETE FROM cockpit.modul_pruefung');
   await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [KENNUNG]);
+}
+
+/** GitHub für genau diese Pakete: Tag `v<version>` → Commit → Archiv. Alles andere ist 404. */
+export function githubNachbauen(pakete: readonly Paket[]): typeof fetch {
+  const antworten = new Map<string, () => Response>();
+  pakete.forEach((paket, stelle) => {
+    const { besitzer, repo } = paket.quelle;
+    const commit = String(stelle + 1).repeat(40);
+    const ordner = `${repo}-${commit}`;
+    const archiv = gzipSync(
+      Buffer.concat([
+        tarBlock({ path: `${ordner}/`, type: 'Directory' }),
+        ...[...paket.dateien].map(([pfad, inhalt]) => tarBlock({ path: `${ordner}/${pfad}`, inhalt })),
+        Buffer.alloc(1024),
+      ]),
+    );
+    antworten.set(`https://api.github.com/repos/${besitzer}/${repo}/git/ref/tags/v${paket.version}`, () => Response.json({ object: { type: 'commit', sha: commit } }));
+    antworten.set(`https://codeload.github.com/${besitzer}/${repo}/tar.gz/${commit}`, () => new Response(new Uint8Array(archiv)));
+  });
+  return (eingabe) => Promise.resolve(antworten.get(String(eingabe))?.() ?? Response.json({}, { status: 404 }));
 }

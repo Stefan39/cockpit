@@ -80,6 +80,7 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_WARTUNGSFENSTER` | optional, `di 07-09` (Standard: Kundeninstanzen behalten den Dienstag 07:00–09:00) oder `jederzeit` (automatische Image-Updates ohne Fenster und ohne Tagesgrenze, nur wo Stefan es für die Instanz entschieden hat, COPI-235). Jeder andere Wert verhindert den Start, auch einer mit Leerzeichen am Rand. Der Dienstblock in `docker/compose.fragment.yaml` reicht die Variable nicht von selbst an den Container weiter: Wer `jederzeit` will, ergänzt `COCKPIT_WARTUNGSFENSTER: "${COCKPIT_WARTUNGSFENSTER}"` im `environment`-Block der lokalen `compose.yaml`, sonst gilt weiter der Dienstag |
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | Web Push: `docker compose run --rm cockpit node dist/cli/index.js vapid-erzeugen`, je Instanz eigen, ins Zugangsdatenblatt. Beide oder keins. Ein neues Paar entwertet alle Abos |
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
+| `COCKPIT_INSTALLER_URL`, `COCKPIT_LESER_URL` | optional, nur mit dem Installer für Module, siehe [„Installer einrichten“](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig). Ohne sie ändert sich nichts |
 | `COCKPIT_SCHLUESSEL` | optional, 32 Byte base64 (`openssl rand -base64 32`): Schlüssel für die Geheimnisse der Kanäle (Slack, Telegram); ohne ihn sind beide nicht wählbar |
 
 Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit zwar, registriert die Einladungsroute aber nicht — der
@@ -120,8 +121,8 @@ er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das 
 ## 4. Dienst und Routing einsetzen
 
 1. Den Block aus [`docker/compose.fragment.yaml`](../docker/compose.fragment.yaml) in `/opt/<kuerzel>/compose.yaml`
-   übernehmen und die Platzhalter ersetzen: `<KUERZEL>`, `<INSTANZNAME>` und **`<DIGEST>` an beiden Stellen** — in
-   der `image:`-Zeile und bei `COCKPIT_IMAGE_DIGEST`. Beide Werte müssen übereinstimmen: Daran hängt, dass sich
+   übernehmen und die Platzhalter ersetzen: `<KUERZEL>`, `<INSTANZNAME>` und **`<DIGEST>` an allen drei Stellen** — in
+   den `image:`-Zeilen von `cockpit` und `cockpit-installer` und bei `COCKPIT_IMAGE_DIGEST`. Alle müssen übereinstimmen: Daran hängt, dass sich
    ein Update später bestätigen lässt ([`docs/adr/0001-digest-aus-der-umgebung.md`](adr/0001-digest-aus-der-umgebung.md)).
    Nie ein bewegliches Tag eintragen.
 2. Den Site-Block aus [`docker/Caddyfile.fragment`](../docker/Caddyfile.fragment) in die Caddy-Konfiguration des
@@ -133,6 +134,9 @@ er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das 
    ```bash
    docker compose config
    ```
+
+Der Dienst `cockpit-installer` im Block ist freiwillig und startet nur mit `COMPOSE_PROFILES=installer` in der `.env`:
+[Installer einrichten](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig), erst nach Schritt 5.
 
 ## 5. Schema anlegen und starten
 

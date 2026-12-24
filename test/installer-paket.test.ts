@@ -4,11 +4,11 @@
  */
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { Header, type HeaderData } from 'tar/core';
 import { stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { PaketFehler, paketHolen, paketPruefen, type Paket, type PruefUmgebung } from '../src/installer/paket.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
+import { tarBlock, type Eintrag } from './tar-hilfen.js';
 
 const COMMIT = 'a'.repeat(40);
 const TAG_OBJEKT = 'b'.repeat(40);
@@ -58,19 +58,6 @@ function dateienStandard(manifest: object = MANIFEST): Record<string, string> {
     ...Object.fromEntries(VIEWS.map((view) => [`sql/views/${view}.sql`, `CREATE VIEW ${view} AS SELECT 1;`])),
     'sql/rechte.sql': 'GRANT USAGE ON SCHEMA tickets TO x;',
   };
-}
-
-interface Eintrag extends HeaderData {
-  readonly path: string;
-  readonly inhalt?: string | Uint8Array;
-}
-
-function tarBlock(eintrag: Eintrag): Buffer {
-  const { inhalt, ...kopf } = eintrag;
-  const daten = Buffer.from(inhalt ?? '');
-  const block = Buffer.alloc(512);
-  new Header({ type: 'File', mode: 0o644, size: daten.length, ...kopf }).encode(block, 0);
-  return Buffer.concat([block, daten, Buffer.alloc((512 - (daten.length % 512)) % 512)]);
 }
 
 /** Wie das Archiv von GitHub: globaler PAX-Kopf, ein Ordner `<repo>-<commit>`, darin die Dateien. */

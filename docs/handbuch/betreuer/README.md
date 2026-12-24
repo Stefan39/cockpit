@@ -38,7 +38,7 @@ Folgt mit Cockpit 2.0.
 
 ## Installer
 
-Folgt mit Cockpit 2.0.
+- [Installer einrichten, prüfen und entfernen](ersteinrichtung.md#installer-einrichten-freiwillig)
 
 ## Wiederherstellung
 

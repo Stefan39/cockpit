@@ -135,6 +135,10 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
 | `<schema>_agent` | der Agent des Moduls | erst nach `agent-zugang` |
 | `cockpit_leser` | das Cockpit, für die Views installierter Module | immer |
 
+- **Der Installer ist ein eigener Dienst** ohne Port, Docker-Socket oder Volume. Er startet keine fremden Programme und holt
+  Pakete nur von `api.github.com` und `codeload.github.com`. Er hat den Zugang des Cockpits (Anträge, Registry) und den der
+  Rolle `cockpit_installer`, aber weder Sitzungsgeheimnis noch Mailzugang noch Schlüssel. Eine Sperre in der Datenbank sorgt
+  dafür, dass nur einer arbeitet; verliert er sie, trennt er alle Verbindungen, bevor er weitermacht.
 - **SQL aus einem Paket läuft angemeldet als `<schema>_modul`.** Die Rolle besitzt ihr Schema, ist in keiner anderen Rolle
   Mitglied und darf im Schema `cockpit` nichts. Vor jedem Lauf prüft der Installer außerdem, dass sie nirgends sonst anlegen
   darf und an keine Tabelle, View oder Folge in einem anderen Schema kommt, auch nicht über `PUBLIC`; sonst bricht er ab.
