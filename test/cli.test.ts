@@ -37,6 +37,10 @@ describe('befehlLesen — gültige Aufrufe', () => {
     expect(befehlLesen(['erststart'])).toEqual({ befehl: 'erststart' });
   });
 
+  it('nennt für Modul-Updates den Reiter „Module“', () => {
+    expect(NUTZUNG).toContain('Verwaltung → Updates, Reiter „Module“,');
+  });
+
   it('kennt modul-freigabe nicht mehr und verweist auf die Verwaltung (COPI-259)', () => {
     expect(befehlLesen(['modul-freigabe', '--modul', 'akquise', '--stufe', 'lesen'])).toEqual({
       fehler: expect.stringContaining('Verwaltung → Betrieb und Daten → Betreuung') as unknown,

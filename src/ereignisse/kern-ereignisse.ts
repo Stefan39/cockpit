@@ -76,14 +76,23 @@ const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'kern.betreuer-neu': { gesperrt: 'Betreuer-Person gesperrt' },
 };
 
-/** Der Titel eines Ereignisses: der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten. Beim Update eines
- * Pakets mit Kennung und Version (in den Daten als `1_2_0`, ein Punkt ist dort kein Zeichen einer Kennung). */
+/**
+ * Kennung und Version eines Paket-Updates als Titelzusatz. In den Daten steht `1.2.0` als `1_2_0` (ein Punkt ist dort kein Zeichen
+ * einer Kennung). Nur die drei Zahlen gehen in den Titel: der Zusatz einer Vorabversion ist Text der Quelle, und mit Punkten
+ * läse ihn ein Kanal als Adresse. Die Kennung kennt keinen Punkt.
+ */
+function modulVersion({ modul, version }: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  const teile = typeof version === 'string' ? /^(\d+)_(\d+)_(\d+)(-.*)?$/.exec(version) : null;
+  return typeof modul !== 'string' || teile === null ? undefined : `${modul} ${teile.slice(1, 4).join('.')}${teile[4] === undefined ? '' : ' (Vorabversion)'}`;
+}
+
+/**
+ * Der Titel eines Ereignisses (Glocke, Push, Kanal): der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten;
+ * nur ein Modul-Update nennt zusätzlich Kennung und Version.
+ */
 export function ereignisTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, name: string): string {
-  const { modul, version } = daten;
-  if (schluessel === 'kern.modul-update' && typeof modul === 'string' && typeof version === 'string') {
-    return `${name}: ${modul} ${version.replaceAll('_', '.')}`;
-  }
-  return AKTION_TITEL[schluessel]?.[String(daten.aktion)] ?? name;
+  const zusatz = schluessel === 'kern.modul-update' ? modulVersion(daten) : undefined;
+  return zusatz === undefined ? (AKTION_TITEL[schluessel]?.[String(daten.aktion)] ?? name) : `${name}: ${zusatz}`;
 }
 
 /** Der Satz in der Glocke: der Titel des Ereignisses, ohne Fachdaten (bei der Vertretung: erteilt oder beendet). */

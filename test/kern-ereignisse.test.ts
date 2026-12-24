@@ -25,6 +25,9 @@ describe('Kern-Ereignisse', () => {
   it('nennt beim Modul-Update Kennung und Version, ohne Version nur den Namen', () => {
     expect(ereignisTitel('kern.modul-update', { modul: 'lager', version: '1_2_0' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar: lager 1.2.0');
     expect(ereignisTitel('kern.modul-update', { modul: 'lager' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar');
+    // Der Zusatz einer Vorabversion ist Text der Quelle und könnte als Adresse gelesen werden: er geht nicht nach außen.
+    expect(ereignisTitel('kern.modul-update', { modul: 'lager', version: '2_0_0-evil_example_com' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar: lager 2.0.0 (Vorabversion)');
+    expect(ereignisTitel('kern.modul-update', { modul: 'lager', version: 'evil_example_com' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar');
   });
 
   it('schickt die Mail an das betroffene Konto, bei Betreuung und Vertretung auch an die Betriebs-Admins', () => {

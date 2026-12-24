@@ -129,7 +129,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Pflichtspalten) und legt ihn als neue, aktive Version an. Ein unveränderter Block (gleiche
       Prüfsumme wie die aktive Version und dieselbe Herkunft) erzeugt keine neue Version.
       --herkunft sagt, woher der Block stammt; in der Form agent-blueprints@<commit>:<pfad> lässt
-      sich das Modul unter Verwaltung → Updates per Antrag aktualisieren, und ein laufender Modul-Antrag
+      sich das Modul unter Verwaltung → Updates, Reiter „Module“, per Antrag aktualisieren, und ein laufender Modul-Antrag
       auf diesen Commit ist damit erledigt.
       Statt eines Blocks darf die Eingabe ein Modul-Manifest sein (oberster Schlüssel manifest: 1,
       mit einer ansicht): es wird geprüft, gegen die Version dieses Cockpits (kern) gehalten und

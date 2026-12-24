@@ -16,7 +16,7 @@ import { paketStaendeLesen } from '../../installer/quelle-stand-speicher.js';
 import { gebundeneZugaenge } from '../../intern/token-speicher.js';
 import { agentenPruefliste } from '../../module/agenten-pruefliste.js';
 import { INSTALLATION_STATUS_TEXT } from '../../module/installation-ansicht.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import { aktiveModuleNachsichtig, type AktivesModul } from '../../module/modul-speicher.js';
 import { agentenAnsicht } from '../../status/agenten.js';
 import { agentenLesen } from '../../status/agenten-speicher.js';
 import { installationenLesen, istOffen } from '../../status/modul-installation-speicher.js';
@@ -30,6 +30,15 @@ import { ansichtVon, freigabeAbschnitt, ohneUpdateWaehrendInstallation, seiteSen
 import { updatesLeiste, UPDATES_AGENTEN_PFAD, UPDATES_MODULE_PFAD, type UpdatesReiter } from './updates-leiste.js';
 
 type Abhaengigkeiten = Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'wartungsfenster'>;
+
+/** Die aktiven Module, auch wenn eine Zeile kaputt ist; die kaputten stehen einmal je Anfrage mit ihrer Kennung im Log. */
+async function moduleLesen(reply: FastifyReply, pool: pg.Pool) {
+  const gelesen = await aktiveModuleNachsichtig(pool);
+  if (gelesen.ungueltig.length > 0) {
+    reply.log.warn({ module: gelesen.ungueltig }, 'Ungültiges Modul-Manifest');
+  }
+  return gelesen;
+}
 
 /** Was beide Reiter um ihren Inhalt herum brauchen: Titel, Navigation und die Leiste. */
 async function rahmen(zugang: Zugang, abhaengigkeiten: Abhaengigkeiten, reiter: UpdatesReiter, pfad: string) {
@@ -75,7 +84,11 @@ export async function moduleReiterSenden(
   if (zugang === undefined || pool === undefined) {
     return;
   }
-  const pakete = await paketAbschnitt(zugang, pool, await aktiveModule(pool), jetzt());
+  // Die Namen darin nutzt nur `paketAbschnitt`, nach seiner Prüfung von `module_installieren`.
+  const { module: aktive, ungueltig } = await moduleLesen(reply, pool);
+  const pakete = await paketAbschnitt(zugang, pool, aktive, jetzt());
+  // Ein kaputtes Paket sagt es an seiner Karte, alle anderen stehen für sich.
+  const karten = new Set(pakete?.karten.map((karte) => karte.kennung));
   const module = await modulKarten(zugang, { ...abhaengigkeiten, pool }, pakete);
   const beantragen = hatRecht(zugang, 'technik_sehen') && hatRecht(zugang, 'update_beantragen');
   // Eine Rückmeldung ohne Karte (auch zu einem Modul, das hier keine hat) steht oben.
@@ -91,6 +104,8 @@ export async function moduleReiterSenden(
       fehler: anKarte ? undefined : rueckmeldung.fehler,
       pakete,
       module,
+      ungueltig: ungueltig.filter((kennung) => !karten.has(kennung)),
+      kaputt: new Set(ungueltig),
       antrag: beantragen ? { ...rueckmeldung, moeglich: true, modulSeite: hatRecht(zugang, 'module_installieren') } : { moeglich: false },
       freigabe: await freigabeAbschnitt(pool, beantragen, jetzt(), rueckmeldung.freigabeHinweis, wartungsfenster, 'module'),
     },
@@ -99,8 +114,8 @@ export async function moduleReiterSenden(
 }
 
 /** Je aktivem Modul mit Agenten deren Verbindung, wie die Prüfliste unter „Einrichten" sie nennt. */
-async function modulAgenten(pool: pg.Pool, jetzt: Date) {
-  const mitAgenten = (await aktiveModule(pool)).flatMap(({ kennung, manifest }) => (manifest !== undefined && manifest.agenten.length > 0 ? [{ kennung, manifest }] : []));
+async function modulAgenten(pool: pg.Pool, aktive: readonly AktivesModul[], jetzt: Date) {
+  const mitAgenten = aktive.flatMap(({ kennung, manifest }) => (manifest !== undefined && manifest.agenten.length > 0 ? [{ kennung, manifest }] : []));
   return Promise.all(
     mitAgenten.map(async ({ kennung, manifest }) => ({
       name: manifest.name,
@@ -114,6 +129,7 @@ export async function agentenReiterSenden(app: FastifyInstance, reply: FastifyRe
   if (zugang === undefined || pool === undefined) {
     return;
   }
+  const { module: aktive, ungueltig } = await moduleLesen(reply, pool);
   await seiteSenden(
     app,
     reply,
@@ -121,7 +137,8 @@ export async function agentenReiterSenden(app: FastifyInstance, reply: FastifyRe
     {
       ...(await rahmen(zugang, abhaengigkeiten, 'agenten', UPDATES_AGENTEN_PFAD)),
       inventar: agentenAnsicht(await agentenLesen(pool), 'betreuer', jetzt()),
-      module: await modulAgenten(pool, jetzt()),
+      module: await modulAgenten(pool, aktive, jetzt()),
+      ungueltig,
     },
     200,
   );

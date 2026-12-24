@@ -13,6 +13,7 @@ import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js
 import { aktiveModule } from '../src/module/modul-speicher.js';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoDatenEinspielen } from '../scripts/dev/demo-daten.js';
+import { demoModulPaketeAbraeumen } from '../scripts/dev/demo-module-pakete.js';
 import { demoOberflaecheAbraeumen } from '../scripts/dev/demo-oberflaeche.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -56,6 +57,16 @@ const TEXTE = [
  */
 async function seedAufraeumen(pool: pg.Pool): Promise<void> {
   await demoOberflaecheAbraeumen(pool);
+  // Das installierte Demo-Paket wäre für die Tests der Versions-Suche ein fälliges Modul.
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await demoModulPaketeAbraeumen(client);
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
   const ordner = ['docs/beispiele', 'docs/demo'].filter((name) => existsSync(name));
   const views = ordner.flatMap((name) => readdirSync(name).filter((datei) => /^v_modul_[a-z0-9_]+\.sql$/.test(datei)).map((datei) => datei.slice(0, -4)));
   const schemas = ordner.flatMap((name) => (existsSync(`${name}/fach`) ? readdirSync(`${name}/fach`) : []));

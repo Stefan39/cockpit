@@ -833,6 +833,8 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     nav: navBeispiel('verwaltung'),
     reiter: UPDATES_REITER,
     sucheHinweis: 'Die Suche ist vorgemerkt.',
+    ungueltig: ['kaputt'],
+    kaputt: new Set(['lager']),
     pakete: {
       installer: 'verbunden',
       karten: [{ kennung: 'lager', name: 'Lagerliste', installiert: '0.9.0', quelle: 'github.com/beispiel/modul', neueste: '1.0.0', geprueft: 'vor 2 Stunden', fehler: 'Status 409', hinweise: ['Neue Hauptversion: Sie kann Gewohntes ändern.'], pruefen: true }],
@@ -848,6 +850,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     reiter: UPDATES_REITER,
     inventar: { stand: 'gemeldet vor 5 Minuten', karten: [{ rolle: 'Betrieb', kennung: 'admin-agent', version: '4.2.0' }] },
     module: [{ name: 'Lagerliste', agenten: [{ name: 'Lagerhelfer', verbindung: { text: 'Kein Token', ok: false } }] }],
+    ungueltig: ['kaputt'],
   },
   'verwaltung-system-module.eta': {
     titel: 'Module',

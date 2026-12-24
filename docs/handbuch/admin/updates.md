@@ -18,8 +18,8 @@ Oben steht „Ansicht: <Rolle>", darunter je Bereich eine Karte. Der Betreuer be
 ![Verwaltung → Updates, Reiter Module](../bilder/admin-updates-module-desktop.png)
 
 **Installer.** Ist ein Installer eingerichtet, nennt der Reiter System seine letzte Meldung, der Betreuersicht auch seine
-Version. Läuft er in einer anderen Version als das Cockpit, steht dort eine Warnung: Dann arbeitet er nicht, beide Images
-brauchen dieselbe Version.
+Version. Meldet er sich nicht, steht das dort; nannte seine letzte Meldung eine andere Version als die des Cockpits, warnt die
+Seite auch davor: Beide Images brauchen dieselbe Version.
 
 | Sicht | Wer | Was sie zeigt |
 | --- | --- | --- |
@@ -186,8 +186,11 @@ und Rückzug, offener Antrag, ohne Update, Herkunft, Konto, Idempotenz, Regeln d
 
 ### Der Reiter Module (COPI-261)
 
+Ein Modul, dessen Eintrag in der Datenbank kaputt ist, nennen die Reiter Module und Agenten mit seiner Kennung und dem Satz
+„Das Manifest dieses Moduls ist ungültig.“; die übrigen Module bleiben sichtbar, und sein Paket-Update wird weiter angeboten.
+
 **Module aus Paketen** (mit dem Recht „Module installieren“): je Modul die installierte und die neueste Version, wann
-zuletzt geprüft wurde, die Quelle und, wenn die letzte Prüfung scheiterte, der Grund. Der Installer sucht alle 6 Stunden;
+zuletzt erfolgreich geprüft wurde, die Quelle und, wenn die letzte Prüfung scheiterte, der Grund. Der Installer sucht alle 6 Stunden;
 ist GitHub nicht erreichbar, bleibt die zuletzt gefundene Version stehen. Vorabversionen werden nur vorgeschlagen, wenn
 schon eine installiert ist.
 

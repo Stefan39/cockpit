@@ -19,6 +19,7 @@ import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
+import { freigabeModusSetzen } from '../src/status/freigabe-modus.js';
 import { instanzMelden } from '../src/status/instanz-speicher.js';
 import { FORMULAR_KOPF, formular, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -135,6 +136,8 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
     const feld = (name: string): string => new RegExp(`name="${name}" value="([^"]*)"`).exec(seite.body)?.[1] ?? '';
     return senden('/einstellungen/modul-update/bestaetigen', { modul: feld('modul'), ziel: feld('ziel'), bis: feld('bis'), token: feld('token') });
   }
+
+  const imReiterModule = (seite: string): void => expect(seite).toMatch(/href="\/verwaltung\/system\/updates\/module"[^>]*aria-current="page"/);
 
   async function antraege(): Promise<Record<string, unknown>[]> {
     const ergebnis = await pool.query<Record<string, unknown>>(
@@ -273,7 +276,32 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
       const antwort = await senden('/einstellungen/modul-update/bestaetigen', { modul: 'test-update', ziel: '8d41e07', bis: feld('bis'), token: feld('token') });
 
       expect(antwort.statusCode).toBe(403);
+      imReiterModule(antwort.body);
+      expect(antwort.body).toContain('Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag unter Verwaltung → Updates, Reiter „Module“, neu stellen.');
       expect(await antraege()).toEqual([]);
+    });
+
+    it('bleibt im Reiter Module, wenn sich ein Modul-Antrag nicht mehr zurückziehen lässt', async () => {
+      await beantragen('8d41e07');
+      const id = String(await antragId());
+      await senden('/einstellungen/update/zurueckziehen', { id });
+
+      const antwort = await senden('/einstellungen/update/zurueckziehen', { id });
+
+      expect(antwort.statusCode).toBe(409);
+      imReiterModule(antwort.body);
+      expect(antwort.body).toContain('lässt sich nicht mehr zurückziehen');
+    });
+
+    it('nennt bei direkter Freigabe den Reiter zum Zurückziehen', async () => {
+      await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, 'Update', 'modul-update-direkt@example.org', true, 'betriebs_admin') ON CONFLICT (id) DO NOTHING`, [KONTO.betreuer]);
+      await freigabeModusSetzen(pool, { bereich: 'module', modus: 'direkt', konto: KONTO.betreuer });
+      await befundMelden(pool, { wache: WACHE, status: 'gelb', textIntern: 'neu', kundensichtbar: false, taktSekunden: 3600, quelle: 'test', jetzt: new Date(), updateZiel: { art: 'modul', ziel: '8d41e07'.padEnd(40, '0'), seit: '2026-10-12T04:25:00+02:00' } });
+
+      const seite = await senden('/einstellungen/modul-update', { modul: 'test-update', quelle: 'wache' });
+
+      expect(seite.body).toContain('unter Verwaltung → Updates, Reiter „Module“, zurückziehen');
+      await pool.query('DELETE FROM cockpit.update_freigabemodus');
     });
 
     it('zieht einen wartenden Modul-Antrag zurück, Rückmeldung an seiner Karte', async () => {

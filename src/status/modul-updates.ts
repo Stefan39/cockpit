@@ -47,18 +47,29 @@ export function paketKarte(stand: PaketStand, name: string, installer: Installer
   };
 }
 
+/** Was zum Installer zu sagen ist: dass er schweigt, und dass seine letzte Meldung eine andere Version nannte. */
+function installerWarnung(version: string, cockpit: string | undefined, betreuer: boolean, stumm: boolean): string | undefined {
+  const abweichend = cockpit !== undefined && cockpit !== version;
+  const gemeldet = betreuer
+    ? `Der Installer hat sich zuletzt mit Version ${version} gemeldet, das Cockpit hat Version ${cockpit ?? ''}. Beide Images brauchen dieselbe Version.`
+    : 'Der Installer hat sich zuletzt mit einer anderen Version als das Cockpit gemeldet. Bitte wenden Sie sich an Ihren Betreuer.';
+  const saetze = [...(stumm ? ['Der Installer meldet sich nicht.'] : []), ...(abweichend ? [gemeldet] : [])];
+  return saetze.length === 0 ? undefined : saetze.join(' ');
+}
+
 /**
  * Version und letzte Meldung des Installers; ohne eingerichteten Installer nichts. Die Warnung vergleicht wie der Installer selbst
  * (`installer/dienst.ts`); Versionsnummern sieht nur der Betreuer (ADR 13.1).
  */
-export function installerAnsicht(meldung: { readonly version: string; readonly gemeldetAm: Date } | undefined, cockpitRoh: string | undefined, betreuer: boolean, jetzt: Date) {
+export function installerAnsicht(
+  meldung: { readonly version: string; readonly gemeldetAm: Date } | undefined,
+  cockpitRoh: string | undefined,
+  { betreuer, stand }: { readonly betreuer: boolean; readonly stand: InstallerZustand },
+  jetzt: Date,
+) {
   if (meldung === undefined) {
     return undefined;
   }
-  const cockpit = anzeigeVersion(cockpitRoh);
-  const abweichend = cockpit !== undefined && cockpit !== meldung.version;
-  const warnung = betreuer
-    ? `Der Installer läuft mit Version ${meldung.version}, das Cockpit mit ${cockpit ?? ''}. Solange arbeitet er nicht: Beide Images brauchen dieselbe Version.`
-    : 'Der Installer läuft in einer anderen Version als das Cockpit und arbeitet deshalb nicht. Bitte wenden Sie sich an Ihren Betreuer.';
-  return { version: betreuer ? meldung.version : undefined, gemeldet: vorText(sekundenSeit(meldung.gemeldetAm, jetzt)), warnung: abweichend ? warnung : undefined };
+  const warnung = installerWarnung(meldung.version, anzeigeVersion(cockpitRoh), betreuer, stand !== 'verbunden');
+  return { version: betreuer ? meldung.version : undefined, gemeldet: vorText(sekundenSeit(meldung.gemeldetAm, jetzt)), warnung };
 }

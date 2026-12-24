@@ -26,7 +26,7 @@ import { eigeneStartWahlTitel } from '../../dashboard/dashboard-speicher.js';
 import { gueltigeZugaengeZaehlen } from '../../intern/token-speicher.js';
 import { darfModuleInstallieren, MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
 import type { Installation } from '../../status/modul-installation-speicher.js';
-import { installerMeldungLesen } from '../../installer/installer-speicher.js';
+import { installerMeldungLesen, installerZustand } from '../../installer/installer-speicher.js';
 import { instanzLesen } from '../../status/instanz-speicher.js';
 import { installerAnsicht } from '../../status/modul-updates.js';
 import { modulUpdateOffen } from '../../status/update-hinweis.js';
@@ -261,7 +261,7 @@ const SYMBOL_HINWEISE: Readonly<Record<string, string>> = {
 /** Die Antworten auf „Jetzt prüfen" und „Update prüfen" (COPI-261). */
 const SUCHE_HINWEISE: Readonly<Record<string, string>> = {
   angefordert: 'Die Suche ist vorgemerkt. Der Installer fragt die Quellen ab; laden Sie die Seite gleich neu.',
-  nichts: 'Es wurde nichts neu angefordert: jedes Modul wurde gerade erst geprüft oder ist schon vorgemerkt.',
+  nichts: 'Es wurde nichts neu angefordert: jedes Modul wurde gerade erst geprüft, ist schon vorgemerkt oder ist ohnehin gleich an der Reihe.',
   'ohne-installer': 'Es wurde nichts angefordert: der Installer meldet sich nicht.',
   'nicht-moeglich': 'Es wurde nichts geprüft: für dieses Modul gibt es gerade kein Update zu prüfen.',
 };
@@ -335,7 +335,7 @@ export async function updatesSenden(
     : { sicht: 'kunde', ...kundenVersionen(pool ? await kundenVersionenLesen(pool) : { antragStatus: undefined }) };
   const beantragen = zugang !== undefined && hatRecht(zugang, 'update_beantragen');
   const freigabe = await freigabeAbschnitt(pool, betreuer && beantragen, jetzt(), rueckmeldung.freigabeHinweis, fenster, 'cockpit');
-  const installer = pool && installerAnsicht(await installerMeldungLesen(pool), (await instanzLesen(pool))?.version, betreuer, jetzt());
+  const installer = pool && installerAnsicht(await installerMeldungLesen(pool), (await instanzLesen(pool))?.version, { betreuer, stand: await installerZustand(pool, jetzt()) }, jetzt());
   const modulUpdate = pool !== undefined && zugang !== undefined && (await modulUpdateOffen(pool, zugang, jetzt()));
   await seiteSenden(
     app,

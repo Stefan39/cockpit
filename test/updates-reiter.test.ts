@@ -121,19 +121,16 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
 
     it.each<[Recht, string]>([
       ['module_installieren', MODULE],
-      ['technik_sehen', AGENTEN],
+      ['technik_sehen', MODULE],
       ['erscheinungsbild_aendern', SYSTEM],
     ])('führt ein Konto nur mit %s aus der Verwaltung auf seinen Reiter', async (recht, ziel) => {
       rolle = 'betrieb_mitarbeiter';
       nur = [recht];
-      if (recht === 'technik_sehen') {
-        nur.push('update_beantragen');
-      }
 
       const verwaltung = await get('/verwaltung');
 
       expect(verwaltung.statusCode).toBe(200);
-      expect(verwaltung.body).toContain(`href="${recht === 'technik_sehen' ? SYSTEM : ziel}" class="liste-zeile"`);
+      expect(verwaltung.body).toContain(`href="${ziel}" class="liste-zeile"`);
       expect((await get(ziel)).statusCode).toBe(200);
     });
 
@@ -265,6 +262,81 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
     });
   });
 
+  describe('eine kaputte Modulzeile', () => {
+    const KAPUTT = 'kaputt';
+    const SATZ = 'Das Manifest dieses Moduls ist ungültig.';
+    const FREMD = 'fremder-inhalt';
+    let protokoll: string;
+
+    async function kaputt(block: object, manifest: object | null, herkunft: string | null = null, version: string | null = null): Promise<void> {
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft, paket_version)
+         VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now(), $5, $6)`,
+        [KAPUTT, JSON.stringify(block), manifest === null ? null : JSON.stringify(manifest), 'e'.repeat(64), herkunft, version],
+      );
+    }
+
+    beforeEach(async () => {
+      await app.close();
+      protokoll = '';
+      const logStrom = new Writable({ write: (teil: Buffer, _kodierung, fertig) => ((protokoll += teil.toString()), fertig()) });
+      app = buildApp({ nodeEnv: 'test' }, { pool, sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }), zugangLesen: zugang, logStrom });
+      await app.ready();
+      rolle = 'betreuer';
+      await paket();
+    });
+
+    afterEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [KAPUTT]);
+    });
+
+    it.each<[string, object, object | null]>([
+      ['einem ungültigen Block', { [FREMD]: 1 }, null],
+      ['einem ungültigen Manifest', manifestBeispiel().ansicht ?? {}, { [FREMD]: 1 }],
+    ])('lässt beide Reiter mit %s stehen, nennt die Kennung und die übrigen Module', async (_fall, block, manifest) => {
+      await kaputt({ ...block }, manifest);
+
+      for (const [adresse, andere] of [[MODULE, 'Lagerliste'], [AGENTEN, 'Lagerhelfer']] as const) {
+        protokoll = '';
+        const antwort = await get(adresse);
+
+        expect(antwort.statusCode, adresse).toBe(200);
+        expect(antwort.body).toContain(SATZ);
+        expect(antwort.body).toContain(KAPUTT);
+        expect(antwort.body).toContain(andere);
+        expect(antwort.body).not.toContain(FREMD);
+        expect(protokoll.match(/Ungültiges Modul-Manifest/g), adresse).toHaveLength(1);
+        expect(protokoll).not.toContain(FREMD);
+      }
+    });
+
+    it('bietet ihr Paket-Update weiter an, wenn Version und Quelle lesbar sind', async () => {
+      await kaputt({ [FREMD]: 1 }, null, `github.com/beispiel/kaputt@${'b'.repeat(40)}`, '0.9.0');
+      await pool.query(
+        `INSERT INTO cockpit.modul_quelle_stand (modul_kennung, quelle, neueste_version, geprueft_am, versucht_am)
+         VALUES ($1, 'github.com/beispiel/kaputt', '1.0.0', now(), now())
+         ON CONFLICT (modul_kennung) DO UPDATE SET quelle = EXCLUDED.quelle, neueste_version = EXCLUDED.neueste_version, geprueft_am = now(), versucht_am = now()`,
+        [KAPUTT],
+      );
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain(`action="${MODULE}/${KAPUTT}/pruefen"`);
+      expect(seite.match(new RegExp(SATZ, 'g'))).toHaveLength(1);
+      expect((await post(`${MODULE}/${KAPUTT}/pruefen`)).statusCode).toBe(303);
+      expect(await pruefungen()).toEqual([{ quelle: 'https://github.com/beispiel/kaputt', version: '1.0.0' }]);
+    });
+  });
+
+  describe('Karte eines Pakets', () => {
+    it('nennt den Zeitpunkt der letzten gelungenen Prüfung als solchen', async () => {
+      await paket();
+      await stand();
+
+      expect((await get(MODULE)).body).toContain('<dt>Zuletzt erfolgreich geprüft</dt>');
+    });
+  });
+
   describe('Update prüfen', () => {
     it('prüft die gefundene Version, nicht eine aus dem Formular, und leitet auf die Prüfseite', async () => {
       await paket();
@@ -326,7 +398,9 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
       expect(await faelligesModulLesen(pool)).toMatchObject({ kennung: KENNUNG });
       expect(zweite.headers.location).toBe(`${MODULE}?suche=nichts`);
       expect(await angefordert()).toEqual(zeitpunkt);
-      expect((await get(String(zweite.headers.location))).body).toContain('nichts neu angefordert');
+      const meldung = (await get(String(zweite.headers.location))).body;
+      expect(meldung).toContain('nichts neu angefordert');
+      expect(meldung).toContain('ohnehin gleich an der Reihe');
     });
 
     it('fragt nicht noch einmal, was in der letzten Minute gefragt wurde', async () => {
@@ -349,7 +423,7 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
   });
 
   describe('Reiter System', () => {
-    const WARNUNG = 'Der Installer läuft';
+    const WARNUNG = 'zuletzt mit';
     const instanz = (version: string): Promise<unknown> => pool.query('INSERT INTO cockpit.instanz (id, version, gestartet_am) VALUES (true, $1, now())', [version]);
 
     it('nennt dem Betreuer Version und letzte Meldung des Installers und warnt bei abweichender Version', async () => {
@@ -359,7 +433,7 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
       const seite = (await get(SYSTEM)).body;
 
       expect(seite).toContain('Letzte Meldung');
-      expect(seite).toContain('Der Installer läuft mit Version 2.9.0, das Cockpit mit 2.10.0.');
+      expect(seite).toContain('Der Installer hat sich zuletzt mit Version 2.9.0 gemeldet, das Cockpit hat Version 2.10.0.');
     });
 
     it('warnt den Betriebs-Admin ohne Versionsnummern', async () => {
@@ -379,6 +453,21 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
 
       expect(seite).toContain('Letzte Meldung');
       expect(seite).not.toContain(WARNUNG);
+    });
+
+    it.each([
+      ['2.9.0', false],
+      ['2.10.0', true],
+    ])('sagt, dass sich der Installer nicht meldet (Cockpit %s)', async (version, abweichend) => {
+      rolle = 'betreuer';
+      await instanz(`${version}+0123456`);
+      await pool.query(`UPDATE cockpit.installer SET gemeldet_am = now() - interval '5 minutes'`);
+
+      const seite = (await get(SYSTEM)).body;
+
+      expect(seite).toContain('Der Installer meldet sich nicht.');
+      expect(seite.includes(WARNUNG)).toBe(abweichend);
+      expect(seite).not.toContain('Der Installer läuft');
     });
 
     it('sagt ohne eingerichteten Installer nichts über ihn', async () => {

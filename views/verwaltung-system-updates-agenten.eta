@@ -30,9 +30,10 @@
 </section>
 <section class="seiten-abschnitt" aria-labelledby="modul-agenten-titel">
   <h2 id="modul-agenten-titel">Agenten der Module</h2>
-  <% if (it.module.length === 0) { %>
+  <%~ include('partials/modul-ungueltig', { kennungen: it.ungueltig }) %>
+  <% if (it.module.length === 0 && it.ungueltig.length === 0) { %>
   <p class="bereich-satz">Kein installiertes Modul nennt einen Agenten.</p>
-  <% } else { %>
+  <% } else if (it.module.length > 0) { %>
   <ul class="bereiche">
     <% for (const modul of it.module) { %>
     <li class="bereich">

@@ -287,40 +287,73 @@ export interface AktivesModul {
   readonly manifest?: ModulManifest;
 }
 
+interface AktivZeile {
+  readonly kennung: string;
+  readonly version: number;
+  readonly block: unknown;
+  readonly manifest: unknown;
+  readonly eingespielt_am: Date;
+  readonly betreuer_zugriff: string | null;
+  readonly paket_version: string | null;
+  readonly view_schema: string | null;
+}
+
+type ModulMitRohblock = Omit<AktivesModul, 'block'> & { readonly block: ModulBlock };
+
+type GeleseneZeile = { readonly ok: true; readonly modul: ModulMitRohblock; readonly manifestUngueltig: boolean } | { readonly ok: false; readonly kennung: string; readonly grund: string };
+
+// Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die Zeile an der Registry vorbei
+// geschrieben wurde.
+function modulAusZeile(zeile: AktivZeile): GeleseneZeile {
+  const geprueft = modulBlockPruefen(zeile.block);
+  if (!geprueft.ok) {
+    return { ok: false, kennung: zeile.kennung, grund: geprueft.grund };
+  }
+  const modul: ModulMitRohblock = {
+    kennung: zeile.kennung,
+    version: zeile.version,
+    block: geprueft.block,
+    eingespieltAm: zeile.eingespielt_am,
+    betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
+    ...modulOrt(zeile.view_schema),
+    ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
+  };
+  // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
+  const manifest = zeile.manifest === null ? undefined : manifestPruefen(zeile.manifest);
+  return { ok: true, modul: manifest?.ok ? { ...modul, manifest: manifest.manifest } : modul, manifestUngueltig: manifest?.ok === false };
+}
+
+async function aktiveZeilenLesen(db: Abfrager): Promise<GeleseneZeile[]> {
+  const ergebnis = await db.query<AktivZeile>(AKTIVE_MODULE_MIT_ZUGRIFF_SQL);
+  // Eine Zeile mit der Kennung des Kerns kann nur an `modulEinspielen` vorbei entstehen; sie ist kein Modul (die Registry meldet sie als fehlerhaft).
+  return ergebnis.rows.filter((zeile) => zeile.kennung !== KERN_KENNUNG).map(modulAusZeile);
+}
+
 /**
  * Alle aktiven Module ohne die Kennung `kern`, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
  * zwischengespeichert — die Registry lebt in der Datenbank, damit ein Modul-Update ohne Neustart wirkt
- * (ADR); ein Cache widerspräche genau dem.
+ * (ADR); ein Cache widerspräche genau dem. Ein ungültiger Block lässt das Lesen scheitern.
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
-  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null; paket_version: string | null; view_schema: string | null }>(
-    AKTIVE_MODULE_MIT_ZUGRIFF_SQL,
-  );
-  // Eine Zeile mit der Kennung des Kerns kann nur an `modulEinspielen` vorbei entstehen; sie ist kein Modul (die Registry meldet sie als fehlerhaft).
-  const module = ergebnis.rows.filter((zeile) => zeile.kennung !== KERN_KENNUNG).map((zeile) => {
-    // Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die
-    // Zeile an der Registry vorbei geschrieben wurde.
-    const geprueft = modulBlockPruefen(zeile.block);
-    if (!geprueft.ok) {
-      throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${geprueft.grund}`);
+  const module = (await aktiveZeilenLesen(db)).map((zeile) => {
+    if (!zeile.ok) {
+      throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${zeile.grund}`);
     }
-    const modul: Omit<AktivesModul, 'block'> & { readonly block: ModulBlock } = {
-      kennung: zeile.kennung,
-      version: zeile.version,
-      block: geprueft.block,
-      eingespieltAm: zeile.eingespielt_am,
-      betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
-      ...modulOrt(zeile.view_schema),
-      ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
-    };
-    if (zeile.manifest === null) {
-      return modul;
-    }
-    const manifest = manifestPruefen(zeile.manifest);
-    // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
-    return manifest.ok ? { ...modul, manifest: manifest.manifest } : modul;
+    return zeile.modul;
   });
   return domainsAusEinstellungen(db, module);
+}
+
+/**
+ * Wie `aktiveModule`, aber eine kaputte Zeile hält die übrigen nicht auf: `ungueltig` nennt die Kennungen mit ungültigem Block
+ * oder Manifest. Nur für die Seiten, über die man ein kaputtes Modul ersetzt (Verwaltung → Updates, COPI-261).
+ */
+export async function aktiveModuleNachsichtig(db: Abfrager): Promise<{ readonly module: AktivesModul[]; readonly ungueltig: string[] }> {
+  const zeilen = await aktiveZeilenLesen(db);
+  return {
+    module: await domainsAusEinstellungen(db, zeilen.flatMap((zeile) => (zeile.ok ? [zeile.modul] : []))),
+    ungueltig: zeilen.flatMap((zeile) => (!zeile.ok ? [zeile.kennung] : zeile.manifestUngueltig ? [zeile.modul.kennung] : [])),
+  };
 }
 
 /** Setzt die Domains aus den Einstellungen ein; liest nur, wenn ein Modul `domains_aus` nennt, und dann alle in einer Abfrage. */

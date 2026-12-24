@@ -100,6 +100,7 @@ const FEHLER = {
   nummer: 'Unbekannte Antragsnummer.',
   keinRecht: 'Diese Aktion ist für dieses Konto nicht erlaubt.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag unter Verwaltung → Updates neu stellen.',
+  modulBestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag unter Verwaltung → Updates, Reiter „Module“, neu stellen.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte später noch einmal versuchen.',
   // COPI-115: mit Beispiel und dem häufigsten Fehler (die ganze Herkunftszeile eingefügt).
   commitForm: 'Bitte nur den Commit angeben, z. B. 8d41e07 (7–40 Zeichen 0–9, a–f) – nicht die ganze Herkunft.',
@@ -275,9 +276,12 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
 
   /** Beim Zurückziehen zählt die Art des Antrags: eine Modul-Installation (COPI-261) hat ihr eigenes Recht. */
   async function rechtZumZurueckziehen(body: unknown): Promise<Recht> {
+    return (await antragZum(body))?.art === INSTALLATION_ART ? 'module_installieren' : 'update_beantragen';
+  }
+
+  async function antragZum(body: unknown) {
     const nummer = (body as ZurueckziehenFormular | undefined)?.id;
-    const antrag = typeof nummer === 'string' && NUMMER.test(nummer) ? await eingriffLesen(pool, Number(nummer), jetzt()) : undefined;
-    return antrag?.art === INSTALLATION_ART ? 'module_installieren' : 'update_beantragen';
+    return typeof nummer === 'string' && NUMMER.test(nummer) ? eingriffLesen(pool, Number(nummer), jetzt()) : undefined;
   }
 
   const zumZurueckziehen = async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> =>
@@ -442,7 +446,8 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
       if (recht === 'module_installieren') {
         return reply.redirect(`${MODULE_VERWALTUNG_PFAD}?antrag=nicht-zurueckgezogen`, 303);
       }
-      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck }, 409);
+      const bereich = (await antragZum(request.body))?.art === 'modul' ? { bereich: 'module' as const } : {};
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck, ...bereich }, 409);
     }
     request.log.info({ eingriff: id }, 'Update-Antrag zurückgezogen');
     if (recht === 'module_installieren') {
@@ -495,7 +500,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const daten = { kontoId: konto, modul: kennung, ziel, herkunftVorher: modul.herkunft };
     if (!modulBestaetigungPruefen(schluessel, formular, daten, jetzt())) {
       request.log.warn('Modul-Update-Antrag: Bestätigung ungültig oder abgelaufen');
-      return verweigern(reply, zugang, FEHLER.bestaetigung);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.modulBestaetigung, modul: kennung }, 403);
     }
     const gemeldet = ausWache(formular) ? await gemeldetesZielLesen(pool, modulVersionsWache(kennung), 'modul') : undefined;
     if (ausWache(formular)) {

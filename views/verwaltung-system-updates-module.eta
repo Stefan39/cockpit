@@ -17,6 +17,7 @@
 <% if (it.fehler) { %>
 <%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
 <% } %>
+<%~ include('partials/modul-ungueltig', { kennungen: it.ungueltig }) %>
 <% if (it.pakete) { %>
 <% if (it.pakete.installationen.length > 0) { %>
 <section class="seiten-abschnitt" aria-labelledby="installationen-titel">
@@ -59,10 +60,13 @@
         <span class="plakette plakette-gelb">Update verfügbar</span>
         <% } %>
       </div>
+      <% if (it.kaputt.has(karte.kennung)) { %>
+      <p class="bereich-satz wert-rot">Das Manifest dieses Moduls ist ungültig.</p>
+      <% } %>
       <dl class="werte">
         <div><dt>Installiert</dt><dd><%= karte.installiert %></dd></div>
         <div><dt>Neueste Version</dt><dd><%= karte.neueste %></dd></div>
-        <div><dt>Zuletzt geprüft</dt><dd><%= karte.geprueft %></dd></div>
+        <div><dt>Zuletzt erfolgreich geprüft</dt><dd><%= karte.geprueft %></dd></div>
         <div><dt>Quelle</dt><dd><%= karte.quelle %></dd></div>
       </dl>
       <% if (karte.fehler) { %>

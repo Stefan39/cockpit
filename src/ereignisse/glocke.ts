@@ -17,6 +17,7 @@
  *
  * **Text:** der Name der Ereignisart, dazu `daten.titel`, wenn es einen gibt (der einzige Freitext, `titelGueltig`). Er bleibt
  * Text: die Vorlagen maskieren ihn, nichts darin wird verlinkt. Kanäle und Push nennen ihn nie (E8: keine Fachdaten nach außen).
+ * Beim Modul-Update eines Pakets nennen Glocke, Push und Kanäle Kennung und Version (`ereignisTitel`), sonst keinen Freitext.
  */
 import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
 import type { Zugang } from '../auth/berechtigung.js';

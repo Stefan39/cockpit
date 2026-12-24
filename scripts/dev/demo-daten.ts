@@ -193,7 +193,7 @@ export async function demoDatenEinspielen(pool: pg.Pool, jetzt: Date, ausgabe: A
   ausgabe(await auswahlEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await agentenEinspielen(pool, jetzt));
   ausgabe(await demoOberflaecheEinspielen(pool));
-  ausgabe(await demoModulPaketeEinspielen(pool));
+  ausgabe(await demoModulPaketeEinspielen(pool, jetzt));
   ausgabe(await anfragenAuftragEinspielen(pool, jetzt));
   const anzahlBefunde = await wachenEinspielen(pool, jetzt);
   ausgabe(`Demodaten angelegt: ${String(wachenDefinitionen().length)} Wachen, ${String(anzahlBefunde)} Befunde.`);
