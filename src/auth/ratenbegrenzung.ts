@@ -2,7 +2,7 @@
  * Eigene Ratenbegrenzung der Anmeldung (COPI-13).
  *
  * Bewusst unabhängig von der Better-Auth-Ratenbegrenzung. Deren Grenzen sind
- * im Quelltext von better-auth 1.7.5 nachgelesen und in
+ * im Quelltext von better-auth 1.7.31 nachgelesen und in
  * `test/better-auth-ratenbegrenzung.test.ts` nachgemessen: sie hängt im
  * Router-Haken (`auth.handler`) und greift daher nicht für die direkten
  * `auth.api.*`-Aufrufe, mit denen die Anmeldeseite arbeitet; sie ist

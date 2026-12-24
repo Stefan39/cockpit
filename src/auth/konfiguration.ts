@@ -52,6 +52,13 @@ export const AUTH_BASIS_PFAD = '/api/auth';
 export const MINDEST_PASSWORTLAENGE = 12;
 
 /**
+ * Höchstlänge des Passworts. Better Auth lehnt längere auch bei der **Anmeldung** ab (seit 1.7.x, Standard 128). Deshalb
+ * steht die Grenze hier ausdrücklich und so hoch, dass bestehende lange Passwörter weiter gelten, und die Formulare
+ * prüfen dieselbe (`passwortFehler`): sonst ließe sich ein Passwort setzen, mit dem sich niemand anmelden kann (COPI-275).
+ */
+export const HOECHST_PASSWORTLAENGE = 1024;
+
+/**
  * Die Datei mit dem Geheimnis der Entwicklung (COPI-32), in der Wurzel des Repos: von `src/auth`
  * und von `dist/auth` aus zwei Ordner nach oben. Sie steht in `.gitignore` und `.dockerignore`
  * und wird nur in der Entwicklung gelesen oder angelegt.
@@ -220,6 +227,7 @@ export function erzeugeAuth(optionen: AuthOptionen) {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: MINDEST_PASSWORTLAENGE,
+      maxPasswordLength: HOECHST_PASSWORTLAENGE,
       // Argon2id statt des Better-Auth-Defaults scrypt — siehe passwort.ts.
       password: {
         hash: passwortHashen,

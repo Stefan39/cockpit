@@ -2,7 +2,7 @@
  * Warum das Cockpit eine eigene Ratenbegrenzung braucht (COPI-13) — gemessen,
  * nicht behauptet. Läuft nur, wenn `TEST_DATABASE_URL` gesetzt ist.
  *
- * Im Quelltext von better-auth 1.7.5 hängt die Ratenbegrenzung im Router-Haken
+ * Im Quelltext von better-auth 1.7.31 hängt die Ratenbegrenzung im Router-Haken
  * (`api/index.mjs`, `onRequest` → `onRequestRateLimit`). Die Anmeldeseite ruft
  * aber `auth.api.signInEmail` direkt auf, nicht über `auth.handler`. Dieser
  * Test hält beides gegeneinander, mit **derselben** Auth-Instanz und demselben

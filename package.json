@@ -69,12 +69,12 @@
     "@fastify/formbody": "^9.0.0",
     "@node-rs/argon2": "^2.2.1",
     "@simplewebauthn/server": "^14.0.2",
-    "better-auth": "^1.7.5",
+    "better-auth": "^1.7.16",
     "eta": "^4.0.0",
-    "fastify": "^5.2.0",
+    "fastify": "^5.12.6",
     "gridstack": "14.1.1",
     "kysely": "^0.29.6",
-    "nodemailer": "^10.0.10",
+    "nodemailer": "^10.1.4",
     "pg": "^8.13.1",
     "qrcode-generator": "^2.0.4",
     "semver": "7.8.6",
@@ -94,7 +94,7 @@
     "@types/pg": "^8.11.10",
     "@types/semver": "7.8.0",
     "@types/web-push": "^3.6.4",
-    "@vitest/coverage-v8": "^5.0.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.0.0",
     "js-yaml": "^5.4.2",
     "jscpd": "^5.0.0",
@@ -104,6 +104,6 @@
     "tsx": "^4.19.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.20.0",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   }
 }
