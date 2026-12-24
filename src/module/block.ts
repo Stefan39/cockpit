@@ -420,6 +420,11 @@ const FACH_SCHEMA = z
     message: 'Das Schema des Cockpits und die Schemata von Postgres sind kein Fachschema.',
   });
 
+/** Ob ein Name als Schema eines Moduls taugt. */
+export function istFachSchema(wert: string): boolean {
+  return FACH_SCHEMA.safeParse(wert).success;
+}
+
 /** Die Fachmigrationen, die ein Block mindestens voraussetzt (COPI-107): `fach: { schema, mindestens }`. */
 const FACH = z.strictObject({ schema: FACH_SCHEMA, mindestens: z.number().int().min(1).max(9999) });
 

@@ -24,9 +24,10 @@
  *         der Prüfung. Mehr setzt ein Agent dort nicht: `laeuft` und `fehlgeschlagen` meldet der Installer selbst, hier
  *         antwortet das Cockpit `409 nur_installer`.
  *
- *     `erledigt` gibt es hier nicht: das setzt nur das Cockpit selbst, wenn es sich mit Ziel-Digest und Ziel-Version
+ *     `erledigt` gibt es hier nicht: beim Image setzt es das Cockpit selbst, wenn es sich mit Ziel-Digest und Ziel-Version
  *     meldet (`src/status/instanz-speicher.ts`), beim Modul, wenn die Registry die Version aus dem Ziel-Commit aktiviert
- *     (`src/module/modul-speicher.ts`). Ein Agent kann sich nicht selbst Erfolg bescheinigen.
+ *     (`src/module/modul-speicher.ts`), bei der Installation der Installer, zusammen mit der neuen Version in der Registry
+ *     (`src/installer/einspielen.ts`). Ein Agent kann sich nicht selbst Erfolg bescheinigen.
  *
  * Antworten auf einen Übergang: 200 mit dem Eingriff; 404, wenn es ihn nicht gibt; 409 `status_passt_nicht` (mit dem
  * aktuellen Status), wenn die Zeile nicht dort steht, woher der Übergang führt — ein doppelter Wechsel ebenso wie eine

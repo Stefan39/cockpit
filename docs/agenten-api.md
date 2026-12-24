@@ -397,8 +397,8 @@ nicht ausführt; `GET /intern/eingriffe/:id` liefert sie wie jeden Eingriff, daz
 
 Der Agent setzt hier **nur `freigegeben`** (bei `freigabe_modus: rueckfrage`, nach Stefans Freigabe), auf Vorgangs-ID
 und Inhaltssumme: `{"status":"freigegeben","inhalt_summe":"<64 hex>"}`. `laeuft` und `fehlgeschlagen` meldet der
-Installer selbst (`409 nur_installer`). `erledigt` setzt das Cockpit, wenn die aktive Version des Moduls diese
-Inhaltssumme trägt. Je Modul ist höchstens ein Antrag offen, über Update und Installation hinweg.
+Installer selbst (`409 nur_installer`). Auch `erledigt` setzt der Installer, in derselben Transaktion, in der er die neue
+Version des Moduls aktiviert; die Datenbank lässt das nur zu, wenn die aktive Version diese Inhaltssumme trägt. Je Modul ist höchstens ein Antrag offen, über Update und Installation hinweg.
 
 ### Freigabemodus (COPI-141)
 

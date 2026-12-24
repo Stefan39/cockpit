@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { Parser } from 'tar/core';
 import { istSemver, kernFehler, manifestAusText, type ModulManifest } from '../module/manifest/schema.js';
-import { quelleLesen, type Quelle } from './quelle.js';
+import { istQuelle, type Quelle } from './quelle.js';
 
 const API = 'https://api.github.com';
 const ARCHIV = 'https://codeload.github.com';
@@ -27,14 +27,14 @@ const WEITERLEITUNGEN_HOECHSTENS = 3;
 /** So viele Tags dürfen aufeinander zeigen, bis ein Commit kommen muss. */
 const TAGS_HOECHSTENS = 5;
 
-const MANIFEST_DATEI = 'cockpit-modul.yaml';
+export const MANIFEST_DATEI = 'cockpit-modul.yaml';
 /** Das Manifest wird geparst und geprüft; ein übergroßes soll den Installer nicht aufhalten. */
 const MANIFEST_HOECHSTENS = 256 * 1024;
-const VIEW_ORDNER = 'sql/views/';
-const RECHTE_DATEI = 'sql/rechte.sql';
+export const VIEW_ORDNER = 'sql/views/';
+export const RECHTE_DATEI = 'sql/rechte.sql';
 const MIGRATION_DATEI = /^(\d{4})_[a-z0-9_]+\.sql$/;
 /** `<schema>_modul` und `<schema>_agent` müssen in die 63 Zeichen von Postgres passen. */
-const SCHEMA_HOECHSTENS = 41;
+export const SCHEMA_HOECHSTENS = 41;
 
 /** `abgelehnt`: das Paket oder die Angabe passt nicht. `spaeter`: derselbe Versuch kann später gelingen. */
 export type PaketFehlerArt = 'abgelehnt' | 'spaeter';
@@ -320,7 +320,7 @@ export interface PruefUmgebung {
   readonly belegteSchemata: ReadonlyMap<string, string>;
 }
 
-interface Inhalt {
+export interface PaketInhalt {
   readonly manifest: ModulManifest;
   /** Nach Nummer, ab 0001 ohne Lücke. */
   readonly migrationen: Migration[];
@@ -329,7 +329,7 @@ interface Inhalt {
   readonly rechte?: string;
 }
 
-export type PaketErgebnis = ({ readonly ok: true } & Inhalt) | { readonly ok: false; readonly grund: string };
+export type PaketErgebnis = ({ readonly ok: true } & PaketInhalt) | { readonly ok: false; readonly grund: string };
 
 type Ansicht = NonNullable<ModulManifest['ansicht']>;
 type Fach = NonNullable<Ansicht['fach']>;
@@ -357,13 +357,12 @@ function manifestLesen(paket: Paket, kern: string): ModulManifest {
   return manifest;
 }
 
+/** Pflicht in einem Paket: an der Quelle erkennt der Installer, ob eine neue Version ein vorhandenes Modul ersetzen darf. */
 function quellePruefen(genannt: string | undefined, geholt: Quelle): void {
   if (genannt === undefined) {
-    return;
+    throw abgelehnt('Im Manifest fehlt quelle: ein installierbares Modul nennt das Repo, aus dem es stammt.');
   }
-  const gelesen = quelleLesen(genannt);
-  const gleich = gelesen.ok && `${gelesen.besitzer}/${gelesen.repo}`.toLowerCase() === `${geholt.besitzer}/${geholt.repo}`.toLowerCase();
-  if (!gleich) {
+  if (!istQuelle(genannt, geholt)) {
     throw abgelehnt(`Die quelle im Manifest (${genannt}) ist nicht das Repo, aus dem das Paket stammt (${geholt.besitzer}/${geholt.repo}).`);
   }
 }
@@ -414,7 +413,7 @@ function migrationenSammeln(dateien: ReadonlyMap<string, string>, angabe: string
 }
 
 /** Jede View, die das Manifest nennt. */
-function genannteViews(manifest: ModulManifest): string[] {
+export function genannteViews(manifest: ModulManifest): string[] {
   const { ansicht, widgets } = manifest;
   const namen = [ansicht?.view, ansicht?.hinweise, ansicht?.anhaenge, ansicht?.uebersicht?.verlauf, ...widgets.map((widget) => widget.quelle.view)];
   return [...new Set(namen.filter((name): name is string => name !== undefined))].sort();
@@ -437,7 +436,7 @@ function viewsSammeln(dateien: ReadonlyMap<string, string>, manifest: ModulManif
   return views;
 }
 
-function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): Inhalt {
+function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
   const fach = fachPruefen(manifest, umgebung.belegteSchemata);

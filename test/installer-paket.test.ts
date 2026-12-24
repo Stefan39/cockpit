@@ -359,8 +359,8 @@ describe('paketPruefen', () => {
     });
   });
 
-  it('rechte.sql und quelle sind optional; der Ordner der Migrationen lässt sich benennen', () => {
-    const rest = dateienOhne(['sql/rechte.sql', 'sql/tickets/0001_vorgang.sql', 'sql/tickets/0002_frist.sql'], { ...MANIFEST, quelle: undefined, migrationen: './db/neu/' });
+  it('rechte.sql ist optional; der Ordner der Migrationen lässt sich benennen', () => {
+    const rest = dateienOhne(['sql/rechte.sql', 'sql/tickets/0001_vorgang.sql', 'sql/tickets/0002_frist.sql'], { ...MANIFEST, migrationen: './db/neu/' });
     const ergebnis = paketPruefen(paket({ ...rest, 'db/neu/0001_a.sql': '', 'db/neu/0002_b.sql': '' }), UMGEBUNG);
     expect(ergebnis).toMatchObject({ ok: true, migrationen: [{ datei: 'db/neu/0001_a.sql' }, { datei: 'db/neu/0002_b.sql' }] });
     expect(ergebnis).not.toHaveProperty('rechte');
@@ -381,6 +381,7 @@ describe('paketPruefen', () => {
     ['Manifest zu groß', paket({ 'cockpit-modul.yaml': `# ${'x'.repeat(300_000)}` }), 'größer als'],
     ['Version ungleich Tag', mit({ version: '1.0.1' }), 'Tag v1.0.0'],
     ['Kernversion passt nicht', mit({ kern: '>=3.0.0' }), 'braucht Cockpit >=3.0.0'],
+    ['ohne quelle', mit({ quelle: undefined }), 'fehlt quelle'],
     ['fremde quelle', mit({ quelle: 'https://github.com/andere/modul' }), 'quelle'],
     ['quelle anderswo', mit({ quelle: 'https://example.org/modul' }), 'quelle'],
     ['code', mit({ code: 'index.js' }), 'Code-Module'],

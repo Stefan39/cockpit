@@ -63,7 +63,17 @@ export type ModulEinspielenErgebnis =
     }
   | { readonly ok: false; readonly grund: string };
 
-export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEingabe): Promise<ModulEinspielenErgebnis> {
+/** Ein Modul, dessen Block und Manifest geprüft sind; was die Datenbank dazu sagt, steht noch aus. */
+export interface GeprueftesModul {
+  readonly block: ModulBlock;
+  readonly manifest?: ModulManifest | undefined;
+  /** Getrimmt, wie er in `block_roh` steht. */
+  readonly rohtext: string;
+  readonly pruefsumme: string;
+}
+
+/** Die Prüfungen ohne Datenbank, für das Server-Kommando und den Installer (COPI-261) dieselben. */
+export function modulPruefen(eingabe: Pick<ModulEinspielenEingabe, 'rohtext' | 'manifest'>): { readonly ok: true; readonly modul: GeprueftesModul } | { readonly ok: false; readonly grund: string } {
   const rohtext = eingabe.rohtext.trim();
   if (rohtext === '') {
     return { ok: false, grund: 'Der Modul-Block ist leer.' };
@@ -101,15 +111,76 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
   if (ohneKunde !== undefined) {
     return { ok: false, grund: ohneKunde };
   }
-  const pruefsumme = pruefsummeBerechnen(rohtext);
+  return { ok: true, modul: { block, manifest, rohtext, pruefsumme: pruefsummeBerechnen(rohtext) } };
+}
+
+/**
+ * Serialisiert gleichzeitige Läufe für dieselbe Kennung; die Sperre gilt nur für diese Transaktion
+ * (Muster wie beim Migrations-Lock, `src/datenbank/migrationen.ts`, nur transaktionslokal statt
+ * sitzungslokal, da hier kein eigener Client über die Funktion hinaus lebt).
+ */
+export async function modulSperren(client: pg.PoolClient, kennung: string): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cockpit.modul:${kennung}`]);
+}
+
+export interface ModulEintrag {
+  readonly herkunft?: string | undefined;
+  readonly akteur: string;
+  /** Nur bei einem installierten Paket (COPI-261). */
+  readonly paket?: { readonly version: string; readonly inhaltSumme: string; readonly viewSchema: string };
+}
+
+/**
+ * Trägt ein Modul als neue, aktive Version ein und löst die bisherige ab. Läuft in der Transaktion des Aufrufers, der die Kennung gesperrt
+ * (`modulSperren`) und die Views geprüft hat. Liefert die neue Version.
+ */
+export async function modulEintragen(client: pg.PoolClient, modul: GeprueftesModul, eintrag: ModulEintrag): Promise<number> {
+  const { block, manifest, rohtext, pruefsumme } = modul;
+  const naechsteVersion = await client.query<{ naechste: number }>(
+    `SELECT coalesce(max(version), 0)::int + 1 AS naechste FROM cockpit.modul WHERE kennung = $1`,
+    [block.kennung],
+  );
+  const version = naechsteVersion.rows[0]?.naechste ?? 1;
+
+  const eingefuegt = await client.query<{ id: number }>(
+    `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, manifest, paket_version, inhalt_summe, view_schema)
+     VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb, $9, $10, $11)
+     RETURNING id::int AS id`,
+    [
+      block.kennung,
+      version,
+      JSON.stringify(block),
+      rohtext,
+      pruefsumme,
+      eintrag.herkunft ?? null,
+      eintrag.akteur,
+      manifest === undefined ? null : JSON.stringify(manifest),
+      eintrag.paket?.version ?? null,
+      eintrag.paket?.inhaltSumme ?? null,
+      eintrag.paket?.viewSchema ?? null,
+    ],
+  );
+  const id = eingefuegt.rows[0]?.id;
+  if (id === undefined) {
+    throw new Error('Modul konnte nicht angelegt werden');
+  }
+
+  await client.query(`UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = $1 AND aktiv = true`, [block.kennung]);
+  await client.query(`UPDATE cockpit.modul SET aktiv = true, aktiv_seit = now() WHERE id = $1`, [id]);
+  return version;
+}
+
+export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEingabe): Promise<ModulEinspielenErgebnis> {
+  const geprueft = modulPruefen(eingabe);
+  if (!geprueft.ok) {
+    return geprueft;
+  }
+  const { block, pruefsumme } = geprueft.modul;
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Serialisiert gleichzeitige Läufe für dieselbe Kennung; die Sperre gilt nur für diese Transaktion
-    // (Muster wie beim Migrations-Lock, `src/datenbank/migrationen.ts`, nur transaktionslokal statt
-    // sitzungslokal, da hier kein eigener Client über die Funktion hinaus lebt).
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cockpit.modul:${block.kennung}`]);
+    await modulSperren(client, block.kennung);
 
     const bisherAktiv = await client.query<{ version: number; pruefsumme: string; herkunft: string | null; view_schema: string | null }>(
       `SELECT version::int AS version, pruefsumme, herkunft, view_schema FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`,
@@ -145,28 +216,7 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
       return { ok: false, grund: katalog.grund };
     }
 
-    const naechsteVersion = await client.query<{ naechste: number }>(
-      `SELECT coalesce(max(version), 0)::int + 1 AS naechste FROM cockpit.modul WHERE kennung = $1`,
-      [block.kennung],
-    );
-    const version = naechsteVersion.rows[0]?.naechste ?? 1;
-
-    const eingefuegt = await client.query<{ id: number }>(
-      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, manifest)
-       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb)
-       RETURNING id::int AS id`,
-      [block.kennung, version, JSON.stringify(block), rohtext, pruefsumme, eingabe.herkunft ?? null, eingabe.akteur, manifest === undefined ? null : JSON.stringify(manifest)],
-    );
-    const id = eingefuegt.rows[0]?.id;
-    if (id === undefined) {
-      throw new Error('Modul konnte nicht angelegt werden');
-    }
-
-    await client.query(
-      `UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = $1 AND aktiv = true`,
-      [block.kennung],
-    );
-    await client.query(`UPDATE cockpit.modul SET aktiv = true, aktiv_seit = now() WHERE id = $1`, [id]);
+    const version = await modulEintragen(client, geprueft.modul, { herkunft: eingabe.herkunft, akteur: eingabe.akteur });
     const erledigt = await modulUpdateBelegen(client, block.kennung);
 
     await client.query('COMMIT');

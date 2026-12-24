@@ -14,6 +14,8 @@ const ERLAUBT = path.join('src', 'module', 'view-zugang.ts');
 const AUSNAHMEN: Readonly<Record<string, readonly string[]>> = {
   [path.join('src', 'chat', 'nachricht-speicher.ts')]: ['AUS'],
   [path.join('src', 'module', 'fach-migration.ts')]: ['tabelle'],
+  // Buchführung und Leserolle des Installers, gelesen und geändert nur als Rolle des Moduls (COPI-261).
+  [path.join('src', 'installer', 'einspielen.ts')]: ['buchfuehrung', 'rolle'],
   [path.join('src', 'assets', 'bauen.ts')]: ['hashVon(css)'],
 };
 

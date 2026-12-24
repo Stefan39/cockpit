@@ -16,6 +16,12 @@ export interface Quelle {
 
 export type QuelleErgebnis = ({ readonly ok: true } & Quelle) | { readonly ok: false; readonly grund: string };
 
+/** Ob eine Angabe (etwa `quelle` im Manifest) dieses Repo nennt; GitHub unterscheidet Groß- und Kleinschreibung nicht. */
+export function istQuelle(text: string, quelle: Pick<Quelle, 'besitzer' | 'repo'>): boolean {
+  const gelesen = quelleLesen(text);
+  return gelesen.ok && `${gelesen.besitzer}/${gelesen.repo}`.toLowerCase() === `${quelle.besitzer}/${quelle.repo}`.toLowerCase();
+}
+
 export function quelleLesen(text: string): QuelleErgebnis {
   const treffer = ADRESSE.exec(text.trim());
   const besitzer = treffer?.[1];

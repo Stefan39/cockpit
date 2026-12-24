@@ -32,7 +32,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `version` | ja | genaue SemVer-Version, z. B. `1.0.0` | Version des Pakets |
 | `lizenz` | ja | 1 bis 60 Zeichen | Lizenz, z. B. `Apache-2.0` |
 | `herausgeber` | ja | 1 bis 80 Zeichen | Wer das Modul herausgibt |
-| `quelle` | nein | Adresse mit `https:` oder `git+https:` | Wo es das Modul gibt (für die spätere Update-Prüfung) |
+| `quelle` | nein | Adresse mit `https:` oder `git+https:` | Wo es das Modul gibt. Für den Installer Pflicht (siehe „Paketaufbau“) |
 | `kern` | ja | gültiger SemVer-Bereich, z. B. `>=1.9.0` | Welche Kernversionen das Modul braucht |
 | `art` | nein | `fach` (Standard) oder `betrieb` | Wie beim Block: Fachmodule sieht der Betreuer nur nach Freigabe, technische (`betrieb`) immer |
 | `gruppe` | ja | Objekt, siehe unten | Vorgeschlagene Navigationsgruppe |
@@ -178,7 +178,7 @@ sql/rechte.sql                     optional
 
 Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
 
-- `version` im Manifest gleicht dem Tag, `kern` passt zum laufenden Cockpit, `quelle` (falls genannt) nennt dasselbe Repo.
+- `version` im Manifest gleicht dem Tag, `kern` passt zum laufenden Cockpit, `quelle` ist da und nennt dasselbe Repo.
 - `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema. `fach.schema` hat höchstens 41 Zeichen
   (`^[a-z][a-z0-9_]{0,40}$`), ist weder `cockpit`, `public`, `information_schema` noch `pg_*` und gehört keinem anderen
   Modul.
@@ -192,6 +192,31 @@ Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
 
 Alles, was im Repo liegt (auch README, Bilder und Tests), zählt gegen die Grenzen und geht in die Prüfsumme des Inhalts
 ein: SHA-256 über die nach Pfad sortierten Paare aus Pfad und SHA-256 des Inhalts.
+
+### Wie der Installer das SQL ausführt
+
+Das SQL eines Pakets läuft nie mit der Rolle des Cockpits, sondern angemeldet als `<schema>_modul`. Diese Rolle besitzt das
+Schema und darf sonst nichts. Für die Dateien heißt das:
+
+- **Das Schema gibt es schon**, wenn `0001` läuft. `CREATE SCHEMA` darf die Rolle nicht, auch nicht mit `IF NOT EXISTS`.
+- **Rechte an die Rolle `cockpit` sind überflüssig:** Das Cockpit liest nur die Views, über seine Leserolle, und die Rechte
+  dafür vergibt der Installer.
+- **Migrationen** haben je ihre eigene Transaktion (`BEGIN` … `COMMIT`) und buchen sich selbst, genau mit ihrer Nummer:
+  `<schema>._migration` mit den Spalten `version` und `herkunft`, die Herkunft aus `current_setting('fach.herkunft', true)`.
+  `0001` legt die Tabelle an. Bucht sich eine Datei nicht oder eine weitere Nummer dazu, scheitert der Lauf. Was gebucht
+  ist, läuft nicht noch einmal. Migrationen müssen zur bisherigen Version passen: deren Views bestehen noch, wenn sie laufen.
+- **`sql/rechte.sql`** läuft bei jeder Installation und muss wiederholbar sein. Hier stehen die Rechte für `<schema>_agent`
+  (auch `USAGE` auf dem Schema). Eine offene Transaktion am Ende ist ein Fehler.
+- **View-Dateien** legen `<schema>.<view>` an, mit vollem Namen. Alle laufen in einer Transaktion des Installers, die sie nicht
+  beenden dürfen. Zuvor entfernt der Installer die Views der bisherigen und der neuen Version. Angelegt wird in der
+  Reihenfolge der Namen; baut eine View auf einer anderen auf, muss sie also im Alphabet dahinter stehen.
+- Danach darf die Leserolle genau die genannten Views lesen. Leserechte für sie oder für `PUBLIC` an allem anderen im Schema
+  nimmt der Installer zurück.
+- Eine Anweisung läuft höchstens 5 Minuten und wartet höchstens 15 Sekunden auf eine Sperre, eine Datei läuft höchstens 10
+  Minuten.
+
+Ein Paket ersetzt ein vorhandenes Modul derselben Kennung nur, wenn dessen Manifest dieselbe `quelle` nennt und das Schema
+gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt.
 
 ## Der Kern als Manifest
 
