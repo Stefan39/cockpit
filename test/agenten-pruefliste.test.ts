@@ -8,6 +8,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
+import { agentTokenErzeugen } from '../src/intern/agent-token.js';
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen, type ApiTokenZeile } from '../src/intern/token-speicher.js';
 import { API_TOKEN_NAME } from '../src/intern/token.js';
 import type { Nachricht } from '../src/mail/versand.js';
@@ -258,6 +259,14 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect((await post(`${BASIS}/agent/helfer/token`, { bisher })).statusCode).toBe(409);
       expect(await anzahl()).toBe(1);
       expect((await pool.query('SELECT 1 FROM cockpit.ereignis')).rowCount).toBe(1);
+    });
+
+    it('prüft Modul und Agent beim Schreiben noch einmal: dazwischen abgeschaltet heißt kein Token', async () => {
+      const umgebung = { pool, versand: undefined, jetzt: new Date(), log: app.log, betreiberInstanz: false };
+      for (const bindung of [{ modul: KENNUNG, agent: 'frueher' }, { modul: 'nicht-aktiv', agent: 'helfer' }]) {
+        expect(await agentTokenErzeugen(umgebung, { bindung, konto: 'konto', bisher: '0' })).toEqual({ ok: false, grund: 'unbekannt' });
+      }
+      expect(await anzahl()).toBe(0);
     });
 
     it('ohne die Angabe aus der Seite entsteht keines', async () => {

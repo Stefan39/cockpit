@@ -267,6 +267,11 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     try {
       const umgebung = { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: app.betreiberInstanz };
       const ergebnis = await agentTokenErzeugen(umgebung, { bindung: { modul: lage.kennung, agent: agent.kennung }, konto: zugang.benutzerId, bisher: text(request.body?.['bisher']) });
+      if (!ergebnis.ok && ergebnis.grund === 'unbekannt') {
+        // Zwischen dem Lesen und dem Erzeugen abgeschaltet, oder ein Update nennt den Agenten nicht mehr.
+        await nichtGefunden(app, reply);
+        return reply;
+      }
       if (!ergebnis.ok) {
         return await abweisen(409, FEHLER.tokenVeraltet);
       }
