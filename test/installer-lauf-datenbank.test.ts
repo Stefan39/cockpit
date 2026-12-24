@@ -573,6 +573,25 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       }
     });
 
+    it('meldet sich erst, wenn die erste Prüfung ergeben hat, dass er arbeiten darf', async () => {
+      await e.pool.query(`INSERT INTO cockpit.instanz (id, version) VALUES (true, '2.9.0+0123456')`);
+      const bremse = await e.pool.connect();
+      try {
+        // Die Prüfung liest die Version des Cockpits und wartet hier, während der Takt der Meldung läuft.
+        await bremse.query('BEGIN; LOCK TABLE cockpit.instanz IN ACCESS EXCLUSIVE MODE');
+        starten('2.8.0');
+        await bis(async () => (await e.pool.query(`SELECT 1 FROM pg_locks WHERE relation = 'cockpit.instanz'::regclass AND NOT granted`)).rowCount === 1);
+        await warten(300);
+
+        expect(await gemeldet()).toBeUndefined();
+      } finally {
+        await bremse.query('ROLLBACK');
+        bremse.release();
+        await e.pool.query('DELETE FROM cockpit.instanz');
+      }
+      await bis(async () => (await gemeldet()) === '2.8.0');
+    });
+
     it('meldet sich auch während eines langen Schritts', async () => {
       starten('dienst', () => new Promise(() => undefined));
       await pruefungNeu();

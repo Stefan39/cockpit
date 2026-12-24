@@ -9,7 +9,8 @@
  * Datenbank, sein Antrag bleibt in Arbeit und wird in der nächsten Amtszeit fortgesetzt. Eine Anweisung, die auf dem Server schon
  * läuft, endet damit nicht; die Sitzung einer Modulrolle beendet erst `modulRollenSperren` zu Beginn der nächsten Amtszeit.
  *
- * Passen Datenbank oder Cockpit nicht mehr zu seinem Image (`hindernisLesen`), nimmt er keine Arbeit an und meldet sich nicht.
+ * Passen Datenbank oder Cockpit nicht mehr zu seinem Image (`hindernisLesen`), nimmt er keine Arbeit an und meldet sich nicht,
+ * auch nicht vor der ersten Prüfung.
  */
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
@@ -190,11 +191,11 @@ async function arbeitenMitSperre(o: DienstOptionen, sperre: pg.Client, verloren:
   const kappen = (): void => verbindungen.kappen();
   verloren.signal.addEventListener('abort', kappen, { once: true });
   const { zugaenge } = verbindungen;
-  const stand: Stand = { hindernis: undefined };
+  const stand: Stand = { geprueft: false, hindernis: undefined };
   // Auch während eines langen Schritts: die Sperre noch da, und das Cockpit sieht den Installer.
   const melder = setInterval(() => {
     sperre.query('SELECT 1').catch(() => verloren.abort());
-    if (stand.hindernis === undefined) {
+    if (stand.geprueft && stand.hindernis === undefined) {
       installerMelden(zugaenge.kern, o.version).catch((fehler: unknown) => o.log.warn({ grund: grundAus(fehler) }, 'Installer: Meldung gescheitert'));
     }
   }, o.meldeMs ?? MELDE_MS);
@@ -215,12 +216,15 @@ async function arbeitenMitSperre(o: DienstOptionen, sperre: pg.Client, verloren:
 
 /** Was die Meldung im Takt von den Schritten wissen muss. */
 interface Stand {
+  /** Erst nach der ersten Prüfung sagt `hindernis: undefined`, dass er arbeiten darf. */
+  geprueft: boolean;
   hindernis: string | undefined;
 }
 
 /** Prüft vor jedem Schritt, ob gearbeitet werden darf; ins Log kommt nur der Wechsel. */
 async function darfArbeiten(o: DienstOptionen, kern: pg.Pool, stand: Stand): Promise<boolean> {
   const hindernis = await hindernisLesen(kern, o.version);
+  stand.geprueft = true;
   if (hindernis !== stand.hindernis) {
     stand.hindernis = hindernis;
     if (hindernis === undefined) {

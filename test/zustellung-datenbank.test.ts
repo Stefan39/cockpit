@@ -16,7 +16,7 @@ import { kanalAnlegen, kanalEntfernen, regelnSetzen, wegSetzen } from '../src/er
 import type { Senden } from '../src/ereignisse/kanaele.js';
 import { KERN_KATALOG } from '../src/ereignisse/kern-ereignisse.js';
 import { kernEreignisMelden, zustellungenAbwarten } from '../src/ereignisse/melden.js';
-import { zustellStandSetzen } from '../src/ereignisse/speicher.js';
+import { zustellStandSetzen, zustellungenBeanspruchen } from '../src/ereignisse/speicher.js';
 import { ZUSTELL_ABSTAENDE_MINUTEN, ZUSTELL_VERSUCHE, zustellungLaufen, type ZustellAbhaengigkeiten } from '../src/ereignisse/zustellung.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
@@ -242,6 +242,30 @@ describe.skipIf(!testDatenbankUrl)('Zustelltakt (echte Datenbank)', () => {
   });
 
   describe('Beanspruchung', () => {
+    it('beansprucht nie mehr als „hoechstens“, auch wenn PostgreSQL einen Nested Loop plant', async () => {
+      await regel([await slackKanal()]);
+      for (let n = 0; n < 12; n++) {
+        await ausloesen(UPDATE, { ziel: `ziel-${n}` });
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // Ohne diese Pläne bleibt nur der Nested Loop, der eine Unterabfrage je Zeile neu auswertet.
+        for (const plan of ['hashjoin', 'mergejoin', 'material', 'hashagg', 'sort']) {
+          await client.query(`SET LOCAL enable_${plan} = off`);
+        }
+
+        const beansprucht = await zustellungenBeanspruchen(client, { jetzt: T0, versucheHoechstens: ZUSTELL_VERSUCHE, fristSekunden: 120, hoechstens: 1 });
+
+        expect(beansprucht).toHaveLength(1);
+        const versuche = await client.query<{ versuche: number }>('SELECT versuche FROM cockpit.ereignis_zustellung ORDER BY id');
+        expect(versuche.rows.map((zeile) => zeile.versuche)).toEqual([1, ...Array<number>(11).fill(0)]);
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+
     it('zwei gleichzeitige Läufer stellen keine Zeile doppelt zu', async () => {
       const kanaele = await Promise.all([slackKanal('Eins'), slackKanal('Zwei'), slackKanal('Drei')]);
       await regel(kanaele);
