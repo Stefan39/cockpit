@@ -54,6 +54,12 @@ const MIGRATIONS_NAME = /^\d{4}_[a-z0-9_]+$/;
 /** Bleibt leer; an ihr sperrt sich der laufende Migrationslauf. */
 const SPERRE_TABELLE = 'cockpit.migration_sperre';
 
+/**
+ * Die Prüfung der Sperre vor dem `COMMIT`; bleibt die Antwort so lange aus, gilt sie als verloren. `pg` kennt
+ * `query_timeout` je Abfrage, seine Typen nicht.
+ */
+const PING: pg.QueryConfig & { readonly query_timeout: number } = { text: 'SELECT 1', query_timeout: 10_000 };
+
 /** Die Fehlercodes, mit denen ein gleichzeitiges Anlegen desselben Objekts beim Verlierer endet. */
 const SCHON_ANGELEGT: ReadonlySet<string> = new Set(['23505', '42710', '42P06', '42P07']);
 
@@ -222,7 +228,7 @@ const VORBEREITEN = `
 `;
 
 /** Legen zwei Läufe gleichzeitig an, scheitert der zweite, wenn der erste fertig ist, und wiederholt den Schritt. */
-async function verzeichnisSicherstellen(client: pg.PoolClient): Promise<void> {
+async function verzeichnisSicherstellen(client: pg.ClientBase): Promise<void> {
   try {
     await client.query(VORBEREITEN);
   } catch (fehler) {
@@ -233,36 +239,44 @@ async function verzeichnisSicherstellen(client: pg.PoolClient): Promise<void> {
   }
 }
 
-/** Für eine Verbindung, deren Transaktion eine Sperre hält und dabei lange untätig ist; `transaction_timeout` gibt es erst ab PostgreSQL 17. */
+/**
+ * Für eine Verbindung, die eine Sperre hält oder auf sie wartet und dabei lange untätig ist, in der Transaktion oder
+ * zwischen zwei Versuchen; `transaction_timeout` gibt es erst ab PostgreSQL 17.
+ */
 export async function zeitgrenzenAbschalten(verbindung: pg.Client): Promise<void> {
   await verbindung.query(
-    `SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name IN ('idle_in_transaction_session_timeout', 'transaction_timeout')`,
+    `SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name IN ('idle_in_transaction_session_timeout', 'idle_session_timeout', 'transaction_timeout')`,
   );
 }
 
 /**
- * Führt `aufgabe` mit der Sperre aus: immer nur ein Lauf zugleich, auch über Prozesse hinweg. `client` kommt aus dem Pool,
- * `sperre` ist eine eigene Verbindung an ihm vorbei — ein Pool mit nur einer Verbindung wartete sonst auf sich selbst.
+ * Führt `aufgabe` mit der Sperre aus: immer nur ein Lauf zugleich, auch über Prozesse hinweg. `sperre` ist eine eigene
+ * Verbindung am Pool vorbei — ein Pool mit nur einer Verbindung wartete sonst auf sich selbst. `client` kommt erst aus dem
+ * Pool, wenn die Sperre da ist: während des Wartens bliebe er untätig, und der Server dürfte ihn beenden.
  */
 async function mitSperre<T>(pool: pg.Pool, aufgabe: (client: pg.PoolClient, sperre: pg.Client) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
+  // `password` ist in den Optionen des Pools nicht aufzählbar und ginge beim Kopieren verloren.
+  const sperre = new pg.Client({ ...pool.options, password: pool.options.password, keepAlive: true });
+  // Ein Abbruch zeigt sich an der nächsten Abfrage; ohne Zuhörer beendete er den Prozess.
+  const ohneFolgen = (): void => undefined;
+  sperre.on('error', ohneFolgen);
+  await sperre.connect();
   try {
-    await verzeichnisSicherstellen(client);
-    // `password` ist in den Optionen des Pools nicht aufzählbar und ginge beim Kopieren verloren.
-    const sperre = new pg.Client({ ...pool.options, password: pool.options.password, keepAlive: true });
-    // Ein Abbruch zeigt sich an der nächsten Abfrage (`migrationsSchritt`); ohne Zuhörer beendete er den Prozess.
-    sperre.on('error', () => undefined);
-    await sperre.connect();
+    await zeitgrenzenAbschalten(sperre);
+    await verzeichnisSicherstellen(sperre);
+    await sperre.query(`BEGIN ISOLATION LEVEL READ COMMITTED; LOCK TABLE ${SPERRE_TABELLE} IN EXCLUSIVE MODE`);
+    const client = await pool.connect();
+    // Der Pool nimmt seinen Zuhörer beim Ausleihen weg.
+    client.on('error', ohneFolgen);
     try {
-      await zeitgrenzenAbschalten(sperre);
-      await sperre.query(`BEGIN ISOLATION LEVEL READ COMMITTED; LOCK TABLE ${SPERRE_TABELLE} IN EXCLUSIVE MODE`);
       return await aufgabe(client, sperre);
     } finally {
-      // Das Ende der Verbindung beendet die Transaktion und gibt die Sperre frei.
-      await sperre.end().catch(() => undefined);
+      client.off('error', ohneFolgen);
+      client.release();
     }
   } finally {
-    client.release();
+    // Das Ende der Verbindung beendet die Transaktion und gibt die Sperre frei.
+    await sperre.end().catch(() => undefined);
   }
 }
 
@@ -276,7 +290,9 @@ async function migrationsSchritt(db: pg.ClientBase, sperre: pg.Client, id: strin
       await db.query('BEGIN');
     }
     await schritt();
-    await sperre.query('SELECT 1').catch(() => {
+    await sperre.query(PING).catch(() => {
+      // Eine abgeschnittene Verbindung antwortet nie: beenden, sonst wartete auch ein `ROLLBACK` auf ihr.
+      void sperre.end().catch(() => undefined);
       throw new Error('Die Sperre ist verloren: die zweite Verbindung zur Datenbank ist weg.');
     });
     await db.query('COMMIT');
@@ -341,7 +357,10 @@ export async function migrationZuruecknehmen(
 ): Promise<string | undefined> {
   const migrationen = await migrationenLaden(optionen.ordner);
   // Ohne Schema gibt es nichts zurückzunehmen, und die Sperre soll dann auch keines anlegen.
-  if ((await angewendeteLesen(pool)) === undefined) {
+  const pruefer = await pool.connect();
+  // Danach beenden statt zurücklegen: ruhend im Pool überstände er das Warten auf die Sperre vielleicht nicht.
+  const ohneSchema = await angewendeteLesen(pruefer).then((angewendet) => angewendet === undefined).finally(() => pruefer.release(true));
+  if (ohneSchema) {
     return undefined;
   }
   return mitSperre(pool, async (client, sperre) => {

@@ -26,6 +26,9 @@ sondern als gelöscht markiert** — auch wenn ein Konto entfernt wird.
 - **Ausgenommen** (Stefan, 30.09.2026) sind außerdem die Tageswerte des KI-Verbrauchs (`cockpit.verbrauch_tag`,
   COPI-98): abgeleitete Summen, die bei jeder Meldung je Tag verworfen und neu geschrieben werden. Der Nachweis ist
   das Protokoll `cockpit.verbrauch`, und dort wird nie gelöscht.
+- **Ausgenommen** (COPI-261) ist die Sperrtabelle der Migrationen (`cockpit.migration_sperre`): Sie hat keinen Trigger,
+  weil es `cockpit.nie_loeschen()` erst ab Migration `0025` gibt, die Tabelle aber vor der ersten Migration entsteht. Sie
+  ist immer leer, und außer dem Eigentümer hat keine Rolle ein Recht an ihr.
 - **Tests** räumen trotzdem ab: die Sperre lässt `DELETE` nur zu, wenn `cockpit.testdaten_loeschen = 'ja'` gesetzt ist
   **und** der Name der Datenbank auf `_test` endet (`test/global-setup.ts` setzt es für die Testdatenbank). Nachweise,
   dass die Sperre greift, laufen über `wieImBetrieb` (`test/hilfen.ts`).
