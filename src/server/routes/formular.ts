@@ -7,7 +7,7 @@
  * einmaliges Token verbraucht wird. Gemeinsam statt je Route kopiert, damit
  * die Passwortregel an genau einer Stelle steht.
  */
-import { MINDEST_PASSWORTLAENGE } from '../../auth/konfiguration.js';
+import { HOECHST_PASSWORTLAENGE, MINDEST_PASSWORTLAENGE } from '../../auth/konfiguration.js';
 
 export const NAME_MINDESTLAENGE = 2;
 export const NAME_HOECHSTLAENGE = 100;
@@ -38,6 +38,9 @@ export function passwortFehler(
 ): string | undefined {
   if (passwort.length < MINDEST_PASSWORTLAENGE) {
     return `Das Passwort muss mindestens ${String(MINDEST_PASSWORTLAENGE)} Zeichen lang sein.`;
+  }
+  if (passwort.length > HOECHST_PASSWORTLAENGE) {
+    return `Das Passwort darf höchstens ${String(HOECHST_PASSWORTLAENGE)} Zeichen lang sein.`;
   }
   if (passwort !== wiederholung) {
     return 'Die beiden Passwörter stimmen nicht überein.';

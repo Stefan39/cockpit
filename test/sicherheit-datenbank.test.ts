@@ -12,7 +12,7 @@ import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequest
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
+import { erzeugeAuth, HOECHST_PASSWORTLAENGE, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { FAKTOR_BESTAETIGT_COOKIE } from '../src/auth/faktor-bestaetigung.js';
 import type { Mailversand } from '../src/mail/versand.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
@@ -418,17 +418,32 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
       expect((await holen(cookie, '/sicherheit')).body).toContain('Passwort geändert');
     });
 
+    // Better Auth lehnt bei der Anmeldung ab, was über seiner Höchstlänge liegt (Standard 128), und zwar vor dem Vergleich:
+    // Alles, was das Formular annimmt, muss sich danach auch anmelden lassen (COPI-275).
+    it('nimmt ein Passwort in Höchstlänge an, und damit lässt es sich anmelden', async () => {
+      const { konto, adresse, imac, ersatzcodes } = await imacKonto();
+      const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '', '/sicherheit/passwort');
+      const lang = 'x'.repeat(HOECHST_PASSWORTLAENGE);
+
+      expect((await passwortSenden(cookie, lang)).statusCode).toBe(303);
+
+      expect(await anmelden(adresse, imac, lang)).toBeDefined();
+    });
+
     it('weist ungültige Eingaben ab und lässt das Passwort, wie es ist', async () => {
       const { konto, adresse, imac, ersatzcodes } = await imacKonto();
       const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '', '/sicherheit/passwort');
 
       const zuKurz = await passwortSenden(cookie, 'kurz');
       const ungleich = await passwortSenden(cookie, NEU, `${NEU}x`);
+      const zuLang = await passwortSenden(cookie, 'x'.repeat(HOECHST_PASSWORTLAENGE + 1));
 
       expect(zuKurz.statusCode).toBe(400);
       expect(zuKurz.body).toContain('mindestens 12 Zeichen');
       expect(ungleich.statusCode).toBe(400);
       expect(ungleich.body).toContain('stimmen nicht überein');
+      expect(zuLang.statusCode).toBe(400);
+      expect(zuLang.body).toContain(`höchstens ${String(HOECHST_PASSWORTLAENGE)} Zeichen`);
       expect(await anmelden(adresse, imac, PASSWORT)).toBeDefined();
       expect(mails).toEqual([]);
     });
