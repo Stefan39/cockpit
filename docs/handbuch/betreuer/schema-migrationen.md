@@ -81,8 +81,7 @@ zweiten Dienst je Kunde („ein Prozess, ein Container").
   automatisch und nie über die Oberfläche. Ohne `--bestaetigt` läuft der Befehl nicht (Exit 2), damit
   ihn kein Tippfehler auslöst.
 - **Womit, in dieser Reihenfolge:** (1) Cockpit anhalten (`docker compose stop cockpit`), (2) eine
-  Sicherung des Schemas ziehen, solange es die automatische Sicherung noch nicht gibt (E7):
-  `pg_dump --schema=cockpit …`, (3) `docker compose run --rm cockpit node dist/cli/index.js migrieren
+  [Sicherung der Datenbank](sicherung.md#sichern) ziehen, solange es die automatische Sicherung noch nicht gibt (E7), (3) `docker compose run --rm cockpit node dist/cli/index.js migrieren
   --zurueck --bestaetigt`, so oft wie nötig, (4) das **ältere** Image eintragen und starten. Ein Image, das
   weniger Migrationen kennt, startet auf der zurückgenommenen Datenbank; eines, das mehr kennt, verweigert
   den Start mit der Meldung oben.

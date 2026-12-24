@@ -216,7 +216,7 @@ Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
 
 1. Der Betreuer stellt den Antrag im Cockpit (Verwaltung → Updates, „Update beantragen“, mit dem neuen Ziel-Digest).
 2. Stefan gibt außerhalb des Cockpits frei.
-3. Am Server: den neuen Digest an **allen** Stellen eintragen (beide `image:`-Zeilen und `COCKPIT_IMAGE_DIGEST`), dann
+3. Am Server: die Datenbank [sichern](handbuch/betreuer/sicherung.md#sichern), den neuen Digest an **allen** Stellen eintragen (beide `image:`-Zeilen und `COCKPIT_IMAGE_DIGEST`), dann
 
    **Mit Installer zuerst** `docker compose stop cockpit-installer`: Er vergleicht den Stand nur zwischen zwei Schritten,
    eine laufende Installation unterbricht das nicht und träfe auf die neue Datenbank.
@@ -235,6 +235,10 @@ Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
    ```
 
    Bleibt er auf dem alten Stand, hält er an und schreibt `Installer angehalten` ins Log.
+
+   **In Coolify** gibt es diese Befehle nicht: den Installer auf dem Server mit `docker stop <installer-container>` anhalten, den
+   Digest in der Compose-Datei des Service an allen Stellen ändern und neu ausrollen („Redeploy“). `cockpit-migrieren` läuft dabei
+   von selbst vor den beiden anderen Diensten.
 
 4. Die Versions-Wache des Admin-Agenten einmal anstoßen (`version-cockpit`, siehe
    [Agenten-API](agenten-api.md#die-versions-wache)). Ohne diesen Schritt zeigt „Verfügbar" bis zum nächsten

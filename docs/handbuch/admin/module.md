@@ -33,7 +33,7 @@ So fügen Sie ein Modul hinzu:
 2. Warten. Die Seite lädt sich selbst neu und zeigt dann Name, Version, Herausgeber, Lizenz, Commit, Quelle, die Rechte
    (bei einem Update sind neue markiert), Einstellungen, Agenten, Views und die Migrationen im Paket. Name, Herausgeber und
    Lizenz sind Angaben des Pakets; das Cockpit prüft sie nicht.
-3. Eine **Sicherung** der Datenbank anlegen.
+3. Eine **Sicherung** der Datenbank anlegen. Das macht Ihr Betreuer am Server ([Anleitung](../betreuer/sicherung.md)).
 4. **Installation beantragen.** Die Anmeldung darf dafür höchstens 15 Minuten alt sein. Steht der Freigabemodus für Module
    auf „Direkt installieren“, heißt der Knopf „Freigeben und installieren“ und der Installer beginnt sofort.
 

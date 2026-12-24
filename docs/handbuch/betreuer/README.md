@@ -42,5 +42,6 @@ Folgt mit Cockpit 2.0.
 
 ## Wiederherstellung
 
+- [Sicherung und Wiederherstellung der Datenbank](sicherung.md)
 - [Rückwärts: wann, von wem, womit](schema-migrationen.md#rückwärts-wann-von-wem-womit)
 - [Update zurückrollen](../../installation.md)

@@ -162,7 +162,7 @@ Was die Trennung **nicht** leistet:
 - Alle installierten Module teilen sich `cockpit_leser`. Eine bösartige View kann darüber lesen, was andere installierte Module
   in ihren Views zeigen; schreiben oder auf Tabellen zugreifen kann sie nicht.
 - Ein Paket kann Large Objects anlegen (`lo_create`). Sie liegen außerhalb jedes Schemas, gehören `<schema>_modul`, und der
-  Installer sieht sie nicht; sie belegen Platz und kommen mit in jede Sicherung. `SELECT oid, lomowner::regrole FROM
+  Installer sieht sie nicht; sie belegen Platz und kommen mit in jede [Sicherung](sicherung.md). `SELECT oid, lomowner::regrole FROM
   pg_largeobject_metadata` zeigt sie.
 - Trigger an Tabellen eines Moduls laufen mit den Rechten dessen, der schreibt, also des Agenten. Geben Sie `<schema>_agent`
   deshalb keine Rechte außerhalb des Modulschemas.

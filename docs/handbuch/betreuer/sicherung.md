@@ -1,0 +1,66 @@
+# Sicherung und Wiederherstellung der Datenbank
+
+[Zurück zum Handbuch für Betreuer](README.md)
+
+Diese Schritte gelten vor jedem Update, vor jeder Modul-Installation und vor dem Umstieg auf 2.0. `<postgres-dienst>`,
+`<datenbank>` und `postgres` (der Superuser) stehen für die Namen Ihrer Instanz. In Coolify ersetzen Sie
+`docker compose exec -T <postgres-dienst>` durch `docker exec -i <postgres-container>`, auf dem Server per SSH; den Namen zeigt
+`docker ps`.
+
+**Immer als Superuser, nie als `cockpit`.** Schema und Tabellen eines installierten Moduls gehören seiner Rolle `<schema>_modul`,
+und die Rolle `cockpit` darf sie nicht lesen. `pg_dump "$DATABASE_URL"` bricht deshalb mit `permission denied for schema …` ab
+und hinterlässt eine leere oder unvollständige Datei.
+
+## Sichern
+
+```bash
+docker compose exec -T <postgres-dienst> pg_dumpall -U postgres --roles-only > rollen.sql
+docker compose exec -T <postgres-dienst> pg_dump -U postgres --format=custom <datenbank> > cockpit.dump
+docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
+```
+
+- **`rollen.sql`** enthält die Rollen des ganzen Servers mit den Prüfwerten ihrer Passwörter. Rollen stehen in keinem Dump; ohne sie
+  lässt sich ein Dump mit installierten Modulen auf einem neuen Server nicht zurückspielen.
+- Die dritte Zeile ist die Probe: Sie listet den Inhalt des Dumps. Meldet eine der Zeilen einen Fehler, gibt es keine Sicherung.
+- Beide Dateien gehören zusammen, sind vertraulich und liegen außerhalb des Servers. Notieren Sie dazu den Digest des laufenden
+  Images. Die `.env` sichern Sie getrennt, denn ohne `BETTER_AUTH_SECRET` und `COCKPIT_SCHLUESSEL` sind Teile der Daten wertlos.
+- Der Installer darf dabei laufen. Steht gerade eine Installation auf „wird installiert“, warten Sie ihr Ende ab.
+
+## Zurückspielen
+
+Die Reihenfolge ist: anhalten, Rollen, Datenbank, Image. **Zurück geht die ganze Datenbank**, auch was andere Dienste seit der
+Sicherung darin geschrieben haben.
+
+1. Alles anhalten, was diese Datenbank benutzt, den Installer zuerst:
+
+   ```bash
+   docker compose stop cockpit-installer
+   docker compose stop cockpit <weitere dienste, etwa n8n>
+   ```
+
+2. **Nur auf einem neuen Server: die Rollen.** Die Meldung `role "postgres" already exists` ist dabei normal. Der Superuser hat
+   danach das Passwort des alten Servers.
+
+   ```bash
+   docker compose exec -T <postgres-dienst> psql -U postgres < rollen.sql
+   ```
+
+   Auf demselben Server sind die Rollen noch da.
+3. **Nur auf demselben Server: die bisherige Datenbank beiseitelegen.** Sie bleibt als Rückweg erhalten. Der Befehl scheitert, solange
+   noch jemand verbunden ist.
+
+   ```bash
+   docker compose exec -T <postgres-dienst> psql -U postgres -d template1 -c 'ALTER DATABASE "<datenbank>" RENAME TO "<datenbank>_vorher"'
+   ```
+
+4. **Die Datenbank**, als Superuser. `--create` legt sie unter ihrem alten Namen an und setzt die Rechte des Installers an der
+   Datenbank; ohne `--create` fehlen sie.
+
+   ```bash
+   docker compose exec -T <postgres-dienst> pg_restore -U postgres --create --exit-on-error -d template1 < cockpit.dump
+   ```
+
+5. Das Image eintragen, das zur Sicherung gehört (an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
+   Dienste und zuletzt `cockpit-installer`.
+6. Prüfen: anmelden, ein installiertes Modul öffnen, im Log des Installers `Installer arbeitet` suchen. Erst wenn alles stimmt,
+   entfernen Sie `<datenbank>_vorher`.

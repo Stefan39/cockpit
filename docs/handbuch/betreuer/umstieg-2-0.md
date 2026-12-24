@@ -15,7 +15,7 @@ Eine Instanz vor 2.0 behält ihre Daten und ihre Module. Neu sind die Navigation
 
 ## Ablauf
 
-1. **Dump.** Vor allem anderen die Datenbank sichern, zum Beispiel `pg_dump --format=custom --file=cockpit-vor-2-0.dump "$DATABASE_URL"`, und den Dump außerhalb des Servers ablegen. Das ist der Rückweg (Schritt 6). Das alte Image und seinen Digest notieren.
+1. **Dump.** Vor allem anderen Datenbank und Rollen als Superuser sichern, wie unter [Sicherung und Wiederherstellung](sicherung.md#sichern) beschrieben (nicht mit der `DATABASE_URL` des Cockpits), und beide Dateien außerhalb des Servers ablegen. Das ist der Rückweg (Schritt 6). Das alte Image und seinen Digest notieren.
 2. **Umgebung setzen** (in der `.env` der Instanz, siehe [Voraussetzungen und Umgebungsvariablen](konfiguration.md)):
    - `COCKPIT_BETREIBER_INSTANZ=ja` **nur auf der Instanz des Betreibers**. Ohne die Variable verliert der Betreuer dort „Betrieb und Daten“. Auf Kundeninstanzen bleibt sie weg.
    - `COCKPIT_SCHLUESSEL` (32 Byte, base64, `openssl rand -base64 32`) ist optional. Ohne ihn lassen sich Slack und Telegram nicht als Kanal anlegen; Mail-Kanäle gehen trotzdem.
@@ -48,4 +48,4 @@ Eine Instanz vor 2.0 behält ihre Daten und ihre Module. Neu sind die Navigation
    - Die Seitennavigation zeigt „Module“ und „Weitere Module“ wie im Probelauf; angeheftete Module stehen oben.
    - Die Übersicht jeder Rolle (Betreuer, Betriebs-Admin, Mitarbeiter, am einfachsten als Betriebs-Admin mit „Ansicht als Rolle“) zeigt das Rollen-Dashboard. Der Betreuer sieht kein Fachmodul ohne Freigabe.
    - Ein erneuter Aufruf von `umstellen-2-0` (Probelauf) listet keine neuen Gruppen, Zuordnungen und Dashboards mehr.
-6. **Rückweg.** Eine Rückwärts-Funktion im Code gibt es für den Umstieg nicht. Wer zurück will, stoppt das Cockpit, spielt den **Dump aus Schritt 1** in die Datenbank zurück und startet das **alte Image** (Digest aus Schritt 1). Das alte Image kennt die neuen Tabellen nicht; ein Dump aus der Zeit nach dem Umstieg passt deshalb nicht zum alten Image.
+6. **Rückweg.** Eine Rückwärts-Funktion im Code gibt es für den Umstieg nicht. Wer zurück will, stoppt das Cockpit, spielt den **Dump aus Schritt 1** zurück ([Zurückspielen](sicherung.md#zurückspielen)) und startet das **alte Image** (Digest aus Schritt 1). Das alte Image kennt die neuen Tabellen nicht; ein Dump aus der Zeit nach dem Umstieg passt deshalb nicht zum alten Image.
