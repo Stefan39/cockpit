@@ -24,9 +24,16 @@ async function melden(umgebung: MeldeUmgebung, fund: Ungemeldet): Promise<number
 
 export async function modulUpdatesMelden(umgebung: MeldeUmgebung): Promise<void> {
   for (const fund of await ungemeldeteLesen(umgebung.pool)) {
-    const id = await melden(umgebung, fund);
-    if (id !== undefined) {
-      zustellungStarten(umgebung, id);
+    // Je Modul für sich: eine gescheiterte Meldung hält die übrigen nicht auf und kommt im nächsten Takt wieder.
+    try {
+      const id = await melden(umgebung, fund);
+      if (id !== undefined) {
+        zustellungStarten(umgebung, id);
+      }
+    } catch (fehler) {
+      // Ohne die Meldung: sie könnte Daten enthalten.
+      const angaben = { modul: fund.kennung, grund: fehler instanceof Error ? fehler.name : 'unbekannt' };
+      umgebung.log.error(angaben, 'Modul-Update: Meldung fehlgeschlagen');
     }
   }
 }

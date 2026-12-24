@@ -222,6 +222,15 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
       expect(veraltet, 'Diese Einträge in ROUTEN gibt es nicht mehr').toEqual([]);
     });
 
+    it('registriert jede Methode mit Muster genau so oft, wie die Tabelle sie nennt: zwei Routen, die sich nur in der Bedingung unterscheiden, fallen auf', () => {
+      const doppelt = gesammelt
+        .filter((route) => route.methode !== 'HEAD')
+        .map((route) => `${route.methode} ${route.muster}`)
+        .filter((schluessel, stelle, alle) => alle.indexOf(schluessel) !== stelle);
+
+      expect(doppelt).toEqual([]);
+    });
+
     it('registriert HEAD nur als Ergänzung eines GET: keine Route, die nur HEAD kennt', () => {
       const heads = gesammelt.filter((route) => route.methode === 'HEAD').map((route) => route.muster);
       const gets = new Set(gesammelt.filter((route) => route.methode === 'GET').map((route) => route.muster));

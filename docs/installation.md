@@ -260,6 +260,12 @@ dagegen arbeitet nicht auf einer Datenbank, die neuer ist als sein Image: Bis zu
 schreibt das ins Log. Den Weg
 zurück muss man nicht suchen: Der vorherige Digest steht im Antrag.
 
+**Ausnahme: Module mit `domains_aus`** (ab 2.10). Ist ein solches Modul aktiv, führt der Weg auf 2.9.0 nicht über das
+ältere Image allein: 2.9.0 kennt das Feld nicht und antwortet auf den meisten Modulseiten mit einem Fehler, sein Installer
+ruht (die Datenbank ist neuer), und 2.10 installiert keine ältere Paketversion. Zurück geht es dann nur mit der
+Datenbanksicherung von vor dem Modul-Update, sonst nach vorn mit einer Korrektur. Legen Sie deshalb unmittelbar vor dem
+ersten solchen Modul-Update eine [Sicherung](handbuch/betreuer/sicherung.md) an.
+
 Erst wenn das nicht reicht, wird die Datenbank zurückgenommen — sie **löscht dabei Daten**. Vorgehen und
 Warnungen stehen im Handbuch unter „Rückwärts: wann, von wem, womit“.
 

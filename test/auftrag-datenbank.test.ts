@@ -391,6 +391,16 @@ describe.skipIf(!datenbankUrl)('Aufträge zwischen Modulen (echte Datenbank)', (
       expect(felder(html, BEAUFTRAGEN)).toBeUndefined();
     });
 
+    it('zeigt ohne das Recht des Auftrags weder Karte noch Grund', async () => {
+      const daten = { ...wissenManifest({ domains: undefined, domains_aus: 'ticketsystem', recht: 'ideen_entscheiden' }), einstellungen: [{ kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text' }], rechte: [{ kennung: 'ideen_entscheiden', name: 'Ideen entscheiden', beschreibung: 'Darf über Ideen entscheiden' }] };
+      await einspielen(pool, JSON.parse(JSON.stringify(daten)) as Record<string, unknown>);
+
+      const html = await seite();
+
+      expect(html).not.toContain('id="auftrag-ticket"');
+      expect(html).not.toContain(OHNE_DOMAINS);
+    });
+
     it('weist ein vorher geholtes Formular mit eigenem Hinweis ab und speichert nichts', async () => {
       await eintragen('tickets.example.org');
       const formular = await formularVon(BEAUFTRAGEN);

@@ -194,7 +194,7 @@ zuletzt erfolgreich geprüft wurde, die Quelle und, wenn die letzte Prüfung sch
 ist GitHub nicht erreichbar, bleibt die zuletzt gefundene Version stehen. Vorabversionen werden nur vorgeschlagen, wenn
 schon eine installiert ist.
 
-- **Jetzt prüfen** merkt die Suche für alle Module vor, je Modul höchstens einmal in der Minute.
+- **Jetzt prüfen** merkt die Suche für alle Module vor, je Modul höchstens einmal in der Minute; das steht im Protokoll.
 - **Update prüfen** lässt den Installer das Paket der gefundenen Version prüfen und führt auf die Prüfseite
   ([Module hinzufügen](module.md#module-hinzufügen-copi-261)). Erst dort beantragen Sie die Installation.
 - Eine **neue Hauptversion** und eine **fremde Quelle** (alles außerhalb von `github.com/Stefan39/`) stehen an der Karte.

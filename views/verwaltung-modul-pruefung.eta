@@ -2,7 +2,7 @@
 <%/*
   Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
   `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
-  `neuPruefen`), `unveraendert`, `umstellbar`,
+  `neuPruefen`), `unveraendert`, `kaputt` (Kennung, wenn das installierte Modul eine kaputte Zeile hat), `umstellbar`,
   `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
   Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
 */%>
@@ -59,6 +59,10 @@
   </form>
   <% } %>
 </section>
+<% } %>
+<% if (it.kaputt) { %>
+<%~ include('partials/modul-ungueltig', { kennungen: [it.kaputt] }) %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Das installierte Modul lässt sich nicht mit diesem Paket vergleichen: Neue Rechte sind nicht markiert.' }) %>
 <% } %>
 <section class="bereich" aria-labelledby="paket-titel">
   <h2 id="paket-titel" class="bereich-name"><%= it.paket.name %></h2>

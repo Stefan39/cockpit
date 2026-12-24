@@ -148,6 +148,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     return {
       ...agentenPruefliste(manifest, { zugaenge: await gebundeneZugaenge(pool, kennung), vorhanden, schema: modul.installiert ? modul.viewSchema : undefined, jetzt: jetzt() }),
       erzeugen: agentTokenErlaubt(zugang, modul),
+      ausPaket: modul.installiert,
     };
   }
 

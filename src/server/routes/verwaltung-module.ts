@@ -31,7 +31,7 @@ import { einstellungenLesen } from '../../module/einstellungen-speicher.js';
 import { modulEinstellungenAnsicht } from '../../module/einstellungen.js';
 import { INSTALLATION_STATUS_TEXT, paketAnsicht, type PruefungSchritte } from '../../module/installation-ansicht.js';
 import { istSemver, type ModulManifest } from '../../module/manifest/schema.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import { aktiveModuleNachsichtig, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { paketAngebot } from '../../status/modul-updates.js';
 import { antragModus, freigabeModusLesen, istAntragModus, type AntragModus } from '../../status/freigabe-modus.js';
@@ -42,6 +42,7 @@ import { text } from './formular.js';
 import { fehlendeNamen } from './modul-einrichten-ansicht.js';
 import { nichtGefunden } from './neutral.js';
 import { UPDATES_MODULE_PFAD } from './updates-leiste.js';
+import { moduleLesen } from './updates-reiter.js';
 
 export const MODULE_VERWALTUNG_PFAD = '/verwaltung/system/module';
 const HINZUFUEGEN_PFAD = `${MODULE_VERWALTUNG_PFAD}/hinzufuegen`;
@@ -127,8 +128,10 @@ interface Lage {
   readonly installer: InstallerZustand;
   readonly antrag: Installation | undefined;
   readonly manifest: ModulManifest | undefined;
-  /** Die aktive Version dieses Moduls. */
+  /** Die aktive Version dieses Moduls; fehlt auch, wenn ihr Block ungültig ist. */
   readonly modul: AktivesModul | undefined;
+  /** Die Kennungen aller aktiven Module mit kaputter Zeile. */
+  readonly ungueltig: readonly string[];
 }
 
 interface Zusatz {
@@ -182,8 +185,8 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       return undefined;
     }
     const manifest = pruefung.manifest as ModulManifest | undefined;
-    const [installer, antrag, module] = await Promise.all([installerZustand(pool, jetzt()), installationZurPruefung(pool, pruefung.id), aktiveModule(pool)]);
-    return { pruefung, installer, antrag, manifest, modul: module.find((modul) => modul.kennung === manifest?.kennung) };
+    const [installer, antrag, { module, ungueltig }] = await Promise.all([installerZustand(pool, jetzt()), installationZurPruefung(pool, pruefung.id), aktiveModuleNachsichtig(pool)]);
+    return { pruefung, installer, antrag, manifest, ungueltig, modul: module.find((modul) => modul.kennung === manifest?.kennung) };
   }
 
   /** `undefined`: bestätigen geht. Die Rechte zuerst, dann der Stand. */
@@ -244,7 +247,10 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
   }
 
   async function pruefSeite(reply: FastifyReply, zugang: Zugang, lage: Lage, zusatz: Zusatz = {}): Promise<FastifyReply> {
-    const { pruefung, installer, antrag, manifest, modul } = lage;
+    const { pruefung, installer, antrag, manifest, modul, ungueltig } = lage;
+    if (ungueltig.length > 0) {
+      reply.log.warn({ module: ungueltig }, 'Ungültiges Modul-Manifest');
+    }
     const gesperrt = antrag === undefined && pruefung.status === 'geprueft' ? await sperre(zugang, lage) : undefined;
     const bestaetigen = antrag === undefined && pruefung.status === 'geprueft' && gesperrt === undefined;
     // Nach der Installation ist die aktive Version die geprüfte: dann gibt es nichts zu vergleichen.
@@ -264,6 +270,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
         installerText: INSTALLER_TEXT[installer],
         paket: manifest === undefined ? undefined : paketAnsicht(manifest, schritte, bisher),
         unveraendert,
+        kaputt: ungueltig.find((kennung) => kennung === manifest?.kennung),
         umstellbar: darfModusUmstellen(zugang),
         antrag: antragAnsicht(zugang, lage),
         sperre: gesperrt,
@@ -304,14 +311,17 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
 
   app.get<{ Querystring: { antrag?: unknown } }>(MODULE_VERWALTUNG_PFAD, { preHandler: nurMitRecht }, async (request, reply) => {
     const zugang = await zugangLesen(request);
-    const [installer, module, herkunft, antraege] = await Promise.all([installerZustand(pool, jetzt()), aktiveModule(pool), herkunftJeModul(pool), installationenLesen(pool)]);
+    const [installer, { module, ungueltig }, herkunft, antraege] = await Promise.all([installerZustand(pool, jetzt()), moduleLesen(reply, pool), herkunftJeModul(pool), installationenLesen(pool)]);
+    // Ein kaputtes Modul steht einmal da, als solches.
+    const heil = module.filter((modul) => !ungueltig.includes(modul.kennung));
     return senden(reply, zugang, 'verwaltung-system-module.eta', {
       titel: 'Module',
       installer,
       installerText: INSTALLER_TEXT[installer],
       hinweis: request.query.antrag === 'zurueckgezogen' ? 'Antrag zurückgezogen.' : undefined,
       fehler: request.query.antrag === 'nicht-zurueckgezogen' ? FEHLER.nichtZurueck : undefined,
-      module: await Promise.all(module.map(async (modul) => ({ ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)), ...(await einrichtenAnsicht(pool, modul)) }))),
+      ungueltig,
+      module: await Promise.all(heil.map(async (modul) => ({ ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)), ...(await einrichtenAnsicht(pool, modul)) }))),
       antraege: antraege
         .filter((antrag) => istOffen(antrag) || antrag.status === 'fehlgeschlagen')
         .map((antrag) => ({ ...antrag, stand: INSTALLATION_STATUS_TEXT[antrag.status] })),
@@ -389,7 +399,11 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     if ((await installerZustand(pool, jetzt())) !== 'verbunden') {
       return reply.redirect(`${UPDATES_MODULE_PFAD}?suche=ohne-installer`, 303);
     }
-    const vorgemerkt = await suchenAnfordern(pool);
+    const zugang = await zugangLesen(request);
+    if (zugang.benutzerId === undefined) {
+      return hinweisSeite(reply, zugang, 403, FEHLER.recht);
+    }
+    const vorgemerkt = await suchenAnfordern(pool, zugang.benutzerId);
     request.log.info({ vorgemerkt }, 'Suche nach neuen Modul-Versionen angefordert');
     return reply.redirect(`${UPDATES_MODULE_PFAD}?suche=${vorgemerkt > 0 ? 'angefordert' : 'nichts'}`, 303);
   });

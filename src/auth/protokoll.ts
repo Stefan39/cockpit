@@ -137,7 +137,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   // Update-Antrag (COPI-40) und seine Übergänge (COPI-41): die Nummer des Antrags. Digests und Ziel-Version stehen
   // unveränderlich in dessen Zeile.
   'eingriff_id',
-  // E-Mail-Zweitkanal (COPI-60): wie viele dringende Nachrichten eine Mail meldet — nie welche, nie ihr Inhalt.
+  // E-Mail-Zweitkanal (COPI-60): wie viele dringende Nachrichten eine Mail meldet — nie welche, nie ihr Inhalt. Bei
+  // „Jetzt prüfen" (COPI-261): wie viele Module vorgemerkt wurden.
   'anzahl',
   // Übernahme-Sperre (COPI-85): die Nummer der Sperre. Modul und Vorgang stehen unveränderlich in deren Zeile — die
   // `id` eines Vorgangs ist Text aus einer Fach-View und passt nicht sicher als Kennung ins Protokoll.

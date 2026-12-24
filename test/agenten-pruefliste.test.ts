@@ -199,6 +199,8 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect(statusCode).toBe(200);
       expect(body).not.toContain('agent-zugang');
       expect(body).not.toContain('schreibt in die Datenbank');
+      expect(body).toContain('Vorlagen gibt es nur bei Modulen aus einem Paket.');
+      expect(body).not.toContain(NACHGELIEFERT);
     });
 
     it('zeigt den Stand der Verbindung aus der letzten Nutzung', async () => {

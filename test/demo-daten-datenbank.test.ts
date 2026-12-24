@@ -63,6 +63,9 @@ async function seedAufraeumen(pool: pg.Pool): Promise<void> {
     await client.query('BEGIN');
     await client.query('SET LOCAL session_replication_role = replica');
     await demoModulPaketeAbraeumen(client);
+    // Auch alle Befunde und Wachen (nicht nur `demo-%`): andere Dateien desselben Workers sähen sie als eigene.
+    await client.query('DELETE FROM cockpit.befund');
+    await client.query('DELETE FROM cockpit.wache');
     await client.query('COMMIT');
   } finally {
     client.release();

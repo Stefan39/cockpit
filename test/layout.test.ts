@@ -859,6 +859,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     installer: 'verbunden',
     installerText: 'Der Installer ist verbunden.',
     hinweis: 'Antrag zurückgezogen.',
+    ungueltig: ['kaputt'],
     module: [{ name: 'Lagerliste', version: '1.0.0', herkunft: 'https://github.com/beispiel/modul', art: 'fremde Quelle', href: '/module/lager' }],
     antraege: [{ name: 'Lagerliste', version: '1.1.0', quelle: 'https://github.com/beispiel/modul', stand: 'fehlgeschlagen', grund: 'kaputt', pruefungId: 3 }],
   },

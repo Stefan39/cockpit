@@ -8,7 +8,7 @@ Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früher
 
 | Seite | Adresse | Recht |
 | --- | --- | --- |
-| Übersicht | `/verwaltung` | mindestens eines von `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben` |
+| Übersicht | `/verwaltung` | mindestens eines von `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben`, `betriebs_admins_betreuen`, `rollen_verwalten`, `module_installieren`, `technik_sehen` |
 | Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | `erscheinungsbild_aendern` |
 | Updates, Reiter System | `/verwaltung/system/updates` | `erscheinungsbild_aendern` oder `update_beantragen`; die Betreuersicht mit Digests und Antrag braucht `technik_sehen` und `update_beantragen` |
 | Updates, Reiter Module | `/verwaltung/system/updates/module` | `module_installieren` oder `technik_sehen` |

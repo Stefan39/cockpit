@@ -2,6 +2,9 @@
  * Die Suche nach neuen Versionen (COPI-261): welche Tags zählen (`src/installer/versionen.ts`) und wie sie von GitHub kommen
  * (`tagsHolen`), ohne Netz.
  */
+import { once } from 'node:events';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { PaketFehler, tagsHolen } from '../src/installer/github.js';
 import { neuesteVersion } from '../src/installer/versionen.js';
@@ -46,6 +49,22 @@ describe('tagsHolen', () => {
     expect(fehler).toBeInstanceOf(PaketFehler);
     return fehler as PaketFehler;
   };
+
+  it('bricht eine tröpfelnde Antwort an der Zeitgrenze ab', async () => {
+    const server = http.createServer((_anfrage, antwort) => {
+      antwort.writeHead(200, { 'content-type': 'application/json' });
+      antwort.write('[');
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const lokal = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`;
+
+    const lauf = tagsHolen(QUELLE, (_url, init) => fetch(lokal, init), 50);
+
+    await expect(lauf).rejects.toThrow();
+    server.closeAllConnections();
+    server.close();
+  }, 5_000);
 
   it('fragt genau eine Adresse, ohne Token und ohne Angaben zur Instanz, mit Zeitgrenze', async () => {
     const anfragen: { url: string; init: RequestInit | undefined }[] = [];

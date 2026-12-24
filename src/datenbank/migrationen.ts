@@ -358,6 +358,8 @@ export async function migrationZuruecknehmen(
   const migrationen = await migrationenLaden(optionen.ordner);
   // Ohne Schema gibt es nichts zurückzunehmen, und die Sperre soll dann auch keines anlegen.
   const pruefer = await pool.connect();
+  // Ein Abbruch zeigt sich an der Abfrage; ohne Zuhörer beendete er den Prozess.
+  pruefer.on('error', () => undefined);
   // Danach beenden statt zurücklegen: ruhend im Pool überstände er das Warten auf die Sperre vielleicht nicht.
   const ohneSchema = await angewendeteLesen(pruefer).then((angewendet) => angewendet === undefined).finally(() => pruefer.release(true));
   if (ohneSchema) {

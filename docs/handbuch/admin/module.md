@@ -64,6 +64,10 @@ lesen, was andere installierte Module anzeigen.
 
 Ein Modul, das eingespielt wurde, ohne Quelle im Manifest, lässt sich nicht durch ein Paket ersetzen.
 
+**Kaputtes Modul.** Passt die gespeicherte Beschreibung eines Moduls nicht zum Cockpit, steht es unter „Installierte Module“ mit
+„Das Manifest dieses Moduls ist ungültig.“ Ersetzen lässt es sich weiter: Paket prüfen und installieren. Die Prüfseite kann dann
+nicht mit dem installierten Stand vergleichen und markiert keine Rechte als neu.
+
 ### Module einrichten (COPI-261)
 
 Unter **Verwaltung → Module** führt **Einrichten** zu den Einstellungen eines Moduls und zu seinen
@@ -104,7 +108,8 @@ je Agent, was zu tun ist (ab Cockpit 2.10):
 
 1. **Vorlage herunterladen** und beim Agenten einspielen. **Bei n8n:** Der Import trägt oft vorhandene, falsche Zugänge ein, auch
    ohne Warnzeichen. Prüfen Sie vor dem ersten Lauf an jedem Knoten den Zugang. Steht statt des Downloads „Diese Vorlage liegt
-   nach dem nächsten Update des Moduls hier.“, wurde das Modul vor Cockpit 2.10 installiert.
+   nach dem nächsten Update des Moduls hier.“, wurde das Modul vor Cockpit 2.10 installiert. „Vorlagen gibt es nur bei Modulen aus
+   einem Paket.“ steht bei einem von Hand eingespielten Modul.
 2. **Token erzeugen.** Das Cockpit zeigt es **genau einmal**; tragen Sie es gleich beim Agenten ein. Haben Sie es verloren,
    widerrufen Sie es und erzeugen Sie ein neues. Es gilt nur für dieses Modul.
 3. **Datenbank:** Schreibt der Agent in die Datenbank, nennt die Seite seine Rolle und den Befehl, mit dem Ihr Betreuer auf dem

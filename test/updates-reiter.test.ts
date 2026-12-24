@@ -14,7 +14,7 @@ import { navigationFuerZugang } from '../src/server/navigation.js';
 import { inventarErsetzen } from '../src/status/agenten-speicher.js';
 import { freigabeModusSetzen } from '../src/status/freigabe-modus.js';
 import { updateInstallierbarLesen } from '../src/status/update-hinweis.js';
-import { FORMULAR_KOPF, formular } from './hilfen.js';
+import { FORMULAR_KOPF, formular, protokollMarke, protokollSeit } from './hilfen.js';
 import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert, pruefungGeprueft } from './modul-installation-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -278,7 +278,6 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
 
     beforeEach(async () => {
       await app.close();
-      protokoll = '';
       const logStrom = new Writable({ write: (teil: Buffer, _kodierung, fertig) => ((protokoll += teil.toString()), fertig()) });
       app = buildApp({ nodeEnv: 'test' }, { pool, sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }), zugangLesen: zugang, logStrom });
       await app.ready();
@@ -308,6 +307,15 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
         expect(protokoll.match(/Ungültiges Modul-Manifest/g), adresse).toHaveLength(1);
         expect(protokoll).not.toContain(FREMD);
       }
+    });
+
+    it('nennt ein kaputtes Modul ohne Paket nur einmal', async () => {
+      await kaputt({ [FREMD]: 1 }, null);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite.match(new RegExp(SATZ, 'g'))).toHaveLength(1);
+      expect(seite.match(new RegExp(`class="bereich-name">[^<]*${KAPUTT}<`, 'g'))).toHaveLength(1);
     });
 
     it('bietet ihr Paket-Update weiter an, wenn Version und Quelle lesbar sind', async () => {
@@ -390,9 +398,14 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
       await paket();
       await stand();
 
+      const marke = await protokollMarke(pool);
+
       const erste = await post(SUCHEN);
       const zeitpunkt = await angefordert();
       const zweite = await post(SUCHEN);
+
+      // Nur der Klick, der etwas vormerkt, steht im Protokoll.
+      expect(await protokollSeit(pool, marke)).toEqual([{ art: 'modul_pruefung_angefordert', akteur: KONTO, ziel: null, einzelheiten: { anzahl: 1 } }]);
 
       expect(erste.headers.location).toBe(`${MODULE}?suche=angefordert`);
       expect(await faelligesModulLesen(pool)).toMatchObject({ kennung: KENNUNG });

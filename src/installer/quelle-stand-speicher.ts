@@ -6,7 +6,9 @@
  * Ein Versuch gilt als gelungen, wenn `geprueft_am` nicht älter ist als `versucht_am`; `versucht_am` steht schon vor der Anfrage, ein
  * Abbruch mitten darin zählt also als Fehlschlag.
  */
-import type { Abfrager } from '../auth/protokoll.js';
+import type pg from 'pg';
+import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
+import { inTransaktion } from '../datenbank/transaktion.js';
 import { nochNeuer } from './versionen.js';
 
 /** So lange gilt eine gelungene Prüfung (H1). */
@@ -136,14 +138,22 @@ export async function paketStaendeLesen(db: Abfrager): Promise<PaketStand[]> {
 
 /**
  * „Jetzt prüfen": merkt jedes Paket vor, dessen letzter Versuch mindestens eine Minute her ist und das nicht schon vorgemerkt ist; so
- * entsteht je Modul und Minute höchstens eine Abfrage. Nie geprüfte sind ohnehin fällig. Gibt die Zahl der neu vorgemerkten zurück.
+ * entsteht je Modul und Minute höchstens eine Abfrage. Nie geprüfte sind ohnehin fällig. Gibt die Zahl der neu vorgemerkten zurück; ist
+ * sie größer als 0, steht `konto` damit im Protokoll, in derselben Transaktion.
  */
-export async function suchenAnfordern(db: Abfrager): Promise<number> {
-  const ergebnis = await db.query(
-    `UPDATE cockpit.modul_quelle_stand s SET angefordert_am = now() FROM (${PAKETE}) m
-      WHERE s.modul_kennung = m.kennung AND s.quelle = lower(m.quelle)
-        AND s.versucht_am <= now() - interval '1 minute'
-        AND (s.angefordert_am IS NULL OR s.angefordert_am <= s.versucht_am)`,
-  );
-  return ergebnis.rowCount ?? 0;
+export async function suchenAnfordern(pool: pg.Pool, konto: string): Promise<number> {
+  const vorgemerkt = await inTransaktion(pool, async (client) => {
+    const ergebnis = await client.query(
+      `UPDATE cockpit.modul_quelle_stand s SET angefordert_am = now() FROM (${PAKETE}) m
+        WHERE s.modul_kennung = m.kennung AND s.quelle = lower(m.quelle)
+          AND s.versucht_am <= now() - interval '1 minute'
+          AND (s.angefordert_am IS NULL OR s.angefordert_am <= s.versucht_am)`,
+    );
+    const anzahl = ergebnis.rowCount ?? 0;
+    if (anzahl > 0) {
+      await protokollSchreiben(client, { art: 'modul_pruefung_angefordert', akteur: konto, einzelheiten: { anzahl } });
+    }
+    return anzahl;
+  });
+  return vorgemerkt ?? 0;
 }

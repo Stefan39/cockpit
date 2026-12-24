@@ -144,6 +144,8 @@ ansicht:
   angeboten (die Karte nennt den Grund). Ein gespeicherter Wert, der keine Domain-Liste ist (etwa aus der Zeit vor einem Update des Moduls), zählt als nicht
   gesetzt. Ist die Einstellung Pflicht, nennt die Modulliste sie dann als fehlend.
 - Eine Änderung wirkt sofort auf die Seiten. Ein schon gestellter Auftrag behält die Domains, die beim Klick galten.
+- **Vor dem ersten Update auf eine Version mit `domains_aus` die Datenbank sichern:** Danach führt das ältere Cockpit-Image
+  allein nicht mehr zurück ([Rückweg](installation.md#9-rückweg)).
 
 ### `rechte[]`
 

@@ -12,6 +12,7 @@ import type { EinstellungAnsicht } from '../src/module/einstellungen.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
 import { aktiveModule, modulPruefen, type AktivesModul } from '../src/module/modul-speicher.js';
 import { deaktivieren, einspielen, quelleAbbauen, quelleAnlegen, wissenManifest, zielManifest } from './auftrag-hilfen.js';
+import { feldAnsicht } from '../src/server/routes/modul-einrichten-ansicht.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const TICKETSYSTEM = { kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text', standard: 'atlassian.net' };
@@ -47,6 +48,17 @@ function adresse(modulBlock: AufgeloesterBlock, url: string): 'link' | 'text' {
   const felder = modulDetailAnsicht(modulBlock.spalten, { werte: { titel: 'T', status: 'gelb', url } }, new Date());
   return felder.find((feld) => feld.label === 'Adresse')?.art === 'link' ? 'link' : 'text';
 }
+
+describe('Hilfe am Feld einer Domain-Liste', () => {
+  const OHNE = 'Ohne eingetragene Domains';
+  const hilfe = (wert: string | undefined, herkunft: 'fehlt' | 'standard'): string =>
+    feldAnsicht({ feld: { kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text' }, domains: true, herkunft, ...(wert === undefined ? {} : { wert }) }).hilfe;
+
+  it('nennt die Folge fehlender Domains nur, wenn keine gelten', () => {
+    expect(hilfe(undefined, 'fehlt')).toContain(OHNE);
+    expect(hilfe('atlassian.net', 'standard')).not.toContain(OHNE);
+  });
+});
 
 describe('domains_aus im Manifest', () => {
   it('nimmt eine Text-Einstellung an, mit und ohne Standard', () => {

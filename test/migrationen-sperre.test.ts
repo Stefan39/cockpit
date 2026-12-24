@@ -213,6 +213,23 @@ describe.skipIf(!testDatenbankUrl)('Sperre der Migrationen (echte Datenbank)', {
   });
 
   /** Ein Pool, dessen ruhende Verbindungen nach dem Lauf sterben dürfen. */
+  it('übersteht beim Zurücknehmen einen Fehler der Verbindung, die vor der Sperre nachsieht', async () => {
+    const ordner = await erfunden([{ id: '0001_eins', up: 'SELECT 1', down: 'SELECT 1' }]);
+    const eigener = eigenerPool(datenbank.url);
+    await migrationenAnwenden(eigener, { ordner });
+    // Ein `error` ohne Zuhörer wirft; im Betrieb beendete er den Prozess.
+    eigener.once('acquire', (client) => {
+      const abfragen = client.query.bind(client);
+      client.query = ((...argumente: Parameters<typeof abfragen>) => {
+        client.query = abfragen;
+        client.emit('error', new Error('Verbindung abgebrochen'));
+        return abfragen(...argumente);
+      }) as typeof client.query;
+    });
+
+    await expect(migrationZuruecknehmen(eigener, { ordner })).resolves.toBe('0001_eins');
+  });
+
   function eigenerPool(url: string): pg.Pool {
     const eigener = new pg.Pool({ connectionString: url });
     eigener.on('error', () => undefined);

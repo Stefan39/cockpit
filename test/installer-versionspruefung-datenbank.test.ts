@@ -263,6 +263,45 @@ describe.skipIf(!url)('Update-Prüfung (echte Datenbank)', () => {
       expect(await ereignisse()).toEqual([{ schluessel: 'kern.modul-update', daten: { modul: 'k'.repeat(40), version: `1_0_0-rc_${'9'.repeat(31)}`, installiert: '1_0_0-rc_1' } }]);
     });
 
+    /** Lässt beim Modul `a` genau diesen Schreibvorgang scheitern, nur solange `arbeit` läuft. */
+    async function scheitert(tabelle: string, wann: string, bedingung: string, arbeit: () => Promise<void>): Promise<void> {
+      await pool.query(`CREATE FUNCTION cockpit.test_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'absichtlich'; END $$;
+        CREATE TRIGGER test_scheitert BEFORE ${wann} ON cockpit.${tabelle} FOR EACH ROW WHEN (${bedingung}) EXECUTE FUNCTION cockpit.test_scheitert()`);
+      try {
+        await arbeit();
+      } finally {
+        await pool.query(`DROP TRIGGER test_scheitert ON cockpit.${tabelle}; DROP FUNCTION cockpit.test_scheitert()`);
+      }
+    }
+
+    async function zweiGefunden(): Promise<void> {
+      await modul('a');
+      await modul('b');
+      await gefunden(['v1.1.0'], 'a');
+      await gefunden(['v1.1.0'], 'b');
+    }
+
+    it('meldet die übrigen, wenn die Meldung eines Moduls scheitert', async () => {
+      await zweiGefunden();
+      const fehler: unknown[] = [];
+
+      await scheitert('modul_quelle_stand', 'UPDATE', `NEW.modul_kennung = 'a' AND NEW.gemeldete_version IS NOT NULL`, () =>
+        modulUpdatesMelden({ ...umgebung(), log: { error: (objekt: unknown) => fehler.push(objekt) } }),
+      );
+
+      expect(await ereignisse()).toMatchObject([{ daten: { modul: 'b' } }]);
+      expect(fehler).toEqual([{ modul: 'a', grund: 'error' }]);
+    });
+
+    it('merkt nichts als gemeldet vor, wenn das Ereignis nicht gespeichert wird', async () => {
+      await zweiGefunden();
+
+      await scheitert('ereignis', 'INSERT', `NEW.daten->>'modul' = 'a'`, () => modulUpdatesMelden(umgebung()));
+
+      expect((await stand('a'))?.gemeldete_version).toBeNull();
+      expect((await stand('b'))?.gemeldete_version).toBe('1.1.0');
+    });
+
     it('meldet nichts, was schon installiert ist, auch vor der nächsten Prüfung', async () => {
       await modul('lager');
       await gefunden(['v1.1.0']);

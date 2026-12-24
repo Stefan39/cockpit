@@ -96,7 +96,7 @@
   </div>
   <ul class="bereiche">
     <% for (const modul of it.module) { %>
-    <%~ include('partials/modul-version', { modul, antrag: it.antrag }) %>
+    <%~ include('partials/modul-version', { modul, antrag: it.antrag, kaputt: it.kaputt.has(modul.kennung) }) %>
     <% } %>
   </ul>
 </section>

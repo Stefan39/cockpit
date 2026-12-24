@@ -257,7 +257,8 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
       const liste = await benachrichtigungenLesen(pool, views, await zugangVon(person), benachrichtigungFilterAus({ quelle: 'kern' }, jetzt), jetzt);
       return {
         glocke: (teile?.meldung?.eintraege ?? []).map(({ herkunft, titel, href }) => ({ herkunft, titel, href })),
-        uebersicht: liste.map(({ quelle, modul, titel, href }) => ({ quelle, modul, titel, href })),
+        // Ohne die Meldungen der Wachen: die können andere Dateien desselben Workers zurücklassen (Demo-Seed).
+        uebersicht: liste.filter((eintrag) => eintrag.href !== '/meldungen').map(({ quelle, modul, titel, href }) => ({ quelle, modul, titel, href })),
       };
     };
 

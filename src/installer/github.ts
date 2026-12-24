@@ -128,8 +128,8 @@ export async function apiLesen(netz: Netz, url: string): Promise<unknown> {
 }
 
 /** Die Namen aller Tags, die mit `v` beginnen; wirft `PaketFehler`. Welche davon Versionen sind, sagt `neuesteVersion`. */
-export async function tagsHolen(quelle: Quelle, holen: typeof fetch): Promise<string[]> {
-  const netz: Netz = { holen, signal: AbortSignal.timeout(TAGS_ZEIT_MS) };
+export async function tagsHolen(quelle: Quelle, holen: typeof fetch, zeitMs: number = TAGS_ZEIT_MS): Promise<string[]> {
+  const netz: Netz = { holen, signal: AbortSignal.timeout(zeitMs) };
   const refs = await apiLesen(netz, `${API}/repos/${quelle.besitzer}/${quelle.repo}/git/matching-refs/tags/v`);
   if (refs === undefined) {
     throw abgelehnt(`Das Repo ${quelle.besitzer}/${quelle.repo} wurde nicht gefunden oder nicht öffentlich.`);

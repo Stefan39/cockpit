@@ -207,7 +207,9 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
     it('speichert eine Domain-Liste und sagt, was erwartet wird', async () => {
       await mitDomainSpalte();
 
-      expect((await get()).body).toContain('Domains wie atlassian.net, durch Komma getrennt. Höchstens 20; Umlaute in der Punycode-Form (xn--…). Ohne eingetragene Domains bleiben Adressen reiner Text, und Aufträge werden nicht angeboten.');
+      expect((await get()).body).toContain('Domains wie atlassian.net, durch Komma getrennt. Höchstens 20; Umlaute in der Punycode-Form (xn--…).');
+      // Der Standard des Moduls gilt: nichts davon, dass Adressen reiner Text blieben.
+      expect((await get()).body).not.toContain('Ohne eingetragene Domains');
       expect((await post({ stand: await stand(), 'wert-ticketsystem': 'jira.firma.example, atlassian.net' })).statusCode).toBe(303);
       expect(await gespeichert()).toEqual({ ticketsystem: { wert: 'jira.firma.example, atlassian.net' } });
     });

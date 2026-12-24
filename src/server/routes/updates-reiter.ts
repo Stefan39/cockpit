@@ -32,7 +32,7 @@ import { updatesLeiste, UPDATES_AGENTEN_PFAD, UPDATES_MODULE_PFAD, type UpdatesR
 type Abhaengigkeiten = Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'wartungsfenster'>;
 
 /** Die aktiven Module, auch wenn eine Zeile kaputt ist; die kaputten stehen einmal je Anfrage mit ihrer Kennung im Log. */
-async function moduleLesen(reply: FastifyReply, pool: pg.Pool) {
+export async function moduleLesen(reply: FastifyReply, pool: pg.Pool) {
   const gelesen = await aktiveModuleNachsichtig(pool);
   if (gelesen.ungueltig.length > 0) {
     reply.log.warn({ module: gelesen.ungueltig }, 'Ungültiges Modul-Manifest');
@@ -87,9 +87,9 @@ export async function moduleReiterSenden(
   // Die Namen darin nutzt nur `paketAbschnitt`, nach seiner Prüfung von `module_installieren`.
   const { module: aktive, ungueltig } = await moduleLesen(reply, pool);
   const pakete = await paketAbschnitt(zugang, pool, aktive, jetzt());
-  // Ein kaputtes Paket sagt es an seiner Karte, alle anderen stehen für sich.
-  const karten = new Set(pakete?.karten.map((karte) => karte.kennung));
   const module = await modulKarten(zugang, { ...abhaengigkeiten, pool }, pakete);
+  // Ein kaputtes Modul sagt es an seiner Karte (Paket oder Blueprint), alle anderen stehen für sich.
+  const karten = new Set([...(pakete?.karten ?? []), ...module].map((karte) => karte.kennung));
   const beantragen = hatRecht(zugang, 'technik_sehen') && hatRecht(zugang, 'update_beantragen');
   // Eine Rückmeldung ohne Karte (auch zu einem Modul, das hier keine hat) steht oben.
   const anKarte = module.some((modul) => modul.kennung === rueckmeldung.modul);

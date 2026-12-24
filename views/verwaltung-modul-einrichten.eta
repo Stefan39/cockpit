@@ -89,8 +89,10 @@
       <%~ include('partials/hinweis', { art: 'info', text: 'n8n trägt beim Import oft vorhandene, falsche Zugänge ein, auch ohne Warnzeichen. Prüfen Sie vor dem ersten Lauf an jedem Knoten den Zugang.' }) %>
       <% } %>
       <p><a href="<%= it.basis %>/vorlage/<%= vorlage.nummer %>" download>Vorlage herunterladen: <%= vorlage.pfad %></a></p>
-      <% } else { %>
+      <% } else if (it.liste.ausPaket) { %>
       <p class="bereich-satz"><%= vorlage.pfad %>: Diese Vorlage liegt nach dem nächsten Update des Moduls hier.</p>
+      <% } else { %>
+      <p class="bereich-satz"><%= vorlage.pfad %>: Vorlagen gibt es nur bei Modulen aus einem Paket.</p>
       <% } %>
       <% } %>
       <% if (agent.datenbankrolle) { %>

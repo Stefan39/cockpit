@@ -6,6 +6,7 @@
   COPI-140: meldet die Wache ein Ziel (`m.update`), steht es mit „Update installieren" oben im Antragsteil — der Knopf
   schickt nur `quelle=wache`, das Ziel liest der Server. Die Eingabe eines Commits ist der eingeklappte Notweg
   (`<details class="notweg">`); nach einer falschen Eingabe ist er offen. `nur-konsole`: Herkunft nicht unter module/, kein Antrag.
+  `kaputt`: aktive Zeile mit ungültigem Block oder Manifest.
   `installiert`: als Paket installiert (COPI-261); verlinkt nur mit `antrag.modulSeite` (Recht `module_installieren`).
 */%>
 <% const m = it.modul %>
@@ -19,7 +20,13 @@
     <span class="plakette plakette-info">ohne Herkunft</span>
     <% } %>
   </div>
+  <% if (it.kaputt) { %>
+  <p class="bereich-satz wert-rot">Das Manifest dieses Moduls ist ungültig.</p>
+  <% } %>
   <dl class="werte">
+    <% if (it.kaputt) { %>
+    <div><dt>Kennung</dt><dd><%= m.kennung %></dd></div>
+    <% } %>
     <div><dt>Version in der Registry</dt><dd><%= m.version %></dd></div>
     <div><dt>Herkunft</dt><dd class="digest-wert"><% if (m.herkunft) { %><code class="herkunft"><%= m.herkunft %></code><% } else { %>von Hand eingespielt<% } %></dd></div>
     <% if (m.sollCommit) { %>

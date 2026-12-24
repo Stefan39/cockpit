@@ -627,6 +627,55 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     });
   });
 
+  describe('eine kaputte Modulzeile', () => {
+    const KAPUTT = 'kaputt';
+    const SATZ = 'Das Manifest dieses Moduls ist ungültig.';
+    const UNVERGLEICHBAR = 'lässt sich nicht mit diesem Paket vergleichen';
+    const block = { 'fremder-inhalt': 1 };
+
+    async function zeile(kennung: string): Promise<void> {
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit) VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', true, now())`,
+        [kennung, JSON.stringify(block), 'e'.repeat(64)],
+      );
+    }
+
+    afterEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [KAPUTT]);
+    });
+
+    it('lässt die Modulseite stehen, nennt das kaputte Modul einmal und die übrigen', async () => {
+      await modulInstalliert(pool, manifestBeispiel(), '0.9.0');
+      await zeile(KAPUTT);
+
+      const seite = await get(MODULE);
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).toContain('Lagerliste');
+      expect(seite.body.match(new RegExp(SATZ, 'g'))).toHaveLength(1);
+      expect(seite.body.match(new RegExp(`>${KAPUTT}<`, 'g'))).toHaveLength(1);
+      expect(seite.body).not.toContain('fremder-inhalt');
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['ein anderes Modul', () => zeile(KAPUTT)],
+      ['das geprüfte Modul selbst', () => modulInstalliert(pool, { ...manifestBeispiel(), ansicht: block } as never, '0.9.0')],
+    ])('lässt prüfen und installieren, wenn %s kaputt ist', async (fall, vorbereiten) => {
+      await vorbereiten();
+      const id = await pruefungGeprueft(pool, { versionVorher: fall === 'ein anderes Modul' ? null : '0.9.0' });
+
+      const seite = await get(pruefseite(id));
+      const antwort = await installieren(id);
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).not.toContain('fremder-inhalt');
+      expect(seite.body.includes(UNVERGLEICHBAR)).toBe(fall !== 'ein anderes Modul');
+      expect(seite.body.includes(SATZ)).toBe(fall !== 'ein anderes Modul');
+      expect(antwort.statusCode).toBe(303);
+      expect(await antraege()).toMatchObject([{ pruefung_id: id }]);
+    });
+  });
+
   describe('Zurückziehen und Updates-Seite', () => {
     async function beantragt(): Promise<{ pruefung: number; antrag: string }> {
       const pruefung = await pruefungGeprueft(pool);
