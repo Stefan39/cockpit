@@ -41,6 +41,8 @@ import { nichtGefunden } from './neutral.js';
 export const MODULE_VERWALTUNG_PFAD = '/verwaltung/system/module';
 const HINZUFUEGEN_PFAD = `${MODULE_VERWALTUNG_PFAD}/hinzufuegen`;
 const PRUEFUNG_PFAD = `${MODULE_VERWALTUNG_PFAD}/pruefung`;
+/** Nur Nummern: sonst fienge `pruefung/:id` die Einrichten-Seite eines Moduls mit der Kennung `pruefung` ab. */
+const ID = ':id(^\\d+$)';
 
 export interface VerwaltungModuleAbhaengigkeiten {
   readonly pool: pg.Pool;
@@ -334,7 +336,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(id)}`, 303);
   });
 
-  app.get<{ Params: { id: string } }>(`${PRUEFUNG_PFAD}/:id`, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.get<{ Params: { id: string } }>(`${PRUEFUNG_PFAD}/${ID}`, { preHandler: nurMitRecht }, async (request, reply) => {
     const lage = await lageLesen(request.params.id);
     if (lage === undefined) {
       await nichtGefunden(app, reply);
@@ -343,7 +345,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     return pruefSeite(reply, await zugangLesen(request), lage);
   });
 
-  app.post<MitNummer>(`${PRUEFUNG_PFAD}/:id/installieren`, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<MitNummer>(`${PRUEFUNG_PFAD}/${ID}/installieren`, { preHandler: nurMitRecht }, async (request, reply) => {
     const ziel = await zurAktion(request, reply);
     if (ziel === undefined) {
       return reply;
@@ -378,7 +380,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(pruefung.id)}`, 303);
   });
 
-  app.post<MitNummer>(`${PRUEFUNG_PFAD}/:id/zurueckziehen`, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<MitNummer>(`${PRUEFUNG_PFAD}/${ID}/zurueckziehen`, { preHandler: nurMitRecht }, async (request, reply) => {
     const ziel = await zurAktion(request, reply);
     if (ziel === undefined) {
       return reply;

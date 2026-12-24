@@ -172,9 +172,9 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/module': 'geschuetzt',
   'GET /verwaltung/system/module/hinzufuegen': 'geschuetzt',
   'POST /verwaltung/system/module/hinzufuegen': 'geschuetzt',
-  'GET /verwaltung/system/module/pruefung/:id': 'geschuetzt',
-  'POST /verwaltung/system/module/pruefung/:id/installieren': 'geschuetzt',
-  'POST /verwaltung/system/module/pruefung/:id/zurueckziehen': 'geschuetzt',
+  'GET /verwaltung/system/module/pruefung/:id(^\\d+$)': 'geschuetzt',
+  'POST /verwaltung/system/module/pruefung/:id(^\\d+$)/installieren': 'geschuetzt',
+  'POST /verwaltung/system/module/pruefung/:id(^\\d+$)/zurueckziehen': 'geschuetzt',
   'GET /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
   'POST /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
   // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
@@ -391,6 +391,8 @@ export function beispielPfad(muster: string): string {
     .replace(':kennung', 'beispiel-kennung')
     .replace(':schluessel', 'kern.meldungen-letzte')
     .replace(':wid', 'beispiel-wid')
+    // Die Prüfungen der Module: nur Nummern (sonst gäbe es die Route nicht).
+    .replace(':id(^\\d+$)', '7')
     .replace(':id', 'beispiel-id')
     .replace('*', 'beispiel');
 }

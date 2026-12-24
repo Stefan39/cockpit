@@ -102,6 +102,11 @@ function passend(feld: ManifestEinstellung, wert: EinstellungWert | undefined): 
   return geprueft.ok ? geprueft.wert : undefined;
 }
 
+/** Der Standard des Feldes, wenn er zu ihm passt; nur dann gibt es etwas, worauf sich zurücksetzen lässt. */
+export function standardWert(feld: ManifestEinstellung): EinstellungWert | undefined {
+  return passend(feld, feld.standard);
+}
+
 function ansichtVon(feld: ManifestEinstellung, gespeichert: GespeicherterWert | undefined): EinstellungAnsicht {
   if (feld.typ === 'secret') {
     return { feld, herkunft: gespeichert !== undefined && 'geheim' in gespeichert ? 'gesetzt' : 'fehlt' };
@@ -110,7 +115,7 @@ function ansichtVon(feld: ManifestEinstellung, gespeichert: GespeicherterWert | 
   if (gesetzt !== undefined) {
     return { feld, wert: gesetzt, herkunft: 'gesetzt' };
   }
-  const standard = passend(feld, feld.standard);
+  const standard = standardWert(feld);
   return standard === undefined ? { feld, herkunft: 'fehlt' } : { feld, wert: standard, herkunft: 'standard' };
 }
 

@@ -74,8 +74,11 @@ Manifest; hat es keine Einstellungen, sagt die Seite „Dieses Modul hat keine E
   Seite nennt das Feld.
 - **Arten:** Text (eine Zeile, höchstens 500 Zeichen), Adresse (nur `https://`, ohne Zugangsdaten), Zahl (Dezimalstellen mit
   Komma, ohne Tausenderpunkt), Auswahl, Schalter und Secret.
-- **Zurücksetzen:** Leeren Sie das Feld, gilt wieder der Standard des Moduls, falls es einen hat. Bei einem gesetzten
-  Schalter gibt es dafür ein eigenes Häkchen.
+- **Zurücksetzen:** Leeren Sie das Feld, gilt wieder der Standard des Moduls, falls es einen hat.
+- **Schalter:** Hat das Modul einen Standard, ist der Schalter ein Häkchen; ist er gesetzt, führt „Auf den Standard
+  zurücksetzen“ zurück. Ohne Standard wählen Sie „Ja“ oder „Nein“; „Bitte wählen“ heißt nicht gesetzt.
+- **Gleichzeitiges Bearbeiten:** Hat sich seit dem Öffnen der Seite eine Einstellung dieses Moduls oder seine Version
+  geändert, wird nichts gespeichert. Die Seite zeigt die geltenden Werte; prüfen Sie sie und speichern Sie noch einmal.
 - **Fehlende Pflichtangaben** halten das Modul nicht an. Die Modulliste zeigt „Einstellungen fehlen“ und nennt sie, die
   Seite „Modul einrichten“ ebenso.
 - **Secrets** (etwa ein API-Schlüssel) werden verschlüsselt gespeichert und nie wieder angezeigt. Ein leeres Feld behält den

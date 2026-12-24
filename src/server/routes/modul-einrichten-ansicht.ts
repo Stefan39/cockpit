@@ -1,10 +1,11 @@
 /**
  * Das Formular unter Verwaltung → Module → Einrichten (COPI-261): was in den Feldern steht und was aus einem abgeschickten
- * Formular zu ändern ist. Die Felder heißen `wert-<kennung>`; ein Schalter trägt dazu die Marke `da-<kennung>` (sonst wäre
- * „nicht angehakt“ nicht von „nicht mitgeschickt“ zu unterscheiden) und `standard-<kennung>` zum Zurücksetzen, ein Secret
- * `entfernen-<kennung>`. Ein Secret steht nie in der Ansicht.
+ * Formular zu ändern ist. Die Felder heißen `wert-<kennung>`. Ein Schalter mit Standard ist ein Häkchen und trägt dazu die Marke
+ * `da-<kennung>` (sonst wäre „nicht angehakt“ nicht von „nicht mitgeschickt“ zu unterscheiden) und `standard-<kennung>` zum
+ * Zurücksetzen; ohne Standard ist er eine Auswahl, denn „nicht gesetzt“ ist dann nicht „nein“. Ein Secret trägt
+ * `entfernen-<kennung>` und steht nie in der Ansicht.
  */
-import { einstellungWertPruefen, fehlendePflicht, type EinstellungAnsicht, type EinstellungWert } from '../../module/einstellungen.js';
+import { einstellungWertPruefen, fehlendePflicht, standardWert, type EinstellungAnsicht, type EinstellungWert } from '../../module/einstellungen.js';
 
 export type Formular = Readonly<Record<string, unknown>>;
 
@@ -34,7 +35,8 @@ function secretSchritt({ feld, herkunft }: EinstellungAnsicht, formular: Formula
   return entfernen && herkunft === 'gesetzt' ? { art: 'geheim-entfernen' } : NICHTS;
 }
 
-function schalterSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formular: Formular): Schritt {
+/** Ein Schalter mit Standard: das Häkchen. */
+function hakenSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formular: Formular): Schritt {
   if (formular[`standard-${feld.kennung}`] === 'ja') {
     return herkunft === 'gesetzt' ? ZURUECK : NICHTS;
   }
@@ -45,9 +47,7 @@ function schalterSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, for
   if (!geprueft.ok || geprueft.wert === undefined) {
     return { art: 'fehler', grund: 'erwartet: ja oder nein' };
   }
-  // Ein leerer Haken an einem freiwilligen Feld ohne Wert sagt nichts; an einem Pflichtfeld heißt er „nein“.
-  const ohneAussage = herkunft === 'fehlt' && geprueft.wert === false && feld.pflicht !== true;
-  return geprueft.wert === gilt || ohneAussage ? NICHTS : { art: 'setzen', wert: geprueft.wert };
+  return geprueft.wert === gilt ? NICHTS : { art: 'setzen', wert: geprueft.wert };
 }
 
 function wertSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formular: Formular): Schritt {
@@ -65,11 +65,13 @@ function wertSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formula
   return geprueft.wert === gilt ? NICHTS : { art: 'setzen', wert: geprueft.wert };
 }
 
+const istHaken = (feld: EinstellungAnsicht['feld']): boolean => feld.typ === 'schalter' && standardWert(feld) !== undefined;
+
 export function schrittAus(ansicht: EinstellungAnsicht, formular: Formular): Schritt {
   if (ansicht.feld.typ === 'secret') {
     return secretSchritt(ansicht, formular);
   }
-  return ansicht.feld.typ === 'schalter' ? schalterSchritt(ansicht, formular) : wertSchritt(ansicht, formular);
+  return istHaken(ansicht.feld) ? hakenSchritt(ansicht, formular) : wertSchritt(ansicht, formular);
 }
 
 /** Die Namen der fehlenden Pflichtfelder. */
@@ -93,35 +95,72 @@ const FORMAT_TEXT: Partial<Record<EinstellungAnsicht['feld']['typ'], string>> = 
   secret: 'Verschlüsselt gespeichert, wird nie wieder angezeigt. Genutzt wird der Wert erst von Modulen mit eigenem Code; Agenten bekommen ihn nicht.',
 };
 
+/** Ein gescheiterter Versuch mit Zugangsdaten in der Adresse kommt nicht zurück auf die Seite. */
+function echo(feld: EinstellungAnsicht['feld'], eingabe: string): string {
+  return feld.typ === 'url' && eingabe.includes('@') && !einstellungWertPruefen(feld, eingabe).ok ? '' : eingabe;
+}
+
+/** Der geltende Wert, wie er im Feld steht. */
+function geltend({ feld, wert }: EinstellungAnsicht): string {
+  if (typeof wert === 'boolean') {
+    return wert ? 'ja' : 'nein';
+  }
+  const gilt = wert === undefined ? '' : String(wert);
+  return feld.typ === 'zahl' ? gilt.replace('.', ',') : gilt;
+}
+
 /** Was im Feld steht: nach einem abgewiesenen Formular die Eingabe, sonst was gilt. */
-function feldInhalt({ feld, wert }: EinstellungAnsicht, formular: Formular | undefined): { wert: string; an: boolean } {
+function feldInhalt(ansicht: EinstellungAnsicht, formular: Formular | undefined): { wert: string; an: boolean } {
+  const { feld, wert } = ansicht;
   if (feld.typ === 'secret') {
     return { wert: '', an: false };
   }
-  if (feld.typ === 'schalter') {
+  if (istHaken(feld)) {
     const an = formular?.[`da-${feld.kennung}`] === undefined ? wert === true : formular[`wert-${feld.kennung}`] !== undefined;
     return { wert: '', an };
   }
   const eingabe = formular?.[`wert-${feld.kennung}`];
-  if (typeof eingabe === 'string') {
-    return { wert: eingabe, an: false };
+  return { wert: typeof eingabe === 'string' ? echo(feld, eingabe) : geltend(ansicht), an: false };
+}
+
+const JA_NEIN = [
+  { wert: 'ja', text: 'Ja' },
+  { wert: 'nein', text: 'Nein' },
+];
+
+/** Die Möglichkeiten eines Felds, das als Auswahlliste erscheint, und der Text der leeren Wahl. */
+function auswahlAnsicht(feld: EinstellungAnsicht['feld']) {
+  if (feld.typ !== 'auswahl' && (feld.typ !== 'schalter' || istHaken(feld))) {
+    return {};
   }
-  const gilt = wert === undefined ? '' : String(wert);
-  return { wert: feld.typ === 'zahl' ? gilt.replace('.', ',') : gilt, an: false };
+  const leer = feld.typ === 'schalter' ? 'Bitte wählen' : 'Keine Auswahl';
+  return {
+    wahl: feld.typ === 'schalter' ? JA_NEIN : (feld.optionen ?? []).map((option) => ({ wert: option, text: option })),
+    leer: standardWert(feld) === undefined ? leer : 'Standard des Moduls verwenden',
+  };
+}
+
+/** Das Häkchen unter einem gesetzten Secret oder Schalter; nach einem abgewiesenen Formular bleibt es, wie es war. */
+function hakenAnsicht({ feld, herkunft }: EinstellungAnsicht, formular: Formular | undefined) {
+  const name = feld.typ === 'secret' ? 'entfernen' : 'standard';
+  if (herkunft !== 'gesetzt' || (feld.typ !== 'secret' && !istHaken(feld))) {
+    return {};
+  }
+  const text = feld.typ === 'secret' ? 'Gespeicherten Wert entfernen' : 'Auf den Standard zurücksetzen';
+  return { zuruecknehmen: { name, text, an: formular?.[`${name}-${feld.kennung}`] === 'ja' } };
 }
 
 export function feldAnsicht(ansicht: EinstellungAnsicht, formular?: Formular, fehler?: string) {
-  const { feld, herkunft } = ansicht;
+  const { feld } = ansicht;
   return {
     kennung: feld.kennung,
     label: feld.label,
     typ: feld.typ,
     pflicht: feld.pflicht === true,
-    optionen: feld.optionen,
-    gesetzt: herkunft === 'gesetzt',
-    hatStandard: feld.standard !== undefined,
     hilfe: [standText(ansicht), FORMAT_TEXT[feld.typ]].filter((satz) => satz !== undefined).join(' '),
     fehler,
+    ...auswahlAnsicht(feld),
+    ...hakenAnsicht(ansicht, formular),
     ...feldInhalt(ansicht, formular),
   };
 }

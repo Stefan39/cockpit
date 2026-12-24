@@ -117,7 +117,8 @@ Die Werte trägt man unter Verwaltung → Module → Einrichten ein (Recht `modu
 Umgebende Leerzeichen werden entfernt; ein leerer Wert ist keiner. Es gilt der gespeicherte Wert, sonst der `standard`,
 sonst fehlt er. Ein gespeicherter Wert oder `standard`, der nicht zum Typ oder zu den `optionen` passt (etwa `standard: "5"`
 bei `zahl`), zählt nicht; so bleibt ein Modul nach einem Update mit geändertem Feld bedienbar. Fehlende Pflichtwerte halten
-das Modul nicht an, die Oberfläche nennt sie. Eingetragen werden nur die `einstellungen` der obersten Ebene, nicht die der
+das Modul nicht an, die Oberfläche nennt sie. Ein `schalter` ohne passenden `standard` hat drei Zustände (nicht gesetzt,
+ja, nein); mit `standard` ist er ein Häkchen. Eingetragen werden nur die `einstellungen` der obersten Ebene, nicht die der
 Widgets.
 
 ### `rechte[]`

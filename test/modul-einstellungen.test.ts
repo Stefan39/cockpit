@@ -5,7 +5,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { einstellungenAnsicht, einstellungWertPruefen, fehlendePflicht, type GespeicherterWert } from '../src/module/einstellungen.js';
-import { einstellungenLesen, einstellungenSpeichern } from '../src/module/einstellungen-speicher.js';
+import { einstellungenLesen, einstellungenSpeichern, einstellungenStand, type Aenderung } from '../src/module/einstellungen-speicher.js';
 import type { ManifestEinstellung } from '../src/module/manifest/schema.js';
 import { protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -120,13 +120,28 @@ describe.skipIf(!testDatenbankUrl)('Speicher der Einstellungen (echte Datenbank)
   const LANG = 'k'.repeat(63);
   let pool: pg.Pool;
 
-  const abraeumen = (): Promise<unknown> => pool.query('DELETE FROM cockpit.modul_einstellung');
+  const MODULE = [MODUL, 'anderes-modul', LANG];
+
+  async function abraeumen(): Promise<void> {
+    await pool.query('DELETE FROM cockpit.modul_einstellung');
+    await pool.query('DELETE FROM cockpit.modul WHERE kennung = ANY($1)', [MODULE]);
+  }
+
+  const speichern = async (modul: string, aenderungen: Aenderung[], stand?: string): Promise<boolean> =>
+    einstellungenSpeichern(pool, { modul, konto: 'konto-1', stand: stand ?? (await einstellungenStand(pool, modul)), aenderungen });
 
   beforeAll(() => {
     pool = new pg.Pool({ connectionString: testDatenbankUrl });
   });
   beforeEach(async () => {
     await abraeumen();
+    for (const kennung of MODULE) {
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+         VALUES ($1, 1, '{}'::jsonb, 'roh', $2, 'test', true, now())`,
+        [kennung, 'c'.repeat(64)],
+      );
+    }
   });
   afterAll(async () => {
     await abraeumen();
@@ -134,9 +149,9 @@ describe.skipIf(!testDatenbankUrl)('Speicher der Einstellungen (echte Datenbank)
   });
 
   it('liest je Einstellung die jüngste Zeile, Secrets ohne Inhalt, Zurückgesetztes gar nicht', async () => {
-    await einstellungenSpeichern(pool, { modul: MODUL, konto: 'konto-1', aenderungen: [{ einstellung: 'a', wert: 1 }, { einstellung: 'b', wert: 'x' }, { einstellung: 'c', geheimnis: Buffer.from('chiffrat') }] });
-    await einstellungenSpeichern(pool, { modul: MODUL, konto: 'konto-1', aenderungen: [{ einstellung: 'a', wert: 2 }, { einstellung: 'b', wert: null }] });
-    await einstellungenSpeichern(pool, { modul: 'anderes-modul', konto: 'konto-1', aenderungen: [{ einstellung: 'd', wert: true }] });
+    await speichern(MODUL, [{ einstellung: 'a', wert: 1 }, { einstellung: 'b', wert: 'x' }, { einstellung: 'c', geheimnis: Buffer.from('chiffrat') }]);
+    await speichern(MODUL, [{ einstellung: 'a', wert: 2 }, { einstellung: 'b', wert: null }]);
+    await speichern('anderes-modul', [{ einstellung: 'd', wert: true }]);
 
     expect([...(await einstellungenLesen(pool, MODUL))]).toEqual([
       ['a', { wert: 2 }],
@@ -149,7 +164,7 @@ describe.skipIf(!testDatenbankUrl)('Speicher der Einstellungen (echte Datenbank)
   it('protokolliert Modul und Kennung, nie den Wert, auch bei langen Kennungen', async () => {
     const marke = await protokollMarke(pool);
 
-    await einstellungenSpeichern(pool, { modul: LANG, konto: 'konto-1', aenderungen: [{ einstellung: LANG, wert: 'nicht-ins-protokoll' }] });
+    await speichern(LANG, [{ einstellung: LANG, wert: 'nicht-ins-protokoll' }]);
 
     expect(await protokollSeit(pool, marke)).toEqual([{ art: 'modul_einstellung_geaendert', akteur: 'konto-1', ziel: null, einzelheiten: { modul: LANG, einstellung: LANG } }]);
   });
@@ -157,9 +172,36 @@ describe.skipIf(!testDatenbankUrl)('Speicher der Einstellungen (echte Datenbank)
   it('speichert nichts, wenn eine Änderung scheitert', async () => {
     const marke = await protokollMarke(pool);
 
-    await expect(einstellungenSpeichern(pool, { modul: MODUL, konto: 'konto-1', aenderungen: [{ einstellung: 'a', wert: 1 }, { einstellung: 'Nicht Gültig', wert: 2 }] })).rejects.toThrow();
+    await expect(speichern(MODUL, [{ einstellung: 'a', wert: 1 }, { einstellung: 'Nicht Gültig', wert: 2 }])).rejects.toThrow();
 
     expect((await einstellungenLesen(pool, MODUL)).size).toBe(0);
     expect(await protokollSeit(pool, marke)).toEqual([]);
+  });
+
+  it('speichert nichts bei einem veralteten Stand, auch nicht ohne aktives Modul', async () => {
+    const alt = await einstellungenStand(pool, MODUL);
+    expect(await speichern(MODUL, [{ einstellung: 'a', wert: 1 }], alt)).toBe(true);
+
+    expect(await speichern(MODUL, [{ einstellung: 'a', wert: 2 }], alt)).toBe(false);
+    expect(await speichern(MODUL, [], alt)).toBe(false);
+    await pool.query('UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = $1', [MODUL]);
+    expect(await speichern(MODUL, [{ einstellung: 'a', wert: 3 }])).toBe(false);
+
+    expect([...(await einstellungenLesen(pool, MODUL))]).toEqual([['a', { wert: 1 }]]);
+  });
+
+  it('stellt gleichzeitige Speichern eines Moduls hintereinander: nur eines gelingt', async () => {
+    const stand = await einstellungenStand(pool, MODUL);
+    const sperre = await pool.connect();
+    await sperre.query('BEGIN');
+    await sperre.query('SELECT 1 FROM cockpit.modul WHERE kennung = $1 AND aktiv FOR UPDATE', [MODUL]);
+    const beide = Promise.all([1, 2].map((wert) => speichern(MODUL, [{ einstellung: 'a', wert }], stand)));
+    await new Promise((fertig) => setTimeout(fertig, 200));
+    const vorher = (await einstellungenLesen(pool, MODUL)).size;
+    await sperre.query('COMMIT');
+    sperre.release();
+
+    expect(vorher).toBe(0);
+    expect((await beide).sort()).toEqual([false, true]);
   });
 });

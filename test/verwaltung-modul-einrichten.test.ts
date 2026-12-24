@@ -39,7 +39,7 @@ const UNVERAENDERT: Record<string, string> = {
   'wert-farbe': 'rot',
   'da-aktiv': '1',
   'wert-aktiv': 'ja',
-  'da-leise': '1',
+  'wert-leise': '',
   'wert-schluessel': '',
 };
 
@@ -54,7 +54,22 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
   const get = (url = SEITE): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url });
   const post = (felder: Record<string, string | string[]>, url = SEITE, kopf: Record<string, string> = EIGENE_HERKUNFT): Promise<LightMyRequestResponse> =>
     app.inject({ method: 'POST', url, headers: { ...FORMULAR_KOPF, ...kopf }, payload: formular(felder) });
-  const speichern = (aenderungen: Record<string, string | string[]> = {}): Promise<LightMyRequestResponse> => post({ ...UNVERAENDERT, ...aenderungen });
+  const standAus = (html: string): string => /name="stand" value="([^"]*)"/.exec(html)?.[1] ?? '';
+  /** Der Stand einer jetzt geöffneten Seite. */
+  const stand = async (): Promise<string> => standAus((await get()).body);
+  /** Speichern aus einem eben geöffneten Tab; `stand` in `aenderungen` ersetzt das. */
+  const speichern = async (aenderungen: Record<string, string | string[]> = {}): Promise<LightMyRequestResponse> => post({ stand: await stand(), ...UNVERAENDERT, ...aenderungen });
+  const haken = (html: string, name: string): boolean => new RegExp(`name="${name}" value="ja"[^>]* checked`).test(html);
+  /** Eine neue Version des Moduls, wie sie der Installer einspielt. */
+  async function neueVersion(einstellungen: object[] = FELDER): Promise<void> {
+    const manifest = manifestBeispiel({ einstellungen, version: '1.1.0' });
+    await pool.query('UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = $1 AND aktiv', [KENNUNG]);
+    await pool.query(
+      `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+       VALUES ($1, 2, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now())`,
+      [KENNUNG, JSON.stringify(manifest.ansicht), JSON.stringify(manifest), 'a'.repeat(64)],
+    );
+  }
   const gespeichert = async (): Promise<Record<string, unknown>> => Object.fromEntries(await einstellungenLesen(pool, KENNUNG));
   const zeilen = async (): Promise<number> => (await pool.query('SELECT 1 FROM cockpit.modul_einstellung')).rowCount ?? 0;
 
@@ -145,6 +160,31 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       expect((await get()).statusCode).toBe(404);
     });
 
+    it.each(['pruefung', 'hinzufuegen'])('lässt auch ein Modul mit der Kennung „%s“ einrichten', async (kennung) => {
+      const manifest = manifestBeispiel({ kennung, einstellungen: [{ kennung: 'menge', label: 'Menge', typ: 'zahl' }], ansicht: undefined });
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit)
+         VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now())`,
+        [kennung, JSON.stringify({ ...manifestBeispiel().ansicht, kennung }), JSON.stringify(manifest), 'b'.repeat(64)],
+      );
+      const seite = `/verwaltung/system/module/${kennung}/einrichten`;
+      try {
+        const offen = await get(seite);
+        expect(offen.statusCode).toBe(200);
+        expect((await post({ stand: standAus(offen.body), 'wert-menge': '3' }, seite)).statusCode).toBe(303);
+      } finally {
+        await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [kennung]);
+      }
+    });
+
+    it.each(['abc', 'einrichtenx', '1a'])('antwortet für die Prüfung „%s“ mit der neutralen 404', async (id) => {
+      const pruefung = `/verwaltung/system/module/pruefung/${id}`;
+
+      expect((await get(pruefung)).statusCode).toBe(404);
+      expect((await post({}, `${pruefung}/installieren`)).statusCode).toBe(404);
+      expect((await post({}, `${pruefung}/zurueckziehen`)).statusCode).toBe(404);
+    });
+
     it('sagt bei einem Modul ohne Einstellungen, dass es keine hat', async () => {
       await installiert([]);
 
@@ -168,6 +208,10 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       expect(seite.body).toContain('Es fehlen noch Pflichtangaben: Adresse des Lagers, Leise, API-Schlüssel.');
       expect(seite.body).toContain('value="Nord"');
       expect(seite.body).toContain('Verschlüsselt gespeichert, wird nie wieder angezeigt. Genutzt wird der Wert erst von Modulen mit eigenem Code; Agenten bekommen ihn nicht.');
+    });
+
+    it('zeigt die Fassung des Formulars nicht als „Stand“ im Seitenkopf', async () => {
+      expect((await get()).body).not.toContain('seiten-stand-zeile');
     });
 
     it('verlinkt in der Modulliste „Einrichten“ und nennt, was fehlt', async () => {
@@ -213,16 +257,16 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
 
       expect(antwort.statusCode).toBe(303);
       expect(antwort.headers.location).toBe(`${SEITE}?stand=gespeichert`);
-      // `leise` ist Pflicht ohne Standard: ein leerer Haken heißt „nein“ und wird gespeichert.
-      expect(await gespeichert()).toEqual({ adresse: { wert: 'https://lager.example' }, menge: { wert: 2.5 }, leise: { wert: false } });
+      // `leise` hat keinen Standard: bloßes Speichern macht daraus kein „nein“.
+      expect(await gespeichert()).toEqual({ adresse: { wert: 'https://lager.example' }, menge: { wert: 2.5 } });
       expect(await protokollSeit(pool, marke)).toEqual(
-        ['adresse', 'menge', 'leise'].map((einstellung) => ({ art: 'modul_einstellung_geaendert', akteur: KONTO, ziel: null, einzelheiten: { modul: KENNUNG, einstellung } })),
+        ['adresse', 'menge'].map((einstellung) => ({ art: 'modul_einstellung_geaendert', akteur: KONTO, ziel: null, einzelheiten: { modul: KENNUNG, einstellung } })),
       );
       expect((await get(antwort.headers.location as string)).body).toContain('Gespeichert.');
 
       const nochmal = await speichern({ 'wert-adresse': 'https://lager.example', 'wert-menge': '2,5' });
       expect(nochmal.headers.location).toBe(`${SEITE}?stand=unveraendert`);
-      expect(await zeilen()).toBe(3);
+      expect(await zeilen()).toBe(2);
     });
 
     it('setzt mit einem leeren Feld auf den Standard zurück', async () => {
@@ -230,17 +274,17 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
 
       await speichern({ 'wert-standort': '', 'wert-menge': '', 'wert-farbe': '' });
 
-      expect(await gespeichert()).toEqual({ leise: { wert: false } });
+      expect(await gespeichert()).toEqual({});
       expect((await get()).body).toContain('value="Nord"');
     });
 
     it('speichert einen abgewählten Schalter, lässt einen nicht gesendeten und setzt auf Wunsch zurück', async () => {
       const ohneHaken: Record<string, string> = { ...UNVERAENDERT };
       delete ohneHaken['wert-aktiv'];
-      await post(ohneHaken);
+      await post({ stand: await stand(), ...ohneHaken });
       expect(await gespeichert()).toMatchObject({ aktiv: { wert: false } });
 
-      await post({ 'wert-menge': '1' });
+      await post({ stand: await stand(), 'wert-menge': '1' });
       expect(await gespeichert()).toMatchObject({ aktiv: { wert: false }, menge: { wert: 1 } });
 
       await speichern({ 'standard-aktiv': 'ja' });
@@ -257,6 +301,145 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       expect(antwort.body).toContain('value="http://lager.example"');
       expect(antwort.body).toContain('value="7"');
       expect(await zeilen()).toBe(0);
+    });
+  });
+
+  describe('Schalter ohne Standard', () => {
+    it('ist eine Auswahl, bei der „Nein“ sich speichern und zurücknehmen lässt', async () => {
+      const seite = (await get()).body;
+      expect(seite).toMatch(/<select[^>]*name="wert-leise"[^]*?<option value="">Bitte wählen<\/option>\s*<option value="ja">Ja<\/option>\s*<option value="nein">Nein<\/option>/);
+      expect(seite).toContain('type="checkbox" id="einstellung-aktiv"');
+
+      await speichern({ 'wert-leise': 'nein' });
+      expect(await gespeichert()).toEqual({ leise: { wert: false } });
+      expect((await get()).body).toContain('<option value="nein" selected>');
+
+      await speichern({ 'wert-leise': '' });
+      expect(await gespeichert()).toEqual({});
+    });
+
+    it('zählt einen Standard der falschen Art nicht: Auswahl statt Haken, kein „Standard“ angeboten', async () => {
+      await installiert([
+        { kennung: 'leise', label: 'Leise', typ: 'schalter', standard: 'ja' },
+      ]);
+
+      const seite = (await get()).body;
+
+      expect(seite).toMatch(/<select[^>]*name="wert-leise"/);
+      expect(seite).not.toContain('Standard des Moduls verwenden');
+    });
+  });
+
+  describe('Veralteter Tab', () => {
+    const MELDUNG = 'Die Einstellungen wurden inzwischen geändert, es wurde nichts gespeichert. Bitte prüfen Sie die Werte und speichern Sie noch einmal.';
+
+    async function erwarteKonflikt(antwort: LightMyRequestResponse): Promise<void> {
+      expect(antwort.statusCode).toBe(409);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain(MELDUNG);
+      expect(standAus(antwort.body)).toBe(await stand());
+    }
+
+    it('überschreibt nicht, was ein anderer inzwischen gesetzt hat, und zeigt die geltenden Werte', async () => {
+      const alt = await stand();
+      await speichern({ 'wert-adresse': 'https://lager.example' });
+
+      const antwort = await speichern({ stand: alt, 'wert-menge': '5' });
+
+      await erwarteKonflikt(antwort);
+      expect(antwort.body).toContain('value="https://lager.example"');
+      expect(antwort.body).not.toContain('value="5"');
+      expect(await gespeichert()).toEqual({ adresse: { wert: 'https://lager.example' } });
+      expect((await speichern({ stand: standAus(antwort.body), 'wert-adresse': 'https://lager.example', 'wert-menge': '5' })).statusCode).toBe(303);
+    });
+
+    it('entfernt kein Secret, das sich seit dem Öffnen geändert hat', async () => {
+      await speichern({ 'wert-schluessel': KLARTEXT });
+      const alt = await stand();
+      await speichern({ 'wert-schluessel': 'ein-neuer-wert' });
+
+      const antwort = await speichern({ stand: alt, 'entfernen-schluessel': 'ja' });
+
+      await erwarteKonflikt(antwort);
+      expect(haken(antwort.body, 'entfernen-schluessel')).toBe(false);
+      expect(await gespeichert()).toEqual({ schluessel: { geheim: true } });
+      expect(await zeilen()).toBe(2);
+    });
+
+    it('speichert nicht, wenn das Modul inzwischen aktualisiert wurde', async () => {
+      const alt = await stand();
+      await neueVersion();
+
+      await erwarteKonflikt(await speichern({ stand: alt, 'wert-menge': '5' }));
+
+      expect(await zeilen()).toBe(0);
+    });
+
+    it.each([undefined, '', 'murks', '0', ['0.1', '0.1']])('zählt den Stand %o als veraltet', async (falsch) => {
+      const felder = { ...UNVERAENDERT, 'wert-menge': '5', ...(falsch === undefined ? {} : { stand: falsch }) };
+
+      await erwarteKonflikt(await post(felder));
+
+      expect(await zeilen()).toBe(0);
+    });
+
+    it('behält nach einem Fehler den abgeschickten Stand', async () => {
+      const alt = await stand();
+      await speichern({ 'wert-adresse': 'https://lager.example' });
+
+      const antwort = await speichern({ stand: alt, 'wert-menge': 'viele' });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(standAus(antwort.body)).toBe(alt);
+    });
+
+    it('lässt von zwei gleichzeitigen Speichern nur eines durch', async () => {
+      const alt = await stand();
+
+      const antworten = await Promise.all([speichern({ stand: alt, 'wert-menge': '1' }), speichern({ stand: alt, 'wert-menge': '2' })]);
+
+      expect(antworten.map((antwort) => antwort.statusCode).sort()).toEqual([303, 409]);
+      expect(await zeilen()).toBe(1);
+    });
+  });
+
+  describe('Nach einem Fehler', () => {
+    it('bleiben die Häkchen zum Entfernen und Zurücksetzen gesetzt', async () => {
+      await speichern({ 'wert-schluessel': KLARTEXT, 'wert-aktiv': 'ja', 'standard-aktiv': '' });
+      await post({ stand: await stand(), 'da-aktiv': '1' });
+
+      const antwort = await speichern({ 'entfernen-schluessel': 'ja', 'standard-aktiv': 'ja', 'wert-menge': 'viele' });
+
+      expect(antwort.statusCode).toBe(422);
+      expect([haken(antwort.body, 'entfernen-schluessel'), haken(antwort.body, 'standard-aktiv')]).toEqual([true, true]);
+      expect([haken((await get()).body, 'entfernen-schluessel'), haken((await get()).body, 'standard-aktiv')]).toEqual([false, false]);
+    });
+
+    it.each(['https://name:kennwort-4711@lager.example', 'http://name:kennwort-4711@lager.example', 'name:kennwort-4711@lager.example'])(
+      'kommt eine Adresse mit Zugangsdaten nicht zurück ins Feld: %s',
+      async (adresse) => {
+        const antwort = await speichern({ 'wert-adresse': adresse });
+
+        expect(antwort.statusCode).toBe(422);
+        expect(antwort.body).not.toContain('kennwort-4711');
+        expect(logs).not.toContain('kennwort-4711');
+      },
+    );
+
+    it('antwortet bei einem Fehler der Datenbank mit einem festen Satz und verrät nichts', async () => {
+      const seitenStand = await stand();
+      await pool.query(`ALTER TABLE cockpit.modul_einstellung ADD CONSTRAINT test_bruch CHECK (gesetzt_von <> '${KONTO}') NOT VALID`);
+      try {
+        const antwort = await speichern({ stand: seitenStand, 'wert-schluessel': KLARTEXT, 'wert-menge': '5' });
+
+        expect(antwort.statusCode).toBe(500);
+        expect(antwort.body).toContain('Das hat nicht geklappt, es wurde nichts geändert. Bitte versuchen Sie es später noch einmal.');
+        expect(antwort.body).not.toContain('test_bruch');
+        expect(`${antwort.body}${logs}`).not.toContain(KLARTEXT);
+        expect(await zeilen()).toBe(0);
+      } finally {
+        await pool.query('ALTER TABLE cockpit.modul_einstellung DROP CONSTRAINT test_bruch');
+      }
     });
   });
 

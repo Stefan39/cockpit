@@ -32,10 +32,39 @@ export async function einstellungenLesen(db: Abfrager, modul: string): Promise<R
   );
 }
 
-/** Alle Änderungen samt Protokoll in einer Transaktion: alles oder nichts. Im Protokoll steht nie ein Wert. */
-export async function einstellungenSpeichern(pool: pg.Pool, eingabe: { readonly modul: string; readonly konto: string; readonly aenderungen: readonly Aenderung[] }): Promise<void> {
-  const { modul, konto, aenderungen } = eingabe;
-  await inTransaktion(pool, async (client) => {
+/**
+ * Die Fassung eines Formulars: die jüngste Zeile des Moduls (0 ohne) und seine aktive Version. Jede Änderung eines Werts und
+ * jedes Update des Moduls ergibt einen anderen Stand.
+ */
+export async function einstellungenStand(db: Abfrager, modul: string): Promise<string> {
+  const ergebnis = await db.query<{ stand: string }>(
+    `SELECT concat(coalesce((SELECT max(id) FROM cockpit.modul_einstellung WHERE modul_kennung = $1), 0), '.',
+                   (SELECT version FROM cockpit.modul WHERE kennung = $1 AND aktiv)) AS stand`,
+    [modul],
+  );
+  return ergebnis.rows[0]?.stand ?? '';
+}
+
+export interface Speichern {
+  readonly modul: string;
+  readonly konto: string;
+  /** Der Stand (`einstellungenStand`), auf dem die Änderungen beruhen. */
+  readonly stand: string;
+  readonly aenderungen: readonly Aenderung[];
+}
+
+/**
+ * Alle Änderungen samt Protokoll in einer Transaktion: alles oder nichts. Im Protokoll steht nie ein Wert. `false`, wenn der
+ * Stand nicht mehr gilt; dann ist nichts gespeichert. Die Sperre auf der aktiven Zeile des Moduls stellt gleichzeitige
+ * Speichern hintereinander, sodass der zweite den neuen Stand sieht.
+ */
+export async function einstellungenSpeichern(pool: pg.Pool, eingabe: Speichern): Promise<boolean> {
+  const { modul, konto, stand, aenderungen } = eingabe;
+  const gespeichert = await inTransaktion(pool, async (client) => {
+    const aktiv = await client.query('SELECT 1 FROM cockpit.modul WHERE kennung = $1 AND aktiv FOR UPDATE', [modul]);
+    if (aktiv.rowCount !== 1 || (await einstellungenStand(client, modul)) !== stand) {
+      return undefined;
+    }
     for (const aenderung of aenderungen) {
       const geheimnis = 'geheimnis' in aenderung ? aenderung.geheimnis : null;
       const wert = 'wert' in aenderung && aenderung.wert !== null ? JSON.stringify(aenderung.wert) : null;
@@ -48,4 +77,5 @@ export async function einstellungenSpeichern(pool: pg.Pool, eingabe: { readonly 
     }
     return true;
   });
+  return gespeichert === true;
 }
