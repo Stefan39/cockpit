@@ -28,6 +28,7 @@ function modul(kennung: string, menuename: string): AktivesModul {
     eingespieltAm: new Date('2026-09-01T00:00:00.000Z'),
     betreuerZugriff: 'entscheiden',
     viewSchema: 'cockpit',
+    installiert: false,
     block: {
       kennung,
       menuename,

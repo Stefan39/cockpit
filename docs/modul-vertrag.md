@@ -253,7 +253,14 @@ Für ein installiertes Modul heißt das:
 
 - Die Leserolle braucht `USAGE` auf dem Schema des Moduls und `SELECT` auf seinen Views. Im Schema `cockpit` darf sie
   nichts lesen: greift eine View oder ihre Funktion dorthin, zeigt die Seite „Dieses Modul ist gerade nicht verfügbar."
-- Ohne `COCKPIT_LESER_URL` oder ohne Verbindung der Leserolle zeigen alle Seiten des Moduls denselben Hinweis.
+- Ohne `COCKPIT_LESER_URL` oder ohne Verbindung der Leserolle zeigen alle Seiten des Moduls denselben Hinweis. Nach einem
+  Fehlschlag versucht es das Cockpit erst nach 5 Sekunden wieder, damit sich Wartezeiten nicht addieren.
+- Bevor das Cockpit das erste Mal liest, prüft es, dass die Leserolle im Schema `cockpit` nichts darf; solange die Prüfung
+  nicht gelang, bleibt das Modul nicht verfügbar.
+- Eine Abfrage läuft höchstens 2 Sekunden (Inhalt eines Anhangs: 10). Danach beendet das Cockpit die Verbindung, auch wenn
+  eine Funktion den Abbruch abfängt.
+- Das Schema des Moduls ist ein eigenes: `cockpit`, `public`, `information_schema` und Namen mit `pg_` am Anfang lehnt die
+  Datenbank ab.
 - `modul-einspielen` lehnt die Kennung eines installierten Moduls ab, ebenso `fach` mit dessen Schema.
 
 Für alle Module gilt: Das Cockpit verbindet eine Modul-View nie mit eigenen Tabellen. Posteingang, Benachrichtigungen und

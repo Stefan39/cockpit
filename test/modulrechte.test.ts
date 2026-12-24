@@ -34,6 +34,7 @@ function modul(kennung: string, rollen: string, art: 'fach' | 'betrieb' = 'fach'
     ausBestand: false,
     betreuerZugriff,
     viewSchema: 'cockpit',
+    installiert: false,
     block: ergebnis.block,
     manifest: {
       ...manifest,

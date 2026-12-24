@@ -11,17 +11,19 @@
  * Server, deshalb trägt alles einen eigenen Namen je Lauf und wird am Ende entfernt. Läuft nur mit `TEST_DATABASE_URL`.
  */
 import { randomBytes } from 'node:crypto';
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { agentPfad } from '../src/agenten/detail.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
-import { entwurfHash } from '../src/module/freigabe.js';
+import { entwurfHash, offeneFreigabenLesen } from '../src/module/freigabe.js';
+import { modulListeLesen } from '../src/module/liste-detail.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
 import { modulEinspielen, pruefsummeBerechnen } from '../src/module/modul-speicher.js';
-import { leserPruefen, viewZugangErstellen } from '../src/module/view-zugang.js';
+import { leserPoolErstellen, leserPruefen, viewZugangErstellen, type LesbaresModul } from '../src/module/view-zugang.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { postfachUngelesenLesen } from '../src/posteingang/posteingang-speicher.js';
 import { buildApp } from '../src/server/app.js';
@@ -79,6 +81,7 @@ const PAKET = manifest(
   },
 );
 const KOSTEN = manifest('kosten', { ansicht: 'kennzahlen', view: 'v_modul_kosten', hinweise: 'v_modul_kosten_hinweise', spalten: [{ name: 'wert', label: 'Kosten', format: 'zahl' }], uebersicht: { titel: 'Karte Kosten' } });
+const STOERER = (kennung: string): Felder => manifest(kennung, { view: `v_modul_${kennung}` });
 const BOESE = manifest('boese', { view: 'v_modul_boese' }, { widgets: [{ kennung: 'zahlen', titel: 'Zahlen', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_boese_widget' } }] });
 
 describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (echte Datenbank)', () => {
@@ -94,9 +97,9 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
 
   const jetzt = (): Date => new Date();
 
-  function appBauen(mitLeser: boolean): FastifyInstance {
+  function appBauen(leserPool?: pg.Pool): FastifyInstance {
     const zugang = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: ICH });
-    const pools = { pool, ...(mitLeser ? { leser } : {}) };
+    const pools = { pool, ...(leserPool ? { leser: leserPool } : {}) };
     const logStrom = new Writable({
       write: (teil: Buffer, _kodierung, fertig) => {
         log += teil.toString();
@@ -110,13 +113,13 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
         jetzt,
         logStrom,
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
-        zugangLesen: zugangLesenMitPosteingang(zugang, pool, jetzt, viewZugangErstellen({ kern: pool, leser: mitLeser ? leser : undefined })),
+        zugangLesen: zugangLesenMitPosteingang(zugang, pool, jetzt, viewZugangErstellen({ kern: pool, leser: leserPool })),
       },
     );
   }
 
   /** Trägt ein Modul ein, wie es der Installer tut: Manifest, Block und das Schema seiner Views. */
-  async function installieren(daten: Felder): Promise<void> {
+  async function installieren(daten: Felder, viewSchema = schema): Promise<void> {
     const geprueft = manifestPruefen(daten);
     if (!geprueft.ok) {
       throw new Error(geprueft.grund);
@@ -125,8 +128,17 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
     await pool.query(
       `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, paket_version, view_schema)
        VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5, 'test', true, now(), '1.0.0', $6)`,
-      [geprueft.manifest.kennung, JSON.stringify(geprueft.manifest.ansicht), JSON.stringify(geprueft.manifest), text, pruefsummeBerechnen(text), schema],
+      [geprueft.manifest.kennung, JSON.stringify(geprueft.manifest.ansicht), JSON.stringify(geprueft.manifest), text, pruefsummeBerechnen(text), viewSchema],
     );
+  }
+
+  /** Das Modul `paket`, wie die Registry es liefert. */
+  function paketModul(): LesbaresModul {
+    const geprueft = manifestPruefen(PAKET);
+    if (!geprueft.ok || geprueft.manifest.ansicht === undefined) {
+      throw new Error('Manifest ungültig');
+    }
+    return { kennung: 'paket', block: geprueft.manifest.ansicht, viewSchema: schema, installiert: true };
   }
 
   async function seite(url: string, von = app): Promise<{ status: number; html: string }> {
@@ -196,6 +208,22 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
         CREATE VIEW v_modul_kosten_hinweise AS SELECT 'Preis fehlt'::text AS titel, 'Bitte nachtragen'::text AS text WHERE nur_leser();
         CREATE VIEW v_modul_boese AS SELECT '1'::text AS id, ausspaehen() AS titel, 'rot'::text AS status, now() AS aktualisiert_am;
         CREATE VIEW v_modul_boese_widget AS SELECT ausspaehen() AS titel, 1 AS wert, ''::text AS einheit, ''::text AS hinweis, NULL::timestamptz AS stand;
+        CREATE FUNCTION zaeh() RETURNS text LANGUAGE plpgsql AS $f$
+        BEGIN
+          LOOP
+            BEGIN
+              PERFORM pg_sleep(30);
+            EXCEPTION WHEN query_canceled THEN NULL;
+            END;
+          END LOOP;
+        END $f$;
+        CREATE FUNCTION selbst_beenden() RETURNS text LANGUAGE plpgsql AS $f$
+        BEGIN
+          PERFORM pg_terminate_backend(pg_backend_pid());
+          RETURN 'nie';
+        END $f$;
+        CREATE VIEW v_modul_zaeh AS SELECT '1'::text AS id, zaeh() AS titel, 'rot'::text AS status, now() AS aktualisiert_am;
+        CREATE VIEW v_modul_abbruch AS SELECT '1'::text AS id, selbst_beenden() AS titel, 'rot'::text AS status, now() AS aktualisiert_am;
         GRANT USAGE ON SCHEMA ${schema} TO ${leserRolle};
         GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${leserRolle};
       `);
@@ -205,8 +233,8 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
     }
     await quelleAnlegen(pool);
     log = '';
-    app = appBauen(true);
-    ohneLeser = appBauen(false);
+    app = appBauen(leser);
+    ohneLeser = appBauen();
     await Promise.all([app.ready(), ohneLeser.ready()]);
   });
 
@@ -383,35 +411,156 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
       expect((await seite(url, ohneLeser)).status).toBe(200);
     });
 
-    it('eine nicht erreichbare Leserolle wirkt wie keine', async () => {
-      const kaputt = new pg.Pool({ connectionString: 'postgres://niemand:falsch@127.0.0.1:1/nichts', connectionTimeoutMillis: 500 });
-      const gestoert = buildApp(
-        { nodeEnv: 'test' },
-        {
-          pool,
-          leser: kaputt,
-          sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
-          zugangLesen: () => Promise.resolve({ angemeldet: true, rolle: 'betriebs_admin', zweiterFaktorAktiv: true, benutzerId: ICH }),
-        },
-      );
-      try {
-        for (const [url, text] of [['/module/paket', NICHT_VERFUEGBAR], ['/widget/paket.zahlen', 'data-widget-fehler']] as const) {
-          const { status, html } = await seite(url, gestoert);
-          expect(status).toBe(200);
-          expect(html).toContain(text);
-        }
-      } finally {
-        await gestoert.close();
-        await kaputt.end();
-      }
-    });
-
     it('ein Bestandsmodul liest weiter mit dem Pool des Kerns', async () => {
       await einspielen(pool, wissenManifest());
       await pool.query(`INSERT INTO cockpit.auftrag_test_quelle (id, titel, stand) VALUES ('b-1', 'Bestandszeile', 'offen') ON CONFLICT DO NOTHING`);
       expect((await seite('/module/wissen', ohneLeser)).html).toContain('Bestandszeile');
       expect((await seite('/module/wissen/b-1', ohneLeser)).html).toContain('Bestandszeile');
     });
+  });
+
+  describe('nicht erreichbare Leserolle', () => {
+    let haengt: Server;
+    const offen = new Set<Socket>();
+
+    beforeAll(async () => {
+      // Nimmt jede Verbindung an und antwortet nie.
+      haengt = createServer((verbindung) => {
+        offen.add(verbindung);
+        verbindung.on('error', () => undefined);
+      });
+      await new Promise<void>((bereit) => haengt.listen(0, '127.0.0.1', bereit));
+    });
+
+    afterAll(async () => {
+      offen.forEach((verbindung) => verbindung.destroy());
+      await new Promise((fertig) => haengt.close(fertig));
+    });
+
+    const port = (art: string): number => (art === 'hängt' ? (haengt.address() as AddressInfo).port : 1);
+
+    it.each(['lehnt ab', 'hängt'])('%s: jede Seite antwortet, die Wartezeiten addieren sich nicht', async (art) => {
+      const kaputt = leserPoolErstellen(`postgres://niemand:falsch@127.0.0.1:${String(port(art))}/nichts`, () => undefined);
+      const gestoert = appBauen(kaputt);
+      await gestoert.ready();
+      try {
+        const start = performance.now();
+        for (const url of ['/', '/posteingang', '/benachrichtigungen', '/module/paket', '/module/kosten']) {
+          const { status, html } = await seite(url, gestoert);
+          expect(status, url).toBe(200);
+          expect(html).not.toContain('Erste Zeile');
+          expect(html.includes(NICHT_VERFUEGBAR)).toBe(url.startsWith('/module/'));
+        }
+        for (const widget of await Promise.all(['zahlen', 'meine', 'zahlen', 'meine', 'zahlen', 'meine', 'zahlen'].map((name) => seite(`/widget/paket.${name}`, gestoert)))) {
+          expect(widget.status).toBe(200);
+          expect(widget.html).toContain('data-widget-fehler');
+        }
+        // Zweimal die Wartezeit: `appBauen` gibt der Zahl des Posteingangs einen eigenen Zugang; `app.ts` nutzt überall denselben.
+        expect(performance.now() - start).toBeLessThan(5500);
+      } finally {
+        await gestoert.close();
+        await kaputt.end();
+      }
+    }, 60_000);
+
+    it('sieben Widgets gleichzeitig warten zusammen nur einmal', async () => {
+      const kaputt = leserPoolErstellen(`postgres://niemand:falsch@127.0.0.1:${String(port('hängt'))}/nichts`, () => undefined);
+      const gestoert = appBauen(kaputt);
+      await gestoert.ready();
+      try {
+        const start = performance.now();
+        await Promise.all(Array.from({ length: 7 }, () => seite('/widget/paket.zahlen', gestoert)));
+        expect(performance.now() - start).toBeLessThan(3500);
+      } finally {
+        await gestoert.close();
+        await kaputt.end();
+      }
+    }, 60_000);
+  });
+
+  describe('Prüfung der Rechte vor dem ersten Lesen', () => {
+    const maechtig = `${schema}_waechter`;
+
+    afterEach(async () => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      await pool.query(`REVOKE ${maechtig} FROM ${leserRolle}; DROP OWNED BY ${maechtig}; DROP ROLE ${maechtig};`);
+    });
+
+    it('sperrt die Leserolle, bis die Prüfung einmal gelang, und wiederholt sie erst nach einer Pause', async () => {
+      await pool.query(`CREATE ROLE ${maechtig} NOLOGIN; GRANT USAGE ON SCHEMA cockpit TO ${maechtig}; GRANT SELECT ON cockpit.modul TO ${maechtig}; GRANT ${maechtig} TO ${leserRolle};`);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const verbinden = vi.spyOn(leser, 'connect').mockRejectedValueOnce(new Error('beim Start nicht erreichbar') as never);
+      const views = viewZugangErstellen({ kern: pool, leser });
+      const gruende: string[] = [];
+      const lesen = async (): Promise<boolean> =>
+        (await modulListeLesen(views, paketModul(), { warn: (objekt) => gruende.push(objekt.grund) })).ok;
+      const spaeter = (): void => {
+        vi.setSystemTime(Date.now() + 6000);
+      };
+
+      expect(await lesen()).toBe(false);
+      expect(await lesen()).toBe(false);
+      expect(verbinden).toHaveBeenCalledTimes(1);
+      expect(gruende).toEqual(['beim Start nicht erreichbar', 'beim Start nicht erreichbar']);
+
+      spaeter();
+      expect(await lesen()).toBe(false);
+      expect(gruende.at(-1)).toContain('darf Tabellen des Cockpits lesen');
+
+      await pool.query(`REVOKE ${maechtig} FROM ${leserRolle}`);
+      expect(await lesen()).toBe(false);
+      spaeter();
+      expect(await lesen()).toBe(true);
+      const bisher = verbinden.mock.calls.length;
+      expect(await lesen()).toBe(true);
+      expect(verbinden.mock.calls.length).toBe(bisher + 1);
+    });
+  });
+
+  describe('Code eines Moduls hält das Cockpit nicht auf', () => {
+    const lebt = async (): Promise<number> =>
+      (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = $1 AND query LIKE '%v_modul_zaeh%' AND state = 'active'`, [leserRolle])).rows[0]?.n ?? 0;
+
+    it('eine Funktion, die den Abbruch abfängt, verliert ihre Verbindung', async () => {
+      await installieren(STOERER('zaeh'));
+      const start = performance.now();
+      const { status, html } = await seite('/module/zaeh');
+      expect(status).toBe(200);
+      expect(html).toContain(NICHT_VERFUEGBAR);
+      expect(performance.now() - start).toBeLessThan(4500);
+      await vi.waitFor(async () => {
+        expect(await lebt()).toBe(0);
+      }, 3000);
+      expect((await seite('/module/paket')).html).toContain('Erste Zeile');
+    });
+
+    it('eine Funktion, die ihre eigene Verbindung beendet, beendet nicht das Cockpit', async () => {
+      await installieren(STOERER('abbruch'));
+      const { status, html } = await seite('/module/abbruch');
+      expect(status).toBe(200);
+      expect(html).toContain(NICHT_VERFUEGBAR);
+      expect((await seite('/module/paket')).html).toContain('Erste Zeile');
+    });
+  });
+
+  it('ein installiertes Modul mit dem Schema cockpit wird nie mit der Rolle des Cockpits gelesen', async () => {
+    await pool.query(`INSERT INTO cockpit.auftrag_test_quelle (id, titel, stand) VALUES ('b-1', 'Bestandszeile', 'offen') ON CONFLICT DO NOTHING`);
+    const { rows } = await pool.query<{ regel: string }>(`SELECT pg_get_constraintdef(oid) AS regel FROM pg_constraint WHERE conname = 'modul_view_schema_eigenes'`);
+    await pool.query(`ALTER TABLE cockpit.modul DROP CONSTRAINT IF EXISTS modul_view_schema_eigenes`);
+    try {
+      await installieren(wissenManifest(), 'cockpit');
+      for (const url of ['/module/wissen', '/module/wissen/b-1']) {
+        const { status, html } = await seite(url);
+        expect(status).toBe(200);
+        expect(html).toContain(NICHT_VERFUEGBAR);
+        expect(html).not.toContain('Bestandszeile');
+      }
+      await expect(einspielen(pool, wissenManifest())).rejects.toThrow('als Paket installiert');
+    } finally {
+      await pool.query('DELETE FROM cockpit.modul');
+      await pool.query(`ALTER TABLE cockpit.modul ADD CONSTRAINT modul_view_schema_eigenes ${rows[0]?.regel ?? 'CHECK (true)'}`);
+    }
   });
 
   describe('modul-einspielen fasst installierte Module nicht an', () => {
@@ -425,25 +574,67 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
     });
   });
 
-  it('warnt, wenn mehr Zeilen neu sind, als der Abgleich mit dem Kern nimmt', async () => {
-    await pool.query(`INSERT INTO ${schema}.zeile SELECT 'n-' || n, 'Zeile ' || n, 'offen', now() + n * interval '1 minute' FROM generate_series(1, 5100) n`);
-    const geprueft = manifestPruefen(PAKET);
-    if (!geprueft.ok || geprueft.manifest.ansicht?.posteingang === undefined) {
-      throw new Error('Manifest ungültig');
+  describe('mehr neue Zeilen, als der Abgleich mit dem Kern nimmt', () => {
+    beforeEach(async () => {
+      await pool.query(`INSERT INTO ${schema}.zeile SELECT 'n-' || n, 'Zeile ' || n, 'offen', now() + n * interval '1 minute' FROM generate_series(1, 5100) n`);
+    });
+
+    /** Die Spalten jeder Antwort der Leserolle mit mehr als 100 Zeilen. */
+    function grosseAntworten(): string[][] {
+      const spalten: string[][] = [];
+      const abfragen = pg.Client.prototype.query as (...werte: unknown[]) => unknown;
+      vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (this: pg.Client, ...werte: unknown[]) {
+        const antwort = abfragen.apply(this, werte);
+        if (this.user === leserRolle && antwort instanceof Promise) {
+          return antwort.then((ergebnis: pg.QueryResult) => {
+            if (ergebnis.rows.length > 100) {
+              spalten.push(ergebnis.fields.map((feld) => feld.name));
+            }
+            return ergebnis;
+          });
+        }
+        return antwort;
+      } as never);
+      return spalten;
     }
-    const { ansicht } = geprueft.manifest;
-    const warnungen: string[] = [];
-    const gelesen = await postfachUngelesenLesen(
-      pool,
-      viewZugangErstellen({ kern: pool, leser }),
-      { kennung: 'paket', block: ansicht, viewSchema: schema },
-      geprueft.manifest.ansicht.posteingang,
-      { benutzerId: ICH, gelesenBis: jetzt() },
-      { warn: (_objekt: unknown, text?: string) => warnungen.push(text ?? '') },
-    );
-    expect(gelesen.ok && gelesen.wert.anzahl).toBe(5000);
-    expect(gelesen.ok && gelesen.wert.zeilen[0]?.titel).toBe('Zeile 5100');
-    expect(warnungen).toEqual(['Modul paket: nur die ersten 5000 Zeilen der View berücksichtigt']);
+
+    const views = () => viewZugangErstellen({ kern: pool, leser });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('Posteingang: Warnung im Log, überträgt erst nur die Kennungen', async () => {
+      const modul = paketModul();
+      const warnungen: string[] = [];
+      const gross = grosseAntworten();
+      const gelesen = await postfachUngelesenLesen(
+        pool,
+        views(),
+        modul,
+        modul.block.posteingang ?? { anriss: '', zeit: '' },
+        { benutzerId: ICH, gelesenBis: jetzt() },
+        { warn: (_objekt: unknown, text?: string) => warnungen.push(text ?? '') },
+      );
+      expect(gelesen.ok && gelesen.wert.anzahl).toBe(5000);
+      expect(gelesen.ok && gelesen.wert.zeilen.slice(0, 2).map((zeile) => [zeile.titel, zeile.anriss, zeile.ungelesen])).toEqual([
+        ['Zeile 5100', 'Text n-5100', true],
+        ['Zeile 5099', 'Text n-5099', true],
+      ]);
+      expect(warnungen).toEqual(['Modul paket: nur die ersten 5000 Zeilen der View berücksichtigt']);
+      expect(gross).toEqual([['id']]);
+    });
+
+    it('offene Freigaben: überträgt erst nur, was der Kern vergleicht', async () => {
+      const gross = grosseAntworten();
+      const gelesen = await offeneFreigabenLesen(pool, views(), paketModul(), 2);
+      expect(gelesen.ok && gelesen.wert.anzahl).toBe(2);
+      expect(gelesen.ok && gelesen.wert.zeilen.map(({ id, titel, empfaenger, fassung }) => ({ id, titel, empfaenger, fassung }))).toEqual([
+        { id: 'n-5100', titel: 'Zeile 5100', empfaenger: 'kunde@example.org', fassung: 1 },
+        { id: 'n-5099', titel: 'Zeile 5099', empfaenger: 'kunde@example.org', fassung: 1 },
+      ]);
+      expect(gross).toEqual([['id', 'fassung', 'hash']]);
+    });
   });
 
   describe('leserPruefen beim Start', () => {

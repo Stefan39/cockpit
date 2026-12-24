@@ -85,8 +85,8 @@ export function entwurfLesen(views: ViewZugang, modul: LesbaresModul, id: string
   if (freigabe === undefined) {
     return Promise.resolve({ ok: true, wert: undefined });
   }
-  return modulLesen(views, modul, modulViewPruefen, log, 'Entwurf konnte nicht gelesen werden', async (client) => {
-    const ergebnis = await client.query<EntwurfZeile>(`SELECT v.id, ${entwurfSpalten(freigabe)} FROM ${views.relation(modul, modul.block.view)} v WHERE v.id = $1 LIMIT 1`, [id]);
+  return modulLesen(views, modul, modulViewPruefen, log, 'Entwurf konnte nicht gelesen werden', async (leser) => {
+    const ergebnis = await leser.query<EntwurfZeile>(`SELECT v.id, ${entwurfSpalten(freigabe)} FROM ${leser.relation(modul.block.view)} v WHERE v.id = $1 LIMIT 1`, [id]);
     const zeile = ergebnis.rows[0];
     return zeile === undefined ? undefined : entwurfAus(zeile);
   });
@@ -103,17 +103,18 @@ export interface OffeneFreigabe {
 
 const OFFENE_NICHT_GELESEN = 'Offene Freigaben konnten nicht gelesen werden';
 
-interface EntwurfOhneText extends Pick<EntwurfZeile, 'id' | 'empfaenger'> {
-  readonly titel: string;
-  readonly aktualisiert_am: Date | null;
+/** Was der Kern zum Vergleich braucht. */
+interface EntwurfSchluessel {
+  readonly id: string;
   readonly fassung: number;
   readonly hash: string;
 }
 
 /**
  * Die Zeilen mit einem ungesendeten Entwurf, dessen jüngste Fassung (mit diesem Text) nicht aktiv freigegeben ist — eine
- * Aufgabe, solange sie offen ist. Erst die Zeilen der View, jüngste zuerst, der Hash dort gerechnet (`sha256`, gleich wie `entwurfHash`);
- * dann streicht der Kern, was freigegeben oder übernommen ist (COPI-261: nie beides in einer Abfrage).
+ * Aufgabe, solange sie offen ist. Drei Schritte (COPI-261: nie View und Kern in einer Abfrage): Kennung, Fassung und Hash aus der View,
+ * jüngste zuerst, der Hash dort gerechnet (`sha256`, gleich wie `entwurfHash`); dann streicht der Kern, was freigegeben oder übernommen
+ * ist; erst dann die ganzen Zeilen, nur die gezeigten.
  */
 export async function offeneFreigabenLesen(
   kern: pg.Pool,
@@ -126,10 +127,10 @@ export async function offeneFreigabenLesen(
   if (freigabe === undefined) {
     return { ok: true, wert: { zeilen: [], anzahl: 0 } };
   }
-  const entwuerfe = await modulLesen(views, modul, modulViewPruefen, log, OFFENE_NICHT_GELESEN, async (client) => {
-    const ergebnis = await client.query<EntwurfOhneText>(
-      `SELECT e.id, e.titel, e.aktualisiert_am, e.fassung, e.empfaenger, encode(sha256(convert_to(e.entwurf, 'UTF8')), 'hex') AS hash FROM (
-         SELECT v.id, v.titel, v.aktualisiert_am, ${entwurfSpalten(freigabe)} FROM ${views.relation(modul, modul.block.view)} v
+  const entwuerfe = await modulLesen(views, modul, modulViewPruefen, log, OFFENE_NICHT_GELESEN, async (leser) => {
+    const ergebnis = await leser.query<EntwurfSchluessel>(
+      `SELECT e.id, e.fassung, encode(sha256(convert_to(e.entwurf, 'UTF8')), 'hex') AS hash FROM (
+         SELECT v.id, v.aktualisiert_am, ${entwurfSpalten(freigabe)} FROM ${leser.relation(modul.block.view)} v
        ) e
         WHERE e.entwurf IS NOT NULL AND e.fassung IS NOT NULL AND e.gesendet_am IS NULL
         ORDER BY e.aktualisiert_am DESC
@@ -137,27 +138,48 @@ export async function offeneFreigabenLesen(
     );
     return abgleichBegrenzen(ergebnis.rows, modul, log);
   });
-  return kernAbgleich(kern, modul, entwuerfe, log, OFFENE_NICHT_GELESEN, async (client, gelesen) => {
-    const offen = await client.query<{ stelle: number }>(
-      `SELECT (z.nr - 1)::int AS stelle
-         FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS z(zeile, nr)
-        WHERE NOT EXISTS (
-                SELECT 1 FROM cockpit.freigabe f
-                 WHERE f.modul_kennung = $1 AND f.vorgang_id = z.zeile->>'id' AND f.fassung = (z.zeile->>'fassung')::int
-                   AND f.entwurf_hash = z.zeile->>'hash' AND f.zurueckgezogen_am IS NULL)
-          AND NOT EXISTS (
-                SELECT 1 FROM cockpit.vorgang_sperre s
-                 WHERE s.modul_kennung = $1 AND s.vorgang_id = z.zeile->>'id' AND s.zurueckgegeben_am IS NULL)
-        ORDER BY z.nr
-        LIMIT $3`,
-      [modul.kennung, JSON.stringify(gelesen.map(({ id, fassung, hash }) => ({ id, fassung, hash }))), hoechstens],
+  const offene =
+    entwuerfe.ok && entwuerfe.wert.length === 0
+      ? entwuerfe
+      : await kernAbgleich(kern, modul, entwuerfe, log, OFFENE_NICHT_GELESEN, async (client, gelesen) => {
+          const ergebnis = await client.query<{ id: string; fassung: number }>(
+            `SELECT z.zeile->>'id' AS id, (z.zeile->>'fassung')::int AS fassung
+               FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS z(zeile, nr)
+              WHERE NOT EXISTS (
+                      SELECT 1 FROM cockpit.freigabe f
+                       WHERE f.modul_kennung = $1 AND f.vorgang_id = z.zeile->>'id' AND f.fassung = (z.zeile->>'fassung')::int
+                         AND f.entwurf_hash = z.zeile->>'hash' AND f.zurueckgezogen_am IS NULL)
+                AND NOT EXISTS (
+                      SELECT 1 FROM cockpit.vorgang_sperre s
+                       WHERE s.modul_kennung = $1 AND s.vorgang_id = z.zeile->>'id' AND s.zurueckgegeben_am IS NULL)
+              ORDER BY z.nr
+              LIMIT $3`,
+            [modul.kennung, JSON.stringify(gelesen), hoechstens],
+          );
+          return ergebnis.rows;
+        });
+  if (!offene.ok) {
+    return offene;
+  }
+  const fassungen = new Map(offene.wert.map(({ id, fassung }) => [id, fassung]));
+  if (fassungen.size === 0) {
+    return { ok: true, wert: { zeilen: [], anzahl: 0 } };
+  }
+  return modulLesen(views, modul, modulViewPruefen, log, OFFENE_NICHT_GELESEN, async (leser) => {
+    const ergebnis = await leser.query<{ id: string; titel: string; aktualisiert_am: Date | null; empfaenger: string | null }>(
+      `SELECT v.id, v.titel, v.aktualisiert_am, ${spalteSql(freigabe.empfaenger, 'empfaenger')} FROM ${leser.relation(modul.block.view)} v
+        WHERE v.id = ANY($1::text[]) ORDER BY array_position($1::text[], v.id)`,
+      [[...fassungen.keys()]],
     );
-    const zeilen = offen.rows.flatMap(({ stelle }): OffeneFreigabe[] => {
-      const zeile = gelesen[stelle];
-      return zeile === undefined
-        ? []
-        : [{ id: String(zeile.id), titel: zeile.titel, seit: zeile.aktualisiert_am ?? undefined, empfaenger: zeile.empfaenger ?? undefined, fassung: zeile.fassung }];
-    });
+    const zeilen = ergebnis.rows.map(
+      (zeile): OffeneFreigabe => ({
+        id: zeile.id,
+        titel: zeile.titel,
+        seit: zeile.aktualisiert_am ?? undefined,
+        empfaenger: zeile.empfaenger ?? undefined,
+        fassung: fassungen.get(zeile.id) ?? 0,
+      }),
+    );
     return { zeilen, anzahl: zeilen.length };
   });
 }

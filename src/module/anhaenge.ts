@@ -20,7 +20,7 @@ import { inTransaktion } from '../datenbank/transaktion.js';
 import { ANHANG_HOECHSTENS_BYTES, ANHANG_KOPF_BYTES, anhangEinstufen, dateinameBereinigen, type AnhangEinstufung } from './anhang-pruefung.js';
 import { modulLesen, type Meldung, type ModulLeseErgebnis, type ViewPruefung } from './liste-detail.js';
 import { anhaengeViewPruefen, modulViewPruefen } from './registry.js';
-import type { LesbaresModul, ViewZugang } from './view-zugang.js';
+import type { LesbaresModul, ViewLeser, ViewZugang } from './view-zugang.js';
 
 /** Höchstens so viele Anhänge zeigt eine Detailseite; eine Mail mit mehr ist ohnehin ein Fall fürs Postfach. */
 export const ANHAENGE_HOECHSTENS = 50;
@@ -65,10 +65,10 @@ const beidePruefen: ViewPruefung = async (db, block, schema) => {
 };
 
 /** `FROM … WHERE` für die Anhänge einer Zeile, die in der Modul-View steht; `$1` ist die `id` der Zeile. */
-function anhaengeDerZeile(views: ViewZugang, modul: LesbaresModul, anhaenge: string): string {
-  return `FROM ${views.relation(modul, anhaenge)} a
+function anhaengeDerZeile(leser: ViewLeser, modul: LesbaresModul, anhaenge: string): string {
+  return `FROM ${leser.relation(anhaenge)} a
          WHERE a.vorgang_id = $1
-           AND EXISTS (SELECT 1 FROM ${views.relation(modul, modul.block.view)} v WHERE v.id = $1)`;
+           AND EXISTS (SELECT 1 FROM ${leser.relation(modul.block.view)} v WHERE v.id = $1)`;
 }
 
 const METADATEN = `a.id, a.dateiname, a.groesse, substring(a.inhalt FROM 1 FOR ${String(ANHANG_KOPF_BYTES)}) AS kopf, octet_length(a.inhalt) AS laenge`;
@@ -82,10 +82,10 @@ export function anhaengeLesen(views: ViewZugang, modul: LesbaresModul, vorgangId
   if (anhaenge === undefined) {
     return Promise.resolve({ ok: true, wert: [] });
   }
-  return modulLesen(views, modul, beidePruefen, log, 'Anhänge konnten nicht gelesen werden', async (client, optionale) => {
+  return modulLesen(views, modul, beidePruefen, log, 'Anhänge konnten nicht gelesen werden', async (leser, optionale) => {
     const reihenfolge = optionale.includes('position') ? 'a.position NULLS LAST, a.dateiname, a.id' : 'a.dateiname, a.id';
-    const ergebnis = await client.query<AnhangZeile>(
-      `SELECT ${METADATEN} ${anhaengeDerZeile(views, modul, anhaenge)} ORDER BY ${reihenfolge} LIMIT ${String(ANHAENGE_HOECHSTENS)}`,
+    const ergebnis = await leser.query<AnhangZeile>(
+      `SELECT ${METADATEN} ${anhaengeDerZeile(leser, modul, anhaenge)} ORDER BY ${reihenfolge} LIMIT ${String(ANHAENGE_HOECHSTENS)}`,
       [vorgangId],
     );
     return ergebnis.rows.map(anhangAus);
@@ -106,13 +106,13 @@ export function anhangLesen(views: ViewZugang, modul: LesbaresModul, vorgangId: 
   if (anhaenge === undefined) {
     return Promise.resolve({ ok: true, wert: undefined });
   }
-  return modulLesen(views, modul, beidePruefen, log, 'Anhang konnte nicht gelesen werden', async (client, optionale) => {
-    const ergebnis = await client.query<AnhangZeile & { sha256: string | null; typ: string | null; vorgang_titel: string | null }>(
+  return modulLesen(views, modul, beidePruefen, log, 'Anhang konnte nicht gelesen werden', async (leser, optionale) => {
+    const ergebnis = await leser.query<AnhangZeile & { sha256: string | null; typ: string | null; vorgang_titel: string | null }>(
       `SELECT ${METADATEN},
               CASE WHEN octet_length(a.inhalt) <= ${String(ANHANG_HOECHSTENS_BYTES)} THEN encode(sha256(a.inhalt), 'hex') END AS sha256,
               ${optionale.includes('typ') ? 'a.typ' : 'NULL::text'} AS typ,
-              (SELECT v.titel FROM ${views.relation(modul, modul.block.view)} v WHERE v.id = $1 LIMIT 1) AS vorgang_titel
-         ${anhaengeDerZeile(views, modul, anhaenge)} AND a.id = $2 LIMIT 1`,
+              (SELECT v.titel FROM ${leser.relation(modul.block.view)} v WHERE v.id = $1 LIMIT 1) AS vorgang_titel
+         ${anhaengeDerZeile(leser, modul, anhaenge)} AND a.id = $2 LIMIT 1`,
       [vorgangId, anhangId],
     );
     const zeile = ergebnis.rows[0];
@@ -144,9 +144,9 @@ export function anhangInhaltLesen(
     beidePruefen,
     log,
     'Anhang konnte nicht ausgeliefert werden',
-    async (client) => {
-      const ergebnis = await client.query<{ inhalt: Buffer }>(
-        `SELECT a.inhalt ${anhaengeDerZeile(views, modul, anhaenge)} AND a.id = $2
+    async (leser) => {
+      const ergebnis = await leser.query<{ inhalt: Buffer }>(
+        `SELECT a.inhalt ${anhaengeDerZeile(leser, modul, anhaenge)} AND a.id = $2
             AND octet_length(a.inhalt) <= ${String(ANHANG_HOECHSTENS_BYTES)}
             AND encode(sha256(a.inhalt), 'hex') = $3
           LIMIT 1`,

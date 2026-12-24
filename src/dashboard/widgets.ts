@@ -21,11 +21,10 @@ import pg from 'pg';
 import { hatRecht, type Zugang } from '../auth/berechtigung.js';
 import { standText } from '../chat/ansicht.js';
 import { berlinerTag } from '../chat/tageslimit.js';
-import { LESER_FEHLT, leseTransaktion } from '../module/liste-detail.js';
 import type { WidgetEintrag } from '../module/manifest/registry.js';
 import { dashboardAnsicht, type Dashboard as ModulAnsicht } from '../module/uebersicht-karten.js';
 import { dashboardModuleLesen, kennzahlenKartenLesen } from '../module/uebersicht-lesen.js';
-import { istBestand, type ViewZugang } from '../module/view-zugang.js';
+import type { ViewLeser, ViewZugang } from '../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../module/vorgang-sperre.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
 import { pipelineSpalte } from '../posteingang/zu-tun.js';
@@ -190,10 +189,10 @@ function zeilenVerweis(modul: string, id: unknown): { href?: string } {
 }
 
 /** Die Abfrage eines Manifest-Widgets; mit `konto` vor dem Limit auf die kleingeschriebene E-Mail `$1` begrenzt. */
-function modulSql(relation: string, { konto, verweis }: WidgetEintrag): string {
+function modulSql(leser: ViewLeser, view: string, { konto, verweis }: WidgetEintrag): string {
   const spalte = verweis === undefined ? '' : `, ${escapeIdentifier(verweis)}::text AS verweis_id`;
   const bedingung = konto === undefined ? '' : ` WHERE lower(${escapeIdentifier(konto)}::text) = $1`;
-  return `SELECT titel, wert, einheit, hinweis, stand${spalte} FROM ${relation}${bedingung} LIMIT ${String(MODUL_WIDGET_ZEILEN)}`;
+  return `SELECT titel, wert, einheit, hinweis, stand${spalte} FROM ${leser.relation(view)}${bedingung} LIMIT ${String(MODUL_WIDGET_ZEILEN)}`;
 }
 
 /** Die kleingeschriebene E-Mail eines lebenden Kontos; `undefined`, wenn es keines ist. */
@@ -207,21 +206,16 @@ async function kontoEmail(pool: pg.Pool, benutzerId: string | undefined): Promis
 
 /** Ein Manifest-Widget: höchstens `MODUL_WIDGET_ZEILEN` Zeilen aus der View des Manifests (siehe Kopf). */
 async function modulLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, eintrag: WidgetEintrag): Promise<WidgetDaten> {
-  const { view, viewSchema } = eintrag;
-  if (view === undefined || viewSchema === undefined) {
+  const { view, ort } = eintrag;
+  if (view === undefined || ort === undefined) {
     return { ok: false, grund: `Das Widget ${eintrag.schluessel} nennt keine View.` };
   }
-  const leser = views.pool({ viewSchema });
-  if (leser === undefined) {
-    return { ok: false, grund: `Die View des Moduls ${eintrag.modul} ist nicht lesbar: ${LESER_FEHLT}.` };
-  }
-  const sql = modulSql(views.relation({ viewSchema }, view), eintrag);
   const email = eintrag.konto === undefined ? undefined : await kontoEmail(pool, zugang.benutzerId);
   // Ohne E-Mail (kein oder gelöschtes Konto) gehört dem Zugang keine Zeile.
   const zeilen =
     eintrag.konto !== undefined && email === undefined
       ? []
-      : await leseTransaktion(leser, async (client) => (await client.query<Record<string, unknown>>(sql, email === undefined ? [] : [email])).rows, '2s', !istBestand({ viewSchema }));
+      : await views.lesen(ort, '2s', async (leser) => (await leser.query<Record<string, unknown>>(modulSql(leser, view, eintrag), email === undefined ? [] : [email])).rows);
   return ok('widget-modul', {
     zeilen: zeilen.map((zeile): KennzahlZeile => ({
       titel: text(zeile.titel),

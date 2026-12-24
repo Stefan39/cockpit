@@ -22,6 +22,7 @@ function modul(kennung: string, rollen: string, art = 'fach'): RegistriertesModu
     ausBestand: true,
     betreuerZugriff: 'aus',
     viewSchema: 'cockpit',
+    installiert: false,
     block: ergebnis.block,
     manifest: { ...manifest, name: kennung.toUpperCase(), rechte: [{ kennung: 'lesen', name: 'Lesen', beschreibung: 'Darf lesen' }] },
   };

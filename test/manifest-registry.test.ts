@@ -40,6 +40,7 @@ function modul(kennung: string, rollen: string, art = 'fach'): RegistriertesModu
     betreuerZugriff: 'aus',
     block: b,
     viewSchema: 'cockpit',
+    installiert: false,
     manifest: {
       ...manifest,
       menue: [

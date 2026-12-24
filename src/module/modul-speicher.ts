@@ -31,7 +31,7 @@ import { fachVersionPruefen } from './fach-migration.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
 import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
 import { katalogPruefen } from './registry.js';
-import { BESTAND_SCHEMA } from './view-zugang.js';
+import { modulOrt } from './view-zugang.js';
 
 export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
 
@@ -116,7 +116,7 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
       [block.kennung],
     );
     const aktiv = bisherAktiv.rows[0];
-    const installiert = await installiertesModulBetroffen(client, block, aktiv?.view_schema ?? undefined);
+    const installiert = await installiertesModulBetroffen(client, block, (aktiv?.view_schema ?? null) !== null);
     if (installiert !== undefined) {
       await client.query('ROLLBACK');
       return { ok: false, grund: installiert };
@@ -183,14 +183,14 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
  * Warum dieser Weg ein installiertes Modul nicht anfassen darf (COPI-261): er liest `_migration` und die Views mit der Rolle des Cockpits,
  * Objekte eines installierten Moduls liest aber nur die Leserolle (`view-zugang.ts`).
  */
-async function installiertesModulBetroffen(client: pg.PoolClient, block: ModulBlock, viewSchema: string | undefined): Promise<string | undefined> {
-  if (viewSchema !== undefined && viewSchema !== BESTAND_SCHEMA) {
+async function installiertesModulBetroffen(client: pg.PoolClient, block: ModulBlock, installiert: boolean): Promise<string | undefined> {
+  if (installiert) {
     return `Das Modul ${block.kennung} ist als Paket installiert und lässt sich nur als Paket ändern.`;
   }
   if (block.fach === undefined) {
     return undefined;
   }
-  const belegt = await client.query('SELECT 1 FROM cockpit.modul WHERE view_schema = $1 AND view_schema <> $2 LIMIT 1', [block.fach.schema, BESTAND_SCHEMA]);
+  const belegt = await client.query('SELECT 1 FROM cockpit.modul WHERE view_schema = $1 LIMIT 1', [block.fach.schema]);
   return (belegt.rowCount ?? 0) > 0 ? `Das Schema „${block.fach.schema}" gehört zu einem installierten Modul.` : undefined;
 }
 
@@ -224,6 +224,8 @@ export interface AktivesModul {
   readonly eingespieltAm: Date;
   /** Das Datenbankschema der Modul-View (COPI-261); Bestandsmodule liegen in `cockpit`. */
   readonly viewSchema: string;
+  /** Als Paket installiert (`view_schema` gesetzt): die Views liest nur die Leserolle, gleich welches Schema dort steht. */
+  readonly installiert: boolean;
   /** Nur bei installierten Paketen (COPI-261). */
   readonly paketVersion?: string;
   /** Was der Kunde dem Betreuer an diesem Modul freigegeben hat (COPI-134); bei `art: betrieb` ohne Bedeutung. */
@@ -255,7 +257,7 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
       block: geprueft.block,
       eingespieltAm: zeile.eingespielt_am,
       betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
-      viewSchema: zeile.view_schema ?? BESTAND_SCHEMA,
+      ...modulOrt(zeile.view_schema),
       ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
     };
     if (zeile.manifest === null) {

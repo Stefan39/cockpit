@@ -113,17 +113,26 @@ export interface Lesestand {
   readonly gelesenBis: Date;
 }
 
-/** Quelle und Spalten für eine View mit `posteingang:`; `$1` ist „gelesen bis". */
-function bausteine(views: ViewZugang, modul: LesbaresModul, posteingang: ModulPosteingang) {
+/** Zeit und Spalten für eine View mit `posteingang:`; `$1` ist „gelesen bis". */
+function bausteine(posteingang: ModulPosteingang) {
   const zeit = `v.${escapeIdentifier(posteingang.zeit)}`;
   return {
-    quelle: `${views.relation(modul, modul.block.view)} v`,
     zeit,
     spalten: `v.id, v.titel, v.status, v.${escapeIdentifier(posteingang.anriss)} AS anriss, ${zeit} AS zeit, COALESCE(${zeit} > $1, false) AS neu`,
   };
 }
 
-/** Die gelesenen Zeilen mit „ungelesen": der Kern sagt, welche der neuen dieses Konto schon geöffnet hat. */
+/** Welche der `ids` dieses Konto schon geöffnet hat; das weiß nur der Kern. */
+async function geoeffnetLesen(kern: Abfrager, benutzerId: string, kennung: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const ergebnis = await kern.query<{ vorgang_id: string }>(
+    `SELECT g.vorgang_id FROM cockpit.modul_gelesen g
+      WHERE g.benutzer_id = $1 AND g.modul_kennung = $2 AND g.vorgang_id IN (SELECT jsonb_array_elements_text($3::jsonb))`,
+    [benutzerId, kennung, JSON.stringify(ids)],
+  );
+  return new Set(ergebnis.rows.map((zeile) => zeile.vorgang_id));
+}
+
+/** Die gelesenen Zeilen mit „ungelesen". */
 function mitUngelesen(
   kern: pg.Pool,
   modul: LesbaresModul,
@@ -134,19 +143,15 @@ function mitUngelesen(
 ): Promise<ModulLeseErgebnis<readonly PostfachZeile[]>> {
   return kernAbgleich(kern, modul, gelesen, log, fehlerText, async (client, zeilen) => {
     const neue = zeilen.filter((zeile) => zeile.neu).map((zeile) => String(zeile.id));
-    const geoeffnet = await client.query<{ vorgang_id: string }>(
-      `SELECT g.vorgang_id FROM cockpit.modul_gelesen g
-        WHERE g.benutzer_id = $1 AND g.modul_kennung = $2 AND g.vorgang_id IN (SELECT jsonb_array_elements_text($3::jsonb))`,
-      [benutzerId, modul.kennung, JSON.stringify(neue)],
-    );
-    const ids = new Set(geoeffnet.rows.map((zeile) => zeile.vorgang_id));
-    return zeilen.map((zeile) => zeileLesen(zeile, ids));
+    const geoeffnet = await geoeffnetLesen(client, benutzerId, modul.kennung, neue);
+    return zeilen.map((zeile) => zeileLesen(zeile, geoeffnet));
   });
 }
 
 /**
  * Die ungelesenen Zeilen eines Postfachs für den Posteingang: neuer als `gelesenBis` und nie geöffnet, die jüngsten
- * `POSTEINGANG_HOECHSTENS` samt Gesamtzahl (gezählt unter den jüngsten `ABGLEICH_ZEILEN_HOECHSTENS` neuen Zeilen).
+ * `POSTEINGANG_HOECHSTENS` samt Gesamtzahl (gezählt unter den jüngsten `ABGLEICH_ZEILEN_HOECHSTENS` neuen Zeilen). Die View liefert
+ * zuerst nur die Kennungen; ganze Zeilen werden erst nach dem Abgleich gelesen, und nur die gezeigten.
  */
 export async function postfachUngelesenLesen(
   kern: pg.Pool,
@@ -157,17 +162,32 @@ export async function postfachUngelesenLesen(
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<PostfachUngelesen>> {
   const fehlerText = 'Posteingang konnte nicht gelesen werden';
-  const b = bausteine(views, modul, posteingang);
-  const neue = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (client) => {
-    const ergebnis = await client.query<RohZeile>(`SELECT ${b.spalten} FROM ${b.quelle} WHERE ${b.zeit} > $1 ORDER BY ${b.zeit} DESC LIMIT ${String(ABGLEICH_LIMIT)}`, [gelesenBis]);
-    return abgleichBegrenzen(ergebnis.rows, modul, log);
+  const b = bausteine(posteingang);
+  const neue = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (leser) => {
+    const ergebnis = await leser.query<{ id: string }>(
+      `SELECT v.id FROM ${leser.relation(modul.block.view)} v WHERE ${b.zeit} > $1 ORDER BY ${b.zeit} DESC LIMIT ${String(ABGLEICH_LIMIT)}`,
+      [gelesenBis],
+    );
+    return abgleichBegrenzen(ergebnis.rows, modul, log).map((zeile) => zeile.id);
   });
-  const zeilen = await mitUngelesen(kern, modul, benutzerId, neue, log, fehlerText);
-  if (!zeilen.ok) {
-    return zeilen;
+  if (neue.ok && neue.wert.length === 0) {
+    return { ok: true, wert: { zeilen: [], anzahl: 0 } };
   }
-  const ungelesen = zeilen.wert.filter((zeile) => zeile.ungelesen);
-  return { ok: true, wert: { zeilen: ungelesen.slice(0, POSTEINGANG_HOECHSTENS), anzahl: ungelesen.length } };
+  const ungelesen = await kernAbgleich(kern, modul, neue, log, fehlerText, async (client, ids) => {
+    const geoeffnet = await geoeffnetLesen(client, benutzerId, modul.kennung, ids);
+    return ids.filter((id) => !geoeffnet.has(id));
+  });
+  if (!ungelesen.ok || ungelesen.wert.length === 0) {
+    return ungelesen.ok ? { ok: true, wert: { zeilen: [], anzahl: 0 } } : ungelesen;
+  }
+  const gezeigt = ungelesen.wert.slice(0, POSTEINGANG_HOECHSTENS);
+  return modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (leser) => {
+    const ergebnis = await leser.query<RohZeile>(
+      `SELECT ${b.spalten} FROM ${leser.relation(modul.block.view)} v WHERE v.id = ANY($2::text[]) AND ${b.zeit} > $1 ORDER BY array_position($2::text[], v.id)`,
+      [gelesenBis, gezeigt],
+    );
+    return { zeilen: ergebnis.rows.map((zeile) => zeileLesen(zeile, new Set())), anzahl: ungelesen.wert.length };
+  });
 }
 
 /** Alle Zeilen eines Postfachs für seine Seite, jüngste zuerst, jede mit „ungelesen". */
@@ -180,10 +200,10 @@ export async function postfachLesen(
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<readonly PostfachZeile[]>> {
   const fehlerText = 'Postfach konnte nicht gelesen werden';
-  const b = bausteine(views, modul, posteingang);
-  const gelesen = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (client) => {
-    const ergebnis = await client.query<RohZeile>(
-      `SELECT ${b.spalten} FROM ${b.quelle} ORDER BY ${b.zeit} DESC NULLS LAST, v.titel LIMIT ${String(POSTFACH_ZEILEN_HOECHSTENS)}`,
+  const b = bausteine(posteingang);
+  const gelesen = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (leser) => {
+    const ergebnis = await leser.query<RohZeile>(
+      `SELECT ${b.spalten} FROM ${leser.relation(modul.block.view)} v ORDER BY ${b.zeit} DESC NULLS LAST, v.titel LIMIT ${String(POSTFACH_ZEILEN_HOECHSTENS)}`,
       [gelesenBis],
     );
     return ergebnis.rows;
@@ -211,10 +231,10 @@ export async function offeneZeilenLesen(
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<OffeneZeilen>> {
   const fehlerText = 'Offene Zeilen konnten nicht gelesen werden';
-  const b = bausteine(views, modul, posteingang);
-  const gelesen = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (client) => {
-    const ergebnis = await client.query<RohZeile>(
-      `SELECT ${b.spalten}, count(*) OVER ()::int AS anzahl FROM ${b.quelle}
+  const b = bausteine(posteingang);
+  const gelesen = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (leser) => {
+    const ergebnis = await leser.query<RohZeile>(
+      `SELECT ${b.spalten}, count(*) OVER ()::int AS anzahl FROM ${leser.relation(modul.block.view)} v
         WHERE v.status IN ('rot', 'gelb')
         ORDER BY ${b.zeit} DESC NULLS LAST, v.titel
         LIMIT $2`,

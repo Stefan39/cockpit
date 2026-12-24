@@ -61,6 +61,7 @@ $$;
 
 ALTER TABLE "cockpit"."modul"
     DROP CONSTRAINT "modul_inhalt_summe_form",
+    DROP CONSTRAINT "modul_view_schema_eigenes",
     DROP CONSTRAINT "modul_view_schema_nicht_leer",
     DROP COLUMN "paket_version",
     DROP COLUMN "inhalt_summe",

@@ -68,10 +68,10 @@ export async function modulVerlaufLesen(
     return { ok: false, grund: 'ohne-verlauf' };
   }
   const seit = new Date(jetzt.getTime() - VERLAUF_TAGE * 24 * STUNDE_MS);
-  return modulLesen(views, modul, verlaufViewPruefen, log, 'Verlauf konnte nicht gelesen werden', async (client, optionale) => {
+  return modulLesen(views, modul, verlaufViewPruefen, log, 'Verlauf konnte nicht gelesen werden', async (leser, optionale) => {
     const mitWert = optionale.includes('wert');
-    const ergebnis = await client.query<VerlaufZeile>(
-      `SELECT id, zeitpunkt, status${mitWert ? ', wert' : ''} FROM ${views.relation(modul, verlauf)}
+    const ergebnis = await leser.query<VerlaufZeile>(
+      `SELECT id, zeitpunkt, status${mitWert ? ', wert' : ''} FROM ${leser.relation(verlauf)}
         WHERE zeitpunkt >= $1 AND id = ANY($2::text[])
         ORDER BY id, zeitpunkt
         LIMIT ${String(VERLAUF_ZEILEN_HOECHSTENS)}`,

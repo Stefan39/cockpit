@@ -193,10 +193,10 @@ export function entscheidungEntwurfLesen(views: ViewZugang, modul: LesbaresModul
   if (entwurf === undefined) {
     return Promise.resolve({ ok: true, wert: undefined });
   }
-  return modulLesen(views, modul, modulViewPruefen, log, 'Entwurf konnte nicht gelesen werden', async (client) => {
+  return modulLesen(views, modul, modulViewPruefen, log, 'Entwurf konnte nicht gelesen werden', async (leser) => {
     const fassung = entwurf.fassung === undefined ? 'NULL::integer' : `v.${escapeIdentifier(entwurf.fassung)}`;
-    const ergebnis = await client.query<{ text: string | null; fassung: number | null }>(
-      `SELECT v.${escapeIdentifier(entwurf.spalte)} AS text, ${fassung} AS fassung FROM ${views.relation(modul, modul.block.view)} v WHERE v.id = $1 LIMIT 1`,
+    const ergebnis = await leser.query<{ text: string | null; fassung: number | null }>(
+      `SELECT v.${escapeIdentifier(entwurf.spalte)} AS text, ${fassung} AS fassung FROM ${leser.relation(modul.block.view)} v WHERE v.id = $1 LIMIT 1`,
       [id],
     );
     const zeile = ergebnis.rows[0];

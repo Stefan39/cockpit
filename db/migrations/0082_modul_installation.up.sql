@@ -7,7 +7,7 @@
 --   3. **Art `modul-installieren`** in `cockpit.eingriff`: Ziel ist eine geprüfte Prüfung (`pruefung_id`) und die Kennung
 --      ihres Manifests. Erledigt nur, wenn die aktive Modul-Zeile die Inhaltssumme der Prüfung trägt. Höchstens ein
 --      offener Antrag je Modul, über `modul` und `modul-installieren` hinweg (der Index behält seinen Namen).
---   4. **`cockpit.modul`:** `paket_version`, `inhalt_summe`, `view_schema` (NULL = `cockpit`), unveränderlich wie der Rest.
+--   4. **`cockpit.modul`:** `paket_version`, `inhalt_summe`, `view_schema` (NULL = Bestandsmodul in `cockpit`), unveränderlich wie der Rest.
 
 CREATE TABLE "cockpit"."modul_pruefung" (
     id               bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -167,7 +167,9 @@ ALTER TABLE "cockpit"."modul"
     ADD COLUMN "inhalt_summe" text,
     ADD COLUMN "view_schema" text,
     ADD CONSTRAINT "modul_inhalt_summe_form" CHECK ("inhalt_summe" ~ '^[0-9a-f]{64}$'),
-    ADD CONSTRAINT "modul_view_schema_nicht_leer" CHECK (btrim("view_schema") <> '');
+    ADD CONSTRAINT "modul_view_schema_nicht_leer" CHECK (btrim("view_schema") <> ''),
+    -- Ein installiertes Modul hat ein eigenes Schema; Bestandsmodule tragen NULL.
+    ADD CONSTRAINT "modul_view_schema_eigenes" CHECK ("view_schema" NOT IN ('cockpit', 'public', 'information_schema') AND "view_schema" !~ '^pg_');
 
 CREATE OR REPLACE FUNCTION "cockpit"."modul_pruefen"()
 RETURNS trigger

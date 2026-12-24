@@ -320,7 +320,7 @@ describe.skipIf(!testDatenbankUrl)('Modul-Installation: Datenmodell (echte Daten
 
       const modul = (await aktiveModule(pool)).find((m) => m.kennung === KENNUNG);
 
-      expect(modul?.viewSchema).toBe('cockpit');
+      expect(modul).toMatchObject({ viewSchema: 'cockpit', installiert: false });
       expect(modul?.paketVersion).toBeUndefined();
     });
 
@@ -329,11 +329,15 @@ describe.skipIf(!testDatenbankUrl)('Modul-Installation: Datenmodell (echte Daten
 
       const modul = (await aktiveModule(pool)).find((m) => m.kennung === KENNUNG);
 
-      expect(modul).toMatchObject({ viewSchema: 'installtest', paketVersion: '1.0.0' });
+      expect(modul).toMatchObject({ viewSchema: 'installtest', installiert: true, paketVersion: '1.0.0' });
       for (const setzen of [`view_schema = 'x'`, `paket_version = '2'`, `inhalt_summe = '${ANDERE_SUMME}'`]) {
         await expect(pool.query(`UPDATE cockpit.modul SET ${setzen} WHERE kennung = $1`, [KENNUNG])).rejects.toThrow(/modul_unveraenderlich/);
       }
     });
+  });
+
+  it.each(['cockpit', 'public', 'information_schema', 'pg_catalog', 'pg_temp_3', ' '])('lehnt view_schema „%s" ab', async (viewSchema) => {
+    await expect(modulZeile(pool, SUMME, true, viewSchema)).rejects.toThrow(/modul_view_schema_/);
   });
 
   describe('Agenten-API', () => {
