@@ -194,6 +194,25 @@ Nach der Installation eines Moduls zeigt **Verwaltung → Module → Einrichten*
 Datenbank schreibt: Das Passwort seiner Rolle setzt `agent-zugang <kennung>` im Container des Installers
 ([Befehle](befehle.md)). Bei einem Fachmodul brauchen Sie für das Token die Freigabe „Lesen und entscheiden“ des Betriebs-Admins.
 
+### 7. Neue Versionen der Module
+
+Der Installer fragt je Modul, das als Paket installiert und eingeschaltet ist, alle 6 Stunden bei GitHub nach den Tags des Repos, aus
+dem es kam: eine Anfrage an `api.github.com`, ohne Token und ohne Angaben zur Instanz. Module aus Agent-Blueprints und von Hand
+eingespielte Module fragt er nie ab. Scheitert die Anfrage, bleiben die zuletzt gefundene Version und der Zeitpunkt der letzten
+gelungenen Prüfung stehen, und er versucht es nach einer Stunde wieder. Ein offener Antrag und eine offene Prüfung gehen immer vor.
+
+Eine neue Version meldet das Cockpit innerhalb einer Minute als „Modul-Update verfügbar“, je Modul und Version einmal, an Konten mit
+dem Recht, Module zu installieren. Installiert wird sie nicht von selbst.
+
+Den Stand und den Grund eines Fehlers zeigt `SELECT * FROM cockpit.modul_quelle_stand;`:
+
+| `fehler` | Bedeutung |
+| --- | --- |
+| `GitHub ist nicht erreichbar …` | Netz oder GitHub gestört; der nächste Versuch folgt |
+| `GitHub begrenzt gerade die Zahl der Anfragen. …` | ohne Anmeldung sind 60 Anfragen je Stunde und Adresse erlaubt |
+| `Das Repo … wurde nicht gefunden oder nicht öffentlich.` | das Repo wurde gelöscht, umbenannt oder auf privat gestellt |
+| `Die Antwort von GitHub ist zu groß.` | mehr als 1 MB, das Repo hat zu viele Tags mit `v` |
+
 ### Update und Rückweg
 
 **Vor einem Rückweg auf eine Version vor 2.10** widerrufen Sie die Token, die `api-token-auflisten` mit „nur Modul …“ zeigt: Das ältere

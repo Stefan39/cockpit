@@ -229,6 +229,7 @@ export async function registryLeeren(pool: pg.Pool): Promise<void> {
   await pool.query('DELETE FROM cockpit.eingriff');
   await pool.query('DELETE FROM cockpit.modul_pruefung');
   await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [KENNUNG]);
+  await pool.query('DELETE FROM cockpit.modul_quelle_stand');
 }
 
 /** GitHub für genau diese Pakete: Tag `v<version>` → Commit → Archiv. Alles andere ist 404. */

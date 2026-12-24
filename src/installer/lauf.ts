@@ -1,6 +1,6 @@
 /**
  * Ein Schritt des Installers (COPI-261): erst der Antrag (freigegeben, oder nach einem Abbruch noch in Arbeit), sonst die älteste
- * offene Prüfung; je Schritt nur eines. Wer den Schritt aufruft, hält die Sperre (`dienst.ts`): es arbeitet nur ein Installer.
+ * offene Prüfung, sonst für höchstens ein fälliges Modul die Suche nach neuen Versionen; je Schritt nur eines. Wer den Schritt aufruft, hält die Sperre (`dienst.ts`): es arbeitet nur ein Installer.
  *
  * Was eine Störung ist (Datenbank weg, GitHub antwortet gerade nicht), bleibt liegen und kommt nach `PAUSE_MS` wieder dran. Nach
  * `HOECHSTENS` ist Schluss, für einen Antrag in Arbeit wie für eine offene Prüfung, damit ein Paket, das den Prozess beendet, ihn
@@ -11,11 +11,14 @@ import type { PruefungSchritte } from '../module/installation-ansicht.js';
 import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { installationPruefen, kurzText, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
+import { tagsHolen } from './github.js';
 import { installerMelden } from './installer-speicher.js';
 import { PaketFehler, paketHolen, type Paket } from './paket.js';
 import { pruefungAbschliessen, type PruefungErgebnis } from './pruefung-speicher.js';
+import { erfolgVermerken, faelligesModulLesen, fehlerVermerken, versuchVermerken } from './quelle-stand-speicher.js';
 import { quelleLesen } from './quelle.js';
 import { agentRolleZu, modulRollenSperren } from './rollen.js';
+import { neuesteVersion } from './versionen.js';
 
 /** So lange ruht etwas, das an einer Störung scheiterte; GitHub erlaubt ohne Anmeldung nur 60 Anfragen je Stunde. */
 const PAUSE_MS = 2 * 60_000;
@@ -47,11 +50,12 @@ export interface LaufAbhaengigkeiten {
   readonly grenzen?: Grenzen;
 }
 
-export type LaufErgebnis = 'nichts' | 'geprueft' | 'installiert' | 'fehlgeschlagen';
+export type LaufErgebnis = 'nichts' | 'geprueft' | 'installiert' | 'fehlgeschlagen' | 'versionen';
 
 export async function laufSchritt(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis> {
   await installerMelden(abh.zugaenge.kern, abh.version);
-  return (await antragBearbeiten(abh, jetzt)) ?? (await pruefungBearbeiten(abh, jetzt));
+  const ergebnis = (await antragBearbeiten(abh, jetzt)) ?? (await pruefungBearbeiten(abh, jetzt));
+  return ergebnis === 'nichts' ? versionenBearbeiten(abh) : ergebnis;
 }
 
 function ruht(abh: LaufAbhaengigkeiten, schluessel: string, jetzt: Date): boolean {
@@ -236,6 +240,36 @@ async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePrue
     schritte: schritteZu(vorhaben),
     fremd: paket.quelle.fremd,
   };
+}
+
+/**
+ * Sucht für ein fälliges Modul nach neuen Versionen. Den Takt hält die Datenbank, nicht `pausen`: er gilt auch nach einem Neustart,
+ * und der Versuch steht vor der Anfrage dort.
+ */
+async function versionenBearbeiten(abh: LaufAbhaengigkeiten): Promise<LaufErgebnis> {
+  const { kern } = abh.zugaenge;
+  const modul = await faelligesModulLesen(kern);
+  if (modul === undefined) {
+    return 'nichts';
+  }
+  await versuchVermerken(kern, modul);
+  const { kennung } = modul;
+  try {
+    const quelle = quelleLesen(`https://${modul.quelle}`);
+    if (!quelle.ok) {
+      throw new PaketFehler('abgelehnt', quelle.grund);
+    }
+    const neueste = neuesteVersion(await tagsHolen(quelle, abh.holen), modul.version);
+    await erfolgVermerken(kern, kennung, neueste);
+    abh.log.info({ modul: kennung, neueste: neueste ?? null }, 'Nach neuen Versionen gesucht');
+  } catch (fehler) {
+    if (!(fehler instanceof PaketFehler)) {
+      throw fehler;
+    }
+    await fehlerVermerken(kern, kennung, fehler.message);
+    abh.log.warn({ modul: kennung, grund: fehler.message }, 'Suche nach neuen Versionen gescheitert');
+  }
+  return 'versionen';
 }
 
 /**

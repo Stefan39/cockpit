@@ -213,6 +213,11 @@ wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besit
 Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
 `Stefan39`, alle anderen als fremd.
 
+**Neue Versionen** findet der Installer an den Tags des Repos, aus dem das installierte Paket kam (Cockpit 2.10, COPI-261): Es zählt
+nur `v<version>` mit einer SemVer-Version wie im Manifest (höchstens 100 Zeichen), die echt neuer ist als die installierte;
+`v1`, `vorlage-1` oder eine Build-Angabe (`+…`) zählen nicht. Vorabversionen (`v2.0.0-rc.1`) zählen nur, wenn selbst eine
+Vorabversion installiert ist. Gemeldet wird `kern.modul-update`; installiert wird nichts von selbst.
+
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
 sql/<schema>/0001_name.sql         Migrationen (oder im Ordner aus `migrationen`)

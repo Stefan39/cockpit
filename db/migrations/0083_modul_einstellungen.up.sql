@@ -39,6 +39,8 @@ CREATE TABLE "cockpit"."modul_vorlage" (
 
 CREATE TABLE "cockpit"."modul_quelle_stand" (
     modul_kennung     text        PRIMARY KEY,
+    -- `github.com/<besitzer>/<repo>` in Kleinschreibung; der Stand gilt nur für diese Quelle.
+    quelle            text,
     neueste_version   text,
     geprueft_am       timestamptz,
     versucht_am       timestamptz,
@@ -46,6 +48,7 @@ CREATE TABLE "cockpit"."modul_quelle_stand" (
     angefordert_am    timestamptz,
     gemeldete_version text,
     CONSTRAINT modul_quelle_stand_modul_form CHECK (modul_kennung ~ '^[a-z0-9][a-z0-9-]{0,62}$'),
+    CONSTRAINT modul_quelle_stand_quelle_form CHECK (char_length(quelle) BETWEEN 1 AND 200),
     CONSTRAINT modul_quelle_stand_neueste_version_form CHECK (char_length(neueste_version) BETWEEN 1 AND 100),
     CONSTRAINT modul_quelle_stand_gemeldete_version_form CHECK (char_length(gemeldete_version) BETWEEN 1 AND 100),
     CONSTRAINT modul_quelle_stand_fehler_form CHECK (char_length(fehler) BETWEEN 1 AND 1000)

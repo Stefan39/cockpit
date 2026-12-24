@@ -27,6 +27,7 @@ import { LESER_ZU_VIELE_RECHTE, leserPoolErstellen, leserPruefen } from '../modu
 import { mailversandAusEnv } from '../mail/versand.js';
 import { instanzAngaben, paketVersionLesen } from '../status/instanz.js';
 import { instanzMelden } from '../status/instanz-speicher.js';
+import { modulUpdatesMelden } from '../status/modul-update-melden.js';
 import { PLANER_TAKT_MS, updatePlanerLaufen } from '../status/update-planer.js';
 
 /**
@@ -250,6 +251,15 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
     );
   }
 
+  /** Neue Versionen installierter Module (COPI-261), die der Installer gefunden hat, im Takt einer Minute als Ereignis. */
+  function modulUpdatesStarten(): void {
+    imTakt(
+      'Modul-Updates',
+      () => modulUpdatesMelden({ pool, versand, jetzt: new Date(), log: app.log, betreiberInstanz: env.betreiberInstanz }),
+      PLANER_TAKT_MS,
+    );
+  }
+
   /**
    * Exit-Code, wenn das Schema nicht auf dem Stand des Images ist (COPI-31): vom Betreiber
    * unterscheidbar von einem Absturz (1). Der Container endet, die Meldung steht auf stderr.
@@ -331,6 +341,7 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
       }, AUFRAEUM_INTERVALL_MS);
       zweitkanalStarten();
       updatePlanerStarten();
+      modulUpdatesStarten();
       zustellungStarten();
     })
     .catch((error: unknown) => {
