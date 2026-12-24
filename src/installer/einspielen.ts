@@ -19,9 +19,9 @@ import { eingriffLesen } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { kernVersion } from '../status/instanz.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
-import { genannteViews, MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
+import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
-import { InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung, VORUEBERGEHEND } from './rollen.js';
+import { InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung } from './rollen.js';
 
 export { STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 
@@ -45,8 +45,8 @@ export interface Vorhaben {
   readonly inhalt: PaketInhalt;
   readonly modul: GeprueftesModul;
   readonly schema: string;
-  /** Die Views der aktiven Version in diesem Schema. */
-  readonly bisherigeViews: readonly string[];
+  /** Die aktive Version, die das Paket ersetzt; bei einem von Hand eingespielten Modul die seines Manifests. */
+  readonly versionVorher: string | undefined;
   /** Genau dieser Inhalt ist schon aktiv. */
   readonly unveraendert: boolean;
 }
@@ -82,11 +82,19 @@ const ZUGANG = /postgres(?:ql)?:\/\/\S+|\bpassword\s*=\s*\S+/gi;
 
 /** Der Grund für den Antrag. Eine Störung ist keiner und wird weitergeworfen. */
 function grundAus(fehler: unknown): string {
-  const ausDatenbank = fehler instanceof pg.DatabaseError && !VORUEBERGEHEND.test(fehler.code ?? '');
-  if (!(fehler instanceof InstallationsFehler) && !ausDatenbank) {
+  if (!istGrund(fehler)) {
     throw fehler;
   }
-  return kurzText((fehler as Error).message, FEHLER_GRUND_HOECHSTENS);
+  return kurzText(meldungVon(fehler), FEHLER_GRUND_HOECHSTENS);
+}
+
+/** Ein Grund beendet den Antrag, eine Störung nicht. */
+function istGrund(fehler: unknown): boolean {
+  return fehler instanceof InstallationsFehler || !istStoerung(fehler);
+}
+
+function meldungVon(fehler: unknown): string {
+  return fehler instanceof Error ? fehler.message : 'unbekannter Fehler';
 }
 
 /** Eine Meldung, die aus einem Paket stammen kann, für Antrag, Prüfung und Log: eine Zeile, ohne Zugangsdaten, begrenzt. */
@@ -102,7 +110,7 @@ function abbruch(grund: string): never {
 
 /** Scheitert die Anmeldung als Modulrolle an Netz oder Datenbank, bleibt der Antrag in Arbeit; alles andere weist die Rolle ab. */
 function keineVerbindung(rolle: string, passwort: string, fehler: unknown): never {
-  const grund = `Keine Verbindung als „${rolle}“: ${(fehler instanceof Error ? fehler.message : 'unbekannter Fehler').replaceAll(passwort, '…')}`;
+  const grund = `Keine Verbindung als „${rolle}“: ${meldungVon(fehler).replaceAll(passwort, '…')}`;
   if (istStoerung(fehler)) {
     throw new VerbindungsStoerung(grund);
   }
@@ -151,17 +159,20 @@ interface BisherigesModul {
   readonly manifest: PaketInhalt['manifest'] | null;
   /** Das Schema des Moduls, bei einem eingespielten das seiner Fachmigrationen. */
   readonly fachschema: string | null;
-  readonly installiert: boolean;
 }
 
 /** Die aktive Version der Kennung, sonst ihre jüngste. */
 async function bisherigesLesen(db: Abfrager, kennung: string): Promise<BisherigesModul | undefined> {
   const ergebnis = await db.query<BisherigesModul>(
-    `SELECT aktiv, paket_version, inhalt_summe, manifest, coalesce(view_schema, block->'fach'->>'schema') AS fachschema, view_schema IS NOT NULL AS installiert
+    `SELECT aktiv, paket_version, inhalt_summe, manifest, coalesce(view_schema, block->'fach'->>'schema') AS fachschema
        FROM cockpit.modul WHERE kennung = $1 ORDER BY aktiv DESC, version DESC LIMIT 1`,
     [kennung],
   );
   return ergebnis.rows[0];
+}
+
+function versionVon(bisher: BisherigesModul): string | undefined {
+  return bisher.paket_version ?? bisher.manifest?.version;
 }
 
 /** Ein Paket ersetzt nur ein Modul aus derselben Quelle: sonst übernähme ein fremdes Schema, Daten und Rolle. */
@@ -176,14 +187,16 @@ function ersetzbarPruefen(bisher: BisherigesModul, paket: Paket, kennung: string
   if (bisher.fachschema !== null && bisher.fachschema !== schema) {
     abbruch(`Das vorhandene Modul ${kennung} liegt im Schema „${bisher.fachschema}“, das Paket nennt „${schema}“.`);
   }
-  if (bisher.paket_version === null || bisher.inhalt_summe === paket.inhaltSumme) {
+  const bisherige = versionVon(bisher);
+  if (bisherige === undefined || bisher.inhalt_summe === paket.inhaltSumme) {
     return;
   }
-  const vergleich = versionenVergleichen(paket.version, bisher.paket_version);
+  const vergleich = versionenVergleichen(paket.version, bisherige);
   if (vergleich < 0) {
-    abbruch(`Version ${paket.version} ist älter als die installierte ${bisher.paket_version}.`);
+    abbruch(`Version ${paket.version} ist älter als die installierte ${bisherige}.`);
   }
-  if (vergleich === 0) {
+  // Ein von Hand eingespieltes Modul (ohne `paket_version`) übernimmt das Paket auch in derselben Version.
+  if (vergleich === 0 && bisher.paket_version !== null) {
     abbruch(`Version ${paket.version} ist schon mit anderem Inhalt installiert.`);
   }
 }
@@ -207,7 +220,7 @@ async function vorhabenPruefen(kern: pg.Pool, paket: Paket): Promise<Vorhaben> {
     inhalt,
     modul: modul.modul,
     schema,
-    bisherigeViews: bisher?.installiert === true && bisher.manifest !== null ? genannteViews(bisher.manifest) : [],
+    versionVorher: bisher?.aktiv === true ? versionVon(bisher) : undefined,
     unveraendert: bisher?.aktiv === true && bisher.inhalt_summe === paket.inhaltSumme,
   };
 }
@@ -239,9 +252,14 @@ async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: V
     await lauf.rechteVergeben();
     await lauf.viewsErsetzen(leserRolle);
     await lauf.nachpruefen(leserRolle);
-  } finally {
-    await rollen.sperren();
+  } catch (fehler) {
+    await rollen.sperren().catch((sperrFehler: unknown) => {
+      // Eine Störung lässt den Antrag in Arbeit, dann sperrt der nächste Lauf. Sonst nennt der Antrag beides.
+      throw istGrund(sperrFehler) ? new InstallationsFehler(`${meldungVon(fehler)} Außerdem: ${meldungVon(sperrFehler)}`, { cause: fehler }) : sperrFehler;
+    });
+    throw fehler;
   }
+  await rollen.sperren();
 }
 
 /** Die Schritte mit dem SQL des Pakets, jeder auf einer frischen Verbindung: nichts aus einer Datei wirkt auf die nächste. */
@@ -316,7 +334,7 @@ class ModulLauf {
    * andere Wege, etwa über den Ausdruck eines aufgeschobenen Ausschlusses, findet `nachpruefen`.
    */
   async viewsErsetzen(leserRolle: string): Promise<void> {
-    const { inhalt, bisherigeViews, schema } = this.vorhaben;
+    const { inhalt, schema } = this.vorhaben;
     const namen = inhalt.views.map((eintrag) => eintrag.name);
     const liste = (auswahl: readonly string[]): string => auswahl.map((name) => `${escapeIdentifier(schema)}.${escapeIdentifier(name)}`).join(', ');
     await this.verbunden(async (verbindung) => {
@@ -324,7 +342,7 @@ class ModulLauf {
       await db.query('BEGIN');
       const transaktion = await verbindung.transaktion();
       // In einer Anweisung, damit Views, die aufeinander aufbauen, sich nicht im Weg stehen.
-      await db.query(`DROP VIEW IF EXISTS ${liste([...new Set([...bisherigeViews, ...namen])])}`);
+      await db.query(`DROP VIEW IF EXISTS ${liste([...new Set([...(await this.vorhandeneViews(db)), ...namen])])}`);
       for (const { name, sql } of inhalt.views) {
         await mitDatei(`${VIEW_ORDNER}${name}.sql`, () => verbindung.dateiInTransaktion(sql, transaktion));
       }
@@ -349,8 +367,7 @@ class ModulLauf {
         await db.query('COMMIT');
       } catch (fehler) {
         // Ob es galt, ist offen: der Code des Pakets kann die Verbindung während des COMMIT verlieren lassen, und die Datenbank schließt es ab.
-        await this.rollen.sperren();
-        if (await this.abgeschlossen(transaktion)) {
+        if (!(await this.sicherVerworfen(transaktion))) {
           await this.nachpruefen(leserRolle);
         }
         throw fehler;
@@ -358,11 +375,30 @@ class ModulLauf {
     });
   }
 
-  private abgeschlossen(transaktion: string): Promise<boolean> {
-    return this.verbunden(async ({ db }) => {
-      const ergebnis = await db.query<{ stand: string | null }>('SELECT pg_catalog.pg_xact_status($1::pg_catalog.xid8) AS stand', [transaktion]);
-      return ergebnis.rows[0]?.stand === 'committed';
-    });
+  /**
+   * Alle `v_modul_*` der Modulrolle, nicht nur die der eingetragenen Version: ein Update, das vor dem Eintrag scheiterte, kann weitere
+   * hinterlassen haben, und eine davon kann auf einer alten aufbauen.
+   */
+  private async vorhandeneViews(db: Abfrager): Promise<string[]> {
+    const ergebnis = await db.query<{ name: string }>(
+      `SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = $1 AND c.relkind = 'v' AND pg_catalog.starts_with(c.relname, 'v_modul_') AND pg_catalog.pg_get_userbyid(c.relowner) = $2`,
+      [this.vorhaben.schema, this.rollen.modulRolle],
+    );
+    return ergebnis.rows.map((zeile) => zeile.name);
+  }
+
+  /** Nur `true`, wenn die Datenbank es bestätigt; lässt sie sich nicht fragen, gilt der Ausgang als offen. */
+  private async sicherVerworfen(transaktion: string): Promise<boolean> {
+    try {
+      await this.rollen.sperren();
+      return await this.verbunden(async ({ db }) => {
+        const ergebnis = await db.query<{ stand: string | null }>('SELECT pg_catalog.pg_xact_status($1::pg_catalog.xid8) AS stand', [transaktion]);
+        return ergebnis.rows[0]?.stand === 'aborted';
+      });
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -378,27 +414,28 @@ class ModulLauf {
         await this.leserechtePruefen(db, leserRolle);
       });
     } catch (fehler) {
-      await this.schemaSchliessen(leserRolle);
+      await this.schemaSchliessen(leserRolle, fehler);
       throw fehler;
     }
   }
 
   /** Je Versuch eine eigene Verbindung: die der Prüfung kann der Grund des Scheiterns sein. */
-  private async schemaSchliessen(leserRolle: string): Promise<void> {
-    const rolle = escapeIdentifier(leserRolle);
+  private async schemaSchliessen(leserRolle: string, anlass: unknown): Promise<void> {
+    const { schema } = this.vorhaben;
     let zuletzt: unknown;
     for (let versuch = 0; versuch < 3; versuch += 1) {
       try {
-        await this.verbunden(({ db }) => db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(this.vorhaben.schema)} FROM PUBLIC, ${rolle}`));
+        await this.verbunden(({ db }) => db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(schema)} FROM PUBLIC, ${escapeIdentifier(leserRolle)}`));
         return;
       } catch (fehler) {
         zuletzt = fehler;
       }
     }
-    if (zuletzt instanceof InstallationsFehler) {
-      abbruch(`Die Prüfung nach dem Einspielen scheiterte, und die Leserolle behielt ihre Rechte am Schema „${this.vorhaben.schema}“: ${zuletzt.message}`);
-    }
-    throw zuletzt;
+    // Beide Gründe gekürzt, damit keiner den anderen aus dem Antrag drängt.
+    const kurz = (fehler: unknown): string => kurzText(meldungVon(fehler), 90);
+    const grund = `Die Leserolle behielt ihre Rechte am Schema „${schema}“. Prüfung: ${kurz(anlass)} – Entzug: ${kurz(zuletzt)}`;
+    // Bei einer Störung bleibt der Antrag in Arbeit, und der nächste Lauf prüft oder entzieht noch einmal.
+    throw istGrund(zuletzt) ? new InstallationsFehler(grund, { cause: anlass }) : new VerbindungsStoerung(grund, { cause: anlass });
   }
 
   private async viewsPruefen(db: Abfrager): Promise<void> {

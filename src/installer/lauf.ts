@@ -7,7 +7,7 @@
  * nicht ewig beschäftigt. Das Alter misst die Datenbank, die auch die Zeitpunkte setzt.
  */
 import pg from 'pg';
-import { aktiveModule } from '../module/modul-speicher.js';
+import type { PruefungSchritte } from '../module/installation-ansicht.js';
 import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { installationPruefen, kurzText, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
@@ -233,7 +233,7 @@ async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePrue
     commit: paket.commit,
     inhaltSumme: paket.inhaltSumme,
     manifest,
-    schritte: await schritteZu(abh, vorhaben),
+    schritte: schritteZu(vorhaben),
     fremd: paket.quelle.fremd,
   };
 }
@@ -242,10 +242,10 @@ async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePrue
  * Was eine Installation tun würde. Welche Migrationen schon gebucht sind, weiß nur die Modulrolle; genannt sind deshalb die des
  * Pakets, bei unverändertem Inhalt keine.
  */
-async function schritteZu(abh: LaufAbhaengigkeiten, { inhalt, schema, unveraendert }: Vorhaben): Promise<object> {
-  const bisher = (await aktiveModule(abh.zugaenge.kern)).find((modul) => modul.kennung === inhalt.manifest.kennung);
+function schritteZu({ inhalt, schema, unveraendert, versionVorher }: Vorhaben): PruefungSchritte {
   return {
-    version_vorher: bisher?.paketVersion ?? null,
+    version_vorher: versionVorher ?? null,
+    unveraendert,
     migrationen: unveraendert ? [] : inhalt.migrationen.map((migration) => migration.datei),
     views: inhalt.views.map((view) => view.name),
     agentenrolle: inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,

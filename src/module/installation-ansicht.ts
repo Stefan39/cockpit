@@ -18,6 +18,8 @@ export const INSTALLATION_STATUS_TEXT: Readonly<Record<EingriffStatus, string>> 
 /** Was der Installer in `modul_pruefung.schritte` festhält (`installer/lauf.ts`). */
 export interface PruefungSchritte {
   readonly version_vorher?: string | null;
+  /** Genau dieser Inhalt war bei der Prüfung schon installiert. */
+  readonly unveraendert?: boolean;
   /** Alle Migrationen des Pakets, nicht nur die offenen; leer bei unverändertem Inhalt. */
   readonly migrationen?: readonly string[];
   readonly views?: readonly string[];
@@ -57,6 +59,8 @@ export function paketAnsicht(manifest: ModulManifest, schritte: PruefungSchritte
     herausgeber: manifest.herausgeber,
     lizenz: manifest.lizenz,
     versionVorher: schritte.version_vorher ?? undefined,
+    // Dieselbe Version mit anderem Inhalt gibt es nur gegenüber einem von Hand eingespielten Modul.
+    uebernahme: schritte.version_vorher === manifest.version && schritte.unveraendert !== true,
     rechte: rechteSaetze(manifest, schritte.agentenrolle).map((text): RechtZeile => ({ text, neu: alt !== undefined && !alt.has(text) })),
     einstellungen: manifest.einstellungen.map((e) => `${e.label} (${EINSTELLUNG_TEXT[e.typ]}${e.pflicht === true ? ', Pflicht' : ''})`),
     agenten: manifest.agenten.map((agent) => `${agent.name}: ${agent.zweck}`),

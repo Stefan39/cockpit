@@ -52,6 +52,7 @@ export interface PruefungWunsch {
   readonly manifest?: object;
   readonly versionVorher?: string | null;
   readonly inhaltSumme?: string;
+  readonly unveraendert?: boolean;
 }
 
 export async function pruefungOffen(pool: pg.Pool, quelle: string = QUELLE, version = '1.0.0'): Promise<number> {
@@ -68,6 +69,7 @@ export async function pruefungGeprueft(pool: pg.Pool, wunsch: PruefungWunsch = {
     manifest: wunsch.manifest ?? manifestBeispiel(),
     schritte: {
       version_vorher: wunsch.versionVorher ?? null,
+      unveraendert: wunsch.unveraendert ?? false,
       migrationen: [`sql/${SCHEMA}/0001_anfang.sql`],
       views: ['v_modul_lager'],
       agentenrolle: `${SCHEMA}_agent`,

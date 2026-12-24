@@ -7,6 +7,7 @@
  */
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 import { installationPruefen, modulInstallieren, STANDARD_GRENZEN, type InstallationErgebnis, type Zugaenge } from '../src/installer/einspielen.js';
 import type { Paket } from '../src/installer/paket.js';
 import { ModulRollen, modulRollenSperren } from '../src/installer/rollen.js';
@@ -158,12 +159,28 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       expect(await aktivePaketVersion()).toBe('1.0.0');
     });
 
-    it('ersetzt kein eingespieltes Modul ohne Quelle', async () => {
+    async function vonHandEingespielt(manifest: object | null): Promise<void> {
       const block = { kennung: KENNUNG, menuename: 'Alt', ansicht: 'liste-detail', view: 'v_modul_alt', spalten: [{ name: 'titel', label: 'Titel' }], rollen: ['betriebs_admin'], eingriffe: [] };
       await e.pool.query(
-        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit) VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', true, now())`,
-        [KENNUNG, JSON.stringify(block), 'a'.repeat(64)],
+        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit) VALUES ($1, 1, $2::jsonb, $4::jsonb, 'roh', $3, 'test', true, now())`,
+        [KENNUNG, JSON.stringify(block), 'a'.repeat(64), manifest === null ? null : JSON.stringify(manifest)],
       );
+    }
+
+    it.each([
+      ['eine ältere nicht', '1.1.0', /1\.0\.0 ist älter als die installierte 1\.1\.0/],
+      ['dieselbe schon', '1.0.0', undefined],
+      ['eine neuere schon', '0.9.0', undefined],
+    ])('vergleicht die Version auch mit einem von Hand eingespielten Modul: %s', async (_name, installiert, grund) => {
+      await vonHandEingespielt({ ...(parse(paketBauen(s).dateien.get('cockpit-modul.yaml') ?? '') as object), version: installiert });
+
+      expect(await installationPruefen(e.pool, paketBauen(s))).toMatchObject(
+        grund === undefined ? { ok: true, versionVorher: installiert, unveraendert: false } : { ok: false, grund: expect.stringMatching(grund) as string },
+      );
+    });
+
+    it('ersetzt kein eingespieltes Modul ohne Quelle', async () => {
+      await vonHandEingespielt(null);
       expect(await installieren(paketBauen(s))).toMatchObject({ ok: false, grund: expect.stringMatching(/nennt keine quelle/) as string });
     });
 
@@ -227,10 +244,10 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       await modulRolleGesperrt();
     });
 
-    it('scheitert der Eintrag nach den Views, gelingt der nächste Lauf', async () => {
+    /** Views und Rechte gelten schon, nur der Eintrag in die Registry scheitert. */
+    async function scheitertBeimEintrag(paket: Paket): Promise<void> {
       await e.pool.query(`CREATE FUNCTION cockpit.test_sperre() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'heute nicht'; END $f$;
         CREATE TRIGGER test_sperre BEFORE INSERT ON cockpit.modul FOR EACH ROW EXECUTE FUNCTION cockpit.test_sperre();`);
-      const paket = paketBauen(s);
       try {
         const ergebnis = await installieren(paket);
         expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringContaining('heute nicht') as string });
@@ -238,8 +255,37 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       } finally {
         await e.pool.query('DROP FUNCTION cockpit.test_sperre() CASCADE');
       }
+    }
+
+    it('scheitert der Eintrag nach den Views, gelingt der nächste Lauf', async () => {
+      const paket = paketBauen(s);
+      await scheitertBeimEintrag(paket);
       expect(await installieren(paket)).toMatchObject({ ok: true });
       expect(await versionen()).toEqual([1]);
+    });
+
+    it('die alte Version lässt sich wieder einspielen, auch wenn das gescheiterte Update eine View auf eine alte gebaut hat', async () => {
+      const eigene = `CREATE VIEW ${s}.eigene_hilfe AS SELECT 1 AS a;`;
+      const alt = paketBauen(s, { migrationen: [migration(s, 1, `${grundMigration(s).split('\n')[2] ?? ''} ${eigene}`)] });
+      expect(await installieren(alt)).toMatchObject({ ok: true });
+      const widgets = ['anzahl', 'neu'].map((kennung) => ({ kennung, titel: kennung, groessen: { min: '1x1', standard: '1x1' }, quelle: { view: `v_modul_${kennung}` } }));
+      await scheitertBeimEintrag(
+        paketBauen(s, {
+          version: '1.1.0',
+          migrationen: [...alt.dateien].filter(([pfad]) => pfad.startsWith(`sql/${s}/`)).map(([, sql]) => sql),
+          manifest: { widgets },
+          views: {
+            v_modul_liste: listenView(s, "'neu'::text"),
+            v_modul_neu: `CREATE VIEW ${s}.v_modul_neu AS SELECT 'Neu'::text AS titel, count(*)::int AS wert, NULL::text AS einheit, NULL::text AS hinweis, NULL::text AS stand FROM ${s}.v_modul_liste;`,
+          },
+        }),
+      );
+      expect(await titel()).toEqual(['neu']);
+
+      expect(await installieren(alt)).toMatchObject({ ok: true });
+
+      expect(await titel()).toEqual(['Erste']);
+      expect((await e.pool.query('SELECT to_regclass($1) AS neu, to_regclass($2) IS NOT NULL AS hilfe', [`${s}.v_modul_neu`, `${s}.eigene_hilfe`])).rows).toEqual([{ neu: null, hilfe: true }]);
     });
 
     it('lässt sich die Modulrolle am Ende nicht sperren, scheitert der Lauf und das Modul wird nicht aktiv', async () => {
@@ -253,7 +299,7 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
         },
       };
       const ergebnis = await installieren(paketBauen(s), zugaenge);
-      expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/permission denied/) as string });
+      expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/Leserolle behielt ihre Rechte.*permission denied.*permission denied/) as string });
       expect(e.passwoerter).toHaveLength(4);
       expect((await e.pool.query('SELECT to_regclass($1) IS NOT NULL AS da', [`${s}.v_modul_liste`])).rows).toEqual([{ da: true }]);
       expect(await aktivePaketVersion()).toBeUndefined();
@@ -434,6 +480,95 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
         expect(abbrueche).toBe(2);
         expect(await leserDarf()).toMatchObject({ lesen: false });
         await modulRolleGesperrt();
+      });
+
+      type Abfrage = (text: unknown, werte?: unknown) => Promise<unknown>;
+
+      /** Leitet jede Abfrage der Verbindungen ab der `ab`-ten über `davor`; wirft es, sieht die Datenbank sie nicht. */
+      const mitEingriff = (ab: number, eingriff: (text: string, senden: () => Promise<unknown>) => Promise<unknown>): Zugaenge['verbindenAls'] => async (rolle, passwort) => {
+        const client = await e.zugaenge.verbindenAls(rolle, passwort);
+        if (e.passwoerter.length >= ab) {
+          const abfragen = client.query.bind(client) as Abfrage;
+          client.query = ((text: unknown, werte?: unknown) => (typeof text === 'string' ? eingriff(text, () => abfragen(text, werte)) : abfragen(text, werte))) as typeof client.query;
+        }
+        return client;
+      };
+      const netzWeg = (): Error => Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+      const tabelleOeffnen = (): Promise<unknown> => e.pool.query(`GRANT SELECT ON ${s}.zeile TO ${e.leserRolle}`);
+
+      it.each(['das Sperren', 'die Frage nach dem Ausgang'])('ist der Ausgang des COMMIT offen, weil auch %s scheitert, prüft er trotzdem', async (was) => {
+        let ausfaelle = 0;
+        // Die vierte Verbindung ist die der Views: ihr COMMIT gilt, die Antwort geht verloren.
+        const views = mitEingriff(4, async (text, senden) => {
+          const ergebnis = await senden();
+          if (text !== 'COMMIT') return ergebnis;
+          await tabelleOeffnen();
+          ausfaelle = 1;
+          throw netzWeg();
+        });
+        const ausfall = (stelle: string): boolean => stelle === was && ausfaelle-- > 0;
+        const installer = {
+          connect: () => (ausfall('das Sperren') ? Promise.reject(netzWeg()) : e.zugaenge.installer.connect()),
+        } as unknown as pg.Pool;
+        const zugaenge: Zugaenge = {
+          ...e.zugaenge,
+          installer,
+          verbindenAls: (rolle, passwort) => (ausfall('die Frage nach dem Ausgang') ? Promise.reject(netzWeg()) : e.passwoerter.length === 3 ? views(rolle, passwort) : e.zugaenge.verbindenAls(rolle, passwort)),
+        };
+
+        expect(await installieren(paketBauen(s), zugaenge)).toMatchObject({ ok: false, grund: expect.stringMatching(/Leserolle.*zeile/) as string });
+
+        expect(await leserDarf()).toMatchObject({ lesen: false });
+        await modulRolleGesperrt();
+      });
+
+      describe('lassen sich der Leserolle die Rechte dreimal nicht nehmen, nennt der Grund beides', () => {
+        const entzug = /^REVOKE ALL ON SCHEMA .* FROM PUBLIC, /;
+        const beides = /behielt ihre Rechte.*Prüfung: .*zeile.* – Entzug: .*heute nicht/;
+        const scheiternLassen = (fehler: () => Error): { zugaenge: Zugaenge; versuche: () => number } => {
+          let versuche = 0;
+          const verbindenAls = mitEingriff(5, async (text, senden) => {
+            if (text.startsWith('SET search_path')) await tabelleOeffnen();
+            if (!entzug.test(text)) return senden();
+            versuche += 1;
+            throw fehler();
+          });
+          return { zugaenge: { ...e.zugaenge, verbindenAls }, versuche: () => versuche };
+        };
+
+        it('beim Entzug', async () => {
+          const { zugaenge, versuche } = scheiternLassen(() => new Error('heute nicht'));
+
+          const ergebnis = await installieren(paketBauen(s), zugaenge);
+
+          expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(beides) as string });
+          expect(versuche()).toBe(3);
+          expect(await leserDarf()).toMatchObject({ lesen: true });
+          expect(await aktivePaketVersion()).toBeUndefined();
+          await modulRolleGesperrt();
+        });
+
+        it.each([
+          ['an einer Störung: der Antrag bleibt in Arbeit', '57P03', true],
+          ['an der Anmeldung', '28P01', false],
+        ])('schon %s', async (_name, code, stoerung) => {
+          const verbinden = mitEingriff(5, async (text, senden) => {
+            if (text.startsWith('SET search_path')) await tabelleOeffnen();
+            return senden();
+          });
+          const zugaenge: Zugaenge = {
+            ...e.zugaenge,
+            verbindenAls: (rolle, passwort) => (e.passwoerter.length >= 5 ? Promise.reject(Object.assign(new pg.DatabaseError('heute nicht', 0, 'error'), { code })) : verbinden(rolle, passwort)),
+          };
+          const paket = paketBauen(s);
+          const antrag = await antragAnlegen(e.pool, paket);
+
+          const lauf = modulInstallieren(zugaenge, paket, antrag);
+
+          await (stoerung ? expect(lauf).rejects.toThrow(/behielt ihre Rechte.*zeile/) : expect(lauf).resolves.toMatchObject({ ok: false, grund: expect.stringMatching(/behielt ihre Rechte.*zeile/) as string }));
+          expect(await modulInstallieren(e.zugaenge, paket, antrag)).toEqual({ ok: true });
+          expect(await leserDarf()).toEqual(gesund);
+        });
       });
 
       it('beginnt erst, wenn keine andere Sitzung der Modulrolle mehr offen ist', async () => {

@@ -233,7 +233,9 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     const bestaetigen = antrag === undefined && pruefung.status === 'geprueft' && gesperrt === undefined;
     // Nach der Installation ist die aktive Version die geprüfte: dann gibt es nichts zu vergleichen.
     const bisher = antrag?.status === 'erledigt' ? undefined : modul?.manifest;
-    const unveraendert = antrag === undefined && manifest !== undefined && (await aktiveInhaltSumme(pool, manifest.kennung)) === pruefung.inhaltSumme;
+    const schritte = (pruefung.schritte ?? {}) as PruefungSchritte;
+    // Mit Antrag zählt der Stand bei der Prüfung: nach einer Installation trägt die aktive Version immer diese Summe.
+    const unveraendert = antrag === undefined ? manifest !== undefined && (await aktiveInhaltSumme(pool, manifest.kennung)) === pruefung.inhaltSumme : schritte.unveraendert === true;
     return senden(
       reply,
       zugang,
@@ -244,7 +246,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
         pruefung,
         installer,
         installerText: INSTALLER_TEXT[installer],
-        paket: manifest === undefined ? undefined : paketAnsicht(manifest, (pruefung.schritte ?? {}) as PruefungSchritte, bisher),
+        paket: manifest === undefined ? undefined : paketAnsicht(manifest, schritte, bisher),
         unveraendert,
         umstellbar: darfModusUmstellen(zugang),
         antrag: antragAnsicht(zugang, lage),

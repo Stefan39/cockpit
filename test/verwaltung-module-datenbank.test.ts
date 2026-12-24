@@ -596,6 +596,26 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       expect(felderAus(seite)).toHaveProperty('token');
     });
 
+    it('bleibt dabei, wenn die erneute Installation beantragt ist', async () => {
+      await modulInstalliert(pool, manifestBeispiel(), '1.0.0', INHALT_SUMME);
+      const id = await pruefungGeprueft(pool, { versionVorher: '1.0.0', unveraendert: true });
+      expect((await installieren(id)).statusCode).toBe(303);
+
+      const seite = (await get(pruefseite(id))).body;
+
+      expect(seite).toContain('Diese Version ist schon installiert');
+      expect(seite).not.toContain('Update von Version');
+    });
+
+    it('nennt die Übernahme eines von Hand eingespielten Moduls in derselben Version', async () => {
+      const id = await pruefungGeprueft(pool, { versionVorher: '1.0.0' });
+
+      const seite = (await get(pruefseite(id))).body;
+
+      expect(seite).toContain('Ersetzt die von Hand eingespielte Version 1.0.0');
+      expect(seite).not.toContain('schon installiert');
+    });
+
     it('lässt im Menü den Weg zu /module für Konten ohne das Recht zum Installieren', async () => {
       rolle = 'betrieb_mitarbeiter';
       zusatz = ['erscheinungsbild_aendern'];

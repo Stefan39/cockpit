@@ -63,7 +63,9 @@
 <section class="bereich" aria-labelledby="paket-titel">
   <h2 id="paket-titel" class="bereich-name"><%= it.paket.name %></h2>
   <% if (it.unveraendert) { %>
-  <p class="bereich-satz">Diese Version ist schon installiert. Installieren Sie sie noch einmal, stellt der Installer ihre Views und Rechte wieder her.</p>
+  <p class="bereich-satz">Diese Version ist schon installiert. <%= it.antrag ? 'Der Installer stellt ihre Views und Rechte wieder her.' : 'Installieren Sie sie noch einmal, stellt der Installer ihre Views und Rechte wieder her.' %></p>
+  <% } else if (it.paket.uebernahme) { %>
+  <p class="bereich-satz">Ersetzt die von Hand eingespielte Version <%= it.paket.versionVorher %>.</p>
   <% } else if (it.paket.versionVorher) { %>
   <p class="bereich-satz">Update von Version <%= it.paket.versionVorher %>.</p>
   <% } %>
