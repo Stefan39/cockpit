@@ -114,15 +114,19 @@ export async function zustellungenBeanspruchen(db: Abfrager, beanspruchung: Bean
     werte.push(beanspruchung.nurSicherheitsMailZu);
     nur = `AND z2.ereignis_id = $5 AND z2.weg = 'mail' AND e2.schwere = 'sicherheit'`;
   }
+  // Die Auswahl steht für sich (`MATERIALIZED`) und läuft so genau einmal. Als Unterabfrage im `WHERE` wertet ein Nested Loop sie
+  // je Zeile neu aus, überspringt dabei die schon geänderten und beansprucht mehr als `hoechstens`.
   const ergebnis = await db.query<ZustellungZeile>(
-    `WITH geholt AS (
+    `WITH auswahl AS MATERIALIZED (
+       SELECT z2.id FROM cockpit.ereignis_zustellung z2 JOIN cockpit.ereignis e2 ON e2.id = z2.ereignis_id
+        WHERE z2.zustand = 'offen' AND z2.versuche < $2::int
+          AND (z2.naechster_versuch_am IS NULL OR z2.naechster_versuch_am <= $1::timestamptz) ${nur}
+        ORDER BY z2.id LIMIT $4::int FOR UPDATE OF z2 SKIP LOCKED
+     ), geholt AS (
        UPDATE cockpit.ereignis_zustellung z
           SET versuche = z.versuche + 1, naechster_versuch_am = $1::timestamptz + make_interval(secs => $3::int)
-        WHERE z.id IN (
-          SELECT z2.id FROM cockpit.ereignis_zustellung z2 JOIN cockpit.ereignis e2 ON e2.id = z2.ereignis_id
-           WHERE z2.zustand = 'offen' AND z2.versuche < $2::int
-             AND (z2.naechster_versuch_am IS NULL OR z2.naechster_versuch_am <= $1::timestamptz) ${nur}
-           ORDER BY z2.id LIMIT $4::int FOR UPDATE OF z2 SKIP LOCKED)
+         FROM auswahl a
+        WHERE z.id = a.id
         RETURNING z.id, z.ereignis_id, z.weg, z.ziel, z.versuche
      )
      SELECT ${SPALTEN}, g.id AS zustellung_id, g.weg, g.ziel, g.versuche
