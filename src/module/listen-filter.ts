@@ -70,6 +70,11 @@ function filterFeld(block: ModulBlock, spalte: string, werte: readonly (string |
   };
 }
 
+/** Nur eigene Einträge: eine Spalte darf `constructor` heißen. */
+function eigenerWert<T>(objekt: Readonly<Record<string, T>>, name: string): T | undefined {
+  return Object.hasOwn(objekt, name) ? objekt[name] : undefined;
+}
+
 /** Das Filterformular der Modulseite; `undefined`, wenn der Block keine Filter deklariert. */
 export function filterLeiste(
   kennung: string,
@@ -84,7 +89,7 @@ export function filterLeiste(
   const action = `/module/${encodeURIComponent(kennung)}`;
   return {
     action,
-    felder: block.filter.map((spalte) => filterFeld(block, spalte, werte[spalte] ?? [], filter[spalte])),
+    felder: block.filter.map((spalte) => filterFeld(block, spalte, eigenerWert(werte, spalte) ?? [], eigenerWert(filter, spalte))),
     status,
     aufheben: istGefiltert(filter) ? `${action}${status === undefined ? '' : `?status=${encodeURIComponent(status)}`}` : undefined,
   };

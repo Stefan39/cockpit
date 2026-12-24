@@ -128,7 +128,7 @@ echte Datenbank: Rollen, Escaping, Injection, eine nachträglich veränderte Vie
 Deklariert ein Modul `filter: [kanal, status]` (1–4 Textspalten aus `spalten`, nur bei `ansicht: liste-detail`), steht
 über der Liste bzw. den Kacheln je Spalte ein Auswahlfeld, dazu „Filtern“ und „Filter aufheben“. Der Filter steht in der
 Adresse (`?f_kanal=mail`, `-` für „ohne Wert“), lässt sich also als Lesezeichen speichern, und bleibt beim Öffnen eines
-Eintrags und beim Zurück erhalten. Regeln und Grenzen: `docs/modul-vertrag.md`, Abschnitt „Filter“.
+Eintrags und beim Zurück erhalten. Regeln und Grenzen: `docs/modul-vertrag.md`, Abschnitt „Filter“. Ab Cockpit 2.6; `kern: ">=2.6.0"` angeben.
 
 ### Übernahme-Sperre (COPI-85)
 
@@ -193,6 +193,10 @@ an einer Zeile die Fähigkeit eines anderen Moduls, das sie im Manifest unter `b
   hat das Konto das `recht` des Auftrags? Beim Einspielen meldet das Cockpit ein fehlendes Zielmodul nicht.
 - **Ein Auftrag bleibt auf „Beauftragt" oder „In Arbeit":** meist läuft der Agent des Zielmoduls nicht, oder das Zielmodul ist
   deaktiviert (seine Abfragen bekommen dann `404`). Aufträge bleiben liegen und kommen nach dem Aktivieren wieder.
+- **Das Zielsystem lehnt ab:** Die Karte bleibt auch dann auf „In Arbeit" stehen; beheben Sie die Ursache dort, der Agent versucht
+  es erneut.
+- **Die Zeile fällt aus der View:** Dann gibt es keine Detailseite und kein Zurückziehen; der offene Auftrag bleibt für den Agenten
+  abholbar.
 - **Quellmodul deaktiviert:** Neue Aufträge gibt es nicht, bestehende arbeitet das Zielmodul noch ab.
 - **Wer beauftragen darf:** jede Rolle, die in dem Modul handeln darf; mit `recht` nur, wer das Modulrecht hat. Dieselben Personen
   können einen offenen Auftrag zurückziehen, auch einen fremden (Protokoll `auftrag_zurueckgezogen`).

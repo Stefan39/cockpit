@@ -52,6 +52,31 @@ function titel(html: string): readonly string[] {
   return [...html.matchAll(/Vorgang-[a-z0-9]+/g)].map((treffer) => treffer[0]).filter((wert, stelle, alle) => alle.indexOf(wert) === stelle);
 }
 
+/** Derselbe Pool, nur scheitert jede Abfrage der Filterwerte (`SELECT DISTINCT`). */
+function ohneFilterwerte(pool: pg.Pool): pg.Pool {
+  const connect = async (): Promise<pg.PoolClient> => {
+    const client = await pool.connect();
+    return new Proxy(client, {
+      get(ziel, name) {
+        if (name === 'query') {
+          return (sql: string, werte?: unknown[]) => (sql.startsWith('SELECT DISTINCT') ? Promise.reject(new Error('Filterwerte kaputt')) : ziel.query(sql, werte));
+        }
+        const wert: unknown = Reflect.get(ziel, name);
+        return typeof wert === 'function' ? wert.bind(ziel) : wert;
+      },
+    });
+  };
+  return new Proxy(pool, {
+    get(ziel, name) {
+      if (name === 'connect') {
+        return connect;
+      }
+      const wert: unknown = Reflect.get(ziel, name);
+      return typeof wert === 'function' ? wert.bind(ziel) : wert;
+    },
+  });
+}
+
 describe.skipIf(!datenbankUrl)('Filter in Modullisten (echte Datenbank)', () => {
   let pool: pg.Pool;
 
@@ -115,10 +140,10 @@ describe.skipIf(!datenbankUrl)('Filter in Modullisten (echte Datenbank)', () => 
     );
   }
 
-  async function seite(url: string) {
+  async function seite(url: string, datenbank: pg.Pool = pool) {
     const app: FastifyInstance = buildApp(
       { nodeEnv: 'test' },
-      { pool, jetzt: () => JETZT, sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(ADMIN) },
+      { pool: datenbank, jetzt: () => JETZT, sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(ADMIN) },
     );
     try {
       const antwort = await app.inject({ method: 'GET', url });
@@ -305,6 +330,18 @@ describe.skipIf(!datenbankUrl)('Filter in Modullisten (echte Datenbank)', () => 
     const { html } = await seite('/module/filter?f_kanal=brieftaube');
 
     expect(html).toContain('Keine passenden Einträge');
+  });
+
+  it('zeigt die Liste auch, wenn sich die Filterwerte nicht lesen lassen', async () => {
+    await einspielen();
+    await grundbestand();
+
+    const { html, status } = await seite('/module/filter', ohneFilterwerte(pool));
+
+    expect(status).toBe(200);
+    expect(titel(html)).toHaveLength(4);
+    expect(html).toContain('<select id="filter-kanal"');
+    expect(html).not.toContain('<option value="mail">');
   });
 
   it('liest je Spalte höchstens 100 Werte, alphabetisch, ohne unfilterbare', async () => {

@@ -45,8 +45,12 @@ interface ViewVertrag {
   /** Spalten, die fehlen dürfen; sind sie da, gilt ihr Typ genau wie bei den Pflichtspalten (COPI-83). */
   readonly optional: Readonly<Record<string, string>>;
   readonly deklariert: readonly string[];
+  /** Spalten, deren Wert als Text gelesen wird (Aufträge, COPI-260): `text` oder `character varying`. */
+  readonly text?: readonly string[];
   readonly rollen: readonly string[];
 }
+
+const TEXTTYPEN: readonly string[] = ['text', 'character varying'];
 
 /**
  * Prüft eine View gegen ihren Vertrag — dieselben Schritte für die Modul-View und die Verlaufs-View (COPI-81):
@@ -107,6 +111,13 @@ async function viewPruefen(db: Abfrager, vertrag: ViewVertrag): Promise<KatalogE
     }
   }
 
+  for (const name of vertrag.text ?? []) {
+    const gefunden = spalten.get(name) ?? '';
+    if (!TEXTTYPEN.includes(gefunden)) {
+      return { ok: false, grund: `Die Spalte ${name} in cockpit.${view} hat den Typ ${gefunden}, erwartet ${TEXTTYPEN.join(' oder ')}.` };
+    }
+  }
+
   if (!nurBetreuer(vertrag.rollen)) {
     const kundensicht = await kundensichtPruefen(db, view);
     if (!kundensicht.ok) {
@@ -138,6 +149,8 @@ export async function modulViewPruefen(db: Abfrager, block: ModulBlock): Promise
     optional: OPTIONALE_SPALTEN_LISTE_DETAIL,
     // Mit der Spalte, die einen Langtext als gekürzt meldet (COPI-103): auch sie muss es in der View geben.
     deklariert: block.spalten.flatMap((spalte) => (spalte.gekuerzt === undefined ? [spalte.name] : [spalte.name, spalte.gekuerzt.spalte])),
+    // Sonst läse `auftragAusZeile` keinen Text und der Knopf fiele still aus.
+    text: (block.auftraege ?? []).flatMap((auftrag) => [auftrag.titel, auftrag.wenn.spalte, ...(auftrag.beschreibung === undefined ? [] : [auftrag.beschreibung])]),
     rollen: block.rollen,
   });
 }

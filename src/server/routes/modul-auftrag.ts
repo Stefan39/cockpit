@@ -100,6 +100,8 @@ export function registerModulAuftragRoutes(app: FastifyInstance, jetzt: () => Da
         return [
           {
             ...gemeinsam,
+            // Unter einem erledigten Auftrag hat der Satz zum Knopf nichts mehr zu sagen.
+            hinweis: lebend.ergebnis === undefined ? auftrag.hinweis : undefined,
             beauftragen: undefined,
             auftrag: {
               nummer: lebend.id,

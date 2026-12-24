@@ -191,6 +191,19 @@ describe.skipIf(!datenbankUrl)('Agenten-API zu Aufträgen (echte Datenbank)', ()
       expect(await protokollSeit(pool, marke)).toEqual([{ art: 'auftrag_angenommen', akteur: `api_token_${String(schreibenId)}`, ziel: null, einzelheiten: { auftrag_id: Number(id) } }]);
     });
 
+    it.each([
+      ['ohne Rumpf und ohne Content-Type', {}, 200, { angenommen: true }, true],
+      ['mit Content-Type und leerem Rumpf', { 'content-type': 'application/json' }, 400, { fehler: 'ungueltige_anfrage' }, false],
+    ])('%s', async (_name, kopf, status, json, angenommen) => {
+      const id = await anlegen('idee-1');
+
+      const antwort = await app.inject({ method: 'POST', url: `${PFAD}/${id}/angenommen?modul=tickets`, headers: { authorization: `Bearer ${schreiben}`, ...kopf } });
+
+      expect(antwort.statusCode).toBe(status);
+      expect(antwort.json()).toMatchObject(json);
+      expect((await stand(id))?.angenommen).toBe(angenommen);
+    });
+
     it('zurückgezogen und schon erledigt: 409 mit Grund', async () => {
       const weg = await anlegen('idee-1');
       await zurueckziehen(weg);

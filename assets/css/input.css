@@ -877,6 +877,11 @@
     @apply text-[11px] font-semibold uppercase tracking-wider text-ink-2;
   }
 
+  /* Die Kachel eines Widgets als Link (COPI-260): wie `.agent-link`, die Fläche und der Fokusrahmen gelten der ganzen Kachel. */
+  .kennzahl-link {
+    @apply underline after:absolute after:inset-0 after:rounded-[14px] after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus;
+  }
+
   .kennzahl-wert {
     @apply text-[22px]/tight font-bold text-ink lg:text-[28px]/tight;
   }

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../schema/cockpit-modul.schema.json
 #
-# Ein vollständiges Modul-Manifest (Cockpit 1.9): jedes Feld einmal belegt. Erklärung der Felder:
+# Ein vollständiges Modul-Manifest (Cockpit 2.6): jedes Feld einmal belegt. Erklärung der Felder:
 # docs/modul-manifest.md. Eingespielt wird es mit `modul-einspielen` (Standardeingabe).
 manifest: 1
 kennung: beispiel

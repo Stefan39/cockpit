@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { modulBlockPruefen } from '../src/module/block.js';
+import { filterLeiste, listenFilterAus } from '../src/module/listen-filter.js';
 
 const BLOCK = {
   kennung: 'vorgaenge',
@@ -70,5 +71,18 @@ describe('Block-Feld filter (COPI-260)', () => {
 
   it('lehnt filter bei Kennzahlen ab', () => {
     expect(grund(['kanal'], { ansicht: 'kennzahlen', spalten: [{ name: 'wert', label: 'Wert' }] })).toContain('nur für den Ansichtstyp „liste-detail"');
+  });
+});
+
+describe('filterLeiste (COPI-260)', () => {
+  it('kommt mit Spaltennamen zurecht, die jedes Objekt schon trägt', () => {
+    const geprueft = modulBlockPruefen({ ...BLOCK, spalten: [...BLOCK.spalten, { name: 'constructor', label: 'Bauart' }], filter: ['constructor'] });
+    if (!geprueft.ok) {
+      throw new Error(geprueft.grund);
+    }
+
+    const leiste = filterLeiste('vorgaenge', geprueft.block, {}, listenFilterAus({}, geprueft.block));
+
+    expect(leiste?.felder).toEqual([{ id: 'filter-constructor', name: 'f_constructor', label: 'Bauart', werte: [], aktuell: undefined }]);
   });
 });

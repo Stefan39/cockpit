@@ -21,7 +21,7 @@ import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
-import { BEZEICHNER, blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
+import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
@@ -224,6 +224,9 @@ export const MANIFEST_SCHEMA = z
       rechtPruefen('widgets', stelle, widget.recht);
       groessePruefen(widget, stelle, melden);
       einstellungenPruefen(widget.einstellungen ?? [], ['widgets', stelle, 'einstellungen'], melden);
+      if (widget.quelle?.verweis !== undefined && manifest.ansicht?.ansicht === ANSICHT_KENNZAHLEN) {
+        melden(['widgets', stelle, 'quelle', 'verweis'], 'nicht bei ansicht: kennzahlen möglich: dort gibt es keine Detailseiten.');
+      }
     });
     manifest.ereignisse.forEach((ereignis, stelle) => {
       rechtPruefen('ereignisse', stelle, ereignis.recht);

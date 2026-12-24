@@ -88,7 +88,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
   Sie.“. In der Ansicht als Rolle bleiben es die Zeilen der Person, die ansieht. `konto` ist eine Auswahl für das Widget,
   keine Zugriffssperre: Wer das Modul sieht, sieht auf dessen Seiten weiterhin alle Zeilen.
 - **`verweis`:** Die Spalte liefert die `id`, unter der die View der `ansicht` die Zeile führt; das Modul braucht also
-  Detailseiten. Ohne Wert, mit `.` oder `..` oder mit mehr als 200 Zeichen bleibt die Zeile ohne Link.
+  Detailseiten, bei `ansicht: kennzahlen` wird `verweis` deshalb abgelehnt. Ohne Wert, mit `.` oder `..` oder mit mehr als 200 Zeichen bleibt die Zeile ohne Link.
 - Fehlt eine der genannten Spalten in der View, zeigt das Widget den Fehlerzustand.
 - Ein Manifest mit `konto` oder `verweis` lehnen ältere Kerne ab: `kern: ">=2.6.0"` angeben.
 

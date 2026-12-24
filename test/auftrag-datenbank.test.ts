@@ -12,8 +12,10 @@ import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { auftragAnnehmen, auftragErledigen, auftragZurueckziehen } from '../src/module/auftrag.js';
+import { modulBlockPruefen } from '../src/module/block.js';
+import { modulViewPruefen } from '../src/module/registry.js';
 import { buildApp } from '../src/server/app.js';
-import { AUFTRAG_RECHT, deaktivieren, einspielen, quelleAbbauen, quelleAnlegen, wartetAufSperre, wissenManifest, zielManifest } from './auftrag-hilfen.js';
+import { AUFTRAG_RECHT, deaktivieren, einspielen, quelleAbbauen, quelleAnlegen, TICKET_AUFTRAG, wartetAufSperre, wissenManifest, zielManifest } from './auftrag-hilfen.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, wieImBetrieb } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -196,6 +198,46 @@ describe.skipIf(!datenbankUrl)('Aufträge zwischen Modulen (echte Datenbank)', (
       await erledigen(id);
 
       await expect(anlegen()).rejects.toMatchObject({ constraint: 'auftrag_ein_lebender' });
+    });
+  });
+
+  describe('Typen der Auftragsspalten', () => {
+    const block = (spalte: string, auftrag: Record<string, unknown> = {}) => {
+      const geprueft = modulBlockPruefen({
+        ...(wissenManifest().ansicht as Record<string, unknown>),
+        view: 'v_modul_test_auftrag_typ',
+        spalten: [...new Set([spalte, 'nummer'])].map((name) => ({ name, label: name })),
+        auftraege: [{ ...TICKET_AUFTRAG, titel: spalte, beschreibung: spalte, wenn: { spalte, werte: ['1'] }, ...auftrag }],
+      });
+      if (!geprueft.ok) {
+        throw new Error(geprueft.grund);
+      }
+      return geprueft.block;
+    };
+
+    beforeAll(() =>
+      pool.query(`CREATE OR REPLACE VIEW cockpit.v_modul_test_auftrag_typ AS
+        SELECT id, titel, status, aktualisiert_am, stand::varchar(20) AS kurz, 1 AS nummer, stand FROM cockpit.auftrag_test_quelle`),
+    );
+    afterAll(() => pool.query('DROP VIEW cockpit.v_modul_test_auftrag_typ'));
+
+    it.each(['stand', 'kurz'])('nimmt eine Spalte vom Typ text oder character varying an (%s)', async (spalte) => {
+      expect(await modulViewPruefen(pool, block(spalte))).toEqual({ ok: true });
+    });
+
+    it.each([
+      ['titel', { titel: 'nummer' }],
+      ['beschreibung', { beschreibung: 'nummer' }],
+      ['wenn.spalte', { wenn: { spalte: 'nummer', werte: ['1'] } }],
+    ])('lehnt %s mit anderem Typ ab', async (_name, auftrag) => {
+      expect(await modulViewPruefen(pool, block('stand', auftrag))).toEqual({
+        ok: false,
+        grund: 'Die Spalte nummer in cockpit.v_modul_test_auftrag_typ hat den Typ integer, erwartet text oder character varying.',
+      });
+    });
+
+    it('lässt Blöcke ohne auftraege unberührt', async () => {
+      expect(await modulViewPruefen(pool, { ...block('nummer'), auftraege: undefined, eingriffe: [] })).toEqual({ ok: true });
     });
   });
 
@@ -414,7 +456,9 @@ describe.skipIf(!datenbankUrl)('Aufträge zwischen Modulen (echte Datenbank)', (
       await beauftragen();
       const id = String((await zeilen())[0]?.id);
       await annehmen(id);
+      expect(await seite()).toContain(TICKET_AUFTRAG.hinweis);
       await erledigen(id);
+      expect(await seite()).not.toContain(TICKET_AUFTRAG.hinweis);
 
       expect((await senden(BEAUFTRAGEN, werte)).ort).toBe(`${DETAIL}?hinweis=auftrag-besteht`);
       expect(await zeilen()).toHaveLength(1);

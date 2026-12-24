@@ -133,6 +133,20 @@ describe('manifestPruefen', () => {
     }
   });
 
+  it('lehnt quelle.verweis bei ansicht: kennzahlen ab, denn es gibt keine Detailseiten (COPI-260)', () => {
+    const ansicht = {
+      ...BLOCK,
+      ansicht: 'kennzahlen',
+      spalten: [{ name: 'wert', label: 'Wert', format: 'zahl' }],
+    };
+    const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_w', konto: 'mail' } };
+
+    expect(manifestPruefen({ ...MINIMAL, ansicht, widgets: [widget] })).toMatchObject({ ok: true });
+    expect(grundVon({ ...MINIMAL, ansicht, widgets: [{ ...widget, quelle: { view: 'v_modul_w', verweis: 'ticket' } }] })).toContain(
+      'widgets.0.quelle.verweis: nicht bei ansicht: kennzahlen möglich',
+    );
+  });
+
   it('lehnt ein unbekanntes Recht in einem Widget ab', () => {
     const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, recht: 'gibt_es_nicht', quelle: { view: 'v_modul_w' } };
     expect(grundVon({ ...MINIMAL, widgets: [widget] })).toContain('gibt_es_nicht');

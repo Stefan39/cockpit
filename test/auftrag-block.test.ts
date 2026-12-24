@@ -66,6 +66,15 @@ describe('Abschnitt auftraege im Block', () => {
     expect(mit({ wenn: { spalte: 'id', werte: ['1'] } })).toContain('auftraege.0.wenn.spalte: Die Spalte „id"');
   });
 
+  it.each(['status', 'spalte-deklariert'])('nimmt bei wenn.spalte status nur Farbwerte (%s)', (fall) => {
+    const spalten = [...(ANSICHT.spalten as object[]), ...(fall === 'status' ? [] : [{ name: 'status', label: 'Zustand' }])];
+
+    expect(grund({ spalten, auftraege: [{ ...TICKET_AUFTRAG, wenn: { spalte: 'status', werte: ['rot', 'gelb', 'gruen'] } }] })).toBe('');
+    expect(grund({ spalten, auftraege: [{ ...TICKET_AUFTRAG, wenn: { spalte: 'status', werte: ['gelb', 'Geplant'] } }] })).toContain(
+      'auftraege.0.wenn.werte: Die Spalte „status" trägt nur „rot", „gelb" oder „gruen", nicht „Geplant"; für eigene Werte eine eigene Textspalte nehmen.',
+    );
+  });
+
   it('erlaubt einen Langtext nur als Beschreibung und sonst nur Textspalten', () => {
     expect(mit({ titel: 'text' })).toContain('auftraege.0.titel: Die Spalte „text" ist keine Textspalte (Format „langtext").');
     expect(mit({ wenn: { spalte: 'text', werte: ['a'] } })).toContain('auftraege.0.wenn.spalte: Die Spalte „text" ist keine Textspalte');
@@ -129,6 +138,13 @@ describe('auftragInhalt', () => {
     const inhalt = auftragInhalt('😀'.repeat(AUFTRAG_TITEL_HOECHSTENS + 1), 'ä'.repeat(AUFTRAG_BESCHREIBUNG_HOECHSTENS + 1));
 
     expect(inhalt).toEqual({ titel: '😀'.repeat(200), beschreibung: 'ä'.repeat(10_000) });
+  });
+
+  it('macht den Titel einzeilig und entfernt unsichtbare Zeichen, bevor er kürzt', () => {
+    expect(auftragInhalt('Erste\r\nZweite\tDritte\u2028Vierte', null)?.titel).toBe('Erste Zweite Dritte Vierte');
+    expect(auftragInhalt('Rech\u202Enung\u200B\u0000', 'a\u202Eb')).toEqual({ titel: 'Rechnung', beschreibung: 'ab' });
+    expect(auftragInhalt('\u202E\u200B', 'Text')).toBeUndefined();
+    expect(auftragInhalt(`\u200B${'a'.repeat(AUFTRAG_TITEL_HOECHSTENS)}`, null)?.titel).toBe('a'.repeat(AUFTRAG_TITEL_HOECHSTENS));
   });
 
   it('ohne Titel gibt es keinen Auftrag', () => {

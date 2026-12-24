@@ -10,7 +10,7 @@
 <ul class="kennzahlen">
   <% for (const zeile of it.zeilen) { %>
   <li class="kennzahl<% if (zeile.href) { %> relative<% } %>">
-    <span class="kennzahl-label"><% if (zeile.href) { %><a href="<%= zeile.href %>" class="underline after:absolute after:inset-0"><%= zeile.titel %></a><% } else { %><%= zeile.titel %><% } %></span>
+    <span class="kennzahl-label"><% if (zeile.href) { %><a href="<%= zeile.href %>" class="kennzahl-link"><%= zeile.titel %></a><% } else { %><%= zeile.titel %><% } %></span>
     <span class="kennzahl-wert"><%= zeile.wert %><% if (zeile.einheit !== '') { %> <%= zeile.einheit %><% } %></span>
     <% if (zeile.hinweis !== '') { %><span class="kennzahl-zusatz"><%= zeile.hinweis %></span><% } %>
     <% if (zeile.stand !== '') { %><span class="kennzahl-zusatz">Stand: <%= zeile.stand %></span><% } %>

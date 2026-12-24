@@ -191,6 +191,7 @@ describe.skipIf(!testDatenbankUrl)('Persönliche Manifest-Widgets (echte Datenba
     await zeilen({ id: 'x'.repeat(200), titel: 'Ticket-lang', email: MEINE_MAIL });
 
     expect((await widget(ICH)).html).toContain(`href="/module/tickets/${'x'.repeat(200)}"`);
+    expect((await widget(ICH)).html).toContain('class="kennzahl-link"');
   });
 
   it('ohne die neuen Felder: alle Zeilen, kein Link, der bisherige Leerzustand', async () => {

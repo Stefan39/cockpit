@@ -843,6 +843,9 @@ function erfassenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
   });
 }
 
+/** Die Werte der Pflichtspalte `status`. */
+const STATUSFARBEN: readonly string[] = ['rot', 'gelb', 'gruen'];
+
 /** Die Pflichtspalten, die ein Auftrag auch ohne Eintrag in `spalten` nennen darf. */
 const AUFTRAG_PFLICHTSPALTEN: readonly string[] = ['titel', 'status'];
 
@@ -870,6 +873,10 @@ function auftraegePruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
       melden([stelle, 'kennung'], `Die Kennung „${auftrag.kennung}" ist mehrfach vergeben.`);
     }
     spaltePruefen([stelle, 'wenn', 'spalte'], auftrag.wenn.spalte, ['text']);
+    const fremd = auftrag.wenn.spalte === 'status' ? auftrag.wenn.werte.find((wert) => !STATUSFARBEN.includes(wert)) : undefined;
+    if (fremd !== undefined) {
+      melden([stelle, 'wenn', 'werte'], `Die Spalte „status" trägt nur „rot", „gelb" oder „gruen", nicht „${fremd}"; für eigene Werte eine eigene Textspalte nehmen.`);
+    }
     spaltePruefen([stelle, 'titel'], auftrag.titel, ['text']);
     if (auftrag.beschreibung !== undefined) {
       spaltePruefen([stelle, 'beschreibung'], auftrag.beschreibung, ['text', 'langtext']);
