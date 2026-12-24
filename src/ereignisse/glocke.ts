@@ -1,7 +1,8 @@
 /**
  * Modul-Ereignisse in der Glocke (COPI-260, E6): die Ereignisse aktiver Module der Schwere `achtung` oder `stoerung` aus den
  * letzten 7 Tagen, die dieses Konto sehen darf. Die Glocke (`posteingang/lesen.ts`, unter den Meldungen) und die Übersicht
- * „Benachrichtigungen" (`posteingang/benachrichtigungen.ts`) lesen beide hier, damit sie dasselbe zeigen.
+ * „Benachrichtigungen" (`posteingang/benachrichtigungen.ts`) lesen beide hier, damit sie dasselbe zeigen. Ebenso die Ereignisse
+ * des Kerns aus `GLOCKE_RECHT_ZIELE` (COPI-261).
  *
  * **Wer was sieht** (geprüft hier mit dem Zugang, nicht der Abfrage vertraut) regelt `modulEreignisFuerKonto` — dieselbe Regel wie
  * für die persönlichen Wege (`wegErlaubt`):
@@ -20,10 +21,11 @@
 import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
 import type { Zugang } from '../auth/berechtigung.js';
 import type { Abfrager } from '../auth/protokoll.js';
-import { KERN_KENNUNG } from '../module/manifest/kern.js';
+import { KERN_KENNUNG, KERN_MANIFEST } from '../module/manifest/kern.js';
 import { ereignisArten, registryLesen, type RegistryStand } from '../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { TITEL_FELD, type EreignisDaten } from './ausloesen.js';
+import { GLOCKE_RECHT_ZIELE } from './kern-ereignisse.js';
 import { modulEreignisFuerKonto } from './regeln.js';
 import { modulGlockenEreignisseLesen, type GespeichertesEreignis } from './speicher.js';
 
@@ -34,15 +36,15 @@ const TAG_MS = 24 * 60 * 60 * 1000;
 
 export interface ModulGlockenEintrag {
   readonly ereignis: GespeichertesEreignis;
-  /** Die Kennung des Moduls. */
-  readonly modul: string;
-  /** Der Name des Moduls aus dem Manifest. */
+  /** Die Kennung des Moduls; `undefined` bei einem Ereignis des Kerns. */
+  readonly modul: string | undefined;
+  /** Der Name des Moduls aus dem Manifest, beim Kern der seiner Gruppe. */
   readonly herkunft: string;
   /** Name der Ereignisart, mit Titel; unmaskiert (die Vorlage maskiert). */
   readonly titel: string;
   /** Schwere `stoerung`. */
   readonly rot: boolean;
-  /** Die Seite des Moduls. */
+  /** Die Seite des Moduls, beim Kern die aus `GLOCKE_RECHT_ZIELE`. */
   readonly href: string;
 }
 
@@ -79,13 +81,12 @@ export async function modulGlockeLesen(db: Abfrager, zugang: Zugang, jetzt: Date
   const sichtbar = sichtbareModulKennungen(stand, zugang);
   return kandidaten.flatMap((ereignis): ModulGlockenEintrag[] => {
     const art = katalog.find((kandidat) => kandidat.schluessel === ereignis.schluessel);
-    if (art === undefined || art.modul === KERN_KENNUNG) {
+    if (art === undefined || !modulEreignisFuerKonto(art, zugang, sichtbar, ereignis.betrifft)) {
       return [];
     }
-    if (!modulEreignisFuerKonto(art, zugang, sichtbar, ereignis.betrifft)) {
-      return [];
-    }
-    const herkunft = stand.module.find((modul) => modul.kennung === art.modul)?.manifest.name ?? art.modul;
-    return [{ ereignis, modul: art.modul, herkunft, titel: modulEreignisText(art.name, ereignis.daten), rot: art.schwere === 'stoerung', href: `/module/${encodeURIComponent(art.modul)}` }];
+    const modul = art.modul === KERN_KENNUNG ? undefined : art.modul;
+    const herkunft = modul === undefined ? KERN_MANIFEST.gruppe.name : (stand.module.find((kandidat) => kandidat.kennung === modul)?.manifest.name ?? modul);
+    const href = modul === undefined ? GLOCKE_RECHT_ZIELE[art.schluessel] : `/module/${encodeURIComponent(modul)}`;
+    return href === undefined ? [] : [{ ereignis, modul, herkunft, titel: modulEreignisText(art.name, ereignis.daten), rot: art.schwere === 'stoerung', href }];
   });
 }

@@ -1,5 +1,5 @@
 /**
- * Die sechs Ereignisse des Kerns (COPI-259, F4): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
+ * Die acht Ereignisse des Kerns (COPI-259, F4; zwei davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
  * Katalog selbst (Name, Schwere) steht im Kern-Manifest (`module/manifest/kern.ts`); hier steht, was daraus folgt.
  *
  * Module lösen ihre eigenen Ereignisse über `POST /intern/ereignis` aus (COPI-260, `intern/ereignis.ts`), nie eines des Kerns.
@@ -7,7 +7,7 @@
 import { KERN_MANIFEST } from '../module/manifest/kern.js';
 import type { EreignisArt } from '../module/manifest/registry.js';
 
-export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'update-verfuegbar' | 'freigabe-offen';
+export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'modul-update' | 'freigabe-offen';
 
 export type KernSchluessel = `kern.${KernEreignis}`;
 
@@ -42,7 +42,7 @@ const NIEMAND: MailEmpfaenger = { betrifft: false, admins: false };
  * Vertretung); die Betriebs-Admins erfahren von der Betreuung (neue Person, Vertretung und ihre Aktionen, Wiederherstellung
  * eines Betriebs-Admin-Zugangs). Die Mail „neue Person in der Betreuung" richtet sich an die Betriebs-Admins; die Person selbst
  * hat die Einladung eben eingelöst und bekommt keine. Dasselbe Ereignis mit `aktion: gesperrt` meldet den Betriebs-Admins eine
- * gesperrte Betreuer-Person (F4: es bleibt bei sechs Kern-Ereignissen).
+ * gesperrte Betreuer-Person (F4: kein eigenes Ereignis dafür). Ein neues Agenten-Token melden die Betriebs-Admins (COPI-261, G3).
  */
 export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): MailEmpfaenger {
   switch (schluessel) {
@@ -50,6 +50,7 @@ export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string
     case 'kern.faktor-geaendert':
       return { betrifft: true, admins: false };
     case 'kern.betreuer-neu':
+    case 'kern.agent-token-neu':
       return { betrifft: false, admins: true };
     case 'kern.admin-vertretung': {
       const selbst = daten.aktion === 'erteilt' || daten.aktion === 'beendet';
@@ -62,6 +63,12 @@ export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string
 
 /** Die Ereignisse, die die Glocke dem betroffenen Konto zeigt (Quelle `kern`, unter Meldungen): nur Sicherheitsereignisse. */
 export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung'];
+
+/**
+ * Ereignisse des Kerns, die wie die der Module 7 Tage in der Glocke stehen, bei jedem Konto mit dem Recht der Ereignisart, und
+ * wohin sie führen. Die Abfrage dazu (`modulGlockenEreignisseLesen`) nennt die Schlüssel wörtlich, wie ihr Teilindex.
+ */
+export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = { 'kern.modul-update': '/verwaltung/system/updates' };
 
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {

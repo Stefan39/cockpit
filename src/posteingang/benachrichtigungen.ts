@@ -176,7 +176,7 @@ async function modulEreignisseLesen(pool: pg.Pool, zugang: Zugang, benutzerId: s
   const bis = await standSichern(pool, benutzerId, QUELLE_MELDUNGEN, jetzt);
   return (await modulGlockeLesen(pool, zugang, jetzt, MELDUNGEN_FENSTER, registry)).map((eintrag) => ({
     art: 'meldung',
-    quelle: 'modul',
+    quelle: eintrag.modul === undefined ? 'kern' : 'modul',
     modul: eintrag.modul,
     titel: anrissKuerzen(eintrag.titel, TITEL_ZEICHEN),
     zeit: eintrag.ereignis.ausgeloestAm,
@@ -239,7 +239,8 @@ export async function benachrichtigungenLesen(
   const mitNachrichten = quelleGesucht('agent') && filter.modul === undefined && filter.art !== 'meldung' && hatRecht(zugang, 'chat_nutzen');
   const mitMeldungen = quelleGesucht('kern') && filter.modul === undefined && filter.art !== 'nachricht';
   const mitPostfaechern = quelleGesucht('modul') && filter.art !== 'meldung';
-  const mitModulEreignissen = quelleGesucht('modul') && filter.art !== 'nachricht';
+  // Unter den Modul-Ereignissen stehen auch die des Kerns mit Recht (Quelle `kern`); den Rest filtert `passt`.
+  const mitModulEreignissen = (quelleGesucht('modul') || quelleGesucht('kern')) && filter.art !== 'nachricht';
   const [nachrichten, meldungen, postfaecher, modulEreignisse] = await Promise.all([
     mitNachrichten ? nachrichtenLesen(pool, benutzerId, filter, hoechstens) : [],
     mitMeldungen ? meldungenLesen(pool, zugang, benutzerId, jetzt) : [],

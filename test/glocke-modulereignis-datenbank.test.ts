@@ -246,6 +246,29 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
     expect((await pool.query('SELECT weg, ziel FROM cockpit.ereignis_zustellung')).rows).toEqual([{ weg: 'push', ziel: BEN.id }]);
   });
 
+  it('ein Modul-Update steht in Glocke und Übersicht bei Konten mit dem Recht, Module zu installieren', async () => {
+    const katalog = ereignisArten(await registryLesen(pool));
+    await ereignisAusloesen(pool, { schluessel: 'kern.modul-update', daten: { modul: 'wissen' } }, katalog, { mail: false });
+    await ereignisAusloesen(pool, { schluessel: 'kern.freigabe-offen', daten: { anzahl: 1 } }, katalog, { mail: false });
+    const kernEintraege = async (person: Person): Promise<{ glocke: unknown[]; uebersicht: unknown[] }> => {
+      const jetzt = new Date();
+      const views = viewZugangErstellen({ kern: pool });
+      const teile = await posteingangTeileLesen(pool, views, await zugangVon(person), jetzt);
+      const liste = await benachrichtigungenLesen(pool, views, await zugangVon(person), benachrichtigungFilterAus({ quelle: 'kern' }, jetzt), jetzt);
+      return {
+        glocke: (teile?.meldung?.eintraege ?? []).map(({ herkunft, titel, href }) => ({ herkunft, titel, href })),
+        uebersicht: liste.map(({ quelle, modul, titel, href }) => ({ quelle, modul, titel, href })),
+      };
+    };
+
+    const href = '/verwaltung/system/updates';
+    expect(await kernEintraege(CARLA)).toEqual({
+      glocke: [{ herkunft: 'Betrieb', titel: 'Modul-Update verfügbar', href }],
+      uebersicht: [{ quelle: 'kern', modul: undefined, titel: 'Modul-Update verfügbar', href }],
+    });
+    expect(await kernEintraege(MIA)).toEqual({ glocke: [], uebersicht: [] });
+  });
+
   it('maskiert den Titel auf der Übersicht und im Posteingang der Seite', async () => {
     await ausloesen('idee-neu', { titel: HTML_TITEL });
 

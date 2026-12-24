@@ -16,9 +16,10 @@ function ereignis(schluessel: string, daten: GespeichertesEreignis['daten'], bet
 }
 
 describe('Kern-Ereignisse', () => {
-  it('kennt genau die sechs Ereignisse des Kerns mit ihrer Schwere', () => {
-    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.update-verfuegbar', 'kern.freigabe-offen']);
-    expect(KERN_KATALOG.filter((art) => art.schwere === 'sicherheit')).toHaveLength(4);
+  it('kennt genau die acht Ereignisse des Kerns mit ihrer Schwere', () => {
+    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.modul-update', 'kern.freigabe-offen']);
+    expect(KERN_KATALOG.filter((art) => art.schwere === 'sicherheit')).toHaveLength(5);
+    expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-update')).toMatchObject({ schwere: 'achtung', recht: 'module_installieren' });
   });
 
   it('schickt die Mail an das betroffene Konto, bei Betreuung und Vertretung auch an die Betriebs-Admins', () => {
@@ -27,7 +28,9 @@ describe('Kern-Ereignisse', () => {
     expect(mailEmpfaenger('kern.betreuer-neu', {})).toEqual({ betrifft: false, admins: true });
     expect(mailEmpfaenger('kern.admin-vertretung', { aktion: 'erteilt' })).toEqual({ betrifft: true, admins: true });
     expect(mailEmpfaenger('kern.admin-vertretung', { aktion: 'einladung' })).toEqual({ betrifft: false, admins: true });
+    expect(mailEmpfaenger('kern.agent-token-neu', {})).toEqual({ betrifft: false, admins: true });
     expect(mailEmpfaenger('kern.update-verfuegbar', {})).toEqual({ betrifft: false, admins: false });
+    expect(mailEmpfaenger('kern.modul-update', {})).toEqual({ betrifft: false, admins: false });
     expect(mailEmpfaenger('kern.freigabe-offen', { anzahl: 2 })).toEqual({ betrifft: false, admins: false });
   });
 
@@ -123,6 +126,13 @@ describe('Kern-Ereignisse', () => {
       const wiederherstellung = await ereignisMailBauen(abfrager, ereignis('kern.admin-vertretung', { aktion: 'wiederherstellung' }, 'konto'), 'admin');
       expect(wiederherstellung?.betreff).toBe('Zugang eines Betriebs-Admins wurde wiederhergestellt');
       expect(await ereignisMailBauen(abfrager, ereignis('kern.admin-vertretung', { aktion: 'unsinn' }), 'admin')).toBeUndefined();
+    });
+
+    it('meldet ein neues Agenten-Token ohne das Token und ohne Link', async () => {
+      const mail = await ereignisMailBauen(abfrager, ereignis('kern.agent-token-neu', {}, undefined), 'admin');
+      expect(mail?.betreff).toBe('Neues Agenten-Token in Ihrem Cockpit');
+      expect(mail?.text).toContain('wurde ein neues Token für die Agenten-API erzeugt');
+      expect(mail?.text).not.toContain('http');
     });
 
     it('baut zu Ereignissen ohne Mail nichts', async () => {

@@ -107,6 +107,9 @@ export const PROTOKOLL_ARTEN = [
   'modul_installation_beantragt',
   'modul_installiert',
   'modul_installation_fehlgeschlagen',
+  // COPI-261, Migration 0083: eine Einstellung eines Moduls gesetzt oder zurückgesetzt, die Suche nach neuen Versionen angestoßen.
+  'modul_einstellung_geaendert',
+  'modul_pruefung_angefordert',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];

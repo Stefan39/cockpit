@@ -12,9 +12,10 @@
  * Migrationen sind Paare `NNNN_name.up.sql` / `NNNN_name.down.sql`; angewendete Nummern stehen in
  * `cockpit.schema_migrations`. Dazu die Regeln:
  *
- *   * **Nur ein Lauf zugleich.** Ein Advisory-Lock der Sitzung umschließt jeden Lauf. Zwei
- *     Aufrufer gleichzeitig (Betreuer und Admin-Agent) überholen sich nicht: der zweite wartet und
- *     findet danach ein fertiges Schema vor.
+ *   * **Nur ein Lauf zugleich.** `LOCK TABLE cockpit.migration_sperre` in einer offenen Transaktion auf einer zweiten
+ *     Verbindung umschließt jeden Lauf. Zwei Aufrufer gleichzeitig (Betreuer und Admin-Agent) überholen sich nicht: der
+ *     zweite wartet und findet danach ein fertiges Schema vor. Kein Advisory-Lock: den dürfte jede Datenbankrolle nehmen,
+ *     auch die eines Moduls (COPI-261). Stirbt die zweite Verbindung, bricht der Lauf ab.
  *   * **Jede Migration in einer eigenen Transaktion**, samt dem Eintrag in `schema_migrations`. Eine
  *     kaputte Migration hinterlässt nichts Halbes; die vorherigen bleiben stehen, und ein nächster
  *     Lauf setzt genau dort fort. Der Fehler nennt die Migration.
@@ -30,7 +31,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type pg from 'pg';
+import pg from 'pg';
 
 /**
  * Von `src/datenbank` und `dist/datenbank` aus zeigen zwei Ordner nach oben auf die Wurzel (im
@@ -50,8 +51,11 @@ export const MIGRIEREN_BEFEHL = 'docker compose run --rm cockpit node dist/cli/i
 /** Vier Ziffern, ein Unterstrich, ein Name in Kleinbuchstaben, Ziffern und Unterstrichen. */
 const MIGRATIONS_NAME = /^\d{4}_[a-z0-9_]+$/;
 
-/** Ein Schlüssel für den Advisory-Lock; Postgres bildet ihn auf eine Zahl ab. */
-const SPERRE = 'cockpit.migrationen';
+/** Bleibt leer; an ihr sperrt sich der laufende Migrationslauf. */
+const SPERRE_TABELLE = 'cockpit.migration_sperre';
+
+/** Die Fehlercodes, mit denen ein gleichzeitiges Anlegen desselben Objekts beim Verlierer endet. */
+const SCHON_ANGELEGT: ReadonlySet<string> = new Set(['23505', '42710', '42P06', '42P07']);
 
 export interface Migration {
   readonly id: string;
@@ -180,16 +184,82 @@ export async function startpruefung(
   return { ok: true };
 }
 
-/** Führt `aufgabe` mit dem Advisory-Lock aus: immer nur ein Lauf zugleich, auch über Prozesse hinweg. */
-async function mitSperre<T>(pool: pg.Pool, aufgabe: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+/**
+ * Legt an, was vor der Sperre da sein muss: das Schema, das Verzeichnis und die Sperrtabelle.
+ *
+ * Das Schema nur, wenn es fehlt (COPI-66): `CREATE SCHEMA IF NOT EXISTS` verlangt das Recht `CREATE` auf die Datenbank,
+ * auch wenn das Schema schon da ist. Die Rolle `cockpit` hat es nicht: Die Verwaltung legt ihr Schema an
+ * (`docs/installation.md`, Schritt 2), und mehr darf die Rolle bewusst nicht.
+ *
+ * An der Sperrtabelle hat außer dem Eigentümer keine Rolle ein Recht, auch keins aus `ALTER DEFAULT PRIVILEGES`
+ * (wie `installer_sperre`, 0082). Alles läuft in einer Transaktion, sie ist also nie mit Rechten sichtbar. Ohne
+ * `nie_loeschen`: Die Funktion gibt es erst ab 0025, und eine Migration bekäme neben der Sperre keinen Trigger angelegt.
+ */
+const VORBEREITEN = `
+  DO $$
+  DECLARE
+    empfaenger text;
+  BEGIN
+    IF to_regnamespace('cockpit') IS NULL THEN
+      CREATE SCHEMA cockpit;
+    END IF;
+    CREATE TABLE IF NOT EXISTS cockpit.schema_migrations (
+      id TEXT PRIMARY KEY,
+      angewendet_am TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    IF to_regclass('${SPERRE_TABELLE}') IS NULL THEN
+      CREATE TABLE ${SPERRE_TABELLE} (id boolean PRIMARY KEY);
+      FOR empfaenger IN
+        SELECT DISTINCT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END
+          FROM pg_class c, aclexplode(c.relacl) a
+         WHERE c.oid = '${SPERRE_TABELLE}'::regclass AND a.grantee <> c.relowner
+      LOOP
+        EXECUTE format('REVOKE ALL ON TABLE ${SPERRE_TABELLE} FROM %s', empfaenger);
+      END LOOP;
+    END IF;
+  END
+  $$;
+`;
+
+/** Legen zwei Läufe gleichzeitig an, scheitert der zweite, wenn der erste fertig ist, und wiederholt den Schritt. */
+async function verzeichnisSicherstellen(client: pg.PoolClient): Promise<void> {
+  try {
+    await client.query(VORBEREITEN);
+  } catch (fehler) {
+    if (!(fehler instanceof pg.DatabaseError && SCHON_ANGELEGT.has(fehler.code ?? ''))) {
+      throw fehler;
+    }
+    await client.query(VORBEREITEN);
+  }
+}
+
+/** Für eine Verbindung, deren Transaktion eine Sperre hält und dabei lange untätig ist; `transaction_timeout` gibt es erst ab PostgreSQL 17. */
+export async function zeitgrenzenAbschalten(verbindung: pg.Client): Promise<void> {
+  await verbindung.query(
+    `SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name IN ('idle_in_transaction_session_timeout', 'transaction_timeout')`,
+  );
+}
+
+/**
+ * Führt `aufgabe` mit der Sperre aus: immer nur ein Lauf zugleich, auch über Prozesse hinweg. `client` kommt aus dem Pool,
+ * `sperre` ist eine eigene Verbindung an ihm vorbei — ein Pool mit nur einer Verbindung wartete sonst auf sich selbst.
+ */
+async function mitSperre<T>(pool: pg.Pool, aufgabe: (client: pg.PoolClient, sperre: pg.Client) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query('SELECT pg_advisory_lock(hashtext($1))', [SPERRE]);
+    await verzeichnisSicherstellen(client);
+    // `password` ist in den Optionen des Pools nicht aufzählbar und ginge beim Kopieren verloren.
+    const sperre = new pg.Client({ ...pool.options, password: pool.options.password, keepAlive: true });
+    // Ein Abbruch zeigt sich an der nächsten Abfrage (`migrationsSchritt`); ohne Zuhörer beendete er den Prozess.
+    sperre.on('error', () => undefined);
+    await sperre.connect();
     try {
-      return await aufgabe(client);
+      await zeitgrenzenAbschalten(sperre);
+      await sperre.query(`BEGIN ISOLATION LEVEL READ COMMITTED; LOCK TABLE ${SPERRE_TABELLE} IN EXCLUSIVE MODE`);
+      return await aufgabe(client, sperre);
     } finally {
-      // Bricht die Verbindung ab, gibt Postgres die Sperre von selbst frei.
-      await client.query('SELECT pg_advisory_unlock(hashtext($1))', [SPERRE]).catch(() => undefined);
+      // Das Ende der Verbindung beendet die Transaktion und gibt die Sperre frei.
+      await sperre.end().catch(() => undefined);
     }
   } finally {
     client.release();
@@ -197,24 +267,23 @@ async function mitSperre<T>(pool: pg.Pool, aufgabe: (client: pg.PoolClient) => P
 }
 
 /**
- * Legt das Schema nur an, wenn es fehlt (COPI-66). `CREATE SCHEMA IF NOT EXISTS` verlangt das Recht `CREATE` auf die
- * Datenbank, auch wenn das Schema schon da ist. Die Rolle `cockpit` hat es nicht: Die Verwaltung legt ihr Schema an
- * (`docs/installation.md`, Schritt 2), und mehr darf die Rolle bewusst nicht.
+ * Führt `schritt` (SQL und Verzeichniseintrag) auf `db` als eine Transaktion aus. Vor dem `COMMIT` muss die Sperre noch
+ * stehen. Ist `db` die Verbindung der Sperre selbst, läuft deren Transaktion schon.
  */
-async function verzeichnisSicherstellen(client: pg.PoolClient): Promise<void> {
-  await client.query(`
-    DO $$
-    BEGIN
-      IF to_regnamespace('cockpit') IS NULL THEN
-        CREATE SCHEMA cockpit;
-      END IF;
-    END
-    $$;
-    CREATE TABLE IF NOT EXISTS cockpit.schema_migrations (
-      id TEXT PRIMARY KEY,
-      angewendet_am TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-  `);
+async function migrationsSchritt(db: pg.ClientBase, sperre: pg.Client, id: string, schritt: () => Promise<void>): Promise<void> {
+  try {
+    if (db !== sperre) {
+      await db.query('BEGIN');
+    }
+    await schritt();
+    await sperre.query('SELECT 1').catch(() => {
+      throw new Error('Die Sperre ist verloren: die zweite Verbindung zur Datenbank ist weg.');
+    });
+    await db.query('COMMIT');
+  } catch (fehler) {
+    await db.query('ROLLBACK').catch(() => undefined);
+    throw new MigrationFehler(id, grundVon(fehler));
+  }
 }
 
 export interface AnwendenOptionen {
@@ -233,8 +302,7 @@ export async function migrationenAnwenden(
   optionen: AnwendenOptionen = {},
 ): Promise<string[]> {
   const migrationen = await migrationenLaden(optionen.ordner);
-  return mitSperre(pool, async (client) => {
-    await verzeichnisSicherstellen(client);
+  return mitSperre(pool, async (client, sperre) => {
     // Erst nach der Sperre lesen: ein anderer Lauf hat vielleicht gerade alles erledigt.
     const angewendet = new Set(await angewendeteLesen(client));
     const neu: string[] = [];
@@ -243,15 +311,10 @@ export async function migrationenAnwenden(
         continue;
       }
       const sql = await readFile(migration.upPfad, 'utf8');
-      await client.query('BEGIN');
-      try {
+      await migrationsSchritt(client, sperre, migration.id, async () => {
         await client.query(sql);
         await client.query('INSERT INTO cockpit.schema_migrations (id) VALUES ($1)', [migration.id]);
-        await client.query('COMMIT');
-      } catch (fehler) {
-        await client.query('ROLLBACK');
-        throw new MigrationFehler(migration.id, grundVon(fehler));
-      }
+      });
       neu.push(migration.id);
       optionen.angewendet?.(migration.id);
     }
@@ -277,27 +340,26 @@ export async function migrationZuruecknehmen(
   optionen: ZuruecknehmenOptionen = {},
 ): Promise<string | undefined> {
   const migrationen = await migrationenLaden(optionen.ordner);
-  return mitSperre(pool, async (client) => {
-    const angewendet = await angewendeteLesen(client);
-    if (angewendet === undefined) {
-      return undefined;
-    }
-    const letzte = migrationen.filter((migration) => angewendet.includes(migration.id)).pop();
+  // Ohne Schema gibt es nichts zurückzunehmen, und die Sperre soll dann auch keines anlegen.
+  if ((await angewendeteLesen(pool)) === undefined) {
+    return undefined;
+  }
+  return mitSperre(pool, async (client, sperre) => {
+    const angewendet = new Set(await angewendeteLesen(client));
+    const letzte = migrationen.filter((migration) => angewendet.has(migration.id)).pop();
     if (letzte === undefined) {
       return undefined;
     }
     const sql = await readFile(letzte.downPfad, 'utf8');
-    await client.query('BEGIN');
-    try {
-      await client.query(sql);
-      if ((await angewendeteLesen(client)) !== undefined) {
-        await client.query('DELETE FROM cockpit.schema_migrations WHERE id = $1', [letzte.id]);
+    // Die erste Migration entfernt das Schema samt Sperrtabelle: das geht nur in der Sitzung, die die Sperre hält —
+    // jede andere wartete auf sie, ohne dass Postgres den Stillstand erkennt.
+    const db = letzte.id === migrationen[0]?.id ? sperre : client;
+    await migrationsSchritt(db, sperre, letzte.id, async () => {
+      await db.query(sql);
+      if ((await angewendeteLesen(db)) !== undefined) {
+        await db.query('DELETE FROM cockpit.schema_migrations WHERE id = $1', [letzte.id]);
       }
-      await client.query('COMMIT');
-    } catch (fehler) {
-      await client.query('ROLLBACK');
-      throw new MigrationFehler(letzte.id, grundVon(fehler));
-    }
+    });
     return letzte.id;
   });
 }
