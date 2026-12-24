@@ -1335,6 +1335,19 @@
     @apply mb-1.5 flex flex-wrap gap-2;
   }
 
+  /* Filter einer Modulliste (COPI-260): mobil untereinander, ab `sm` in einer Reihe. */
+  .listen-filter {
+    @apply my-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end;
+  }
+
+  .listen-filter .feld {
+    @apply sm:w-52;
+  }
+
+  .listen-filter .abschnitt-link {
+    @apply sm:flex sm:min-h-11 sm:items-center;
+  }
+
   /*
    * Eigene Chips statt `.chip` (Meldungen, COPI-43): dort füllt sich der aktive Chip in der Akzentfarbe, hier
    * dunkel (Vorgabe des freigegebenen Entwurfs „Module › Server & Dienste") — zwei unterschiedliche Aussagen,

@@ -16,6 +16,10 @@
  * gesuchte `id`) gehen ausschließlich als Parameter. Nur die Pflichtspalten und die deklarierten Spalten
  * werden selektiert, nie `*`.
  *
+ * **Filter (COPI-260).** Spaltennamen kommen nur aus `block.filter`, ein Schlüssel des übergebenen Filters, den der Block
+ * nicht nennt, erreicht nie das SQL. Verglichen wird der Text der Spalte, der Wert geht als Parameter. Gefiltert wird vor
+ * dem Limit.
+ *
  * **Eine eigene, lesende Transaktion je Abfrage** (`BEGIN READ ONLY`, `SET LOCAL statement_timeout = '2s'`):
  * eine langsame oder blockierende Fach-View soll das Cockpit nie über zwei Sekunden hinaus aufhalten.
  */
@@ -27,6 +31,39 @@ const { escapeIdentifier } = pg;
 
 /** Höchstens so viele Zeilen zeigt die Liste (COPI-78) — Blättern kommt, wenn es gebraucht wird. */
 export const MODUL_ZEILEN_HOECHSTENS = 200;
+
+/** Höchstlänge eines Filterwerts (COPI-260); ein längerer trifft keine Zeile. */
+export const FILTER_WERT_HOECHSTENS = 200;
+
+/** Höchstens so viele Werte je Filterspalte bietet die Auswahl an. */
+export const FILTER_WERTE_HOECHSTENS = 100;
+
+/** Die gewählten Filter je Spalte; `null` heißt „ohne Wert" (`NULL`). */
+export type ListenFilter = Readonly<Record<string, string | null>>;
+
+/** Ob ein Wert überhaupt treffen kann: nicht überlang und ohne Nullbyte (das Postgres als Fehler ablehnt). */
+export function filterbarerWert(wert: string): boolean {
+  return [...wert].length <= FILTER_WERT_HOECHSTENS && !wert.includes('\0');
+}
+
+/** Die `WHERE`-Klausel der Filter (mit UND) samt Parametern; ohne Filter leer. */
+function filterSql(block: ModulBlock, filter: ListenFilter): { readonly where: string; readonly werte: readonly string[] } {
+  const werte: string[] = [];
+  const bedingungen = (block.filter ?? [])
+    .filter((spalte) => Object.hasOwn(filter, spalte))
+    .map((spalte) => {
+      const wert = filter[spalte];
+      if (wert === null || wert === undefined) {
+        return `${escapeIdentifier(spalte)} IS NULL`;
+      }
+      if (!filterbarerWert(wert)) {
+        return 'FALSE';
+      }
+      werte.push(wert);
+      return `${escapeIdentifier(spalte)}::text = $${String(werte.length)}`;
+    });
+  return { where: bedingungen.length === 0 ? '' : `WHERE ${bedingungen.join(' AND ')}`, werte };
+}
 
 /** Eine Zeile der View, roh: alle abgefragten Spalten unter ihrem Namen, so wie `pg` sie liefert. */
 export interface ModulZeileRoh {
@@ -130,13 +167,16 @@ export async function modulLesen<T>(
  * Die Liste, sortiert nach Status (zuerst rot, dann gelb, dann grün, ein unbekannter Wert zuletzt), darin das zuletzt
  * Geänderte zuerst (COPI-131), bei gleicher Zeit nach Titel.
  */
-async function zeilenAbfragen(client: pg.PoolClient, view: string, spalten: string): Promise<readonly ModulZeileRoh[]> {
+async function zeilenAbfragen(client: pg.PoolClient, block: ModulBlock, optionale: readonly string[], filter: ListenFilter): Promise<readonly ModulZeileRoh[]> {
+  const { where, werte } = filterSql(block, filter);
   const ergebnis = await client.query<Record<string, unknown>>(
-    `SELECT ${spalten} FROM cockpit.${view}
+    `SELECT ${spaltenSql(spaltenListe(block, optionale))} FROM cockpit.${escapeIdentifier(block.view)}
+      ${where}
       ORDER BY (CASE status WHEN 'rot' THEN 0 WHEN 'gelb' THEN 1 WHEN 'gruen' THEN 2 ELSE 3 END), aktualisiert_am DESC NULLS LAST, titel
       LIMIT ${String(MODUL_ZEILEN_HOECHSTENS)}`,
+    [...werte],
   );
-  return ergebnis.rows.map((werte) => ({ werte }));
+  return ergebnis.rows.map((zeile) => ({ werte: zeile }));
 }
 
 /** Eine Zeile über ihre `id` — `undefined`, wenn es sie nicht (mehr) gibt. */
@@ -153,11 +193,38 @@ export async function modulListeLesen(
   kennung: string,
   block: ModulBlock,
   log?: Meldung,
+  filter: ListenFilter = {},
 ): Promise<ModulLeseErgebnis<readonly ModulZeileRoh[]>> {
-  const view = escapeIdentifier(block.view);
   return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Liste konnte nicht gelesen werden', (client, optionale) =>
-    zeilenAbfragen(client, view, spaltenSql(spaltenListe(block, optionale))),
+    zeilenAbfragen(client, block, optionale, filter),
   );
+}
+
+/**
+ * Die Werte je Filterspalte für die Auswahlfelder (COPI-260): aus der ganzen View, alphabetisch, „ohne Wert" (`null`)
+ * zuerst, damit es nie dem Limit zum Opfer fällt. Was sich nicht filtern lässt (leer, „-", überlang), fehlt.
+ */
+export async function filterWerteLesen(
+  pool: pg.Pool,
+  kennung: string,
+  block: ModulBlock,
+  log?: Meldung,
+): Promise<ModulLeseErgebnis<Readonly<Record<string, readonly (string | null)[]>>>> {
+  const view = escapeIdentifier(block.view);
+  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Filterwerte konnten nicht gelesen werden', async (client) => {
+    const jeSpalte: [string, readonly (string | null)[]][] = [];
+    for (const spalte of block.filter ?? []) {
+      const ergebnis = await client.query<{ wert: string | null }>(
+        `SELECT DISTINCT ${escapeIdentifier(spalte)}::text AS wert FROM cockpit.${view}
+          WHERE ${escapeIdentifier(spalte)} IS NULL
+             OR (${escapeIdentifier(spalte)}::text NOT IN ('', '-') AND length(${escapeIdentifier(spalte)}::text) <= ${String(FILTER_WERT_HOECHSTENS)})
+          ORDER BY wert NULLS FIRST
+          LIMIT ${String(FILTER_WERTE_HOECHSTENS)}`,
+      );
+      jeSpalte.push([spalte, ergebnis.rows.map((zeile) => zeile.wert)]);
+    }
+    return Object.fromEntries(jeSpalte);
+  });
 }
 
 /** Liste und eine einzelne Zeile daraus, für die Detailseite (COPI-78 Nacharbeit): Desktop zeigt links dieselbe Liste. */
@@ -178,11 +245,12 @@ export async function modulListeUndZeileLesen(
   block: ModulBlock,
   id: string,
   log?: Meldung,
+  filter: ListenFilter = {},
 ): Promise<ModulLeseErgebnis<ModulListeUndZeile>> {
   const view = escapeIdentifier(block.view);
   return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Liste/Zeile konnten nicht gelesen werden', async (client, optionale) => {
     return {
-      zeilen: await zeilenAbfragen(client, view, spaltenSql(spaltenListe(block, optionale))),
+      zeilen: await zeilenAbfragen(client, block, optionale, filter),
       zeile: await zeileAbfragen(client, view, spaltenSql(spaltenListe(block, optionale, true)), id),
     };
   });

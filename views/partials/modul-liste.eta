@@ -5,10 +5,12 @@
   `aktuelleId` (optional: die `id` der gerade angezeigten Zeile, markiert die Zeile mit `aria-current`). Eine
   übernommene Zeile (COPI-85, `zeile.sperre`) trägt neben der Zeit die Marke „übernommen · <Vorname>", eine Zeile mit
   `marke` aus der View (COPI-91, etwa „Grenzfall") diese als Pille, eine Zeile mit geltender Entscheidung (COPI-91)
-  „Interessant · Stefan" in der Akzentfarbe.
+  „Interessant · Stefan" in der Akzentfarbe. `gefiltert` (COPI-260): eine leere Liste heißt „nichts passt".
   Moduldaten kommen aus einer Fach-View: alles wird escaped, nichts automatisch verlinkt (JAC-577).
 */%>
-<% if (it.zeilen.length === 0) { %>
+<% if (it.zeilen.length === 0 && it.gefiltert) { %>
+<%~ include('./status-karte', { status: { farbe: 'leer', satz: 'Keine passenden Einträge', detail: 'Zu diesem Filter gibt es nichts.' } }) %>
+<% } else if (it.zeilen.length === 0) { %>
 <%~ include('./status-karte', { status: { farbe: 'leer', satz: 'Noch keine Einträge', detail: 'Sobald es hier etwas gibt, erscheint es in dieser Liste.' } }) %>
 <% } else { %>
 <ul class="liste">

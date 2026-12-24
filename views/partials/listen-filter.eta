@@ -1,0 +1,12 @@
+<%/*
+  Die Filter einer Modulliste (COPI-260): ein GET-Formular ohne Skript mit je einem Auswahlfeld. Angabe: `leiste`
+  (aus `filterLeiste`). Die Werte kommen aus der Fach-View und werden escaped (JAC-577).
+*/%>
+<form method="get" action="<%= it.leiste.action %>" class="listen-filter" aria-label="Liste filtern">
+  <% if (it.leiste.status) { %><input type="hidden" name="status" value="<%= it.leiste.status %>"><% } %>
+  <% for (const feld of it.leiste.felder) { %>
+  <%~ include('./auswahl', feld) %>
+  <% } %>
+  <button type="submit" class="knopf knopf-sekundaer">Filtern</button>
+  <% if (it.leiste.aufheben) { %><a href="<%= it.leiste.aufheben %>" class="abschnitt-link">Filter aufheben</a><% } %>
+</form>

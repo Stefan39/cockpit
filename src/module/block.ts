@@ -37,6 +37,10 @@
  * bestimmt, ob `GET /module/:kennung` die Zeilen als Liste oder als Kartenraster zeigt — nur bei `ansicht:
  * liste-detail`. Ein Block ohne das Feld verhält sich genau wie vor COPI-82 (Liste).
  *
+ * **Filter (COPI-260).** Das optionale Feld `filter` nennt 1–4 deklarierte Textspalten (Format `text` oder ohne), nach
+ * denen ein Mensch die Liste filtern kann (`?f_<spalte>=<wert>`, `listen-filter.ts`). Nur bei `ansicht: liste-detail`,
+ * auch zusammen mit `darstellung: kacheln` (deren Chips `?status=` gelten daneben).
+ *
  * **Posteingang (COPI-112).** Der optionale Abschnitt `posteingang:` meldet die Zeilen des Moduls für den Posteingang im
  * Kopf der Seiten an (etwa die Mails des Moduls Kommunikation): `anriss` ist eine deklarierte Spalte (kein Langtext), deren
  * Anfang unter dem Titel steht, `zeit` eine deklarierte Spalte im Format `zeitpunkt`, nach der „neu" bestimmt wird. Der
@@ -315,6 +319,9 @@ export type Darstellung = (typeof DARSTELLUNGEN)[number];
 /** Ohne eigene Angabe gilt ein Block als `liste` — genau das bisherige Verhalten (vor COPI-82). */
 export const DARSTELLUNG_STANDARD: Darstellung = 'liste';
 
+/** Höchstens so viele Filter trägt eine Modulliste (COPI-260). */
+const FILTER_HOECHSTENS = 4;
+
 /** Höchstens so viele Aufteilungen und Anteile trägt eine Kennzahlen-Seite (COPI-98). */
 const KENNZAHLEN_HOECHSTENS = 4;
 
@@ -409,6 +416,7 @@ const MODUL_BLOCK_SCHEMA = z
     uebersicht: UEBERSICHT_SCHEMA.optional(),
     posteingang: POSTEINGANG_SCHEMA.optional(),
     darstellung: z.enum(DARSTELLUNGEN).optional(),
+    filter: z.array(z.string().regex(BEZEICHNER)).min(1).max(FILTER_HOECHSTENS).optional(),
     navigation: z.literal(NAVIGATION_HAUPT).optional(),
     aufteilungen: z.array(AUFTEILUNG_SCHEMA).max(KENNZAHLEN_HOECHSTENS).optional(),
     anteile: z.array(ANTEIL_SCHEMA).max(KENNZAHLEN_HOECHSTENS).optional(),
@@ -447,6 +455,7 @@ const MODUL_BLOCK_SCHEMA = z
     freigabePruefen(block, ctx);
     entscheidungPruefen(block, ctx);
     erfassenPruefen(block, ctx);
+    filterPruefen(block, ctx);
     block.spalten.forEach((spalte, stelle) => {
       for (const feld of ['gekuerzt', 'formatierung'] as const) {
         if (spalte[feld] !== undefined && spalte.format !== 'langtext') {
@@ -478,6 +487,7 @@ interface BlockFelder {
   readonly ansicht: Ansichtstyp;
   readonly spalten: readonly ModulSpalte[];
   readonly eingriffe: readonly string[];
+  readonly filter?: readonly string[] | undefined;
   readonly uebersicht?: ModulUebersicht | undefined;
   readonly posteingang?: ModulPosteingang | undefined;
   readonly freigabe?: ModulFreigabe | undefined;
@@ -785,6 +795,31 @@ function erfassenPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
     const doppelterWert = werte.find((wert, nummer) => werte.indexOf(wert) !== nummer);
     if (doppelterWert !== undefined) {
       melden(['felder', stelle, 'werte'], `Der Wert „${doppelterWert}" ist mehrfach vergeben.`);
+    }
+  });
+}
+
+/** Die Regeln von `filter` (COPI-260): nur bei Liste+Detail, nur deklarierte Textspalten, jede einmal. */
+function filterPruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
+  if (block.filter === undefined) {
+    return;
+  }
+  const melden = (pfad: (string | number)[], message: string): void => {
+    ctx.addIssue({ code: 'custom', path: ['filter', ...pfad], message });
+  };
+  if (block.ansicht !== ANSICHT_LISTE_DETAIL) {
+    melden([], `nur für den Ansichtstyp „${ANSICHT_LISTE_DETAIL}" möglich.`);
+    return;
+  }
+  block.filter.forEach((name, stelle, namen) => {
+    const spalte = block.spalten.find((kandidat) => kandidat.name === name);
+    if (spalte === undefined) {
+      melden([stelle], `Die Spalte „${name}" ist nicht in spalten deklariert.`);
+    } else if ((spalte.format ?? 'text') !== 'text') {
+      melden([stelle], `Die Spalte „${name}" ist keine Textspalte (Format „${spalte.format ?? ''}").`);
+    }
+    if (namen.indexOf(name) !== stelle) {
+      melden([stelle], `Die Spalte „${name}" steht mehrfach im Filter.`);
     }
   });
 }

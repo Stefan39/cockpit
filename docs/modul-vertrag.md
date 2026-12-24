@@ -1,6 +1,6 @@
 # Modul-Vertrag des Cockpits — der `cockpit:`-Block
 
-Stand: COPI-272 (Vergleichstabelle bei Kennzahlen), 22.12.2026; davor COPI-271 (Trichter bei Kennzahlen), 22.12.2026; davor COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
+Stand: COPI-260 (Filter in Modullisten, Feld `filter`), 24.12.2026; davor COPI-272 (Vergleichstabelle bei Kennzahlen), 22.12.2026; davor COPI-271 (Trichter bei Kennzahlen), 22.12.2026; davor COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
 Agent-Blueprints im Repo `agent-blueprints` (dort eigene PRs, Schema `schema/agent.schema.json`). Dieses Dokument
 soll genügen, um ein Fachmodul als Modulseite anzubinden, ohne in den Code des Cockpits zu sehen. Weicht der Code
 davon ab, ist das ein Fehler — im Code oder hier.
@@ -57,6 +57,7 @@ ignoriert werden).
 | `rollen` | mindestens eine von `betreuer`, `betriebs_admin`, `betrieb_mitarbeiter` | Welche Kundenrollen das Modul sehen. Ein Fachmodul braucht mindestens `betriebs_admin` oder `betrieb_mitarbeiter`, sonst lehnt das Einspielen es ab (ab v0.23.0); `betreuer` gilt nur bei `art: betrieb`. |
 | `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden" und „Erfassen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1). |
 | `darstellung` | optional; `liste` (Standard) oder `kacheln`; nur bei `ansicht: liste-detail` | Wie `GET /module/<kennung>` die Zeilen zeigt (siehe unten). Ohne Angabe genau das bisherige Verhalten. |
+| `filter` | optional; 1–4 verschiedene Namen aus `spalten` mit Format `text` oder ohne; nur bei `ansicht: liste-detail` | Spalten, nach denen die Liste gefiltert werden kann (siehe „Filter“ unten). |
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
 | `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (COPI-113, Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
 | `posteingang` | optional; `{ anriss, zeit }`; nur bei `ansicht: liste-detail` | Meldet die Zeilen für den Posteingang im Kopf und als Postfach unter „Nachrichten" an (siehe „Posteingang" unten). Ab Cockpit v0.12.0. |
@@ -146,6 +147,32 @@ sortiert wie die Liste (rot → gelb → grün, darin das zuletzt Geänderte zue
 
 Die Detailseite (`GET /module/<kennung>/<id>`) ändert `darstellung` nicht: sie zeigt unverändert alle deklarierten
 Spalten mit Label (siehe unten), am Desktop weiterhin mit der kompakten Liste links.
+
+## Filter: `filter` (optional, COPI-260)
+
+```yaml
+  filter: [kanal, status]
+```
+
+Über der Liste (bzw. den Kacheln) steht dann ein Formular ohne Skript mit einem Auswahlfeld je Spalte (Beschriftung aus
+`label`), dem Knopf „Filtern“ und, wenn gefiltert ist, „Filter aufheben“.
+
+- **Erlaubt** sind 1–4 verschiedene, in `spalten` deklarierte Spalten mit Format `text` oder ohne Format — auch die
+  Pflichtspalte `status`, wenn sie dort steht (angezeigt mit ihrem Statuswort, verglichen wird `gruen`/`gelb`/`rot`).
+- **Adresse:** `?f_<spalte>=<wert>`, mehrere gelten mit UND. `-` heißt „ohne Wert“ (`NULL`). Ein leerer oder mehrfach
+  angegebener Parameter und eine nicht genannte Spalte werden übergangen.
+- **Vergleich:** genau der Text der View-Spalte. Ein unbekannter oder mehr als 200 Zeichen langer Wert trifft nichts —
+  die Seite zeigt „Keine passenden Einträge“, keinen Fehler.
+- **Vor dem Limit** von 200 Zeilen: gefiltert wird in der Abfrage.
+- **Auswahlwerte:** je Spalte höchstens 100 verschiedene aus der ganzen View, alphabetisch, „ohne Wert“ zuerst. Leere
+  Texte, ein wörtliches `-` und Werte über 200 Zeichen stehen nicht zur Wahl. Die View sollte dafür schnell genug sein:
+  es gilt dieselbe Zeitgrenze von zwei Sekunden.
+- **Links** zu Detailseiten und zurück behalten den Filter. Die linke Liste der Detailseite ist gefiltert; die
+  geöffnete Zeile erscheint rechts auch dann, wenn sie nicht passt. Nach einer Aktion (etwa „Übernehmen“) steht die
+  Seite wieder ohne Filter.
+- **Mit `darstellung: kacheln`** gelten Filter und Status-Chips (`?status=`) nebeneinander; die Zahlen der Chips zählen
+  die gefilterten Zeilen.
+- Übersicht und Posteingang sind vom Filter unberührt.
 
 ## Die View
 

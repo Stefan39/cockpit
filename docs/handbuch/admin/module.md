@@ -123,6 +123,13 @@ Getestet in `test/modul-sichtbarkeit.test.ts` und `test/modul-ansicht.test.ts` (
 echte Datenbank: Rollen, Escaping, Injection, eine nachträglich veränderte View, die Sortierung, die
 Übereinstimmung mit `wachenZustand`).
 
+### Filter in der Liste (COPI-260)
+
+Deklariert ein Modul `filter: [kanal, status]` (1–4 Textspalten aus `spalten`, nur bei `ansicht: liste-detail`), steht
+über der Liste bzw. den Kacheln je Spalte ein Auswahlfeld, dazu „Filtern“ und „Filter aufheben“. Der Filter steht in der
+Adresse (`?f_kanal=mail`, `-` für „ohne Wert“), lässt sich also als Lesezeichen speichern, und bleibt beim Öffnen eines
+Eintrags und beim Zurück erhalten. Regeln und Grenzen: `docs/modul-vertrag.md`, Abschnitt „Filter“.
+
 ### Übernahme-Sperre (COPI-85)
 
 Ein Mensch übernimmt einen Vorgang, und die Agenten antworten dort nicht mehr, bis er ihn zurückgibt. **Ein Vorgang ist
