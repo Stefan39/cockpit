@@ -8,7 +8,7 @@
  * Cockpit selbst, ein Agent kann es nicht. Höchstens ein offener Antrag je Modul.
  *
  * Läuft nur mit `TEST_DATABASE_URL`; legt eine eigene Quelle mit View an und räumt `cockpit.modul`,
- * `cockpit.eingriff`, `cockpit.instanz` und `cockpit.api_token` ab. Niemals gegen eine Kundendatenbank laufen lassen.
+ * `cockpit.eingriff`, `cockpit.instanz`, `cockpit.api_token` und die eigene Wache ab. Niemals gegen eine Kundendatenbank laufen lassen.
  */
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import pg from 'pg';
@@ -30,6 +30,8 @@ const EIGENE_HERKUNFT = { host: HOST, origin: `https://${HOST}` };
 const VORHER_COMMIT = '3f2a9c1e0b7d44c2a9f1c0de5b6a7d8e9f0a1b2c';
 const ZIEL_COMMIT = '8d41e07b2c9a4f10e5d6c7b8a9f0e1d2c3b4a5f6';
 const HERKUNFT_VORHER = `agent-blueprints@${VORHER_COMMIT}:module/test-update.cockpit.yaml`;
+/** Die Versions-Wache des Moduls `test-update`. */
+const WACHE = 'version-modul-test-update';
 const HERKUNFT_ZIEL = `agent-blueprints@${ZIEL_COMMIT}:module/test-update.cockpit.yaml`;
 
 const KONTO: Readonly<Record<Rolle, string>> = {
@@ -68,6 +70,8 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
     await pool.query('DELETE FROM cockpit.modul');
     await pool.query('DELETE FROM cockpit.instanz');
     await pool.query('DELETE FROM cockpit.api_token');
+    await pool.query('DELETE FROM cockpit.befund WHERE wache = $1', [WACHE]);
+    await pool.query('DELETE FROM cockpit.wache WHERE kennung = $1', [WACHE]);
   }
 
   async function einspielen(kennung: string, herkunft: string | undefined, menuename?: string) {
@@ -144,6 +148,23 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
     const [erster] = await antraege();
     return Number(erster?.id);
   }
+
+  describe('ein als Paket installiertes Modul (COPI-261)', () => {
+    it('verweist auf Verwaltung → Module statt auf agent-blueprints und bietet hier keinen Antrag an', async () => {
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft, paket_version, view_schema)
+         SELECT 'test-paket', 1, block, block_roh, pruefsumme, 'test', true, now(), 'github.com/beispiel/modul@8d41e07', '1.0.0', 'test_paket' FROM cockpit.modul`,
+      );
+      await pool.query(`UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = 'test-update'`);
+
+      const { body } = await app.inject({ method: 'GET', url: '/verwaltung/system/updates' });
+
+      expect(body).toContain('Dieses Modul ist als Paket installiert. Updates prüfen und beantragen Sie unter <a href="/verwaltung/system/module">Verwaltung → Module</a>.');
+      expect(body).not.toContain('aus agent-blueprints');
+      expect(body).not.toContain('ohne Herkunft');
+      expect(body).not.toContain('action="/einstellungen/modul-update"');
+    });
+  });
 
   describe('beantragen in den Einstellungen', () => {
     it('zeigt erst die Bestätigung mit Herkunft und Ziel, legt dabei nichts an', async () => {
@@ -266,7 +287,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
 
     it('zeigt Verfügbar aus der Versions-Wache des Moduls, unverändert', async () => {
       await befundMelden(pool, {
-        wache: 'version-modul-test-update',
+        wache: WACHE,
         status: 'gelb',
         textIntern: 'Commit 8d41e07 · <b>Block</b> geändert',
         kundensichtbar: false,
@@ -417,13 +438,7 @@ describe.skipIf(!datenbankUrl)('Modul-Update als Antrag (echte Datenbank)', () =
   });
 
   describe('Update installieren (COPI-140)', () => {
-    const WACHE = 'version-modul-test-update';
     const NEUER_COMMIT = 'c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe';
-
-    beforeEach(async () => {
-      await pool.query(`DELETE FROM cockpit.befund WHERE wache = $1`, [WACHE]);
-      await pool.query(`DELETE FROM cockpit.wache WHERE kennung = $1`, [WACHE]);
-    });
 
     /** Die Versions-Wache meldet ein Ziel, gelb; ohne Ziel meldet sie grün. */
     async function wacheMeldet(ziel: string | undefined): Promise<void> {

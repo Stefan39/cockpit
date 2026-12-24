@@ -223,6 +223,38 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
 - Eine Anweisung läuft höchstens 5 Minuten und wartet höchstens 15 Sekunden auf eine Sperre, eine Datei läuft höchstens 10
   Minuten. Auf einer Verbindung darf die Datenbank höchstens 8 MB zurückschicken; große `SELECT`-Ausgaben gehören in keine Datei.
 
+### Entscheidungen und Aufträge im eigenen Schema
+
+Die SQL-Dateien und Views eines Pakets können **nichts im Schema `cockpit` lesen**, auch nicht `cockpit.entscheidung` und
+`cockpit.auftrag`: Eine solche View scheitert schon beim Installieren. Was Menschen im Cockpit entscheiden und beauftragen, holt der
+Agent des Moduls über die [Agenten-API](agenten-api.md#entscheidungen-get-internvorgaengeentscheidungen-copi-91) und schreibt es als
+`<schema>_agent` in das eigene Schema. Die View liest dann nur dort. Beispiel für ein Modul `lager` (Ausschnitte):
+
+```sql
+-- sql/lager/0002_rueckmeldung.sql
+ALTER TABLE lager.vorschlag ADD COLUMN entscheidung text, ADD COLUMN ticket text, ADD COLUMN ticket_url text;
+
+-- sql/rechte.sql
+GRANT USAGE ON SCHEMA lager TO lager_agent;
+GRANT SELECT, UPDATE (entscheidung, ticket, ticket_url) ON lager.vorschlag TO lager_agent;
+
+-- sql/views/v_modul_lager.sql
+CREATE VIEW lager.v_modul_lager AS
+SELECT v.id, v.titel, CASE WHEN v.entscheidung IS NULL THEN 'gelb' ELSE 'gruen' END AS status, v.aktualisiert_am, v.ticket, v.ticket_url
+  FROM lager.vorschlag v;
+```
+
+Der Agent fragt regelmäßig ab und übernimmt:
+
+| Abfrage | Schreiben |
+| --- | --- |
+| `GET /intern/vorgaenge/entscheidungen?modul=lager` | je Eintrag `UPDATE lager.vorschlag SET entscheidung = <wert> WHERE id = <id>`; fehlt eine bisher übernommene in der Liste, wurde sie zurückgenommen: `entscheidung = NULL` |
+| `GET /intern/vorgaenge/auftraege?von=lager` | je Eintrag `UPDATE lager.vorschlag SET ticket = <schluessel>, ticket_url = <url> WHERE id = <vorgang_id>` |
+
+Bis der Agent das getan hat, zeigt die Detailseite Entscheidung und Auftrag trotzdem schon, denn die liest das Cockpit selbst. Mit
+`entscheidung.aufgabe` verschwindet eine entschiedene Zeile sofort aus „Freigaben“, solange `aktualisiert_am` nicht jünger ist als die
+Entscheidung. Setzen Sie `aktualisiert_am` deshalb beim Übernehmen nicht neu, sondern nur, wenn wieder ein Mensch gebraucht wird.
+
 Ein Paket ersetzt ein vorhandenes Modul derselben Kennung nur, wenn dessen Manifest dieselbe `quelle` nennt und das Schema
 gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt. Ist das vorhandene
 Modul von Hand eingespielt, zählt die Version in dessen Manifest, und dieselbe Version darf es übernehmen. Dieselbe Version mit

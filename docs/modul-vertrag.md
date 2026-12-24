@@ -390,7 +390,7 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 | `entwurf.spalte` / `fassung` | `text` / `integer` in der View | Ein Text des Agenten zur Zeile, in der Karte mit „Text kopieren" (nicht in `spalten`) |
 | `entwurf.format` | optional, nur `einfach` | Den Entwurf mit einfacher Formatierung zeigen: Absätze (Leerzeile), Überschriften (`## `, `### `), Listen (Zeilen mit `* ` oder `- `). Sonst nichts — keine Links, kein HTML, alles maskiert. „Text kopieren" nimmt den Originaltext. Ab Cockpit v0.21.0. |
 | `optionen[].begruendung` | optional, `pflicht` oder `moeglich` | Die Karte zeigt ein Textfeld für die Begründung. `pflicht`: ohne Text (leer oder nur Leerzeichen) wird nichts gespeichert; `moeglich`: darf leer bleiben. Höchstens 2000 Zeichen. Ohne Angabe gibt es für die Option kein Feld, ein mitgeschickter Text wird verworfen. Ab Cockpit 2.1 (COPI-260). |
-| `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist. Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
+| `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist; bei einem als Paket installierten Modul auch, bis sie entschieden ist (siehe unten). Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
 | `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix, das in `rechte[]` des Manifests steht | Entscheiden (und Zurücknehmen) darf nur, wer dieses Modulrecht hat; Aufgaben (`aufgabe: true`) erreichen nur Konten mit dem Recht, auch die Spalte „Freigaben“ in „Zu tun“ und den Push. Ein Block ohne Manifest mit `recht` wird beim Einspielen abgelehnt. Ab Cockpit 2.1 (COPI-260). |
 
 - Gespeichert wird im Cockpit (`cockpit.entscheidung`, Migration 0045), nie in der Fachtabelle; jede Entscheidung und
@@ -409,6 +409,10 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
   gespeicherten Wert), Person, Zeit und Begründung. Alles maskiert. Gezeigt werden höchstens die jüngsten 100; ältere bleiben
   gespeichert. Verlauf und Begründungen sieht jeder, der die Detailseite sieht, auch ohne `recht` und auch der Betreuer mit
   Freigabe „Lesen".
+- **Aufgaben installierter Module (COPI-261):** Die View eines Pakets sieht `cockpit.entscheidung` nicht. Deshalb lässt das Cockpit
+  selbst eine Zeile unter „Freigaben", in der Zahl und im Push weg, sobald ihre geltende Entscheidung mindestens so jung ist wie
+  `aktualisiert_am`. Ändert der Agent die Zeile danach und bleibt sie rot oder gelb, ist sie wieder eine Aufgabe; nach dem
+  Zurücknehmen ebenso. Bei von Hand eingespielten Modulen entscheidet weiter nur der Status in der View.
 - Das Formular bindet Konto, Vorgang, Wert und den gezeigten Stand; der Server prüft `wenn` erneut. Hat inzwischen jemand
   anders entschieden, wird nichts gespeichert und die Seite sagt es.
 - In der Liste trägt eine Zeile mit geltender Entscheidung die Marke „<kurz> · <Vorname>".
@@ -524,7 +528,10 @@ Textspalte.
 - **Deaktiviertes Quellmodul:** Neue Aufträge gibt es nicht, bestehende bleiben für das Zielmodul abholbar.
 - **Verschwundene Zeile:** Fällt die Zeile aus der View, gibt es keine Detailseite mehr und damit kein Zurückziehen; der offene
   Auftrag bleibt für den Agenten abholbar.
-- **Ergebnis in der View zeigen:** Ein Modul darf in seiner View `cockpit.auftrag` lesen (nur lesen). Die Bedingungen sind
+- **Ergebnis in der View zeigen (nur von Hand eingespielte Module):** Ein mit `modul-einspielen` eingespieltes Modul darf in
+  seiner View `cockpit.auftrag` und `cockpit.entscheidung` lesen (nur lesen). **Ein als Paket installiertes Modul kann das nicht**:
+  Seine Rolle darf im Schema `cockpit` nichts; der Agent holt die Ergebnisse in das eigene Schema
+  ([Modul-Manifest](modul-manifest.md#entscheidungen-und-aufträge-im-eigenen-schema)). Für `cockpit.auftrag` sind die Bedingungen
   `von_modul` (die eigene Kennung), `vorgang_id` (die `id` der Zeile), `kennung` (die des Auftrags), `erledigt_am IS NOT NULL`
   und `geloescht_am IS NULL`; so trifft höchstens eine Zeile. Die Ergebnisspalten sind `ergebnis_schluessel` und `ergebnis_url`:
 

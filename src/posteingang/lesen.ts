@@ -23,6 +23,7 @@ import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
 import { modulGlockeLesen, registryEinmal, type RegistryQuelle } from '../ereignisse/glocke.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
+import { geltendeEntscheidungen } from '../module/entscheidung.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt } from '../module/sichtbarkeit.js';
 import { viewZugangErstellen, type ViewZugang } from '../module/view-zugang.js';
@@ -129,7 +130,7 @@ async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly A
         }));
       }),
   );
-  const eintraege = [...teile.flat(), ...(await aufgabenLesen(views, module, zugang, jetzt, log))];
+  const eintraege = [...teile.flat(), ...(await aufgabenLesen(pool, views, module, zugang, jetzt, log))];
   return { anzahl: eintraege.length, eintraege };
 }
 
@@ -138,8 +139,11 @@ async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly A
  * ist eine Aufgabe unter „Freigaben" — so lange, bis sie nicht mehr offen ist, nicht bis sie gelesen ist. Anriss ist der
  * Kurztext der Übersicht, wenn der Block einen nennt. Verlangt die Entscheidung ein Modulrecht (COPI-260), nur für Konten mit
  * diesem Recht (`modulEingriffErlaubt`): eine Aufgabe, die man nicht erledigen darf, ist keine.
+ *
+ * Ein von Hand eingespieltes Modul schließt eine entschiedene Zeile in seiner View. Die View eines installierten Moduls sieht
+ * `cockpit.entscheidung` nicht (COPI-261); für sie lässt der Kern die Zeile weg, bis der Agent sie nach der Entscheidung ändert.
  */
-async function aufgabenLesen(views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
+async function aufgabenLesen(pool: pg.Pool, views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
   const teile = await Promise.all(
     module
       .filter((modul) => entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))
@@ -149,8 +153,14 @@ async function aufgabenLesen(views: ViewZugang, module: readonly AktivesModul[],
           return [];
         }
         const kurztext = modul.block.uebersicht?.kurztext;
-        return gelesen.wert
-          .filter((zeile) => zeile.werte.status === 'rot' || zeile.werte.status === 'gelb')
+        const offen = gelesen.wert.filter((zeile) => zeile.werte.status === 'rot' || zeile.werte.status === 'gelb');
+        const ids = modul.installiert ? offen.map((zeile) => wertText(zeile.werte.id)) : [];
+        const entschieden = await geltendeEntscheidungen(pool, modul.kennung, ids);
+        return offen
+          .filter(({ werte }) => {
+            const am = entschieden.get(wertText(werte.id))?.am;
+            return am === undefined || !(werte.aktualisiert_am instanceof Date) || am < werte.aktualisiert_am;
+          })
           .map((zeile): PosteingangEintrag => ({
             quelle: 'freigabe',
             herkunft: `Entscheidung · ${modul.block.menuename}`,

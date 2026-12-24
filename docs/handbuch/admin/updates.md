@@ -178,6 +178,9 @@ Ist eine Installation aus **Verwaltung → Module** offen, steht sie hier unter 
 Quelle und Stand. So lange bietet die Karte dieses Moduls kein Update an. Zurückziehen und den Grund eines Fehlschlags finden
 Sie unter Verwaltung → Module ([Module hinzufügen](module.md#module-hinzufügen-copi-261)).
 
+Die Karte eines als Paket installierten Moduls bietet hier nie ein Update an, sie verweist auf Verwaltung → Module: Dort lassen
+Sie die neue Version prüfen und beantragen sie.
+
 Der **Freigabemodus für Module** gilt auch hier: Bei „Direkt installieren“ gibt die Bestätigung die Installation frei.
 „Automatisch installieren“ zählt bei Installationen als Rückfrage.
 

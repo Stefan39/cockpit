@@ -24,7 +24,7 @@ import { modulListeLesen } from '../src/module/liste-detail.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
 import { modulEinspielen, pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { leserPoolErstellen, leserPruefen, viewZugangErstellen, type LesbaresModul } from '../src/module/view-zugang.js';
-import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
+import { posteingangTeileLesen, zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { postfachUngelesenLesen } from '../src/posteingang/posteingang-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { inventarErsetzen } from '../src/status/agenten-speicher.js';
@@ -387,6 +387,78 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
       expect(await abschicken(DETAIL, 'beauftragen')).toEqual({ status: 303, ort: DETAIL });
       const inhalt = await pool.query<{ inhalt: unknown }>(`SELECT inhalt FROM cockpit.auftrag WHERE vorgang_id = 'v-1'`);
       expect(inhalt.rows).toEqual([{ inhalt: { titel: 'Erste Zeile', beschreibung: 'Text v-1' } }]);
+    });
+  });
+
+  describe('Entscheidungen als Aufgaben', () => {
+    const optionen = [{ wert: 'annehmen', label: 'Annehmen', kurz: 'Angenommen' }];
+    const aufgaben = (kennung: string, view: string): Felder =>
+      manifest(kennung, { view, eingriffe: ['entscheiden'], entscheidung: { titel: 'Entscheiden', optionen, aufgabe: true } });
+
+    /** Eine Entscheidung an `v-1`, relativ zum Zeitstempel der Zeile (jetzt). */
+    async function entschieden(modul: string, abstand: string): Promise<void> {
+      await pool.query(
+        `INSERT INTO cockpit.entscheidung (modul_kennung, vorgang_id, wert, entschieden_von, entschieden_am)
+         SELECT $1, 'v-1', 'annehmen', $2, zeit + $3::interval FROM ${schema}.zeile WHERE id = 'v-1'`,
+        [modul, ICH, abstand],
+      );
+    }
+
+    /** Zahl und Titel der Aufgaben, wie Zahl, Seite und Push sie lesen; die Seite selbst wird mitgeprüft. */
+    async function offeneAufgaben(kennung: string): Promise<string[]> {
+      const zugang: Zugang = { angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: ICH };
+      const teile = await posteingangTeileLesen(pool, viewZugangErstellen({ kern: pool, leser }), zugang, jetzt());
+      const eintraege = (teile?.freigabe?.eintraege ?? []).filter((eintrag) => eintrag.kennung === kennung);
+      expect(teile?.freigabe?.anzahl).toBe(teile?.freigabe?.eintraege.length);
+      const { html } = await seite('/posteingang');
+      for (const id of ['v-1', 'v-2']) {
+        expect(html.includes(`href="/module/${kennung}/${id}"`)).toBe(eintraege.some((eintrag) => eintrag.href.endsWith(id)));
+      }
+      return eintraege.map((eintrag) => eintrag.titel).sort();
+    }
+
+    beforeEach(async () => {
+      await pool.query(`UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = 'paket'`);
+    });
+
+    describe('installiertes Modul', () => {
+      beforeEach(() => installieren(aufgaben('aufgaben', 'v_modul_paket')));
+
+      it('zeigt offene Zeilen ohne Entscheidung', async () => {
+        expect(await offeneAufgaben('aufgaben')).toEqual(['Erste Zeile', 'Zweite Zeile']);
+      });
+
+      it.each(['0 seconds', '1 minute'])('lässt eine Zeile weg, die %s nach ihrem Stand entschieden wurde', async (abstand) => {
+        await entschieden('aufgaben', abstand);
+        expect(await offeneAufgaben('aufgaben')).toEqual(['Zweite Zeile']);
+      });
+
+      it('zeigt die Zeile wieder, wenn der Agent sie nach der Entscheidung geändert hat', async () => {
+        await entschieden('aufgaben', '-1 minute');
+        expect(await offeneAufgaben('aufgaben')).toEqual(['Erste Zeile', 'Zweite Zeile']);
+      });
+
+      it('zählt eine zurückgenommene Entscheidung nicht', async () => {
+        await entschieden('aufgaben', '1 minute');
+        await pool.query(`UPDATE cockpit.entscheidung SET zurueckgenommen_von = $1, zurueckgenommen_am = entschieden_am WHERE modul_kennung = 'aufgaben'`, [ICH]);
+        expect(await offeneAufgaben('aufgaben')).toEqual(['Erste Zeile', 'Zweite Zeile']);
+      });
+
+      it('zählt die Entscheidung eines anderen Moduls nicht', async () => {
+        await entschieden('paket', '1 minute');
+        expect(await offeneAufgaben('aufgaben')).toEqual(['Erste Zeile', 'Zweite Zeile']);
+      });
+    });
+
+    it('ein von Hand eingespieltes Modul zeigt die Zeile weiter, bis seine View sie schließt', async () => {
+      await pool.query(`INSERT INTO cockpit.auftrag_test_quelle (id, titel) VALUES ('v-1', 'Alte Zeile')`);
+      try {
+        await einspielen(pool, aufgaben('bestand', 'v_modul_test_auftrag'));
+        await entschieden('bestand', '1 day');
+        expect(await offeneAufgaben('bestand')).toEqual(['Alte Zeile']);
+      } finally {
+        await pool.query('TRUNCATE cockpit.auftrag_test_quelle');
+      }
     });
   });
 

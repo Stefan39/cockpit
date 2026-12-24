@@ -316,7 +316,7 @@ export async function updatesSenden(
       versionen,
       installationen: installationen.map((eine) => ({ ...eine, stand: INSTALLATION_STATUS_TEXT[eine.status] })),
       // Ohne das Recht gibt es keinen Antrag — und damit auch keine Rückmeldung dazu.
-      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true } : { moeglich: false },
+      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true, modulSeite: darfModuleInstallieren(zugang) } : { moeglich: false },
       freigabe,
     },
     status,
