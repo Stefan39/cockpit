@@ -109,8 +109,14 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
     expect(await installerRechtePruefen(e.leser)).toEqual([expect.stringMatching(/CREATEROLE/), expect.stringMatching(/CREATE/)]);
   });
 
+  /** Der Superuser der Testdatenbank: lokal meist `postgres`, in der CI `cockpit`. */
+  async function superuserLesen(): Promise<string> {
+    return (await e.pool.query<{ wer: string }>('SELECT current_user::text AS wer')).rows[0]!.wer;
+  }
+
   it('macht aus einem Superuser oder dem Eigentümer des Kerns keinen Installer', async () => {
-    for (const [installer, leser] of [['postgres', e.leserRolle], [e.installerRolle, 'postgres']] as const) {
+    const superuser = await superuserLesen();
+    for (const [installer, leser] of [[superuser, e.leserRolle], [e.installerRolle, superuser]] as const) {
       const client = await e.pool.connect();
       try {
         await expect(client.query(einrichtenSql({ installer, leser, schemata: [] }).replace(/:'\w+'/g, "'x'"))).rejects.toThrow(/Superuser/);
@@ -119,7 +125,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
         client.release();
       }
     }
-    expect((await e.pool.query(`SELECT rolsuper FROM pg_roles WHERE rolname = 'postgres'`)).rows).toEqual([{ rolsuper: true }]);
+    expect((await e.pool.query('SELECT rolsuper FROM pg_roles WHERE rolname = $1', [superuser])).rows).toEqual([{ rolsuper: true }]);
   });
 
   it('bricht bei einem unbekannten Schema ganz ab', async () => {
@@ -137,7 +143,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
   });
 
   describe('Übernahme eines Schemas', () => {
-    /** Wie die Module von heute: alles gehört `postgres`, ein Teil einer eigenen Rolle; ein Dienst schreibt über Rechte. */
+    /** Wie die Module von heute: alles gehört dem Superuser, ein Teil einer eigenen Rolle; ein Dienst schreibt über Rechte. */
     async function bestandAnlegen(): Promise<void> {
       await e.pool.query(`DROP ROLE IF EXISTS ${s}_alt, ${s}_dienst; CREATE ROLE ${s}_alt; CREATE ROLE ${s}_dienst; CREATE ROLE ${e.agentRolle} LOGIN;`);
       await e.pool.query(`CREATE SCHEMA ${s}; GRANT USAGE ON SCHEMA ${s} TO ${s}_dienst, ${s}_alt;`);
@@ -195,7 +201,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
         [s, e.modulRolle],
       );
       expect(fremde.rows).toEqual([]);
-      expect((await e.pool.query(`SELECT relowner::regrole::text AS wem FROM pg_class WHERE oid = '${s}_nebenan.t'::regclass`)).rows).toEqual([{ wem: 'postgres' }]);
+      expect((await e.pool.query(`SELECT relowner::regrole::text AS wem FROM pg_class WHERE oid = '${s}_nebenan.t'::regclass`)).rows).toEqual([{ wem: await superuserLesen() }]);
       await vorher();
       await expect(als(`${s}_alt`, `SELECT * FROM ${s}.zeile`)).rejects.toThrow(/permission denied/);
     });
@@ -211,7 +217,7 @@ describe.skipIf(!url)('Einrichtung des Installers (echte Datenbank)', () => {
       await expect(e.einrichten([s])).rejects.toThrow(genannt);
 
       expect((await e.pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [e.modulRolle])).rowCount).toBe(0);
-      expect((await e.pool.query('SELECT pg_get_userbyid(nspowner) AS wem FROM pg_namespace WHERE nspname = $1', [s])).rows).toEqual([{ wem: 'postgres' }]);
+      expect((await e.pool.query('SELECT pg_get_userbyid(nspowner) AS wem FROM pg_namespace WHERE nspname = $1', [s])).rows).toEqual([{ wem: await superuserLesen() }]);
     });
 
     it('eine View mit security_invoker und eine auf den Systemkatalog stören nicht', async () => {
