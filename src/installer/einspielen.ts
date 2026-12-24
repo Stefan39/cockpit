@@ -422,10 +422,11 @@ class ModulLauf {
   /** Je Versuch eine eigene Verbindung: die der Prüfung kann der Grund des Scheiterns sein. */
   private async schemaSchliessen(leserRolle: string, anlass: unknown): Promise<void> {
     const { schema } = this.vorhaben;
+    const rolle = escapeIdentifier(leserRolle);
     let zuletzt: unknown;
     for (let versuch = 0; versuch < 3; versuch += 1) {
       try {
-        await this.verbunden(({ db }) => db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(schema)} FROM PUBLIC, ${escapeIdentifier(leserRolle)}`));
+        await this.verbunden(({ db }) => db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(schema)} FROM PUBLIC, ${rolle}`));
         return;
       } catch (fehler) {
         zuletzt = fehler;
