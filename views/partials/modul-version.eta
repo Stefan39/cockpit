@@ -84,7 +84,7 @@
     <% } else if (m.antrag.art === 'nur-konsole') { %>
     <p class="bereich-satz">Herkunft nicht unter module/: Update nur per Server-Konsole (<code>einspielen <%= m.kennung %> &lt;commit&gt;</code>). Danach lässt sich das Modul hier aktualisieren.</p>
     <% } else if (m.antrag.art === 'installiert') { %>
-    <p class="bereich-satz">Dieses Modul ist als Paket installiert. Updates prüfen und beantragen Sie unter <% if (it.antrag.modulSeite) { %><a href="/verwaltung/system/module">Verwaltung → Module</a><% } else { %>Verwaltung → Module<% } %>.</p>
+    <p class="bereich-satz">Dieses Modul ist als Paket installiert. Updates prüfen und beantragen Sie unter <% if (it.antrag.modulSeite) { %><a href="/verwaltung/system/updates/module">Verwaltung → Updates, Reiter Module</a><% } else { %>Verwaltung → Updates, Reiter Module<% } %>.</p>
     <% } else if (m.antrag.art === 'ohne-herkunft') { %>
     <p class="bereich-satz">Ein Update lässt sich erst beantragen, wenn das Modul mit Herkunft aus agent-blueprints eingespielt ist.</p>
     <% } else if (m.antrag.art === 'zurueckziehen') { %>

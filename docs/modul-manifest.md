@@ -394,7 +394,8 @@ Abschnitt „Manifest statt Block".
 - **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
 - **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene
   Rollen, Einstellungsseite). Dasselbe gilt für Menüeinträge, Widgets, Agenten-Vorlagen und Ereignisse: 1.9 hält sie
-  bereit, die Oberfläche dazu folgt in den nächsten Etappen.
+  nur bereit, die Oberfläche dazu kam mit den 2.x-Versionen (seit 2.10 trägt man Einstellungen unter Verwaltung →
+  Module → Einrichten ein und lädt dort die Agenten-Vorlagen herunter).
 - **`migrationen`** und **`quelle`** werden in 1.9 geprüft und gespeichert, aber nicht ausgewertet: Fachmigrationen
   laufen weiter über den `fach`-Teil des Blocks (Handbuch „Fachmigrationen"), die Update-Prüfung über die Quelle kommt
   später (seit 2.x: Der Installer sucht nach neuen Versionen installierter Pakete, Handbuch „Updates“).

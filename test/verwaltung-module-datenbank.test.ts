@@ -238,7 +238,7 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
 
       const seite = (await get(pruefseite(id))).body;
 
-      for (const text of ['Lagerliste', '1.0.0', 'Beispiel GmbH', 'Apache-2.0', 'e'.repeat(40), QUELLE, 'fremde Quelle', 'Darf Bestände buchen.', `${SCHEMA}_agent`, 'Adresse des Lagers', 'Lagerhelfer', 'v_modul_lager', 'Migrationen im Paket', `sql/${SCHEMA}/0001_anfang.sql`, 'Sicherung']) {
+      for (const text of ['Lagerliste', '1.0.0', 'Beispiel GmbH', 'Apache-2.0', 'e'.repeat(40), QUELLE, 'fremde Quelle', 'Darf Bestände buchen.', `${SCHEMA}_agent`, 'Adresse des Lagers', 'Lagerhelfer', 'v_modul_lager', 'Die Werte tragen Sie nach der Installation unter „Einrichten“ ein.', 'Migrationen im Paket', `sql/${SCHEMA}/0001_anfang.sql`, 'Sicherung']) {
         expect(seite, text).toContain(text);
       }
       expect(seite).not.toContain('http-equiv="refresh"');

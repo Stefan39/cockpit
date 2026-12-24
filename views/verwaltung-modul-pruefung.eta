@@ -91,7 +91,7 @@
   </ul>
 </section>
 <% for (const liste of [
-  { id: 'einstellungen', name: 'Einstellungen', zeilen: it.paket.einstellungen, satz: 'Die Werte lassen sich noch nicht in der Oberfläche eintragen.' },
+  { id: 'einstellungen', name: 'Einstellungen', zeilen: it.paket.einstellungen, satz: 'Die Werte tragen Sie nach der Installation unter „Einrichten“ ein.' },
   { id: 'agenten', name: 'Agenten', zeilen: it.paket.agenten },
   { id: 'views', name: 'Views', zeilen: it.paket.views },
   ...(it.unveraendert ? [] : [{ id: 'migrationen', name: 'Migrationen im Paket', zeilen: it.paket.migrationen }]),

@@ -117,7 +117,7 @@ export interface ModulVersionDaten {
   readonly aktivSeit: Date;
   /** Frei; nur in der Form `agent-blueprints@<commit>:<pfad>` lässt sich ein Update beantragen. */
   readonly herkunft: string | undefined;
-  /** Als Paket installiert (COPI-261): Updates laufen über Verwaltung → Module, nicht über einen Commit. */
+  /** Als Paket installiert (COPI-261): Updates laufen über Verwaltung → Updates, Reiter Module, nicht über einen Commit. */
   readonly installiert?: boolean | undefined;
   readonly antrag: ModulAntragDaten | undefined;
   readonly wache: WachenDaten | undefined;
@@ -229,7 +229,7 @@ export interface BetreuerBereich {
 /**
  * Was sich bei einem Modul beantragen lässt: wie beim Cockpit, nur fehlt statt des Digests die Herkunft. `nur-konsole`:
  * die Herkunft liegt nicht unter `module/<kennung>.cockpit.yaml` — dann geht ein Update nur per Server-Konsole (COPI-140).
- * `installiert`: das Modul kam als Paket (COPI-261), sein Update beantragt man unter Verwaltung → Module.
+ * `installiert`: das Modul kam als Paket (COPI-261), sein Update beantragt man unter Verwaltung → Updates, Reiter Module.
  */
 export type ModulAntragAktion =
   | { readonly art: 'beantragen' }

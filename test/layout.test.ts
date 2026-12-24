@@ -1654,15 +1654,15 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         expect(html).toContain('Bestimmten Stand wählen');
       });
 
-      it('nennt bei einem installierten Modul Verwaltung → Module, verlinkt nur mit dem Recht dazu', async () => {
+      it('nennt bei einem installierten Modul Verwaltung → Updates, Reiter Module, verlinkt nur mit dem Recht dazu', async () => {
         const modul = { ...UPDATES_BETREUER.versionen.module[0], antrag: { art: 'installiert' }, letzterAntrag: undefined };
         const ohne = await app.render('partials/modul-version', { modul, antrag: { moeglich: true } });
         const mit = await app.render('partials/modul-version', { modul, antrag: { moeglich: true, modulSeite: true } });
 
-        expect(ohne).toContain('unter Verwaltung → Module.');
+        expect(ohne).toContain('unter Verwaltung → Updates, Reiter Module.');
         expect(ohne).not.toContain('<a ');
         expect(ohne).not.toContain('Versions-Wache');
-        expect(mit).toContain('<a href="/verwaltung/system/module">Verwaltung → Module</a>');
+        expect(mit).toContain('<a href="/verwaltung/system/updates/module">Verwaltung → Updates, Reiter Module</a>');
       });
 
       it('verweist bei einer Herkunft außerhalb von module/ auf die Server-Konsole: kein Knopf, kein Feld', async () => {
