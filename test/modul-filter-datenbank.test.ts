@@ -11,6 +11,7 @@ import { modulBlockPruefen } from '../src/module/block.js';
 import { filterWerteLesen } from '../src/module/liste-detail.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -59,7 +60,7 @@ function ohneFilterwerte(pool: pg.Pool): pg.Pool {
     return new Proxy(client, {
       get(ziel, name) {
         if (name === 'query') {
-          return (sql: string, werte?: unknown[]) => (sql.startsWith('SELECT DISTINCT') ? Promise.reject(new Error('Filterwerte kaputt')) : ziel.query(sql, werte));
+          return (sql: string, werte?: unknown[]) => (sql.startsWith('SELECT DISTINCT "') ? Promise.reject(new Error('Filterwerte kaputt')) : ziel.query(sql, werte));
         }
         const wert: unknown = Reflect.get(ziel, name);
         return typeof wert === 'function' ? wert.bind(ziel) : wert;
@@ -353,7 +354,7 @@ describe.skipIf(!datenbankUrl)('Filter in Modullisten (echte Datenbank)', () => 
       throw new Error(geprueft.grund);
     }
 
-    const gelesen = await filterWerteLesen(pool, 'filter', geprueft.block);
+    const gelesen = await filterWerteLesen(viewZugangErstellen({ kern: pool }), { kennung: 'filter', block: geprueft.block, viewSchema: 'cockpit', installiert: false });
 
     const werte = gelesen.ok ? gelesen.wert : {};
     expect(werte.kanal).toHaveLength(100);

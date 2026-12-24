@@ -1,9 +1,28 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Updates (COPI-39, COPI-40, COPI-141; zuvor Abschnitt „Versionen" der Einstellungen). Angaben: `ansicht`
-  (optional), `versionen`, `antrag`, `freigabe`; die Felder erklärt `partials/einstellungen/versionen`.
+  (optional), `versionen`, `antrag`, `freigabe`; die Felder erklärt `partials/einstellungen/versionen`. `installationen`: offene
+  Modul-Installationen (COPI-261, je `name`, `version`, `quelle`, `stand`); Name und Quelle sind Fremdtext.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<% if (it.installationen.length > 0) { %>
+<section class="seiten-abschnitt umbrechen" aria-labelledby="installationen-titel">
+  <h2 id="installationen-titel">Modul-Installationen</h2>
+  <ul class="bereiche">
+    <% for (const eine of it.installationen) { %>
+    <li class="bereich">
+      <h3 class="bereich-name"><%= eine.name %></h3>
+      <dl class="werte">
+        <div><dt>Version</dt><dd><%= eine.version %></dd></div>
+        <div><dt>Quelle</dt><dd><%= eine.quelle %></dd></div>
+        <div><dt>Stand</dt><dd><%= eine.stand %></dd></div>
+      </dl>
+    </li>
+    <% } %>
+  </ul>
+  <p><a href="/verwaltung/system/module">Zu den Modulen</a></p>
+</section>
+<% } %>
 <%~ include('partials/einstellungen/versionen', { versionen: it.versionen, antrag: it.antrag, freigabe: it.freigabe }) %>
 </div>

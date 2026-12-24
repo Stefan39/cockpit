@@ -20,6 +20,7 @@ import { jobAnlegen } from '../src/pipeline/queue.js';
 import { repoConfigPruefen, repoConfigSpeichern } from '../src/pipeline/repo-config.js';
 import { buildApp } from '../src/server/app.js';
 import { cookieKopf, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, totpCode, wieImBetrieb, type Konto } from './hilfen.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -282,7 +283,7 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       rechte: rechteBerechnen({ rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, betreiberInstanz: false }),
       betreiberInstanz: false,
     });
-    const liste = async (konto: Konto) => (await benachrichtigungenLesen(pool, zugangVon(konto), benachrichtigungFilterAus({}, JETZT), new Date(JETZT.getTime() + 60_000))).filter((eintrag) => eintrag.href === '/sicherheit');
+    const liste = async (konto: Konto) => (await benachrichtigungenLesen(pool, viewZugangErstellen({ kern: pool }), zugangVon(konto), benachrichtigungFilterAus({}, JETZT), new Date(JETZT.getTime() + 60_000))).filter((eintrag) => eintrag.href === '/sicherheit');
 
     it('zeigt die eigene neue Anmeldung, die fremde nicht', async () => {
       await kernEreignisMelden(umgebung(false), { schluessel: 'kern.anmeldung-neu', betrifft: anna.id });
@@ -294,11 +295,11 @@ describe.skipIf(!testDatenbankUrl)('Ereignisse (echte Datenbank)', () => {
       const stand = new Date(JETZT.getTime() - 60_000);
       await pool.query(`INSERT INTO cockpit.posteingang_stand (benutzer_id, quelle, gelesen_bis) VALUES ($1, 'meldungen', $2)`, [anna.id, stand]);
       await pool.query(`INSERT INTO cockpit.ereignis (schluessel, schwere, betrifft, ausgeloest_am) VALUES ('kern.anmeldung-neu', 'sicherheit', $1, $2)`, [anna.id, JETZT]);
-      const posteingang = await posteingangLesen(pool, zugangVon(anna), new Date(JETZT.getTime() + 60_000));
+      const posteingang = await posteingangLesen(pool, viewZugangErstellen({ kern: pool }), zugangVon(anna), new Date(JETZT.getTime() + 60_000));
       expect(posteingang?.zahlen.meldung).toBe(1);
       expect(posteingang?.eintraege[0]).toMatchObject({ titel: 'Neue Anmeldung', herkunft: 'Sicherheit', href: '/sicherheit' });
       await pool.query(`UPDATE cockpit.posteingang_stand SET gelesen_bis = $2 WHERE benutzer_id = $1`, [anna.id, new Date(JETZT.getTime() + 1000)]);
-      expect((await posteingangLesen(pool, zugangVon(anna), new Date(JETZT.getTime() + 60_000)))?.zahlen.meldung).toBe(0);
+      expect((await posteingangLesen(pool, viewZugangErstellen({ kern: pool }), zugangVon(anna), new Date(JETZT.getTime() + 60_000)))?.zahlen.meldung).toBe(0);
     });
 
     it('zeigt von der Vertretung nur das Eigene (erteilt), nicht ihre Aktionen', async () => {

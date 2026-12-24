@@ -36,13 +36,7 @@
   <% } %>
 </section>
 <% if (!it.frisch) { %>
-<section class="bereich" aria-labelledby="neu-anmelden-titel">
-  <h2 id="neu-anmelden-titel" class="bereich-name">Bitte neu anmelden</h2>
-  <p class="bereich-satz">Konten lassen sich nur bearbeiten, wenn die Anmeldung höchstens 15 Minuten zurückliegt. So kann niemand, der eine offene Sitzung übernimmt, Konten ändern.</p>
-  <form method="post" action="/abmelden">
-    <%~ include('partials/knopf', { text: 'Abmelden und neu anmelden', art: 'akzent' }) %>
-  </form>
-</section>
+<%~ include('partials/neu-anmelden', { satz: 'Konten lassen sich nur bearbeiten, wenn die Anmeldung höchstens 15 Minuten zurückliegt. So kann niemand, der eine offene Sitzung übernimmt, Konten ändern.' }) %>
 <% } else { %>
 <% if (it.aktionen.includes('name')) { %>
 <section class="bereich" aria-labelledby="name-titel">

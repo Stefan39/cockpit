@@ -217,7 +217,8 @@ stehen — `status` erscheint auf der Detailseite immer (fehlt er in `spalten`, 
 
 ### Regeln für die View
 
-- **Im Schema `cockpit`**, und es muss wirklich eine View sein (keine Tabelle, keine Materialized View).
+- **Im Schema `cockpit`** (bei einem installierten Modul im Schema des Moduls, siehe unten), und es muss wirklich eine View sein
+  (keine Tabelle, keine Materialized View).
 - **Kein `text_intern` für Kundenrollen.** Ist irgendeine andere Rolle als `betreuer` freigegeben, darf die View die
   Spalte `text_intern` nicht verwenden — Rohbefunde des Admin-Agenten gehen nie an den Kunden (ADR). Kundensichtbar
   ist nur `text_kunde` bei `kundensichtbar = true`.
@@ -237,6 +238,35 @@ stehen — `status` erscheint auf der Detailseite immer (fehlt er in `spalten`, 
 Die View wird **nicht nur beim Einspielen** geprüft, sondern **vor jedem Lesen erneut**: eine View, die nachträglich per
 `CREATE OR REPLACE VIEW` gegen den Vertrag verändert wurde, zeigt keine Daten mehr, sondern den neutralen Hinweis. Der
 Grund steht im Log des Cockpits (`docker compose logs cockpit`), nie auf der Seite.
+
+### Welche Rolle die View liest (COPI-261)
+
+Eine Funktion in einer View läuft mit den Rechten der Rolle, die die View **liest**, nicht mit denen ihres Eigentümers.
+Deshalb liest das Cockpit nicht jede View mit derselben Rolle:
+
+| Modul | Schema der Views | Gelesen mit |
+| --- | --- | --- |
+| mit `modul-einspielen` eingespielt (`cockpit.modul.view_schema` leer) | `cockpit` | Rolle des Cockpits (`DATABASE_URL`), wie bisher |
+| als Paket installiert (`view_schema` gesetzt) | Schema des Moduls | nur Leserolle (`COCKPIT_LESER_URL`) |
+
+Für ein installiertes Modul heißt das:
+
+- Die Leserolle braucht `USAGE` auf dem Schema des Moduls und `SELECT` auf seinen Views. Im Schema `cockpit` darf sie
+  nichts lesen: greift eine View oder ihre Funktion dorthin, zeigt die Seite „Dieses Modul ist gerade nicht verfügbar."
+- Ohne `COCKPIT_LESER_URL` oder ohne Verbindung der Leserolle zeigen alle Seiten des Moduls denselben Hinweis. Nach einem
+  Fehlschlag versucht es das Cockpit erst nach 5 Sekunden wieder, damit sich Wartezeiten nicht addieren.
+- Bevor das Cockpit das erste Mal liest, prüft es, dass die Leserolle im Schema `cockpit` nichts darf; solange die Prüfung
+  nicht gelang, bleibt das Modul nicht verfügbar.
+- Eine Abfrage läuft höchstens 2 Sekunden (Inhalt eines Anhangs: 10). Danach beendet das Cockpit die Verbindung, auch wenn
+  eine Funktion den Abbruch abfängt.
+- Das Schema des Moduls ist ein eigenes: `cockpit`, `public`, `information_schema` und Namen mit `pg_` am Anfang lehnt die
+  Datenbank ab.
+- `modul-einspielen` lehnt die Kennung eines installierten Moduls ab, ebenso `fach` mit dessen Schema.
+
+Für alle Module gilt: Das Cockpit verbindet eine Modul-View nie mit eigenen Tabellen. Posteingang, Benachrichtigungen und
+offene Freigaben lesen erst die View, dann den eigenen Stand (gelesen, freigegeben, übernommen). In diesen Abgleich
+gehen höchstens die **5.000** jüngsten neuen Zeilen bzw. ungesendeten Entwürfe eines Moduls; darüber steht eine Warnung im
+Log, und die Zahl der ungelesenen Zeilen endet dort.
 
 Ein durchgespieltes Beispiel: [`docs/beispiele/v_modul_server_zustand.sql`](beispiele/v_modul_server_zustand.sql)
 und [`docs/beispiele/server-zustand.cockpit.yaml`](beispiele/server-zustand.cockpit.yaml).
@@ -360,7 +390,7 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 | `entwurf.spalte` / `fassung` | `text` / `integer` in der View | Ein Text des Agenten zur Zeile, in der Karte mit „Text kopieren" (nicht in `spalten`) |
 | `entwurf.format` | optional, nur `einfach` | Den Entwurf mit einfacher Formatierung zeigen: Absätze (Leerzeile), Überschriften (`## `, `### `), Listen (Zeilen mit `* ` oder `- `). Sonst nichts — keine Links, kein HTML, alles maskiert. „Text kopieren" nimmt den Originaltext. Ab Cockpit v0.21.0. |
 | `optionen[].begruendung` | optional, `pflicht` oder `moeglich` | Die Karte zeigt ein Textfeld für die Begründung. `pflicht`: ohne Text (leer oder nur Leerzeichen) wird nichts gespeichert; `moeglich`: darf leer bleiben. Höchstens 2000 Zeichen. Ohne Angabe gibt es für die Option kein Feld, ein mitgeschickter Text wird verworfen. Ab Cockpit 2.1 (COPI-260). |
-| `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist. Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
+| `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist; bei einem als Paket installierten Modul auch, bis sie entschieden ist (siehe unten). Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
 | `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix, das in `rechte[]` des Manifests steht | Entscheiden (und Zurücknehmen) darf nur, wer dieses Modulrecht hat; Aufgaben (`aufgabe: true`) erreichen nur Konten mit dem Recht, auch die Spalte „Freigaben“ in „Zu tun“ und den Push. Ein Block ohne Manifest mit `recht` wird beim Einspielen abgelehnt. Ab Cockpit 2.1 (COPI-260). |
 
 - Gespeichert wird im Cockpit (`cockpit.entscheidung`, Migration 0045), nie in der Fachtabelle; jede Entscheidung und
@@ -379,6 +409,10 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
   gespeicherten Wert), Person, Zeit und Begründung. Alles maskiert. Gezeigt werden höchstens die jüngsten 100; ältere bleiben
   gespeichert. Verlauf und Begründungen sieht jeder, der die Detailseite sieht, auch ohne `recht` und auch der Betreuer mit
   Freigabe „Lesen".
+- **Aufgaben installierter Module (COPI-261):** Die View eines Pakets sieht `cockpit.entscheidung` nicht. Deshalb lässt das Cockpit
+  selbst eine Zeile unter „Freigaben", in der Zahl und im Push weg, sobald ihre geltende Entscheidung mindestens so jung ist wie
+  `aktualisiert_am`. Ändert der Agent die Zeile danach und bleibt sie rot oder gelb, ist sie wieder eine Aufgabe; nach dem
+  Zurücknehmen ebenso. Bei von Hand eingespielten Modulen entscheidet weiter nur der Status in der View.
 - Das Formular bindet Konto, Vorgang, Wert und den gezeigten Stand; der Server prüft `wenn` erneut. Hat inzwischen jemand
   anders entschieden, wird nichts gespeichert und die Seite sagt es.
 - In der Liste trägt eine Zeile mit geltender Entscheidung die Marke „<kurz> · <Vorname>".
@@ -494,7 +528,10 @@ Textspalte.
 - **Deaktiviertes Quellmodul:** Neue Aufträge gibt es nicht, bestehende bleiben für das Zielmodul abholbar.
 - **Verschwundene Zeile:** Fällt die Zeile aus der View, gibt es keine Detailseite mehr und damit kein Zurückziehen; der offene
   Auftrag bleibt für den Agenten abholbar.
-- **Ergebnis in der View zeigen:** Ein Modul darf in seiner View `cockpit.auftrag` lesen (nur lesen). Die Bedingungen sind
+- **Ergebnis in der View zeigen (nur von Hand eingespielte Module):** Ein mit `modul-einspielen` eingespieltes Modul darf in
+  seiner View `cockpit.auftrag` und `cockpit.entscheidung` lesen (nur lesen). **Ein als Paket installiertes Modul kann das nicht**:
+  Seine Rolle darf im Schema `cockpit` nichts; der Agent holt die Ergebnisse in das eigene Schema
+  ([Modul-Manifest](modul-manifest.md#entscheidungen-und-aufträge-im-eigenen-schema)). Für `cockpit.auftrag` sind die Bedingungen
   `von_modul` (die eigene Kennung), `vorgang_id` (die `id` der Zeile), `kennung` (die des Auftrags), `erledigt_am IS NOT NULL`
   und `geloescht_am IS NULL`; so trifft höchstens eine Zeile. Die Ergebnisspalten sind `ergebnis_schluessel` und `ergebnis_url`:
 

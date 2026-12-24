@@ -24,6 +24,7 @@ import type { Abfrager } from '../auth/protokoll.js';
 import { registryLesen, type RegistryStand } from '../module/manifest/registry.js';
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { anAbosZustellen, type PushKonfiguration, type PushLog, type Versender } from '../chat/push.js';
+import type { ViewZugang } from '../module/view-zugang.js';
 import { posteingangTeileLesen } from './lesen.js';
 import { POSTEINGANG_QUELLEN, type PosteingangEintrag, type PosteingangQuelle, type PosteingangTeil } from './posteingang.js';
 
@@ -128,6 +129,7 @@ export function posteingangPushRumpf(text: string, gesamt: number): string {
 
 export interface PushAbhaengigkeiten {
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
   readonly konfiguration: PushKonfiguration;
   readonly versender: Versender;
   readonly log: PushLog;
@@ -155,7 +157,7 @@ async function kontoPruefen(
   if (!hatRecht(zugang, 'chat_nutzen')) {
     return false;
   }
-  const teile = await posteingangTeileLesen(pool, zugang, jetzt, abhaengigkeiten.log, module, stand === undefined ? undefined : () => Promise.resolve(stand));
+  const teile = await posteingangTeileLesen(pool, abhaengigkeiten.views, zugang, jetzt, abhaengigkeiten.log, module, stand === undefined ? undefined : () => Promise.resolve(stand));
   if (teile === undefined) {
     return false;
   }

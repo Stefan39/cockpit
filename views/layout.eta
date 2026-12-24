@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title><%= it.titel %> · Cockpit</title>
+    <% if (it.neuLaden) { %>
+    <%/* Eine Seite, die auf den Installer wartet (COPI-261), lädt sich ohne Skript nach so vielen Sekunden neu. */%>
+    <meta http-equiv="refresh" content="<%= it.neuLaden %>" />
+    <% } %>
     <link rel="stylesheet" href="<%= it.stylesheet %>" />
     <% if (it.zusatzStil) { %>
     <%/* Ein Stylesheet nur dieser Seite (COPI-264: Gridstack auf der Bearbeiten-Seite eines Dashboards). */%>

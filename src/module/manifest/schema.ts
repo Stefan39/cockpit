@@ -19,7 +19,7 @@
  */
 import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
-import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
+import { satisfies as semverErfuellt, valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
@@ -48,6 +48,11 @@ const KENNUNG_TEXT = 'erwartet: Kleinbuchstaben, Ziffern und „-“, beginnt mi
 
 function text(min: number, max: number): z.ZodString {
   return z.string().trim().min(min).max(max);
+}
+
+/** Eine SemVer-Version ohne Vorsatz und ohne Build-Angabe. */
+export function istSemver(wert: string): boolean {
+  return semverGueltig(wert) === wert;
 }
 
 /** Ein relativer Pfad im Paket: nicht absolut, ohne `\`, ohne Segment `..`. */
@@ -133,6 +138,8 @@ const AGENT_SCHEMA = z.strictObject({
   name: text(1, 40),
   zweck: text(1, 200),
   vorlagen: z.array(RELATIVER_PFAD).max(20).optional(),
+  // Ob der Agent eine Datenbankrolle `<schema>_agent` bekommt (COPI-261); es gibt nur eine je Modul.
+  datenbank: z.boolean().optional(),
 });
 
 export type ManifestAgent = z.infer<typeof AGENT_SCHEMA>;
@@ -167,7 +174,7 @@ export const MANIFEST_SCHEMA = z
     manifest: z.literal(MANIFEST_FORMAT),
     kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
     name: text(1, 40),
-    version: z.string().refine((wert) => semverGueltig(wert) === wert, { message: 'erwartet: eine SemVer-Version wie „1.0.0“.' }),
+    version: z.string().refine(istSemver, { message: 'erwartet: eine SemVer-Version wie „1.0.0“.' }),
     lizenz: text(1, 60),
     herausgeber: text(1, 80),
     quelle: QUELLE.optional(),
@@ -235,6 +242,7 @@ export const MANIFEST_SCHEMA = z
       }
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
+    agentenRollePruefen(manifest.agenten, melden);
     eingriffRechtePruefen(manifest, melden);
     for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse', 'bietet'] as const) {
       eindeutigPruefen(manifest[liste] ?? [], [liste], melden);
@@ -259,6 +267,14 @@ function eingriffRechtePruefen(manifest: { readonly rechte: readonly ManifestRec
     if (!deklariert.has(recht)) {
       melden(['ansicht', ...pfad], `Das Modulrecht „${recht}“ ist nicht in rechte deklariert.`);
     }
+  }
+}
+
+/** Höchstens ein Agent mit `datenbank: true`: es gibt nur die eine Rolle `<schema>_agent`. */
+function agentenRollePruefen(agenten: readonly { readonly datenbank?: boolean | undefined }[], melden: Melden): void {
+  const mitRolle = agenten.flatMap((agent, stelle) => (agent.datenbank === true ? [stelle] : []));
+  for (const stelle of mitRolle.slice(1)) {
+    melden(['agenten', stelle, 'datenbank'], 'höchstens ein Agent je Modul bekommt eine Datenbankrolle.');
   }
 }
 
@@ -365,6 +381,13 @@ export function manifestAusText(text: string): ManifestErgebnis {
     return { ok: false, grund: `Kein gültiges YAML: ${fehler instanceof Error ? fehler.message : 'unbekannt'}` };
   }
   return manifestPruefen(daten);
+}
+
+/** Der Grund, warum der Kern dieser Version das Modul nicht tragen kann; Vorabversionen zählen mit. */
+export function kernFehler(manifest: Pick<ModulManifest, 'kennung' | 'kern'>, version: string): string | undefined {
+  return semverErfuellt(version, manifest.kern, { includePrerelease: true })
+    ? undefined
+    : `Das Modul ${manifest.kennung} braucht Cockpit ${manifest.kern}, installiert ist ${version}.`;
 }
 
 /** true, wenn das oberste Objekt `manifest: 1` trägt – unterscheidet Manifest von Block. */

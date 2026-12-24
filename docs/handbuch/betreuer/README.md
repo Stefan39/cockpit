@@ -38,9 +38,10 @@ Folgt mit Cockpit 2.0.
 
 ## Installer
 
-Folgt mit Cockpit 2.0.
+- [Installer einrichten, prüfen und entfernen](ersteinrichtung.md#installer-einrichten-freiwillig)
 
 ## Wiederherstellung
 
+- [Sicherung und Wiederherstellung der Datenbank](sicherung.md)
 - [Rückwärts: wann, von wem, womit](schema-migrationen.md#rückwärts-wann-von-wem-womit)
 - [Update zurückrollen](../../installation.md)

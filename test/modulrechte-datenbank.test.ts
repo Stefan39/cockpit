@@ -20,6 +20,7 @@ import { posteingangTeileLesen } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
 import { fachMigrationenEinspielen } from '../scripts/dev/fach-migrationen.js';
 import { formular, FORMULAR_KOPF, kontenLoeschen, sperrenLeeren } from './hilfen.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -114,7 +115,7 @@ describe.skipIf(!datenbankUrl)('Modulrechte (echte Datenbank)', () => {
   async function aufgabeBei(person: Person): Promise<boolean> {
     const jetzt = new Date();
     const zugang = await kontoZugangLesen(pool, person.id, false, jetzt);
-    const teile = await posteingangTeileLesen(pool, zugang, jetzt);
+    const teile = await posteingangTeileLesen(pool, viewZugangErstellen({ kern: pool }), zugang, jetzt);
     return (teile?.freigabe?.eintraege ?? []).some((eintrag) => eintrag.kennung === 'auswahl');
   }
 

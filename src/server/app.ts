@@ -23,6 +23,7 @@ import { AKZENT, registriereAppDateien } from './routes/app-dateien.js';
 import { registriereChatRouten } from './routes/chat.js';
 import { registrierePushRouten } from './routes/push.js';
 import { registriereBetreuerZugriffRoute } from './routes/betreuer-zugriff.js';
+import { registriereVerwaltungModuleRouten } from './routes/verwaltung-module.js';
 import { registriereFreigabeModusRoute } from './routes/freigabe-modus.js';
 import { registriereErscheinungsbildRouten } from './routes/erscheinungsbild.js';
 import { registriereVerwaltungNavigationRouten } from './routes/verwaltung-navigation.js';
@@ -84,6 +85,7 @@ import {
   registriereZweiFaktorTor,
   type SitzungLesen,
 } from '../auth/zwei-faktor-tor.js';
+import { viewZugangErstellen } from '../module/view-zugang.js';
 import type { CockpitEnv } from './env.js';
 import { loggerEinstellung } from './logging.js';
 
@@ -98,6 +100,11 @@ const hierOrdner = path.dirname(hierDatei);
 export interface AppAbhaengigkeiten {
   readonly auth?: CockpitAuth;
   readonly pool?: pg.Pool;
+  /**
+   * Der Pool der Leserolle (COPI-261, `COCKPIT_LESER_URL`): nur mit ihm werden Views installierter Module gelesen. Ohne ihn
+   * sind diese Module „nicht lesbar"; Bestandsmodule brauchen ihn nicht.
+   */
+  readonly leser?: pg.Pool;
   /**
    * Mailversand. Fehlt er (keine SMTP-Konfiguration), wird die
    * Einladungsroute gar nicht erst registriert — lieber keine Route als eine,
@@ -290,6 +297,8 @@ export function buildApp(
   void app.register(fastifyFormbody);
 
   const { auth, pool } = abhaengigkeiten;
+  // Der eine Weg zu den Views der Module, für alle Routen und Takte derselbe (COPI-261).
+  const views = pool ? viewZugangErstellen({ kern: pool, leser: abhaengigkeiten.leser }) : undefined;
 
   // Zuerst die Client-IP: Tor, Routen und Better Auth sollen dieselbe sehen.
   registriereClientIp(app);
@@ -328,8 +337,8 @@ export function buildApp(
   }
   // Update-Hinweis und Posteingang nur beim selbst gebauten Leser: ein von außen gereichter bleibt hier unverändert.
   const zugangLesenKern =
-    zugangLesenVorschau && !abhaengigkeiten.zugangLesen && pool
-      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt)
+    zugangLesenVorschau && !abhaengigkeiten.zugangLesen && pool && views
+      ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt, views)
       : zugangLesenVorschau;
   // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
   const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
@@ -353,7 +362,7 @@ export function buildApp(
     ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}),
     ...(abhaengigkeiten.push ? { pushOeffentlich: abhaengigkeiten.push.oeffentlich } : {}),
     ...(abhaengigkeiten.versand ? { mailMoeglich: true } : {}),
-    ...(pool ? { pool } : {}),
+    ...(pool && views ? { pool, views } : {}),
     ...(zugangLesen ? { zugangLesen } : {}),
   };
 
@@ -372,7 +381,7 @@ export function buildApp(
   registerVerwaltungRoutes(app, { ...seiten, ...(auth && pool ? { auth } : {}) });
   // Der Update-Antrag (COPI-40) braucht die Datenbank und das Konto dahinter: ohne beides keine Route, lieber
   // keine als eine, die niemanden prüfen kann.
-  if (pool && zugangLesen) {
+  if (pool && views && zugangLesen) {
     registriereUpdateAntragRouten(app, { pool, zugangLesen, jetzt, ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}) });
     // Das App-Symbol (COPI-101): ebenso nur mit Datenbank und Konto dahinter.
     registriereErscheinungsbildRouten(app, { pool, zugangLesen, symbole });
@@ -381,22 +390,25 @@ export function buildApp(
     // Die Gruppen der Seitennavigation (COPI-259): Verwaltung → Navigation.
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
+    // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
+    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
     // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
     registriereEinrichtungRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', domain: env.cockpitDomain, koordinatorDa: abhaengigkeiten.koordinator !== undefined, versand: abhaengigkeiten.versand });
     registriereKontoWegeRoute(app, { pool, zugangLesen, moeglich: { mail: abhaengigkeiten.versand !== undefined, push: abhaengigkeiten.push !== undefined }, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
-    registrierePosteingangRouten(app, { pool, zugangLesen, jetzt });
+    registrierePosteingangRouten(app, { pool, views, zugangLesen, jetzt });
     // Die Übersicht „Benachrichtigungen“ (COPI-259): alles, was die Glocke kennt.
-    registriereBenachrichtigungenRoute(app, { pool, zugangLesen, jetzt });
+    registriereBenachrichtigungenRoute(app, { pool, views, zugangLesen, jetzt });
     // Die Widgets der Dashboards (COPI-259): je eines als Fragment, Rechte im Handler.
-    registriereWidgetRoute(app, { pool, zugangLesen, jetzt });
+    registriereWidgetRoute(app, { pool, views, zugangLesen, jetzt });
     // Die Dashboards (COPI-259): ansehen, bearbeiten, teilen, Start wählen, Rollen-Dashboards unter Verwaltung.
     registriereDashboardRouten(app, { pool, zugangLesen });
     // Der Chat (COPI-53): ebenso nur mit Datenbank und Konto dahinter.
     registriereChatRouten(app, {
       pool,
+      views,
       zugangLesen,
       jetzt,
       chatEreignisse,
@@ -407,7 +419,7 @@ export function buildApp(
     });
     // Web Push (COPI-59): die Routen immer (ohne VAPID-Paar die neutrale 404), die Zustellung nur mit Paar.
     const zustellung = abhaengigkeiten.push
-      ? { pool, konfiguration: abhaengigkeiten.push, versender: abhaengigkeiten.pushVersender ?? WEB_PUSH, log: app.log, betreiberInstanz }
+      ? { pool, views, konfiguration: abhaengigkeiten.push, versender: abhaengigkeiten.pushVersender ?? WEB_PUSH, log: app.log, betreiberInstanz }
       : undefined;
     registrierePushRouten(app, { pool, zugangLesen, eingerichtet: zustellung !== undefined, ...(zustellung ? { zustellung } : {}) });
     if (zustellung) {
@@ -479,8 +491,8 @@ export function buildApp(
 
   // Die Agenten-API (COPI-35) braucht die Datenbank: ohne sie gäbe es kein Token, das sich prüfen
   // ließe. Lieber keine Route als eine ohne Prüfung. Sie hängt nicht an `auth`: sie kennt keine Konten.
-  if (pool) {
-    registriereInternApi(app, { pool, jetzt, chatEreignisse, chatTageslimit, mail: abhaengigkeiten.versand !== undefined }, abhaengigkeiten.interneRoutenErgaenzen);
+  if (pool && views) {
+    registriereInternApi(app, { pool, views, jetzt, chatEreignisse, chatTageslimit, mail: abhaengigkeiten.versand !== undefined }, abhaengigkeiten.interneRoutenErgaenzen);
     // Die Pipeline-API für den Runner (COPI-145): immer eingehängt, damit der Präfix nie auf eine andere Route fällt;
     // ohne Geheimnis nimmt sie keine Anfrage an.
     registrierePipelineApi(app, { pool, jetzt, konfiguration: abhaengigkeiten.pipeline });

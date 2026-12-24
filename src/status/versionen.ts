@@ -117,6 +117,8 @@ export interface ModulVersionDaten {
   readonly aktivSeit: Date;
   /** Frei; nur in der Form `agent-blueprints@<commit>:<pfad>` lässt sich ein Update beantragen. */
   readonly herkunft: string | undefined;
+  /** Als Paket installiert (COPI-261): Updates laufen über Verwaltung → Module, nicht über einen Commit. */
+  readonly installiert?: boolean | undefined;
   readonly antrag: ModulAntragDaten | undefined;
   readonly wache: WachenDaten | undefined;
   /** Nur im Modus `automatisch` und mit gemeldetem Update (COPI-142). */
@@ -227,11 +229,13 @@ export interface BetreuerBereich {
 /**
  * Was sich bei einem Modul beantragen lässt: wie beim Cockpit, nur fehlt statt des Digests die Herkunft. `nur-konsole`:
  * die Herkunft liegt nicht unter `module/<kennung>.cockpit.yaml` — dann geht ein Update nur per Server-Konsole (COPI-140).
+ * `installiert`: das Modul kam als Paket (COPI-261), sein Update beantragt man unter Verwaltung → Module.
  */
 export type ModulAntragAktion =
   | { readonly art: 'beantragen' }
   | { readonly art: 'ohne-herkunft' }
   | { readonly art: 'nur-konsole' }
+  | { readonly art: 'installiert' }
   | { readonly art: 'zurueckziehen'; readonly id: number; readonly satz: string }
   | { readonly art: 'unterwegs'; readonly satz: string };
 
@@ -480,6 +484,9 @@ function modulAntragAktion(daten: ModulVersionDaten, jetzt: Date): ModulAntragAk
       art: 'unterwegs',
       satz: `${nummer} ist freigegeben: der Admin-Agent spielt View und Block ein. Erledigt ist er, sobald die Registry die neue Herkunft meldet.`,
     };
+  }
+  if (daten.installiert === true) {
+    return { art: 'installiert' };
   }
   if (herkunftCommit(daten.herkunft) === undefined) {
     return { art: 'ohne-herkunft' };

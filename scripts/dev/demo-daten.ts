@@ -37,6 +37,7 @@ import { kiVerbrauchEinspielen } from './demo-ki-verbrauch.js';
 import { kundengewinnungEinspielen } from './demo-kundengewinnung.js';
 import { eingangEinspielen } from './demo-eingang.js';
 import { DEMO_PRAEFIX, wachenDefinitionen } from './demo-wachen.js';
+import { demoModulPaketeAbraeumen, demoModulPaketeEinspielen } from './demo-module-pakete.js';
 import { demoOberflaecheAbraeumen, demoOberflaecheEinspielen } from './demo-oberflaeche.js';
 import { direktStarten } from './direkt-starten.js';
 import { festeZeit } from './feste-zeit.js';
@@ -68,6 +69,7 @@ async function demoDatenAufraeumen(pool: pg.Pool): Promise<void> {
     await client.query('DELETE FROM cockpit.wache WHERE kennung LIKE $1', [`${DEMO_PRAEFIX}%`]);
     // Die Übernahmen der Demo-Module (COPI-85): jeder Lauf beginnt mit freien Anfragen.
     await client.query('DELETE FROM cockpit.vorgang_sperre WHERE modul_kennung LIKE $1', [`${DEMO_PRAEFIX}%`]);
+    await demoModulPaketeAbraeumen(client);
     await client.query('COMMIT');
   } catch (fehler) {
     await client.query('ROLLBACK');
@@ -191,6 +193,7 @@ export async function demoDatenEinspielen(pool: pg.Pool, jetzt: Date, ausgabe: A
   ausgabe(await auswahlEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await agentenEinspielen(pool, jetzt));
   ausgabe(await demoOberflaecheEinspielen(pool));
+  ausgabe(await demoModulPaketeEinspielen(pool));
   ausgabe(await anfragenAuftragEinspielen(pool, jetzt));
   const anzahlBefunde = await wachenEinspielen(pool, jetzt);
   ausgabe(`Demodaten angelegt: ${String(wachenDefinitionen().length)} Wachen, ${String(anzahlBefunde)} Befunde.`);

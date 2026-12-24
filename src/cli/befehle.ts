@@ -14,6 +14,8 @@
  *   * `migrieren` — das Schema anlegen und nachziehen, `--status`, `--zurueck` (COPI-31).
  *   * `api-token-erzeugen`, `api-token-auflisten`, `api-token-widerrufen` — die Zugänge der
  *     Agenten-API (COPI-35). Nur hier entstehen und enden sie, nie über die Oberfläche.
+ *   * `installer-sql` — das SQL für die Rollen des Installers ausgeben, ohne es auszuführen (COPI-261).
+ *   * `agent-zugang` — ein neues Passwort für die Datenbankrolle eines Modul-Agenten; nur mit dem Zugang des Installers (COPI-261).
  *   * `pipeline-repo`, `pipeline-repos` — die Einstellungen je Repo der Entwicklungspipeline (COPI-145).
  *     Phase und Auto-Merge entscheidet nur Stefan; deshalb hier und nicht in der Agenten-API.
  *   * `pipeline-anbieter`, `pipeline-anbieter-setzen` — den Zustand der KI-Anbieter der Pipeline zeigen und
@@ -30,8 +32,7 @@
  * hereingereicht, und der eigentliche Einstieg (`index.ts`) ist nur Verdrahtung.
  */
 import { parseArgs } from 'node:util';
-import type pg from 'pg';
-import { satisfies as semverErfuellt } from 'semver';
+import pg from 'pg';
 import { parse as yamlParsen } from 'yaml';
 import { benutzerIdZuEmail } from '../auth/anmeldevorgang.js';
 import {
@@ -59,10 +60,13 @@ import {
   migrationsstand,
   migrationZuruecknehmen,
 } from '../datenbank/migrationen.js';
+import { einrichtenSql, rollenAusAdressen } from '../installer/einrichten-sql.js';
+import { agentPasswortSetzen, InstallationsFehler } from '../installer/rollen.js';
+import { heisstWieRolle, SCHEMA_HOECHSTENS } from '../installer/paket.js';
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../intern/token-speicher.js';
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
-import { istBetriebsmodul } from '../module/block.js';
-import { manifestPruefen, istManifestDokument, type ModulManifest } from '../module/manifest/schema.js';
+import { istBetriebsmodul, istFachSchema, istModulKennung } from '../module/block.js';
+import { manifestPruefen, istManifestDokument, kernFehler, type ModulManifest } from '../module/manifest/schema.js';
 import { aktiveModule, MANIFEST_OHNE_ANSICHT, modulEinspielen } from '../module/modul-speicher.js';
 import { kernVersion } from '../status/instanz.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
@@ -73,7 +77,7 @@ import { emailPlausibel } from '../server/routes/formular.js';
 import { registryLesen } from '../module/manifest/registry.js';
 import { kostenNeuBerechnen } from '../verbrauch/verbrauch-speicher.js';
 import { hauptbetreuerLesen, umstellPlanAusfuehren, umstellPlanBauen, umstellPlanText } from './umstellen.js';
-import { apiTokenBlockBauen, einladungBlockBauen, entsperrungBlockBauen, modulEinspielenBlockBauen } from './ausgabe.js';
+import { agentZugangBlockBauen, apiTokenBlockBauen, einladungBlockBauen, entsperrungBlockBauen, modulEinspielenBlockBauen } from './ausgabe.js';
 
 export const EXIT_ERLEDIGT = 0;
 export const EXIT_ABGELEHNT = 1;
@@ -134,6 +138,19 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
   module-auflisten
       Zeigt die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens, dem Zugriff des
       Betreuers (technisches Modul: immer) und dem Format (Block oder Manifest mit Version).
+
+  installer-sql [--schema <name> ...]
+      Gibt das SQL aus, das die Datenbankrollen des Installers und der Leserolle anlegt; ausgeführt wird
+      nichts, eine Datenbank braucht der Befehl nicht. Der Kopf der Ausgabe sagt, wie Sie es als
+      Superuser ausführen. Je --schema geht ein vorhandenes Fachschema mit allen Objekten an die Rolle
+      <schema>_modul, damit der Installer das Modul weiterführen kann; vergebene Rechte bleiben. Die Namen
+      der Rollen kommen aus COCKPIT_INSTALLER_URL und COCKPIT_LESER_URL, sonst cockpit_installer und
+      cockpit_leser.
+
+  agent-zugang <kennung>
+      Setzt der Datenbankrolle <schema>_agent eines installierten Moduls ein neues Passwort und zeigt es
+      einmal auf stdout. Nur im Container des Installers (COCKPIT_INSTALLER_URL) und nur, wenn das
+      Manifest einen Agenten mit datenbank: true nennt. Das bisherige Passwort gilt danach nicht mehr.
 
   pipeline-repo
       Liest die Einstellungen eines Repos der Entwicklungspipeline (YAML) von der Standardeingabe
@@ -201,6 +218,8 @@ export type Befehl =
   | { readonly befehl: 'vapid-erzeugen' }
   | { readonly befehl: 'modul-einspielen'; readonly herkunft?: string }
   | { readonly befehl: 'module-auflisten' }
+  | { readonly befehl: 'installer-sql'; readonly schemata: readonly string[] }
+  | { readonly befehl: 'agent-zugang'; readonly kennung: string }
   | { readonly befehl: 'pipeline-repo' }
   | { readonly befehl: 'pipeline-repos' }
   | { readonly befehl: 'pipeline-anbieter' }
@@ -228,6 +247,7 @@ const OPTIONEN = {
   // Option sonst stillschweigend die letzte nehmen.
   scope: { type: 'string', multiple: true },
   id: { type: 'string', multiple: true },
+  schema: { type: 'string', multiple: true },
   status: { type: 'boolean' },
   zurueck: { type: 'boolean' },
   bestaetigt: { type: 'boolean' },
@@ -237,7 +257,7 @@ const OPTIONEN = {
 } as const;
 
 type Optionen = Readonly<
-  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand', string | undefined>
+  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand' | 'schema', string | undefined>
 >;
 
 /** Die Nummer eines Zugangs: eine positive ganze Zahl ohne führende Nullen, die in eine Datenbank-`int` passt. */
@@ -301,7 +321,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
   if (positionals.length === 0) {
     return { fehler: 'Es fehlt ein Befehl.' };
   }
-  if (positionals.length > 1) {
+  if (positionals.length > (positionals[0] === 'agent-zugang' ? 2 : 1)) {
     return { fehler: 'Es ist genau ein Befehl erlaubt.' };
   }
 
@@ -321,6 +341,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     herkunft: values.herkunft,
     anbieter: values.anbieter,
     zustand: values.zustand,
+    schema: values.schema?.join(','),
   };
 
   switch (positionals[0]) {
@@ -401,6 +422,22 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     case 'module-auflisten': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'module-auflisten' };
     }
+    case 'installer-sql': {
+      const fremd = unerlaubteOptionen(optionen, ['schema']);
+      if (fremd) return fremd;
+      const schemata = [...new Set(values.schema ?? [])];
+      return schemata.every((schema) => istFachSchema(schema) && schema.length <= SCHEMA_HOECHSTENS && !heisstWieRolle(schema))
+        ? { befehl: 'installer-sql', schemata }
+        : { fehler: `--schema muss ein Fachschema sein: Kleinbuchstaben, Ziffern und „_“, höchstens ${String(SCHEMA_HOECHSTENS)} Zeichen, nicht das des Cockpits oder von Postgres und nicht der Name einer Rolle (auch nicht …_modul oder …_agent).` };
+    }
+    case 'agent-zugang': {
+      const fremd = unerlaubteOptionen(optionen, []);
+      if (fremd) return fremd;
+      const kennung = positionals[1];
+      return kennung !== undefined && istModulKennung(kennung)
+        ? { befehl: 'agent-zugang', kennung }
+        : { fehler: 'Es fehlt die Kennung eines Moduls (siehe module-auflisten).' };
+    }
     case 'verbrauch-kosten-neu': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'verbrauch-kosten-neu' };
     }
@@ -479,6 +516,10 @@ export interface CliUmgebung {
   readonly eingabeLesen?: () => Promise<string>;
   /** Mailversand aus `SMTP_*` (wie in der Anwendung): für die Sicherheitsmails einer Übergabe, die eine Vertretung beendet. */
   readonly versand?: MeldeUmgebung['versand'];
+  /** `COCKPIT_INSTALLER_URL`: gibt es nur im Container des Installers, nie in dem des Cockpits. */
+  readonly installerUrl?: string | undefined;
+  /** `COCKPIT_LESER_URL`; `installer-sql` nimmt daraus nur den Namen der Rolle. */
+  readonly leserUrl?: string | undefined;
   /** `COCKPIT_BETREIBER_INSTANZ`, wie in der Anwendung. */
   readonly betreiberInstanz?: boolean;
 }
@@ -734,9 +775,9 @@ function manifestPruefenFuerEinspielen(rohtext: string): { readonly manifest: Mo
     return { grund: geprueft.grund };
   }
   const manifest = geprueft.manifest;
-  const kern = kernVersion();
-  if (!semverErfuellt(kern, manifest.kern, { includePrerelease: true })) {
-    return { grund: `Das Modul ${manifest.kennung} braucht Cockpit ${manifest.kern}, installiert ist ${kern}.` };
+  const unpassend = kernFehler(manifest, kernVersion());
+  if (unpassend !== undefined) {
+    return { grund: unpassend };
   }
   if (manifest.ansicht === undefined) {
     return { grund: MANIFEST_OHNE_ANSICHT };
@@ -778,6 +819,47 @@ async function moduleAuflistenAusfuehren(umgebung: CliUmgebung): Promise<number>
     );
   }
   return EXIT_ERLEDIGT;
+}
+
+/** Gibt das SQL für die Rollen des Installers aus (COPI-261) und führt nichts aus. */
+function installerSqlAusfuehren(umgebung: CliUmgebung, schemata: readonly string[]): number {
+  const rollen = rollenAusAdressen(umgebung.installerUrl, umgebung.leserUrl);
+  if ('fehler' in rollen) {
+    umgebung.fehlerausgabe(rollen.fehler);
+    return EXIT_ABGELEHNT;
+  }
+  umgebung.ausgabe(einrichtenSql({ ...rollen, schemata }));
+  return EXIT_ERLEDIGT;
+}
+
+/** Setzt das Passwort der Datenbankrolle eines Modul-Agenten und zeigt es einmal (COPI-261). */
+async function agentZugangAusfuehren(umgebung: CliUmgebung, kennung: string): Promise<number> {
+  if (!umgebung.installerUrl) {
+    umgebung.fehlerausgabe('COCKPIT_INSTALLER_URL ist nicht gesetzt: Der Befehl läuft nur im Container des Installers.');
+    return EXIT_ABGELEHNT;
+  }
+  const modul = (await aktiveModule(umgebung.pool)).find((aktiv) => aktiv.kennung === kennung);
+  if (modul?.installiert !== true) {
+    umgebung.fehlerausgabe('Dieses Modul ist nicht als Paket installiert (siehe module-auflisten).');
+    return EXIT_ABGELEHNT;
+  }
+  if (modul.manifest?.agenten.some((agent) => agent.datenbank === true) !== true) {
+    umgebung.fehlerausgabe('Das Manifest dieses Moduls nennt keinen Agenten mit datenbank: true.');
+    return EXIT_ABGELEHNT;
+  }
+  const installer = new pg.Pool({ connectionString: umgebung.installerUrl, max: 1 });
+  try {
+    umgebung.ausgabe(agentZugangBlockBauen(await agentPasswortSetzen(installer, modul.viewSchema)));
+    return EXIT_ERLEDIGT;
+  } catch (fehler) {
+    if (fehler instanceof InstallationsFehler) {
+      umgebung.fehlerausgabe(fehler.message);
+      return EXIT_ABGELEHNT;
+    }
+    throw fehler;
+  } finally {
+    await installer.end();
+  }
 }
 
 /** Rechnet die Kosten des KI-Verbrauchsprotokolls neu (COPI-97) und sagt, wie viele Einträge ohne Preis bleiben. */
@@ -945,6 +1027,10 @@ export async function cliAusfuehren(
         return await modulEinspielenAusfuehren(umgebung, gelesen.herkunft);
       case 'module-auflisten':
         return await moduleAuflistenAusfuehren(umgebung);
+      case 'installer-sql':
+        return installerSqlAusfuehren(umgebung, gelesen.schemata);
+      case 'agent-zugang':
+        return await agentZugangAusfuehren(umgebung, gelesen.kennung);
       case 'verbrauch-kosten-neu':
         return await verbrauchKostenNeuAusfuehren(umgebung);
       case 'pipeline-repo':

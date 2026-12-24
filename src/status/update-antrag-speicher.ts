@@ -4,7 +4,8 @@
  *
  * Die Regeln der Kette stehen in der Datenbank (Migration 0015 und 0018), nicht hier: der Antrag beginnt als
  * `beantragt`, Ziel und Rückweg sind danach unveränderlich, zurückziehen geht nur aus `beantragt`, und es gibt
- * höchstens einen offenen Antrag je Art und Modul (`eingriff_ein_offener_antrag`, seit 0040 je Modul). Diese Datei
+ * höchstens einen offenen Antrag je Art und Modul (`eingriff_ein_offener_antrag`, seit 0040 je Modul; seit 0082 zählen
+ * `modul` und `modul-installieren` zusammen). Diese Datei
  * übersetzt nur, was die Datenbank sagt: scheitert der Antrag an dieser Regel, ist das ein Ergebnis („es gibt schon einen"), kein Fehler.
  *
  * Das Cockpit schreibt hier nur Anträge. Freigabe und Ausführung (`freigegeben`, `laeuft`, …) gehören dem
@@ -119,8 +120,47 @@ export async function modulUpdateBeantragen(pool: pg.Pool, antrag: ModulUpdateAn
   });
 }
 
+export interface ModulInstallation {
+  readonly modul: string;
+  readonly pruefung: number;
+  readonly kontoId: string;
+  /** Der Modus, den die Prüfseite angekündigt hat. */
+  readonly erwartet: AntragModus;
+}
+
+/**
+ * Beantragt die Installation eines geprüften Pakets (COPI-261), wie ein Modul-Antrag; höchstens ein offener je Modul. Ohne
+ * Rückfrage nur im Freigabemodus `direkt`: `automatisch` gilt nie für eine Installation (ADR 0004).
+ *
+ * `gesperrt`: Es gibt eine neuere Prüfung desselben Moduls, oder diese wurde schon benutzt. Beides steht in der
+ * `INSERT`-Anweisung, gilt also beim Schreiben und nicht nur beim Anzeigen.
+ */
+export async function modulInstallationBeantragen(pool: pg.Pool, antrag: ModulInstallation): Promise<AntragErgebnis> {
+  return antragAnlegen(pool, {
+    bereich: 'module',
+    sql: `INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, beantragt_von, freigabe_modus, automatisch)
+          SELECT 'modul-installieren', $1::text, $2::bigint, $3, $4, $5::boolean
+           WHERE NOT EXISTS (SELECT 1 FROM cockpit.eingriff WHERE pruefung_id = $2::bigint)
+             AND NOT EXISTS (SELECT 1 FROM cockpit.modul_pruefung WHERE id > $2::bigint AND status = 'geprueft' AND manifest->>'kennung' = $1::text)
+          RETURNING id::int AS id`,
+    werte: [antrag.modul, antrag.pruefung, antrag.kontoId],
+    kontoId: antrag.kontoId,
+    freigabe: { erwartet: antrag.erwartet, direktMoeglich: true },
+    nurEingestelltDirekt: true,
+    ohneZeile: { ok: false, grund: 'gesperrt' },
+    protokoll: 'modul_installation_beantragt',
+    zielVersion: null,
+    automatisch: undefined,
+  });
+}
+
 interface Anlage {
   readonly bereich: FreigabeBereich;
+  /** `automatisch` zählt als Rückfrage. */
+  readonly nurEingestelltDirekt?: boolean;
+  /** Was gilt, wenn die Anweisung wegen ihrer eigenen Bedingungen nichts schreibt. */
+  readonly ohneZeile?: AntragErgebnis;
+  readonly protokoll?: 'modul_installation_beantragt';
   /** Das INSERT; Modus und `automatisch` sind seine letzten Werte. */
   readonly sql: string;
   readonly werte: readonly unknown[];
@@ -139,7 +179,7 @@ async function antragAnlegen(pool: pg.Pool, anlage: Anlage): Promise<AntragErgeb
       // Gesperrt wie beim Umschalten: der Modus, der hier gilt, gilt auch beim Schreiben.
       await freigabeModusSperren(client, bereich);
       const eingestellt = await freigabeModusLesen(client, bereich);
-      const modus = antragModus(eingestellt, freigabe.direktMoeglich);
+      const modus = antragModus(eingestellt, freigabe.direktMoeglich && (anlage.nurEingestelltDirekt !== true || eingestellt === 'direkt'));
       if (modus !== freigabe.erwartet || (automatisch !== undefined && eingestellt !== 'automatisch')) {
         return { ok: false, grund: 'modus', modus };
       }
@@ -149,10 +189,10 @@ async function antragAnlegen(pool: pg.Pool, anlage: Anlage): Promise<AntragErgeb
       const zeile = await client.query<{ id: number }>(anlage.sql, [...anlage.werte, modus, automatisch !== undefined]);
       const id = zeile.rows[0]?.id;
       if (id === undefined) {
-        return undefined;
+        return anlage.ohneZeile;
       }
       await protokollSchreiben(client, {
-        art: 'update_beantragt',
+        art: anlage.protokoll ?? 'update_beantragt',
         akteur: kontoId,
         einzelheiten: automatisch === undefined ? { eingriff_id: id } : { eingriff_id: id, weg },
       });
@@ -207,8 +247,8 @@ export async function updateZurueckziehen(
 export async function offenerAntragVorhanden(pool: pg.Pool, modul?: string): Promise<boolean> {
   const ergebnis = await pool.query(
     `SELECT 1 FROM cockpit.eingriff
-      WHERE art = $1 AND coalesce(modul_kennung, '') = $2 AND status IN ('beantragt', 'freigegeben', 'laeuft') LIMIT 1`,
-    [modul === undefined ? 'cockpit-image' : 'modul', modul ?? ''],
+      WHERE art = ANY($1::text[]) AND coalesce(modul_kennung, '') = $2 AND status IN ('beantragt', 'freigegeben', 'laeuft') LIMIT 1`,
+    [modul === undefined ? ['cockpit-image'] : ['modul', 'modul-installieren'], modul ?? ''],
   );
   return (ergebnis.rowCount ?? 0) > 0;
 }

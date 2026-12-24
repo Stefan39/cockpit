@@ -30,6 +30,7 @@ import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { NAME_OHNE_ANZEIGENAME } from '../status/uebersicht.js';
 import { anrissKuerzen, modulQuelle, posteingangZielPfad, QUELLE_MELDUNGEN } from './posteingang.js';
+import type { ViewZugang } from '../module/view-zugang.js';
 import { postfachLesen, standSichern } from './posteingang-speicher.js';
 import { sichtbarePostfaecher } from './postfaecher.js';
 
@@ -186,6 +187,7 @@ async function modulEreignisseLesen(pool: pg.Pool, zugang: Zugang, benutzerId: s
 
 async function postfaecherLesen(
   pool: pg.Pool,
+  views: ViewZugang,
   zugang: Zugang,
   benutzerId: string,
   module: readonly AktivesModul[],
@@ -197,7 +199,7 @@ async function postfaecherLesen(
   const teile = await Promise.all(
     postfaecher.map(async ({ modul, posteingang }): Promise<Benachrichtigung[]> => {
       const bis = await standSichern(pool, benutzerId, modulQuelle(modul.kennung), jetzt);
-      const gelesen = await postfachLesen(pool, modul.kennung, modul.block, posteingang, benutzerId, bis, log);
+      const gelesen = await postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
       if (!gelesen.ok) {
         return [];
       }
@@ -222,6 +224,7 @@ async function postfaecherLesen(
  */
 export async function benachrichtigungenLesen(
   pool: pg.Pool,
+  views: ViewZugang,
   zugang: Zugang,
   filter: BenachrichtigungFilter,
   jetzt: Date,
@@ -240,7 +243,7 @@ export async function benachrichtigungenLesen(
   const [nachrichten, meldungen, postfaecher, modulEreignisse] = await Promise.all([
     mitNachrichten ? nachrichtenLesen(pool, benutzerId, filter, hoechstens) : [],
     mitMeldungen ? meldungenLesen(pool, zugang, benutzerId, jetzt) : [],
-    mitPostfaechern ? postfaecherLesen(pool, zugang, benutzerId, optionen.module ?? (await aktiveModule(pool)), filter, jetzt, optionen.log) : [],
+    mitPostfaechern ? postfaecherLesen(pool, views, zugang, benutzerId, optionen.module ?? (await aktiveModule(pool)), filter, jetzt, optionen.log) : [],
     mitModulEreignissen ? modulEreignisseLesen(pool, zugang, benutzerId, jetzt, optionen.registry) : [],
   ]);
   return [...nachrichten, ...meldungen, ...postfaecher, ...modulEreignisse]

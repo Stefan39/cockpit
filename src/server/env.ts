@@ -11,6 +11,8 @@ export interface CockpitEnv {
   readonly port: number;
   readonly host: string;
   readonly databaseUrl: string | undefined;
+  /** Der Zugang der Leserolle (COPI-261, `COCKPIT_LESER_URL`, `src/module/view-zugang.ts`). Ohne ihn sind installierte Module nicht lesbar. */
+  readonly leserUrl?: string | undefined;
   readonly cockpitDomain: string | undefined;
   /**
    * Signiergeheimnis für Better Auth (Sitzungs-Cookies, Verifikationswerte).
@@ -123,6 +125,7 @@ export function loadEnv(): CockpitEnv {
     port: readPositiveInt('PORT') ?? 3000,
     host: process.env.HOST ?? '0.0.0.0',
     databaseUrl: process.env.DATABASE_URL,
+    leserUrl: process.env.COCKPIT_LESER_URL?.trim() || undefined,
     cockpitDomain: process.env.COCKPIT_DOMAIN,
     authSecret: process.env.BETTER_AUTH_SECRET,
     smtpHost: process.env.SMTP_HOST,

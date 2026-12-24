@@ -22,10 +22,15 @@
  *
  * **Eine eigene, lesende Transaktion je Abfrage** (`BEGIN READ ONLY`, `SET LOCAL statement_timeout = '2s'`):
  * eine langsame oder blockierende Fach-View soll das Cockpit nie über zwei Sekunden hinaus aufhalten.
+ *
+ * **Mit welcher Rolle** gelesen wird, entscheidet allein der `ViewZugang` (COPI-261, `view-zugang.ts`): er gibt Verbindung und
+ * Namen der View nur zusammen heraus. Auch die Katalogprüfung läuft über diese Verbindung. Gibt es keine, ist das Modul „nicht lesbar" wie nach einer gescheiterten Prüfung.
  */
 import pg from 'pg';
 import type { ModulBlock } from './block.js';
 import { modulViewPruefen, type KatalogErgebnis } from './registry.js';
+import { leseTransaktion, type LesbaresModul, type LeseZeit, type ViewLeser, type ViewZugang } from './view-zugang.js';
+import type { Abfrager } from '../auth/protokoll.js';
 
 const { escapeIdentifier } = pg;
 
@@ -64,6 +69,10 @@ function filterSql(block: ModulBlock, filter: ListenFilter): { readonly where: s
     });
   return { where: bedingungen.length === 0 ? '' : `WHERE ${bedingungen.join(' AND ')}`, werte };
 }
+
+/** Höchstens so viele Zeilen einer View gehen in einen Abgleich mit dem Kern (`kernAbgleich`); darüber steht eine Warnung im Log. */
+export const ABGLEICH_ZEILEN_HOECHSTENS = 5000;
+export const ABGLEICH_LIMIT = ABGLEICH_ZEILEN_HOECHSTENS + 1;
 
 /** Eine Zeile der View, roh: alle abgefragten Spalten unter ihrem Namen, so wie `pg` sie liefert. */
 export interface ModulZeileRoh {
@@ -115,48 +124,13 @@ async function katalogAktuell(pruefen: () => Promise<KatalogErgebnis>, kennung: 
   return ergebnis.optionale ?? [];
 }
 
-/** Die Zeitgrenze einer Leseabfrage (siehe Kopf); nur der Download eines Anhangs (COPI-110) bekommt mehr. */
-export type LeseZeit = '2s' | '10s';
+/** Eine View-Prüfung aus `registry.ts`; sie bekommt den Leser, mit dem danach gelesen wird. */
+export type ViewPruefung = (db: Abfrager, block: ModulBlock, schema: string) => Promise<KatalogErgebnis>;
 
-/** Eine eigene, lesende Transaktion mit kurzem Timeout (siehe Kopf) — nie länger als `zeit` blockierend. */
-export async function leseTransaktion<T>(pool: pg.Pool, arbeit: (client: pg.PoolClient) => Promise<T>, zeit: LeseZeit): Promise<T> {
-  const client = await pool.connect();
+/** Führt ein Lesen aus; ein Fehlschlag wird geloggt und als „keine Daten" gemeldet, nie als Ausnahme nach außen gereicht. */
+async function abgesichert<T>(kennung: string, log: Meldung | undefined, fehlerText: string, lesen: () => Promise<ModulLeseErgebnis<T>>): Promise<ModulLeseErgebnis<T>> {
   try {
-    await client.query('BEGIN READ ONLY');
-    await client.query(`SET LOCAL statement_timeout = '${zeit}'`);
-    const ergebnis = await arbeit(client);
-    await client.query('COMMIT');
-    return ergebnis;
-  } catch (fehler) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw fehler;
-  } finally {
-    client.release();
-  }
-}
-
-/**
- * Der gemeinsame Ablauf von `modulListeLesen`, `modulListeUndZeileLesen` und `modulVerlaufLesen` (`verlauf.ts`):
- * Katalog erneut prüfen (`pruefen`), dann die übergebene Abfrage in einer eigenen, lesenden Transaktion (sie bekommt
- * die geprüften optionalen Spalten, COPI-83, und selektiert nur diese mit) — beides
- * mit derselben Fehlerbehandlung (ein Fehlschlag wird geloggt und als „keine Daten" gemeldet, nie als Ausnahme
- * nach außen gereicht).
- */
-export async function modulLesen<T>(
-  pool: pg.Pool,
-  kennung: string,
-  pruefen: () => Promise<KatalogErgebnis>,
-  log: Meldung | undefined,
-  fehlerText: string,
-  abfrage: (client: pg.PoolClient, optionale: readonly string[]) => Promise<T>,
-  zeit: LeseZeit = '2s',
-): Promise<ModulLeseErgebnis<T>> {
-  const optionale = await katalogAktuell(pruefen, kennung, log);
-  if (optionale === undefined) {
-    return { ok: false, grund: 'katalog' };
-  }
-  try {
-    return { ok: true, wert: await leseTransaktion(pool, (client) => abfrage(client, optionale), zeit) };
+    return await lesen();
   } catch (fehler) {
     log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, `Modul ${kennung}: ${fehlerText}`);
     return { ok: false, grund: 'lesefehler' };
@@ -164,13 +138,61 @@ export async function modulLesen<T>(
 }
 
 /**
+ * Der gemeinsame Ablauf jedes Lesens einer Modul-View, in einer lesenden Transaktion: Katalog erneut prüfen (`pruefen`), dann die
+ * übergebene Abfrage. Sie bekommt den Leser samt den Namen der Views (`leser.relation`) und die geprüften optionalen Spalten (COPI-83).
+ */
+export async function modulLesen<T>(
+  views: ViewZugang,
+  modul: LesbaresModul,
+  pruefen: ViewPruefung,
+  log: Meldung | undefined,
+  fehlerText: string,
+  abfrage: (leser: ViewLeser, optionale: readonly string[]) => Promise<T>,
+  zeit: LeseZeit = '2s',
+): Promise<ModulLeseErgebnis<T>> {
+  return abgesichert(modul.kennung, log, fehlerText, () =>
+    views.lesen(modul, zeit, async (leser): Promise<ModulLeseErgebnis<T>> => {
+      const optionale = await katalogAktuell(() => pruefen(leser, modul.block, modul.viewSchema), modul.kennung, log);
+      return optionale === undefined ? { ok: false, grund: 'katalog' } : { ok: true, wert: await abfrage(leser, optionale) };
+    }),
+  );
+}
+
+/**
+ * Der zweite Schritt, wenn Zeilen einer View mit Tabellen des Kerns verglichen werden (COPI-261): eine lesende Transaktion des Kerns, die
+ * das schon Gelesene nur als Parameter bekommt. Ein Fehlschlag zählt wie einer beim Lesen der View.
+ */
+export async function kernAbgleich<T, U>(
+  kern: pg.Pool,
+  modul: Pick<LesbaresModul, 'kennung'>,
+  gelesen: ModulLeseErgebnis<T>,
+  log: Meldung | undefined,
+  fehlerText: string,
+  abgleich: (client: pg.PoolClient, wert: T) => Promise<U>,
+): Promise<ModulLeseErgebnis<U>> {
+  if (!gelesen.ok) {
+    return gelesen;
+  }
+  return abgesichert(modul.kennung, log, fehlerText, async () => ({ ok: true, wert: await leseTransaktion(kern, (client) => abgleich(client, gelesen.wert), '2s') }));
+}
+
+/** Höchstens `ABGLEICH_ZEILEN_HOECHSTENS` Zeilen; die Abfrage liest eine mehr (`ABGLEICH_LIMIT`), damit das Kürzen auffällt. */
+export function abgleichBegrenzen<T>(zeilen: readonly T[], modul: Pick<LesbaresModul, 'kennung'>, log: Meldung | undefined): readonly T[] {
+  if (zeilen.length <= ABGLEICH_ZEILEN_HOECHSTENS) {
+    return zeilen;
+  }
+  log?.warn({ grund: 'zu viele Zeilen' }, `Modul ${modul.kennung}: nur die ersten ${String(ABGLEICH_ZEILEN_HOECHSTENS)} Zeilen der View berücksichtigt`);
+  return zeilen.slice(0, ABGLEICH_ZEILEN_HOECHSTENS);
+}
+
+/**
  * Die Liste, sortiert nach Status (zuerst rot, dann gelb, dann grün, ein unbekannter Wert zuletzt), darin das zuletzt
  * Geänderte zuerst (COPI-131), bei gleicher Zeit nach Titel.
  */
-async function zeilenAbfragen(client: pg.PoolClient, block: ModulBlock, optionale: readonly string[], filter: ListenFilter): Promise<readonly ModulZeileRoh[]> {
+async function zeilenAbfragen(leser: ViewLeser, block: ModulBlock, optionale: readonly string[], filter: ListenFilter): Promise<readonly ModulZeileRoh[]> {
   const { where, werte } = filterSql(block, filter);
-  const ergebnis = await client.query<Record<string, unknown>>(
-    `SELECT ${spaltenSql(spaltenListe(block, optionale))} FROM cockpit.${escapeIdentifier(block.view)}
+  const ergebnis = await leser.query<Record<string, unknown>>(
+    `SELECT ${spaltenSql(spaltenListe(block, optionale))} FROM ${leser.relation(block.view)}
       ${where}
       ORDER BY (CASE status WHEN 'rot' THEN 0 WHEN 'gelb' THEN 1 WHEN 'gruen' THEN 2 ELSE 3 END), aktualisiert_am DESC NULLS LAST, titel
       LIMIT ${String(MODUL_ZEILEN_HOECHSTENS)}`,
@@ -180,8 +202,8 @@ async function zeilenAbfragen(client: pg.PoolClient, block: ModulBlock, optional
 }
 
 /** Eine Zeile über ihre `id` — `undefined`, wenn es sie nicht (mehr) gibt. */
-async function zeileAbfragen(client: pg.PoolClient, view: string, spalten: string, id: string): Promise<ModulZeileRoh | undefined> {
-  const ergebnis = await client.query<Record<string, unknown>>(`SELECT ${spalten} FROM cockpit.${view} WHERE id = $1 LIMIT 1`, [id]);
+async function zeileAbfragen(leser: ViewLeser, view: string, spalten: string, id: string): Promise<ModulZeileRoh | undefined> {
+  const ergebnis = await leser.query<Record<string, unknown>>(`SELECT ${spalten} FROM ${leser.relation(view)} WHERE id = $1 LIMIT 1`, [id]);
   return ergebnis.rows[0] ? { werte: ergebnis.rows[0] } : undefined;
 }
 
@@ -189,14 +211,13 @@ async function zeileAbfragen(client: pg.PoolClient, view: string, spalten: strin
  * Die Liste der Zeilen einer Modul-View — höchstens `MODUL_ZEILEN_HOECHSTENS`, für `GET /module/:kennung`.
  */
 export async function modulListeLesen(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   log?: Meldung,
   filter: ListenFilter = {},
 ): Promise<ModulLeseErgebnis<readonly ModulZeileRoh[]>> {
-  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Liste konnte nicht gelesen werden', (client, optionale) =>
-    zeilenAbfragen(client, block, optionale, filter),
+  return modulLesen(views, modul, modulViewPruefen, log, 'Liste konnte nicht gelesen werden', (leser, optionale) =>
+    zeilenAbfragen(leser, modul.block, optionale, filter),
   );
 }
 
@@ -205,17 +226,16 @@ export async function modulListeLesen(
  * zuerst, damit es nie dem Limit zum Opfer fällt. Was sich nicht filtern lässt (leer, „-", überlang), fehlt.
  */
 export async function filterWerteLesen(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<Readonly<Record<string, readonly (string | null)[]>>>> {
-  const view = escapeIdentifier(block.view);
-  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Filterwerte konnten nicht gelesen werden', async (client) => {
+  const { block } = modul;
+  return modulLesen(views, modul, modulViewPruefen, log, 'Filterwerte konnten nicht gelesen werden', async (leser) => {
     const jeSpalte: [string, readonly (string | null)[]][] = [];
     for (const spalte of block.filter ?? []) {
-      const ergebnis = await client.query<{ wert: string | null }>(
-        `SELECT DISTINCT ${escapeIdentifier(spalte)}::text AS wert FROM cockpit.${view}
+      const ergebnis = await leser.query<{ wert: string | null }>(
+        `SELECT DISTINCT ${escapeIdentifier(spalte)}::text AS wert FROM ${leser.relation(block.view)}
           WHERE ${escapeIdentifier(spalte)} IS NULL
              OR (${escapeIdentifier(spalte)}::text NOT IN ('', '-') AND length(${escapeIdentifier(spalte)}::text) <= ${String(FILTER_WERT_HOECHSTENS)})
           ORDER BY wert NULLS FIRST
@@ -240,26 +260,25 @@ export interface ModulListeUndZeile {
  * zeigt wie `GET /module/:kennung` (markiert die gewählte Zeile) und rechts das Detail.
  */
 export async function modulListeUndZeileLesen(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   id: string,
   log?: Meldung,
   filter: ListenFilter = {},
 ): Promise<ModulLeseErgebnis<ModulListeUndZeile>> {
-  const view = escapeIdentifier(block.view);
-  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Liste/Zeile konnten nicht gelesen werden', async (client, optionale) => {
+  const { block } = modul;
+  return modulLesen(views, modul, modulViewPruefen, log, 'Liste/Zeile konnten nicht gelesen werden', async (leser, optionale) => {
     return {
-      zeilen: await zeilenAbfragen(client, block, optionale, filter),
-      zeile: await zeileAbfragen(client, view, spaltenSql(spaltenListe(block, optionale, true)), id),
+      zeilen: await zeilenAbfragen(leser, block, optionale, filter),
+      zeile: await zeileAbfragen(leser, block.view, spaltenSql(spaltenListe(block, optionale, true)), id),
     };
   });
 }
 
 /** Eine Zeile mit allen deklarierten Spalten samt Langtext, frisch aus der View (COPI-260) — `undefined`, wenn es sie nicht gibt. */
-export async function modulZeileLesen(pool: pg.Pool, kennung: string, block: ModulBlock, id: string, log?: Meldung): Promise<ModulLeseErgebnis<ModulZeileRoh | undefined>> {
-  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Zeile konnte nicht gelesen werden', (client, optionale) =>
-    zeileAbfragen(client, escapeIdentifier(block.view), spaltenSql(spaltenListe(block, optionale, true)), id),
+export async function modulZeileLesen(views: ViewZugang, modul: LesbaresModul, id: string, log?: Meldung): Promise<ModulLeseErgebnis<ModulZeileRoh | undefined>> {
+  return modulLesen(views, modul, modulViewPruefen, log, 'Zeile konnte nicht gelesen werden', (leser, optionale) =>
+    zeileAbfragen(leser, modul.block.view, spaltenSql(spaltenListe(modul.block, optionale, true)), id),
   );
 }
 
@@ -268,15 +287,13 @@ export async function modulZeileLesen(pool: pg.Pool, kennung: string, block: Mod
  * eine, die es gibt. Dieselbe Katalogprüfung und dieselbe lesende Transaktion wie jedes andere Lesen.
  */
 export async function modulZeileVorhanden(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   id: string,
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<boolean>> {
-  const view = escapeIdentifier(block.view);
-  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Zeile konnte nicht gelesen werden', async (client) => {
-    const ergebnis = await client.query(`SELECT 1 FROM cockpit.${view} WHERE id = $1 LIMIT 1`, [id]);
+  return modulLesen(views, modul, modulViewPruefen, log, 'Zeile konnte nicht gelesen werden', async (leser) => {
+    const ergebnis = await leser.query(`SELECT 1 FROM ${leser.relation(modul.block.view)} WHERE id = $1 LIMIT 1`, [id]);
     return (ergebnis.rowCount ?? 0) > 0;
   });
 }

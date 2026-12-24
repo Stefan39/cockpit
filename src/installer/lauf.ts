@@ -1,0 +1,253 @@
+/**
+ * Ein Schritt des Installers (COPI-261): erst der Antrag (freigegeben, oder nach einem Abbruch noch in Arbeit), sonst die älteste
+ * offene Prüfung; je Schritt nur eines. Wer den Schritt aufruft, hält die Sperre (`dienst.ts`): es arbeitet nur ein Installer.
+ *
+ * Was eine Störung ist (Datenbank weg, GitHub antwortet gerade nicht), bleibt liegen und kommt nach `PAUSE_MS` wieder dran. Nach
+ * `HOECHSTENS` ist Schluss, für einen Antrag in Arbeit wie für eine offene Prüfung, damit ein Paket, das den Prozess beendet, ihn
+ * nicht ewig beschäftigt. Das Alter misst die Datenbank, die auch die Zeitpunkte setzt.
+ */
+import pg from 'pg';
+import type { PruefungSchritte } from '../module/installation-ansicht.js';
+import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
+import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
+import { installationPruefen, kurzText, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
+import { installerMelden } from './installer-speicher.js';
+import { PaketFehler, paketHolen, type Paket } from './paket.js';
+import { pruefungAbschliessen, type PruefungErgebnis } from './pruefung-speicher.js';
+import { quelleLesen } from './quelle.js';
+import { agentRolleZu, modulRollenSperren } from './rollen.js';
+
+/** So lange ruht etwas, das an einer Störung scheiterte; GitHub erlaubt ohne Anmeldung nur 60 Anfragen je Stunde. */
+const PAUSE_MS = 2 * 60_000;
+
+/** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt, und so lange nach der Anfrage eine Prüfung versucht. */
+const HOECHSTENS = '30 minutes';
+
+const ABGEBROCHEN = 'abgebrochen, bitte neu beantragen';
+const VERFALLEN = 'Die Prüfung blieb länger als 30 Minuten offen, bitte erneut prüfen.';
+const GEAENDERT = 'Das Paket hat sich seit der Prüfung geändert. Bitte erneut prüfen lassen und neu beantragen.';
+
+/** Der Akteur im Protokoll. */
+const AKTEUR = 'system';
+
+export interface Log {
+  info(felder: object, meldung: string): void;
+  warn(felder: object, meldung: string): void;
+  error(felder: object, meldung: string): void;
+}
+
+export interface LaufAbhaengigkeiten {
+  readonly zugaenge: Zugaenge;
+  readonly holen: typeof fetch;
+  readonly log: Log;
+  /** Die Version, mit der sich der Installer meldet. */
+  readonly version: string;
+  /** Was wegen einer Störung ruht, mit dem Zeitpunkt, ab dem es wieder drankommt. Beginnt leer. */
+  readonly pausen: Map<string, number>;
+  readonly grenzen?: Grenzen;
+}
+
+export type LaufErgebnis = 'nichts' | 'geprueft' | 'installiert' | 'fehlgeschlagen';
+
+export async function laufSchritt(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis> {
+  await installerMelden(abh.zugaenge.kern, abh.version);
+  return (await antragBearbeiten(abh, jetzt)) ?? (await pruefungBearbeiten(abh, jetzt));
+}
+
+function ruht(abh: LaufAbhaengigkeiten, schluessel: string, jetzt: Date): boolean {
+  return (abh.pausen.get(schluessel) ?? 0) > jetzt.getTime();
+}
+
+/** Die Pause zählt ab dem Fehler: ein Schritt kann lange vor ihm begonnen haben. */
+function ruhenLassen(abh: LaufAbhaengigkeiten, schluessel: string): void {
+  abh.pausen.set(schluessel, Date.now() + PAUSE_MS);
+}
+
+/** Führt `arbeit` aus; scheitert sie an einer Störung, ruht `schluessel`, und der Fehler geht an den Aufrufer. */
+async function mitPause<T>(abh: LaufAbhaengigkeiten, schluessel: string, arbeit: () => Promise<T>): Promise<T> {
+  try {
+    return await arbeit();
+  } catch (fehler) {
+    ruhenLassen(abh, schluessel);
+    throw fehler;
+  }
+}
+
+interface NaechsterAntrag {
+  readonly id: number;
+  /** In Arbeit seit mehr als `HOECHSTENS`. */
+  readonly abgelaufen: boolean;
+}
+
+/** Der Antrag in Arbeit geht vor; solange einer läuft, beginnt kein zweiter. */
+async function naechsterAntrag(abh: LaufAbhaengigkeiten): Promise<NaechsterAntrag | undefined> {
+  const ergebnis = await abh.zugaenge.kern.query<NaechsterAntrag>(
+    `SELECT id::int AS id, coalesce(laeuft_seit < now() - $2::interval, false) AS abgelaufen FROM cockpit.eingriff
+      WHERE art = $1 AND status IN ('freigegeben', 'laeuft') ORDER BY status = 'laeuft' DESC, id LIMIT 1`,
+    [INSTALLATION_ART, HOECHSTENS],
+  );
+  return ergebnis.rows[0];
+}
+
+/** `undefined`: kein Antrag ist dran, der Schritt ist frei für eine Prüfung. */
+async function antragBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis | undefined> {
+  const naechster = await naechsterAntrag(abh);
+  if (naechster === undefined) {
+    return undefined;
+  }
+  if (naechster.abgelaufen) {
+    // Erst sperren: ein abgebrochener Lauf kann die Modulrolle offen gelassen haben.
+    await modulRollenSperren(abh.zugaenge.installer);
+    return scheitern(abh, naechster.id, ABGEBROCHEN, jetzt);
+  }
+  const schluessel = `antrag:${String(naechster.id)}`;
+  if (ruht(abh, schluessel, jetzt)) {
+    return undefined;
+  }
+  const antrag = await eingriffLesen(abh.zugaenge.kern, naechster.id, jetzt);
+  if (antrag === undefined || (antrag.status === 'freigegeben' && !(await eingriffWeiterschalten(abh.zugaenge.kern, antrag.id, { nach: 'laeuft' }, AKTEUR, jetzt)).ok)) {
+    return 'nichts';
+  }
+  return mitPause(abh, schluessel, () => installieren(abh, antrag, schluessel, jetzt));
+}
+
+async function scheitern(abh: LaufAbhaengigkeiten, id: number, grund: string, jetzt: Date): Promise<LaufErgebnis> {
+  await eingriffWeiterschalten(abh.zugaenge.kern, id, { nach: 'fehlgeschlagen', grund: kurzText(grund, FEHLER_GRUND_HOECHSTENS) }, AKTEUR, jetzt);
+  abh.log.warn({ eingriff: id }, 'Installation gescheitert');
+  return 'fehlgeschlagen';
+}
+
+/** Holt das Paket zu Quelle und Version; wirft `PaketFehler`. */
+async function holenZu(abh: LaufAbhaengigkeiten, adresse: string, version: string): Promise<Paket> {
+  const quelle = quelleLesen(adresse);
+  if (!quelle.ok) {
+    throw new PaketFehler('abgelehnt', quelle.grund);
+  }
+  return paketHolen(quelle, version, abh.holen);
+}
+
+async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluessel: string, jetzt: Date): Promise<LaufErgebnis> {
+  const { id, pruefung } = antrag;
+  if (pruefung === undefined) {
+    return scheitern(abh, id, 'Zu diesem Antrag gibt es keine Prüfung.', jetzt);
+  }
+  let paket: Paket;
+  try {
+    paket = await holenZu(abh, pruefung.quelle, pruefung.version);
+  } catch (fehler) {
+    if (!(fehler instanceof PaketFehler)) {
+      throw fehler;
+    }
+    if (fehler.art === 'abgelehnt') {
+      return scheitern(abh, id, fehler.message, jetzt);
+    }
+    ruhenLassen(abh, schluessel);
+    abh.log.warn({ eingriff: id }, 'Paket gerade nicht zu holen, neuer Versuch folgt');
+    return 'nichts';
+  }
+  // Bestätigt wurde ein Inhalt, kein Name.
+  if (paket.commit !== pruefung.commit || paket.inhaltSumme !== pruefung.inhaltSumme) {
+    return scheitern(abh, id, GEAENDERT, jetzt);
+  }
+  const ergebnis = await modulInstallieren(abh.zugaenge, paket, id, abh.grenzen);
+  if (!ergebnis.ok) {
+    return scheitern(abh, id, ergebnis.grund, jetzt);
+  }
+  abh.log.info({ eingriff: id }, 'Modul installiert');
+  return 'installiert';
+}
+
+interface OffenePruefung {
+  readonly id: number;
+  readonly quelle: string;
+  readonly version: string;
+}
+
+/** Schließt, was zu lange offen ist, bevor es wieder versucht wird; `true`, wenn es etwas zu schließen gab. */
+async function verfalleneAblehnen({ zugaenge: { kern }, log }: LaufAbhaengigkeiten): Promise<boolean> {
+  const ergebnis = await kern.query(`UPDATE cockpit.modul_pruefung SET status = 'abgelehnt', grund = $1 WHERE status = 'offen' AND angefragt_am < now() - $2::interval`, [
+    VERFALLEN,
+    HOECHSTENS,
+  ]);
+  const anzahl = ergebnis.rowCount ?? 0;
+  if (anzahl > 0) {
+    log.warn({ pruefungen: anzahl }, 'Prüfungen verfallen: länger als 30 Minuten offen');
+  }
+  return anzahl > 0;
+}
+
+async function pruefungBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis> {
+  const { kern } = abh.zugaenge;
+  if (await verfalleneAblehnen(abh)) {
+    return 'fehlgeschlagen';
+  }
+  const offen = await kern.query<OffenePruefung>(`SELECT id::int AS id, quelle, version FROM cockpit.modul_pruefung WHERE status = 'offen' ORDER BY id`);
+  const pruefung = offen.rows.find((zeile) => !ruht(abh, `pruefung:${String(zeile.id)}`, jetzt));
+  if (pruefung === undefined) {
+    return 'nichts';
+  }
+  return mitPause(abh, `pruefung:${String(pruefung.id)}`, async () => {
+    const ergebnis = await abschliessen(kern, pruefung.id, await pruefen(abh, pruefung));
+    abh.log.info({ pruefung: pruefung.id, status: ergebnis.status }, 'Prüfung abgeschlossen');
+    return ergebnis.status === 'geprueft' ? 'geprueft' : 'fehlgeschlagen';
+  });
+}
+
+/** Ein Manifest kann Zeichen enthalten, die `jsonb` nicht speichert; sonst bliebe die Prüfung für immer offen. */
+async function abschliessen(kern: pg.Pool, id: number, ergebnis: PruefungErgebnis): Promise<PruefungErgebnis> {
+  try {
+    await pruefungAbschliessen(kern, id, ergebnis);
+    return ergebnis;
+  } catch (fehler) {
+    if (!(fehler instanceof pg.DatabaseError && fehler.code?.startsWith('22') === true)) {
+      throw fehler;
+    }
+    const abgelehnt = ablehnen('Das Manifest enthält Zeichen, die die Datenbank nicht speichern kann.');
+    await pruefungAbschliessen(kern, id, abgelehnt);
+    return abgelehnt;
+  }
+}
+
+function ablehnen(grund: string): PruefungErgebnis {
+  return { status: 'abgelehnt', grund: kurzText(grund, 1000) };
+}
+
+/** Ändert nichts; wirft nur bei einer Störung, dann bleibt die Prüfung offen. */
+async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePruefung): Promise<PruefungErgebnis> {
+  let paket: Paket;
+  try {
+    paket = await holenZu(abh, quelle, version);
+  } catch (fehler) {
+    if (fehler instanceof PaketFehler) {
+      return ablehnen(fehler.message);
+    }
+    throw fehler;
+  }
+  const vorhaben = await installationPruefen(abh.zugaenge.kern, paket);
+  if (!vorhaben.ok) {
+    return ablehnen(vorhaben.grund);
+  }
+  const { manifest } = vorhaben.inhalt;
+  return {
+    status: 'geprueft',
+    commit: paket.commit,
+    inhaltSumme: paket.inhaltSumme,
+    manifest,
+    schritte: schritteZu(vorhaben),
+    fremd: paket.quelle.fremd,
+  };
+}
+
+/**
+ * Was eine Installation tun würde. Welche Migrationen schon gebucht sind, weiß nur die Modulrolle; genannt sind deshalb die des
+ * Pakets, bei unverändertem Inhalt keine.
+ */
+function schritteZu({ inhalt, schema, unveraendert, versionVorher }: Vorhaben): PruefungSchritte {
+  return {
+    version_vorher: versionVorher ?? null,
+    unveraendert,
+    migrationen: unveraendert ? [] : inhalt.migrationen.map((migration) => migration.datei),
+    views: inhalt.views.map((view) => view.name),
+    agentenrolle: inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,
+  };
+}

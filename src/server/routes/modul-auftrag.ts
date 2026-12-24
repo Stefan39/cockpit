@@ -21,7 +21,7 @@ import { beauftragenErlaubt, type ModulAuftrag } from '../../module/block.js';
 import { modulZeileLesen, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt } from '../../module/sichtbarkeit.js';
-import { detailPfad, modulHinweisSenden, type VorgangAktion, type VorgangAktionPruefen } from './modul-ziel.js';
+import { aktionViews, detailPfad, modulHinweisSenden, type VorgangAktion, type VorgangAktionPruefen } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 
 /** Der Zweck der signierten Bestätigung: getrennt von Sperre, Freigabe und Entscheidung. */
@@ -150,7 +150,7 @@ export function registerModulAuftragRoutes(app: FastifyInstance, jetzt: () => Da
       return reply;
     }
     const { zugang, modul, db, konto, id, detail, auftrag } = geprueft;
-    const gelesen = await modulZeileLesen(db, modul.kennung, modul.block, id, request.log);
+    const gelesen = await modulZeileLesen(aktionViews(geprueft), modul, id, request.log);
     if (!gelesen.ok) {
       return modulHinweisSenden(app, reply, zugang, 503, NICHT_VERFUEGBAR, detail);
     }

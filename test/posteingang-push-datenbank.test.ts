@@ -22,6 +22,7 @@ import { buildApp } from '../src/server/app.js';
 import { TEST_RUMPF } from '../src/server/routes/push.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { chatLeeren, FORMULAR_KOPF, kontenLoeschen } from './hilfen.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -49,7 +50,7 @@ describe.skipIf(!datenbankUrl)('Posteingang-Push (echte Datenbank, Fake-Push-Die
   const log = { warn: () => undefined };
 
   function abhaengigkeiten(): PushAbhaengigkeiten {
-    return { pool, konfiguration: PUSH, versender, log };
+    return { pool, views: viewZugangErstellen({ kern: pool }), konfiguration: PUSH, versender, log };
   }
 
   async function kontoAnlegen(id: string, rolle: string, zweiterFaktor = true): Promise<void> {

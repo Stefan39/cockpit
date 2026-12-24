@@ -179,6 +179,15 @@
     @apply grid gap-4;
   }
 
+  /* Seiten mit langen Fremdtexten und Adressen (Modul-Pakete, COPI-261): nichts läuft aus der Seite. */
+  .umbrechen {
+    overflow-wrap: anywhere;
+  }
+
+  .punkte {
+    @apply grid list-disc gap-1.5 pl-5 text-sm/[22px] text-ink;
+  }
+
   .feld {
     @apply grid gap-1.5;
   }

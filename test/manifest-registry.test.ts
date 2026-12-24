@@ -39,6 +39,8 @@ function modul(kennung: string, rollen: string, art = 'fach'): RegistriertesModu
     ausBestand: true,
     betreuerZugriff: 'aus',
     block: b,
+    viewSchema: 'cockpit',
+    installiert: false,
     manifest: {
       ...manifest,
       menue: [

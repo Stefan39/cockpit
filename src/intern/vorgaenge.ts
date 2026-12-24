@@ -89,7 +89,7 @@ async function erfassungsModul(pool: InternAbhaengigkeiten['pool'], kennung: str
 }
 
 export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten: InternAbhaengigkeiten): void {
-  const { pool } = abhaengigkeiten;
+  const { pool, views } = abhaengigkeiten;
 
   router.route({
     methode: 'GET',
@@ -126,7 +126,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
       if ((await sperreLesen(pool, { modul, vorgangId: id })) !== undefined) {
         return { freigegeben: false, grund: 'uebernommen' };
       }
-      const entwurf = await entwurfLesen(pool, modul, aktiv.block, id, request.log);
+      const entwurf = await entwurfLesen(views, aktiv, id, request.log);
       if (!entwurf.ok) {
         return antworten(reply, 503, 'nicht_verfuegbar');
       }

@@ -14,7 +14,8 @@ export const MANIFEST_SCHEMA_ID = 'https://github.com/Stefan39/cockpit/schema/co
 const QUERPRUEFUNGEN =
   'Weitere Regeln prüft der Kern beim Einspielen, JSON-Schema kann sie nicht ausdrücken: Kennungen je Liste ' +
   'eindeutig, Rechte müssen existieren, Menüpfade unter /module/<kennung>, Standardgröße nicht kleiner als das ' +
-  'Minimum, Einstellungen vom Typ „auswahl“ brauchen optionen, Secrets haben keinen Standardwert, die Schwere ' +
+  'Minimum, Einstellungen vom Typ „auswahl“ brauchen optionen, Secrets haben keinen Standardwert, höchstens ' +
+  'ein Agent mit datenbank, die Schwere ' +
   '„sicherheit“ ist dem Kern vorbehalten, das Feld code wird in Cockpit 1.x abgelehnt.';
 
 /** Das JSON-Schema des Manifests; deterministisch, damit der Vergleich mit der eingecheckten Datei trägt. */

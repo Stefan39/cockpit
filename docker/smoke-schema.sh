@@ -13,6 +13,12 @@
 #   4. Das Cockpit hat sich gemeldet (COPI-39): in `cockpit.instanz` stehen die gebackene Version und der Digest
 #      aus der Umgebung. `SMOKE_VERSION` (optional) ist die erwartete Version, etwa `0.0.0-ci+0123456`; ohne sie
 #      prüft das Skript nur die Form.
+#   5. Der Installer (COPI-261) startet mit den Rollen aus `installer-sql`, meldet sich und endet bei `docker stop` mit 0.
+#   6. Der Dienst aus dem Image prüft und installiert ein Beispielpaket, die Leserolle liest dessen View. GitHub ist dabei
+#      nachgebaut (`smoke-installer.mjs`, nur eingehängt): das Paket kommt nicht aus dem Netz, der Weg zu github.com bleibt
+#      hier ungeprüft. Dass die Seite eines so installierten Moduls antwortet, prüft `test/installer-lauf-datenbank.test.ts`.
+#
+# Für 5 und 6 muss die Datenbank-URL einen Superuser nennen (nur er legt die Rollen an); am Ende entfernt das Skript sie.
 #
 # Nutzung:
 #   docker/smoke-schema.sh <image> <datenbank-url> [docker-run-optionen ...]
@@ -38,7 +44,32 @@ DIGEST="sha256:$(printf '5a%.0s' $(seq 1 32))"
 # Netz und Port des Aufrufers, einfache Wörter (`--network host`, `-p 3105:3000`).
 OPTIONEN="$*"
 
-trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -f "$LOG"' EXIT
+# Der Installer und seine Rollen: je Lauf eigene Namen, Rollen gelten für den ganzen Datenbankserver.
+INSTALLER="cockpit-smoke-installer-$$"
+SCHEMA="smoke_m$$"
+mit_rolle() {
+  echo "$DB" | sed "s#//[^@]*@#//$1:$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')@#"
+}
+INSTALLER_URL=$(mit_rolle "smoke_inst_$$")
+LESER_URL=$(mit_rolle "smoke_leser_$$")
+# Neben dem laufenden Cockpit ist dessen Port belegt.
+OHNE_PORT=$(echo "$OPTIONEN" | sed -E 's/(^| )(-p|--publish) [^ ]+//g')
+HELFER=$(cd "$(dirname "$0")" && pwd)/smoke-installer.mjs
+EINGERICHTET=""
+
+# Ein Kommando im Image mit den Zugängen des Installers und dem eingehängten Helfer.
+im_installer() {
+  # shellcheck disable=SC2086
+  docker run -i --rm $OHNE_PORT -v "$HELFER:/app/smoke-installer.mjs:ro" -e DATABASE_URL="$DB" -e NODE_ENV=production \
+    -e COCKPIT_INSTALLER_URL="$INSTALLER_URL" -e COCKPIT_LESER_URL="$LESER_URL" -e SMOKE_SCHEMA="$SCHEMA" "$IMAGE" "$@"
+}
+
+ende() {
+  docker rm -f "$NAME" "$INSTALLER" >/dev/null 2>&1 || true
+  [ -z "$EINGERICHTET" ] || im_installer node smoke-installer.mjs aufraeumen >/dev/null 2>&1 || echo "Rollen smoke_*_$$ nicht entfernt" >&2
+  rm -f "$LOG" "$LOG.sql"
+}
+trap ende EXIT
 
 fehler() {
   echo "SMOKE-TEST FEHLGESCHLAGEN: $1" >&2
@@ -120,4 +151,31 @@ else
   grep -Eq '^instanz [0-9]+\.[0-9]+\.[0-9]+[^ ]*\+[0-9a-z]+ ' "$LOG" || fehler "die Version hat nicht die Form SemVer+Commit"
 fi
 echo "   $(sed -n 's/^instanz \([^ ]*\) .*/Version \1/p' "$LOG"), Digest aus der Umgebung"
+echo "5. Der Installer startet, meldet sich und endet sauber"
+EINGERICHTET=ja
+im_installer node dist/cli/index.js installer-sql >"$LOG.sql" 2>"$LOG" || fehler "installer-sql scheiterte"
+im_installer node smoke-installer.mjs einrichten <"$LOG.sql" >"$LOG" 2>&1 || fehler "die Rollen ließen sich nicht anlegen"
+rm -f "$LOG.sql"
+# shellcheck disable=SC2086
+docker run -d --name "$INSTALLER" $OHNE_PORT -e DATABASE_URL="$DB" -e NODE_ENV=production -e COCKPIT_INSTALLER_URL="$INSTALLER_URL" \
+  -e COCKPIT_LESER_URL="$LESER_URL" "$IMAGE" node dist/installer/index.js >/dev/null
+ZEIT=0
+until docker logs "$INSTALLER" 2>&1 | grep -q '"msg":"Installer arbeitet"'; do
+  ZEIT=$((ZEIT + 1))
+  if [ "$ZEIT" -ge 30 ]; then
+    docker logs "$INSTALLER" >"$LOG" 2>&1 || true
+    fehler "der Installer arbeitet nicht"
+  fi
+  sleep 1
+done
+docker stop "$INSTALLER" >/dev/null
+CODE=$(docker inspect -f '{{.State.ExitCode}}' "$INSTALLER")
+docker logs "$INSTALLER" >"$LOG" 2>&1
+[ "$CODE" -eq 0 ] || fehler "der Installer endete mit $CODE statt 0"
+grep -q '"msg":"Installer beendet"' "$LOG" || fehler "keine Meldung zum Ende"
+
+echo "6. Ein Beispielpaket wird geprüft und installiert"
+im_installer node smoke-installer.mjs installieren >"$LOG" 2>&1 || fehler "die Installation scheiterte"
+grep -q "gelesen: Aus dem Paket" "$LOG" || fehler "die View des Moduls ist nicht lesbar"
+curl -fsS "$URL/gesund" >/dev/null 2>&1 || fehler "das Cockpit antwortet danach nicht mehr"
 echo "SMOKE-TEST BESTANDEN"

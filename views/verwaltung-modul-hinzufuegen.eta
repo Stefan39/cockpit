@@ -1,0 +1,21 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Module → Hinzufügen (COPI-261). Angaben: `installer`, `installerText`, nach einer falschen Eingabe
+  `quelle`, `version` und `fehler`. Ohne verbundenen Installer gibt es kein Formular.
+*/%>
+<div class="seite-schmal umbrechen">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung/system/module', ziel: 'Module' } }) %>
+<% if (it.installer !== 'verbunden') { %>
+<%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
+<% } else { %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
+<% } %>
+<p class="bereich-satz">Zuerst wird das Paket geprüft. Installiert wird erst, wenn Sie danach bestätigen.</p>
+<form method="post" action="/verwaltung/system/module/hinzufuegen" class="formular">
+  <%~ include('partials/feld', { id: 'quelle', name: 'quelle', label: 'Adresse des Moduls', wert: it.quelle, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hilfe: 'Ein öffentliches Repo auf github.com, zum Beispiel https://github.com/besitzer/modul.' }) %>
+  <%~ include('partials/feld', { id: 'version', name: 'version', label: 'Version', wert: it.version, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hilfe: 'Zum Beispiel 1.2.0.' }) %>
+  <div><%~ include('partials/knopf', { text: 'Paket prüfen' }) %></div>
+</form>
+<% } %>
+</div>

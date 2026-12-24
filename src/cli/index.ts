@@ -20,7 +20,7 @@ const argumente = process.argv.slice(2);
 // Nur ein Befehl, der die Datenbank braucht, verlangt DATABASE_URL: Hilfe und
 // falsche Bedienung sollen auch ohne sie antworten.
 const gelesen = befehlLesen(argumente);
-const brauchtDatenbank = 'befehl' in gelesen && gelesen.befehl !== 'hilfe' && gelesen.befehl !== 'vapid-erzeugen';
+const brauchtDatenbank = 'befehl' in gelesen && !['hilfe', 'vapid-erzeugen', 'installer-sql'].includes(gelesen.befehl);
 if (brauchtDatenbank && !env.databaseUrl) {
   process.stderr.write('DATABASE_URL ist nicht gesetzt.\n');
   process.exit(EXIT_BEDIENUNG);
@@ -40,6 +40,9 @@ try {
     // Nur die Übergabe braucht beides: Sicherheitsmails, wenn sie eine Admin-Vertretung beendet.
     versand: mailversandAusEnv(env),
     betreiberInstanz: env.betreiberInstanz,
+    // Nur hier gelesen: die Anwendung kennt den Zugang des Installers nicht.
+    installerUrl: process.env.COCKPIT_INSTALLER_URL?.trim() || undefined,
+    leserUrl: env.leserUrl,
   });
 } finally {
   await pool.end();

@@ -1,0 +1,149 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
+  `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
+  `neuPruefen`), `unveraendert`, `umstellbar`,
+  `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
+  Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
+*/%>
+<div class="seite-schmal umbrechen">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung/system/module', ziel: 'Module' } }) %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
+<% } %>
+<% if (it.pruefung.status === 'offen') { %>
+<% if (it.installer === 'verbunden') { %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Das Paket wird geprüft. Die Seite lädt sich von selbst neu.' }) %>
+<% } else { %>
+<%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
+<% } %>
+<dl class="werte">
+  <div><dt>Quelle</dt><dd><%= it.pruefung.quelle %></dd></div>
+  <div><dt>Version</dt><dd><%= it.pruefung.version %></dd></div>
+</dl>
+<% } else if (it.pruefung.status === 'abgelehnt') { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.pruefung.grund }) %>
+<dl class="werte">
+  <div><dt>Quelle</dt><dd><%= it.pruefung.quelle %></dd></div>
+  <div><dt>Version</dt><dd><%= it.pruefung.version %></dd></div>
+</dl>
+<% if (it.installer === 'verbunden') { %>
+<%~ include('partials/modul-neu-pruefen', { pruefung: it.pruefung }) %>
+<% } %>
+<% } else if (it.paket) { %>
+<% if (it.antrag) { %>
+<section class="bereich" aria-labelledby="stand-titel">
+  <h2 id="stand-titel" class="bereich-name">Antrag: <%= it.antrag.text %></h2>
+  <% if (it.antrag.grund) { %>
+  <%~ include('partials/hinweis', { art: 'fehler', text: it.antrag.grund }) %>
+  <% } %>
+  <% if (it.antrag.rueckfrage) { %>
+  <p class="bereich-satz"><%= it.antrag.rueckfrage %></p>
+  <% if (it.umstellbar) { %>
+  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <% } %>
+  <% } else if ((it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') && it.installer !== 'verbunden') { %>
+  <%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
+  <% } else if (it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') { %>
+  <p class="bereich-satz">Die Seite lädt sich von selbst neu.</p>
+  <% } %>
+  <% if (it.antrag.modul) { %>
+  <p><a href="<%= it.antrag.modul %>" class="knopf knopf-primaer">Modul öffnen</a></p>
+  <% } %>
+  <% if (it.antrag.neuPruefen) { %>
+  <%~ include('partials/modul-neu-pruefen', { pruefung: it.pruefung }) %>
+  <% } %>
+  <% if (it.antrag.zurueckziehbar) { %>
+  <form method="post" action="/verwaltung/system/module/pruefung/<%= it.pruefung.id %>/zurueckziehen">
+    <%~ include('partials/knopf', { text: 'Antrag zurückziehen', art: 'sekundaer' }) %>
+  </form>
+  <% } %>
+</section>
+<% } %>
+<section class="bereich" aria-labelledby="paket-titel">
+  <h2 id="paket-titel" class="bereich-name"><%= it.paket.name %></h2>
+  <% if (it.unveraendert) { %>
+  <p class="bereich-satz">Diese Version ist schon installiert. <%= it.antrag ? 'Der Installer stellt ihre Views und Rechte wieder her.' : 'Installieren Sie sie noch einmal, stellt der Installer ihre Views und Rechte wieder her.' %></p>
+  <% } else if (it.paket.uebernahme) { %>
+  <p class="bereich-satz">Ersetzt die von Hand eingespielte Version <%= it.paket.versionVorher %>.</p>
+  <% } else if (it.paket.versionVorher) { %>
+  <p class="bereich-satz">Update von Version <%= it.paket.versionVorher %>.</p>
+  <% } %>
+  <dl class="werte">
+    <div><dt>Version</dt><dd><%= it.paket.version %></dd></div>
+    <div><dt>Herausgeber</dt><dd><%= it.paket.herausgeber %></dd></div>
+    <div><dt>Lizenz</dt><dd><%= it.paket.lizenz %></dd></div>
+    <div><dt>Quelle</dt><dd><%= it.pruefung.quelle %></dd></div>
+    <div><dt>Herkunft</dt><dd<% if (it.pruefung.fremd) { %> class="wert-warn"<% } %>><%= it.pruefung.fremd ? 'fremde Quelle' : 'eigene Quelle' %></dd></div>
+    <div><dt>Commit</dt><dd><code><%= it.pruefung.commit %></code></dd></div>
+  </dl>
+</section>
+<section class="bereich" aria-labelledby="rechte-titel">
+  <h2 id="rechte-titel" class="bereich-name">Rechte</h2>
+  <ul class="punkte">
+    <% for (const recht of it.paket.rechte) { %>
+    <li><%= recht.text %><% if (recht.neu) { %> <span class="plakette plakette-info">neu</span><% } %></li>
+    <% } %>
+  </ul>
+</section>
+<% for (const liste of [
+  { id: 'einstellungen', name: 'Einstellungen', zeilen: it.paket.einstellungen, satz: 'Die Werte lassen sich noch nicht in der Oberfläche eintragen.' },
+  { id: 'agenten', name: 'Agenten', zeilen: it.paket.agenten },
+  { id: 'views', name: 'Views', zeilen: it.paket.views },
+  ...(it.unveraendert ? [] : [{ id: 'migrationen', name: 'Migrationen im Paket', zeilen: it.paket.migrationen }]),
+]) { %>
+<section class="bereich" aria-labelledby="<%= liste.id %>-titel">
+  <h2 id="<%= liste.id %>-titel" class="bereich-name"><%= liste.name %></h2>
+  <% if (liste.zeilen.length === 0) { %>
+  <p class="bereich-satz">Keine.</p>
+  <% } else { %>
+  <% if (liste.satz) { %>
+  <p class="bereich-satz"><%= liste.satz %></p>
+  <% } %>
+  <ul class="punkte">
+    <% for (const zeile of liste.zeilen) { %>
+    <li><%= zeile %></li>
+    <% } %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+<% if (it.sperre && it.sperre.neuAnmelden) { %>
+<%~ include('partials/neu-anmelden', { satz: 'Module lassen sich nur installieren, wenn die Anmeldung höchstens 15 Minuten zurückliegt.' }) %>
+<% } else if (it.sperre) { %>
+<%~ include('partials/hinweis', { art: 'info', text: it.sperre.text }) %>
+<% if (it.sperre.neuer) { %>
+<p><a href="/verwaltung/system/module/pruefung/<%= it.sperre.neuer %>" class="knopf knopf-sekundaer">Zur neueren Prüfung</a></p>
+<% } %>
+<% } %>
+<% if (it.bestaetigen) { %>
+<section class="bereich" aria-labelledby="installieren-titel">
+  <h2 id="installieren-titel" class="bereich-name">Installieren</h2>
+  <p class="bereich-satz">Legen Sie vorher eine Sicherung der Datenbank an.</p>
+  <% if (it.pruefung.fremd) { %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen. Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.' }) %>
+  <% } %>
+  <%~ include('partials/freigabe-ankuendigung', {
+    modus: it.bestaetigen.modus,
+    rueckfrage: it.bestaetigen.rueckfrage,
+    direkt: 'Freigabe: direkt. Mit „Freigeben und installieren“ ist die Installation freigegeben, der Installer beginnt sofort.',
+  }) %>
+  <% if (it.bestaetigen.modus === 'rueckfrage' && it.umstellbar) { %>
+  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <% } %>
+  <form method="post" action="/verwaltung/system/module/pruefung/<%= it.pruefung.id %>/installieren" class="formular">
+    <input type="hidden" name="modus" value="<%= it.bestaetigen.modus %>" />
+    <input type="hidden" name="bis" value="<%= it.bestaetigen.bis %>" />
+    <input type="hidden" name="token" value="<%= it.bestaetigen.token %>" />
+    <% if (it.pruefung.fremd) { %>
+    <label class="warn-bestaetigen" for="vertraut"><input type="checkbox" id="vertraut" name="vertraut" value="ja" required /> <span>Ich vertraue dieser Quelle und will das Modul installieren.</span></label>
+    <% } %>
+    <div class="knopf-reihe">
+      <%~ include('partials/knopf', { text: it.bestaetigen.modus === 'direkt' ? 'Freigeben und installieren' : 'Installation beantragen' }) %>
+      <a href="/verwaltung/system/module" class="knopf knopf-sekundaer">Abbrechen</a>
+    </div>
+  </form>
+</section>
+<% } %>
+<% } %>
+</div>

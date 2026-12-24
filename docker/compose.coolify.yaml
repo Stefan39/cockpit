@@ -2,7 +2,7 @@
 # Coolify-Service laufen (erster Einsatz: der eigene Server des Betreuers). Einzige Wahrheit für diesen Weg; der
 # Box-Weg mit eigenem Caddy steht in compose.fragment.yaml. Schritt für Schritt: docs/installation.md.
 #
-# Ersetzen: <DIGEST> (dreimal: zweimal image, einmal COCKPIT_IMAGE_DIGEST), <DOMAIN>, <STACK_NETZ> (die UUID des
+# Ersetzen: <DIGEST> (dreimal: zweimal image, einmal COCKPIT_IMAGE_DIGEST; mit Installer viermal, bei jedem Update alle), <DOMAIN>, <STACK_NETZ> (die UUID des
 # Coolify-Service der Agenten = Name seines Docker-Netzes), <INSTANZNAME>, <ABSENDER>, <SMTP_HOST>. Die Werte in
 # ${…} legt man in Coolify als Umgebungsvariablen des Service an, nie hier.
 #
@@ -49,9 +49,34 @@ services:
       COCKPIT_VAPID_PRIVATE_KEY: ${COCKPIT_VAPID_PRIVATE_KEY}
       COCKPIT_VAPID_KONTAKT: mailto:<ABSENDER>
       COCKPIT_SCHLUESSEL: ${COCKPIT_SCHLUESSEL}
+      # Leserolle für die Views installierter Module (COPI-261). Leer, solange kein Installer eingerichtet ist.
+      COCKPIT_LESER_URL: ${COCKPIT_LESER_URL:-}
     # Kein `ports`-Eintrag: Traefik (coolify-proxy) erreicht den Dienst über das Netz des Service.
     networks:
       - agenten
+
+  # Der Installer für Module (COPI-261), freiwillig: zum Einschalten die Zeilen des Blocks entkommentieren. Er steht auskommentiert
+  # hier, damit eine Instanz ohne ihn keinen Container bekommt, gleich wie Coolify Compose-Profile behandelt. Einrichten:
+  # docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“. Kein Port, kein Docker-Socket, keine Volumes.
+  # cockpit-installer:
+  #   image: ghcr.io/stefan39/cockpit@<DIGEST>
+  #   command: ["node", "dist/installer/index.js"]
+  #   restart: unless-stopped
+  #   stop_grace_period: 60s
+  #   # Kein Port, also kein Healthcheck; sein Zustand darf den des Service nicht bestimmen.
+  #   healthcheck:
+  #     disable: true
+  #   exclude_from_hc: true
+  #   depends_on:
+  #     cockpit-migrieren:
+  #       condition: service_completed_successfully
+  #   environment:
+  #     NODE_ENV: production
+  #     DATABASE_URL: ${COCKPIT_DATABASE_URL}
+  #     COCKPIT_INSTALLER_URL: ${COCKPIT_INSTALLER_URL}
+  #     COCKPIT_LESER_URL: ${COCKPIT_LESER_URL}
+  #   networks:
+  #     - agenten
 
 # Das Netz des Agenten-Stacks: dort heißen Postgres `postgres` und n8n `n8n`. Fest deklariert, damit es jeden Deploy
 # übersteht (ein von Hand angehängtes Netz überlebt keinen). Nie das Netz `coolify`: dort heißt Coolifys eigene

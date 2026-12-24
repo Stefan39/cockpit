@@ -23,6 +23,7 @@ import { ZUSTELL_TAKT_MS, zustellungLaufen } from '../ereignisse/zustellung.js';
 import { tresorAusUmgebung, type Tresor } from '../geheimnisse/tresor.js';
 import { pipelineAusUmgebung } from '../pipeline/signatur.js';
 import { ZWEITKANAL_FRIST_MINUTEN_STANDARD, ZWEITKANAL_TAKT_MS, zweitkanalLaufen } from '../chat/zweitkanal.js';
+import { LESER_ZU_VIELE_RECHTE, leserPoolErstellen, leserPruefen } from '../module/view-zugang.js';
 import { mailversandAusEnv } from '../mail/versand.js';
 import { instanzAngaben, paketVersionLesen } from '../status/instanz.js';
 import { instanzMelden } from '../status/instanz-speicher.js';
@@ -78,9 +79,17 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
     process.exit(1);
   }
 
+  /** Die Leserolle für die Views installierter Module (COPI-261). `app` gibt es, bevor die erste Verbindung ruhen kann. */
+  const leser = env.leserUrl
+    ? leserPoolErstellen(env.leserUrl, (grund) => {
+        app.log.warn({ grund }, 'Leserolle: ruhende Verbindung abgebrochen');
+      })
+    : undefined;
+
   const app = buildApp(env, {
     auth,
     pool,
+    ...(leser ? { leser } : {}),
     ...(tresor ? { tresor } : {}),
     ...(koordinator ? { koordinator } : {}),
     ...(repowache ? { repowache } : {}),
@@ -92,6 +101,10 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
     ...(env.instanzName ? { instanzName: env.instanzName } : {}),
     ...(erweiterungen.length > 0 ? { erweiterungen } : {}),
   });
+
+  if (leser) {
+    app.addHook('onClose', () => leser.end());
+  }
 
   for (const hinweis of geheimnisHinweise) {
     app.log.warn(hinweis);
@@ -262,6 +275,24 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
   }
 
   /**
+   * Die Leserolle (COPI-261) darf im Schema `cockpit` nichts lesen, sonst schützt sie nichts: dann startet das Cockpit nicht. Ist sie nur
+   * nicht erreichbar, startet es; installierte Module sind dann nicht lesbar.
+   */
+  async function leserolleSicherstellen(): Promise<void> {
+    if (!leser) {
+      return;
+    }
+    const ergebnis = await leserPruefen(leser);
+    if (ergebnis === 'zu_viele_rechte') {
+      process.stderr.write(`\nCOCKPIT STARTET NICHT\n${LESER_ZU_VIELE_RECHTE}\n\n`);
+      process.exit(1);
+    }
+    if (ergebnis !== 'ok') {
+      app.log.warn({ grund: ergebnis.fehler }, 'Leserolle nicht erreichbar (COCKPIT_LESER_URL) — installierte Module sind nicht lesbar.');
+    }
+  }
+
+  /**
    * Selbstmeldung (COPI-39, ADR 13.1): Version und Digest dieses Cockpits in `cockpit.instanz`, **vor** dem
    * Lauschen — wer auf `/gesund` antwortet, hat sich gemeldet. In derselben Transaktion belegt sie ein laufendes
    * Update als erledigt, wenn dieses Cockpit dessen Ziel ist (COPI-41): Erfolg heißt „ein Cockpit mit Ziel-Digest und
@@ -284,6 +315,7 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
   }
 
   schemaPruefen()
+    .then(() => leserolleSicherstellen())
     .then(() => instanzMeldenBeimStart())
     .then(() => verfalleneKontenAufraeumen())
     .then(() => erststartVorbereiten())

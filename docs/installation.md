@@ -80,6 +80,7 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_WARTUNGSFENSTER` | optional, `di 07-09` (Standard: Kundeninstanzen behalten den Dienstag 07:00–09:00) oder `jederzeit` (automatische Image-Updates ohne Fenster und ohne Tagesgrenze, nur wo Stefan es für die Instanz entschieden hat, COPI-235). Jeder andere Wert verhindert den Start, auch einer mit Leerzeichen am Rand. Der Dienstblock in `docker/compose.fragment.yaml` reicht die Variable nicht von selbst an den Container weiter: Wer `jederzeit` will, ergänzt `COCKPIT_WARTUNGSFENSTER: "${COCKPIT_WARTUNGSFENSTER}"` im `environment`-Block der lokalen `compose.yaml`, sonst gilt weiter der Dienstag |
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | Web Push: `docker compose run --rm cockpit node dist/cli/index.js vapid-erzeugen`, je Instanz eigen, ins Zugangsdatenblatt. Beide oder keins. Ein neues Paar entwertet alle Abos |
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
+| `COCKPIT_INSTALLER_URL`, `COCKPIT_LESER_URL` | optional, nur mit dem Installer für Module, siehe [„Installer einrichten“](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig). Ohne sie ändert sich nichts |
 | `COCKPIT_SCHLUESSEL` | optional, 32 Byte base64 (`openssl rand -base64 32`): Schlüssel für die Geheimnisse der Kanäle (Slack, Telegram); ohne ihn sind beide nicht wählbar |
 
 Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit zwar, registriert die Einladungsroute aber nicht — der
@@ -120,8 +121,8 @@ er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das 
 ## 4. Dienst und Routing einsetzen
 
 1. Den Block aus [`docker/compose.fragment.yaml`](../docker/compose.fragment.yaml) in `/opt/<kuerzel>/compose.yaml`
-   übernehmen und die Platzhalter ersetzen: `<KUERZEL>`, `<INSTANZNAME>` und **`<DIGEST>` an beiden Stellen** — in
-   der `image:`-Zeile und bei `COCKPIT_IMAGE_DIGEST`. Beide Werte müssen übereinstimmen: Daran hängt, dass sich
+   übernehmen und die Platzhalter ersetzen: `<KUERZEL>`, `<INSTANZNAME>` und **`<DIGEST>` an allen drei Stellen** — in
+   den `image:`-Zeilen von `cockpit` und `cockpit-installer` und bei `COCKPIT_IMAGE_DIGEST`. Alle müssen übereinstimmen: Daran hängt, dass sich
    ein Update später bestätigen lässt ([`docs/adr/0001-digest-aus-der-umgebung.md`](adr/0001-digest-aus-der-umgebung.md)).
    Nie ein bewegliches Tag eintragen.
 2. Den Site-Block aus [`docker/Caddyfile.fragment`](../docker/Caddyfile.fragment) in die Caddy-Konfiguration des
@@ -134,6 +135,9 @@ er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das 
    docker compose config
    ```
 
+Der Dienst `cockpit-installer` im Block ist freiwillig und startet nur mit `COMPOSE_PROFILES=installer` in der `.env`:
+[Installer einrichten](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig), erst nach Schritt 5.
+
 ## 5. Schema anlegen und starten
 
 ```bash
@@ -142,6 +146,8 @@ docker compose run --rm cockpit node dist/cli/index.js migrieren
 docker compose up -d cockpit
 docker compose run --rm cockpit node dist/cli/index.js migrieren --status
 ```
+
+Bei einer neuen Instanz gibt es den Installer noch nicht; später gehört er bei jedem Image-Wechsel dazu (Schritt 8).
 
 `run --rm`, nicht `exec`: Das Cockpit **startet ohne Schema nicht** (Exit 3, mit Meldung), es gäbe also keinen
 laufenden Container. `migrieren` ist beliebig oft wiederholbar; ist die Datenbank auf dem Stand, tut es nichts.
@@ -173,7 +179,7 @@ Nach dem zweiten Faktor öffnet sich der [Ersteinrichtungs-Assistent](handbuch/b
 | Verwaltung → Updates als Betreuer | zeigt Version und laufenden Digest, beide wie im Release |
 
 Die letzte Zeile ist die Selbstmeldung: Beim Start schreibt das Cockpit Version (aus dem Image) und Digest (aus
-der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt eine der beiden Stellen
+der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt eine der Stellen
 in der Compose-Datei nicht. Version und Digest gehören ins Kundenregister.
 
 ### Chat, Koordinator und Push (E4)
@@ -210,13 +216,29 @@ Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
 
 1. Der Betreuer stellt den Antrag im Cockpit (Verwaltung → Updates, „Update beantragen“, mit dem neuen Ziel-Digest).
 2. Stefan gibt außerhalb des Cockpits frei.
-3. Am Server: den neuen Digest an **beiden** Stellen eintragen, dann
+3. Am Server: die Datenbank [sichern](handbuch/betreuer/sicherung.md#sichern), den neuen Digest an **allen** Stellen eintragen (beide `image:`-Zeilen und `COCKPIT_IMAGE_DIGEST`), dann
+
+   **Mit Installer zuerst** `docker compose stop cockpit-installer`: Er vergleicht den Stand nur zwischen zwei Schritten,
+   eine laufende Installation unterbricht das nicht und träfe auf die neue Datenbank.
 
    ```bash
    docker compose pull cockpit
    docker compose run --rm cockpit node dist/cli/index.js migrieren
    docker compose up -d cockpit
    ```
+
+   **Ist der Installer eingerichtet**, bekommt er immer dasselbe Image, denn beide teilen sich das Schema:
+
+   ```bash
+   docker compose pull cockpit-installer
+   docker compose up -d cockpit-installer
+   ```
+
+   Bleibt er auf dem alten Stand, hält er an und schreibt `Installer angehalten` ins Log.
+
+   **In Coolify** gibt es diese Befehle nicht: den Installer auf dem Server mit `docker stop <installer-container>` anhalten, den
+   Digest in der Compose-Datei des Service an allen Stellen ändern und neu ausrollen („Redeploy“). `cockpit-migrieren` läuft dabei
+   von selbst vor den beiden anderen Diensten.
 
 4. Die Versions-Wache des Admin-Agenten einmal anstoßen (`version-cockpit`, siehe
    [Agenten-API](agenten-api.md#die-versions-wache)). Ohne diesen Schritt zeigt „Verfügbar" bis zum nächsten
@@ -230,9 +252,12 @@ setzen. Das Update selbst läuft trotzdem durch — der offene Antrag ist sichtb
 
 ## 9. Rückweg
 
-Der Regelweg ist **das ältere Image auf der neueren Datenbank**: den vorherigen Digest wieder an beiden Stellen
-eintragen, `docker compose pull cockpit`, `docker compose up -d cockpit`. `migrieren` entfällt. Die meisten
-Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Den Weg
+Der Regelweg ist **das ältere Image auf der neueren Datenbank**: den vorherigen Digest wieder an allen Stellen
+eintragen (mit Installer zuerst `docker compose stop cockpit-installer`), `docker compose pull cockpit`, `docker compose up -d cockpit`; mit Installer ebenso
+`docker compose pull cockpit-installer` und `docker compose up -d cockpit-installer`. `migrieren` entfällt. Die meisten
+Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Der Installer
+dagegen arbeitet nicht auf einer Datenbank, die neuer ist als sein Image: Bis zum nächsten neueren Image ruht er und
+schreibt das ins Log. Den Weg
 zurück muss man nicht suchen: Der vorherige Digest steht im Antrag.
 
 Erst wenn das nicht reicht, wird die Datenbank zurückgenommen — sie **löscht dabei Daten**. Vorgehen und

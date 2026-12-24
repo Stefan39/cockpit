@@ -15,6 +15,14 @@
  *     Release (Bedingung `eingriff_ziel_version_form`).
  */
 
+/** Die Arten (`eingriff_art_bekannt`, Migration 0082). */
+export const EINGRIFF_ARTEN = ['cockpit-image', 'modul', 'modul-installieren'] as const;
+
+export type EingriffArt = (typeof EINGRIFF_ARTEN)[number];
+
+/** Die Installation eines Moduls (COPI-261): ausgeführt vom Installer, nicht vom Admin-Agenten. */
+export const INSTALLATION_ART = 'modul-installieren' satisfies EingriffArt;
+
 /** Die Kette (`eingriff_status_bekannt`, Migration 0015, Rückzug seit 0018). */
 export const EINGRIFF_STATUS = ['beantragt', 'freigegeben', 'laeuft', 'erledigt', 'fehlgeschlagen', 'zurueckgezogen'] as const;
 

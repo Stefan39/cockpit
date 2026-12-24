@@ -143,6 +143,7 @@ interface ModulZeile {
   readonly version: number;
   readonly menuename: unknown;
   readonly herkunft: string | null;
+  readonly installiert: boolean;
   readonly aktiv_seit: Date;
 }
 
@@ -150,7 +151,7 @@ interface ModulZeile {
 async function moduleLesen(pool: pg.Pool): Promise<ModulVersionDaten[]> {
   const [module, antraege] = await Promise.all([
     pool.query<ModulZeile>(
-      `SELECT kennung, version::int AS version, block->'menuename' AS menuename, herkunft, aktiv_seit
+      `SELECT kennung, version::int AS version, block->'menuename' AS menuename, herkunft, view_schema IS NOT NULL AS installiert, aktiv_seit
          FROM cockpit.modul WHERE aktiv ORDER BY kennung`,
     ),
     juengsteModulEingriffeLesen(pool),
@@ -162,6 +163,7 @@ async function moduleLesen(pool: pg.Pool): Promise<ModulVersionDaten[]> {
     version: zeile.version,
     aktivSeit: zeile.aktiv_seit,
     herkunft: zeile.herkunft ?? undefined,
+    installiert: zeile.installiert,
     antrag: modulAntrag(antraege.get(zeile.kennung)),
     wache: wachen.get(modulVersionsWache(zeile.kennung)),
   }));

@@ -105,6 +105,26 @@ export function apiTokenBlockBauen(zugang: ApiTokenAusgabe): string {
   ].join('\n');
 }
 
+/** Die Ausgabe von `agent-zugang` (COPI-261): das Passwort steht genau einmal darin. */
+export function agentZugangBlockBauen(zugang: { readonly rolle: string; readonly passwort: string }): string {
+  return [
+    '',
+    RAHMEN,
+    '  COCKPIT — DATENBANKZUGANG EINES AGENTEN',
+    '',
+    `  Rolle:  ${zugang.rolle}`,
+    '',
+    '  Passwort (nur jetzt sichtbar):',
+    '',
+    `    ${zugang.passwort}`,
+    '',
+    '  In den Zugangsdaten des Agenten eintragen; Host und Datenbank wie beim Cockpit.',
+    '  Ein früheres Passwort dieser Rolle gilt nicht mehr. Verloren: den Befehl noch einmal ausführen.',
+    RAHMEN,
+    '',
+  ].join('\n');
+}
+
 export interface ModulEinspielenAusgabe {
   readonly status: 'neu' | 'unveraendert';
   readonly kennung: string;

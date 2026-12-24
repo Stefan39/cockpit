@@ -68,6 +68,7 @@ import { kachelChips, kachelFilterAus, kachelnAnsicht, kachelnGefiltert } from '
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { modulVerlaufLesen } from '../../module/uebersicht-lesen.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import {
   aktiveSperren,
   darfZurueckgeben,
@@ -84,7 +85,7 @@ import { anhangPfad, bildPfad } from './modul-anhaenge.js';
 import { registerModulAuftragRoutes } from './modul-auftrag.js';
 import { entscheidungenFuer, registerModulEntscheidungRoutes, type BegruendungEingabe } from './modul-entscheidung.js';
 import { registerModulErfassungRoutes } from './modul-erfassung.js';
-import { detailPfad, modulHinweisSenden, modulZielFinder, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
+import { aktionViews, detailPfad, modulHinweisSenden, modulZielFinder, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 import { mitFrischemPosteingang } from '../../posteingang/lesen.js';
 import { postfachPfad, VON_NACHRICHTEN } from '../../posteingang/posteingang.js';
@@ -93,6 +94,8 @@ import { zeileGelesen } from '../../posteingang/posteingang-speicher.js';
 export interface ModulSeitenAbhaengigkeiten {
   /** Ohne Datenbank gibt es keine Module: `/module` zeigt den Leerzustand, die anderen beiden Routen 404. */
   readonly pool?: pg.Pool;
+  /** Der Weg zu den Views der Module (COPI-261); gehört zu `pool`. */
+  readonly views?: ViewZugang;
   readonly zugangLesen?: ZugangLesen;
   readonly jetzt: () => Date;
 }
@@ -135,11 +138,11 @@ function versionText(modul: AktivesModul): string {
 }
 
 export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: ModulSeitenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views: viewZugang, zugangLesen, jetzt } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses (wie beim Update-Antrag): nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
-  const modulZiel = modulZielFinder(app, pool, zugangLesen);
+  const modulZiel = modulZielFinder(app, pool, viewZugang, zugangLesen);
   // Erfassen (COPI-260): `/module/:kennung/erfassen` ist statisch und gewinnt gegen `/module/:kennung/:id`.
   const erfassung = registerModulErfassungRoutes(app, jetzt, modulZiel);
 
@@ -163,14 +166,14 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
    * (`kachelnAnsicht`), die Kacheln selbst erscheinen trotzdem.
    */
   async function kacheln(
-    db: pg.Pool,
+    views: ViewZugang,
     modul: AktivesModul,
     zeilen: readonly ModulZeileRoh[],
     sperren: ReadonlyMap<string, VorgangSperre>,
     jetztWert: Date,
     log: Meldung,
   ) {
-    const verlauf = await modulVerlaufLesen(db, modul.kennung, modul.block, zeilenIds(zeilen), jetztWert, log);
+    const verlauf = await modulVerlaufLesen(views, modul, zeilenIds(zeilen), jetztWert, log);
     return kachelnAnsicht(modul.kennung, modul.block, zeilen, verlauf.ok ? verlauf.wert : undefined, jetztWert, sperren);
   }
 
@@ -254,7 +257,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
    * trägt — sein Wert geht nur als Parameter in die Abfrage. Scheitern die Hinweise, erscheinen die Zahlen trotzdem.
    */
   async function kennzahlenSenden(request: FastifyRequest<{ Querystring: { zeitraum?: unknown; filter?: unknown; von?: unknown } }>, reply: FastifyReply, ziel: ModulZiel): Promise<FastifyReply> {
-    const { zugang, modul, pool: db } = ziel;
+    const { zugang, modul, views } = ziel;
     const { block, kennung } = modul;
     const jetztWert = jetzt();
     const zeitraum = zeitraumAus(istZeitraum(request.query.zeitraum) ? request.query.zeitraum : ZEITRAUM_STANDARD, berlinerTag(jetztWert));
@@ -265,8 +268,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
         ? { spalte: filterSpalte, wert: roh === FILTER_LEER ? null : roh }
         : undefined;
 
-    const gelesen = await kennzahlenLesen(db, kennung, block, { spanne: zeitraum.spanne, vergleich: zeitraum.vergleich, filter }, request.log);
-    const hinweise = gelesen.ok ? await hinweiseLesen(db, kennung, block, request.log) : undefined;
+    const gelesen = await kennzahlenLesen(views, modul, { spanne: zeitraum.spanne, vergleich: zeitraum.vergleich, filter }, request.log);
+    const hinweise = gelesen.ok ? await hinweiseLesen(views, modul, request.log) : undefined;
     const html = await app.render('modul-kennzahlen.eta', {
       titel: block.menuename,
       nav: navigationFuerZugang('modul', zugang, request.url),
@@ -288,10 +291,10 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     if (ziel.modul.block.ansicht === ANSICHT_KENNZAHLEN) {
       return kennzahlenSenden(request, reply, ziel);
     }
-    const { zugang, modul, pool: db } = ziel;
+    const { zugang, modul, pool: db, views } = ziel;
     const listenFilter = listenFilterAus(request.query, modul.block);
-    const gelesen = await modulListeLesen(db, modul.kennung, modul.block, request.log, listenFilter);
-    const filterWerte = modul.block.filter !== undefined && gelesen.ok ? await filterWerteLesen(db, modul.kennung, modul.block, request.log) : undefined;
+    const gelesen = await modulListeLesen(views, modul, request.log, listenFilter);
+    const filterWerte = modul.block.filter !== undefined && gelesen.ok ? await filterWerteLesen(views, modul, request.log) : undefined;
     const werte = filterWerte?.ok === true ? filterWerte.wert : {};
     const darstellung = modul.block.darstellung ?? DARSTELLUNG_STANDARD;
     const jetztWert = jetzt();
@@ -301,7 +304,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const kasten = await erfassung.kasten(zugang, modul, db, request.query.hinweis);
 
     if (darstellung === 'kacheln') {
-      const alle = gelesen.ok ? await kacheln(db, modul, gelesen.wert, sperren, jetztWert, request.log) : [];
+      const alle = gelesen.ok ? await kacheln(views, modul, gelesen.wert, sperren, jetztWert, request.log) : [];
       const filter = kachelFilterAus(request.query);
       const html = await app.render('modul.eta', {
         titel: modul.block.menuename,
@@ -348,7 +351,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     if (ziel === undefined) {
       return reply;
     }
-    const { zugang, modul, pool: db } = ziel;
+    const { zugang, modul, pool: db, views } = ziel;
     const { id } = request.params;
     // Ein Kennzahlen-Modul (COPI-98) hat keine Zeilen, also auch keine Detailseite.
     if (id.length === 0 || id.length > ID_HOECHSTENS || modul.block.ansicht === ANSICHT_KENNZAHLEN) {
@@ -358,7 +361,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
 
     // Eine Katalogprüfung, eine Transaktion, für Liste (linke Spalte am Desktop, Review COPI-78) und Zeile zugleich.
     const listenFilter = listenFilterAus(query, modul.block);
-    const gelesen = await modulListeUndZeileLesen(db, modul.kennung, modul.block, id, request.log, listenFilter);
+    const gelesen = await modulListeUndZeileLesen(views, modul, id, request.log, listenFilter);
     if (gelesen.ok && gelesen.wert.zeile === undefined) {
       await nichtGefunden(app, reply);
       return reply;
@@ -374,7 +377,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     if (postfach && zeile !== undefined && konto !== undefined && zugang !== undefined && zugang.vorschau === undefined) {
       try {
         await zeileGelesen(db, konto, modul.kennung, id);
-        navZugang = await mitFrischemPosteingang(db, zugang, jetzt(), request.log, () => registryJeAnfrage(request, db));
+        navZugang = await mitFrischemPosteingang(db, views, zugang, jetzt(), request.log, () => registryJeAnfrage(request, db));
       } catch (fehler) {
         // Der Lesestand ist eine Randnotiz: scheitert er, zeigt die Seite trotzdem den Vorgang.
         request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: Zeile nicht als gelesen markiert');
@@ -384,13 +387,13 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const ausNachrichten = postfach && query.von === VON_NACHRICHTEN && !inHauptnavigation(modul.block);
     // Antwort freigeben (COPI-90): Entwurf und Freigaben nur, wenn der Block den Eingriff trägt.
     const mitFreigabe = gelesen.ok && zeile !== undefined && freigabeErlaubt(modul.block);
-    const entwurf = mitFreigabe ? await entwurfLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
+    const entwurf = mitFreigabe ? await entwurfLesen(views, modul, id, request.log) : undefined;
     // Entscheiden (COPI-91): die geltenden Entscheidungen der Liste links und dieser Zeile, dazu der Entwurf des Agenten.
     const geltende = gelesen.ok ? await entscheidungenFuer(db, modul, [...zeilenIds(gelesen.wert.zeilen), id]) : new Map<string, Entscheidung>();
     const verlauf = zeile !== undefined && entscheidenErlaubt(modul.block) ? await entscheidungsVerlauf(db, { modul: modul.kennung, vorgangId: id }, modul.block.entscheidung?.optionen ?? []) : [];
-    const entscheidungEntwurf = gelesen.ok && zeile !== undefined && entscheidenErlaubt(modul.block) ? await entscheidungEntwurfLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
+    const entscheidungEntwurf = gelesen.ok && zeile !== undefined && entscheidenErlaubt(modul.block) ? await entscheidungEntwurfLesen(views, modul, id, request.log) : undefined;
     // Anhänge (COPI-110): scheitert ihr Lesen, fehlt nur die Liste — die Zeile selbst erscheint trotzdem.
-    const anhaenge = gelesen.ok && zeile !== undefined ? await anhaengeLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
+    const anhaenge = gelesen.ok && zeile !== undefined ? await anhaengeLesen(views, modul, id, request.log) : undefined;
     const freigaben = entwurf?.ok === true && entwurf.wert !== undefined ? await freigabenLesen(db, modul.kennung, id) : [];
     // Beauftragen (COPI-260): der Stand je Auftrag und die aktiven Module, unter denen das Zielmodul sein muss.
     const auftragKarten =
@@ -456,11 +459,12 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       return reply;
     }
     const { zugang, modul, db, konto, id, detail } = geprueft;
+    const views = aktionViews(geprueft);
     if (!bestaetigungPruefen(schluessel, request.body ?? {}, SPERRE_ZWECK, [konto, modul.kennung, id, aktion], jetzt())) {
       request.log.warn({ aktion }, 'Übernahme-Sperre: Bestätigung ungültig oder abgelaufen');
       return reply.redirect(`${detail}?hinweis=${HINWEIS_ABGELAUFEN}`, 303);
     }
-    const vorhanden = await modulZeileVorhanden(db, modul.kennung, modul.block, id, request.log);
+    const vorhanden = await modulZeileVorhanden(views, modul, id, request.log);
     if (!vorhanden.ok) {
       return sperrHinweis(reply, zugang, 503, SPERRE_FEHLER.nichtVerfuegbar, detail);
     }
@@ -499,6 +503,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       return reply;
     }
     const { zugang, modul, db, konto, id, detail } = geprueft;
+    const views = aktionViews(geprueft);
     const body = request.body ?? {};
     const fassung = typeof body.fassung === 'string' && /^[1-9][0-9]{0,8}$/.test(body.fassung) ? body.fassung : '';
     const hash = typeof body.hash === 'string' && /^[0-9a-f]{64}$/.test(body.hash) ? body.hash : '';
@@ -506,7 +511,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       request.log.warn({ aktion }, 'Freigabe: Bestätigung ungültig oder abgelaufen');
       return reply.redirect(`${detail}?hinweis=${HINWEIS_ABGELAUFEN}`, 303);
     }
-    const entwurf = await entwurfLesen(db, modul.kennung, modul.block, id, request.log);
+    const entwurf = await entwurfLesen(views, modul, id, request.log);
     if (!entwurf.ok) {
       return sperrHinweis(reply, zugang, 503, SPERRE_FEHLER.nichtVerfuegbar, detail);
     }

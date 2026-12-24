@@ -20,6 +20,7 @@ import type { Abfrager } from '../../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from '../betreuer-zugriff.js';
 import { blockOhneManifestPruefen, modulBlockPruefen, type ModulBlock } from '../block.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
+import { modulOrt, type ModulOrt } from '../view-zugang.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
 import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest, type WIDGET_GROESSEN } from './schema.js';
@@ -37,6 +38,10 @@ export interface RegistriertesModul {
   /** Der gespeicherte Block (bei einer Manifest-Zeile gleich `manifest.ansicht`); für `modulZugriffErlaubt`. */
   readonly block: ModulBlock;
   readonly betreuerZugriff: BetreuerZugriff;
+  /** Das Schema der Views (COPI-261), wie `AktivesModul.viewSchema`. */
+  readonly viewSchema: string;
+  /** Als Paket installiert, wie `AktivesModul.installiert`. */
+  readonly installiert: boolean;
 }
 
 export interface RegistryStand {
@@ -50,6 +55,7 @@ interface Zeile {
   block: unknown;
   manifest: unknown;
   betreuer_zugriff: string | null;
+  view_schema: string | null;
 }
 
 type ZeileErgebnis = { readonly ok: true; readonly modul: RegistriertesModul } | { readonly ok: false; readonly grund: string };
@@ -63,7 +69,7 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
     return { ok: false, grund: block.grund };
   }
   const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
-  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff };
+  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema) };
   if (zeile.manifest === null) {
     const ohneManifest = blockOhneManifestPruefen(block.block);
     return ohneManifest === undefined ? { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } } : { ok: false, grund: ohneManifest };
@@ -169,6 +175,8 @@ export interface WidgetEintrag {
   readonly modulArt: ModulArt | undefined;
   /** Nur bei `quelle: 'modul'`: die vom Schema geprüfte View (`v_modul_…`). */
   readonly view?: string;
+  /** Nur bei `quelle: 'modul'`: wo diese View liegt und ob nur die Leserolle sie liest (COPI-261). */
+  readonly ort?: ModulOrt;
   /** Nur bei `quelle: 'modul'`: die Spalte, deren Wert der E-Mail des angemeldeten Kontos gleichen muss (COPI-260). */
   readonly konto?: string | undefined;
   /** Nur bei `quelle: 'modul'`: die Spalte mit der Zeilen-`id` des Moduls; die Zeile führt auf deren Detailseite (COPI-260). */
@@ -178,7 +186,7 @@ export interface WidgetEintrag {
 /** Die Quelle eines Modul-Widgets: ein aus dem Block abgeleitetes Manifest trägt nur die Übersicht des Bestands. */
 function modulWidget(modul: RegistriertesModul, widget: ModulManifest['widgets'][number]): WidgetEintrag {
   const gemeinsam = { schluessel: schluessel(modul.kennung, widget.kennung), modul: modul.kennung, titel: widget.titel, groessen: widget.groessen, modulArt: modul.manifest.art };
-  return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, ...widget.quelle, quelle: 'modul' };
+  return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, ...widget.quelle, quelle: 'modul', ort: { viewSchema: modul.viewSchema, installiert: modul.installiert } };
 }
 
 export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintrag[] {

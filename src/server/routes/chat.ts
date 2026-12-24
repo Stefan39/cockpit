@@ -75,6 +75,7 @@ import { ereignisText, PULS, PULS_MS, seitAus, StromZaehler, WIEDERVERBINDEN_MS 
 import { navigationFuerZugang } from '../navigation.js';
 import { inHauptnavigation, istModulKennung } from '../../module/block.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { mitFrischemPosteingang, sichtbarePostfaecher, type Postfach } from '../../posteingang/lesen.js';
 import { modulQuelle, postfachAnsicht, postfachPfad } from '../../posteingang/posteingang.js';
 import { postfachLesen, standLesen, standSichern } from '../../posteingang/posteingang-speicher.js';
@@ -107,6 +108,7 @@ const ID = /^[1-9][0-9]{0,14}$/;
 
 export interface ChatAbhaengigkeiten {
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
   /** Ohne ihn ist kein Assistent angebunden. */
@@ -142,7 +144,7 @@ interface SeitenAngaben {
 }
 
 export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: ChatAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, koordinator, holen, chatEreignisse, tageslimit } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt, koordinator, holen, chatEreignisse, tageslimit } = abhaengigkeiten;
 
   /** Stand des Tageslimits eines Kontos, wie die Seite ihn zeigt. */
   async function limitStand(benutzerId: string, zeitpunkt: Date) {
@@ -191,7 +193,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
       aktiveModule(pool),
     ]);
-    const frisch = await mitFrischemPosteingang(pool, zugang, zeitpunkt, app.log, () => registryJeAnfrage(reply.request, pool));
+    const frisch = await mitFrischemPosteingang(pool, views, zugang, zeitpunkt, app.log, () => registryJeAnfrage(reply.request, pool));
     // Häkchen und Trenner gibt es nur im Assistenten-Kanal (COPI-69).
     const haken = assistent
       ? eigeneStaende(verlauf, benutzerId, juengste !== undefined && angaben.vor !== undefined && (await agentAntwortNach(pool, aktuell.kanal.id, juengste.id)))
@@ -392,7 +394,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
     const kanaele = await Promise.all(KANAELE.map(async (eintrag) => ({ ...eintrag, kanal: await kanalFuer(eintrag.wahl, benutzerId) })));
     const [staende, gelesen] = await Promise.all([
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
-      postfachLesen(pool, modul.kennung, modul.block, posteingang, benutzerId, bis, request.log),
+      postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, request.log),
     ]);
     const html = await app.render('chat.eta', {
       titel: modul.block.menuename,

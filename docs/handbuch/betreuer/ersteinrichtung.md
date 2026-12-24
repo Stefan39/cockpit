@@ -36,3 +36,170 @@ Eine Instanz, die beim Umstieg auf 2.0 schon einen aktivierten Benutzer hat, gil
 ## Betreiber-Instanz
 
 Auf einer Instanz mit `COCKPIT_BETREIBER_INSTANZ=ja` verhält sich der Assistent gleich.
+
+## Installer einrichten (freiwillig)
+
+Mit dem Installer kommen Module als Paket aus einem öffentlichen Repo auf github.com auf die Instanz, ohne Server-Kommando je Modul (COPI-261). Er ist ein eigener Dienst `cockpit-installer` aus demselben Image. **Ohne ihn läuft die Instanz unverändert weiter.** Er hat keinen Port und keinen Docker-Socket, startet keine fremden Programme und bekommt weder das Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
+
+Voraussetzungen: PostgreSQL 16 oder neuer, ein Superuser dieser Datenbank (einmalig, für die Rollen), Zugriff vom Server auf `api.github.com` und `codeload.github.com` über HTTPS. Das Cockpit ist auf dem Stand des Images (`migrieren`).
+
+### Bestehende Instanz: zuerst die Compose-Datei ergänzen
+
+Eine Instanz, die vor 2.8 aufgesetzt wurde, hat den Dienst `cockpit-installer` und die Zeile `COCKPIT_LESER_URL` noch nicht. Ein neues
+Image ändert daran nichts, und ohne sie scheitern die Schritte unten. Die Vorlage liegt im Repo beim Tag Ihrer Version:
+[`docker/compose.fragment.yaml`](../../../docker/compose.fragment.yaml), für Coolify
+[`docker/compose.coolify.yaml`](../../../docker/compose.coolify.yaml).
+
+1. Die `compose.yaml` kopieren (Rückweg).
+2. Unter `cockpit` → `environment` diese Zeile ergänzen, wie sie in der Vorlage steht:
+
+   ```yaml
+         COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
+   ```
+
+3. Den ganzen Block `cockpit-installer:` aus der Vorlage unter `services:` einfügen, neben `cockpit`. Heißen die Netze bei Ihnen
+   anders als `frontend` und `backend`, nehmen Sie die von `cockpit`.
+4. `<DIGEST>` im neuen Block durch den Digest ersetzen, den `cockpit` schon hat. **Überall steht derselbe:** in beiden `image:`-Zeilen
+   und in `COCKPIT_IMAGE_DIGEST`.
+5. Prüfen, ohne etwas zu starten:
+
+   ```bash
+   docker compose --profile installer config --quiet
+   docker compose --profile installer config --images | grep stefan39/cockpit
+   docker compose --profile installer config | grep -c COCKPIT_LESER_URL
+   ```
+
+   Die erste Zeile gibt nichts aus, die zweite nennt nur einen einzigen Digest, die dritte zählt `2`. `config` ohne `--quiet` zeigt
+   auch Passwörter: Geben Sie diese Ausgabe nicht weiter.
+
+In Coolify ändern Sie die Compose-Datei des Service genauso: die Zeile unter `cockpit`, den Block mit entfernten Kommentarzeichen, der
+Digest an vier Stellen (`cockpit-migrieren`, `cockpit`, `COCKPIT_IMAGE_DIGEST`, `cockpit-installer`). Speichern genügt, ausgerollt wird
+erst in Schritt 4.
+
+### 1. Passwörter und Adressen in die `.env`
+
+Zweimal `openssl rand -hex 24` (nur Buchstaben und Ziffern, denn die Passwörter stehen in einer Adresse), dann in die `.env` neben der `compose.yaml`:
+
+```dotenv
+COCKPIT_INSTALLER_URL=postgres://cockpit_installer:<erstes passwort>@<postgres-dienst>:5432/<datenbank>
+COCKPIT_LESER_URL=postgres://cockpit_leser:<zweites passwort>@<postgres-dienst>:5432/<datenbank>
+COMPOSE_PROFILES=installer
+```
+
+**Zwei Instanzen auf demselben PostgreSQL-Server brauchen eigene Rollennamen**, etwa `cockpit_installer_kunde_a` und `cockpit_leser_kunde_a`: Rollen gelten für den ganzen Server, und `installer-sql` setzt das Passwort jedes Mal neu. Auch die Rollen der Module (`<schema>_modul`) gelten serverweit; dasselbe Schema lässt sich deshalb nur in einer der Instanzen installieren.
+
+Ist schon ein `COMPOSE_PROFILES` gesetzt, hängen Sie `installer` mit Komma an. **In Coolify** gibt es weder `.env` noch `COMPOSE_PROFILES`: Dort entkommentieren Sie den Block `cockpit-installer`, ersetzen `<DIGEST>` und legen `COCKPIT_INSTALLER_URL` und `COCKPIT_LESER_URL` als Umgebungsvariablen des Service an. Noch nicht ausrollen.
+
+### 2. Das SQL für die Rollen erzeugen
+
+```bash
+docker compose run --rm --no-deps -T cockpit-installer node dist/cli/index.js installer-sql > installer.sql
+```
+
+Der Befehl führt nichts aus. Die Rollennamen nimmt er aus den beiden Adressen.
+
+**In Coolify** nehmen Sie auf dem Server (per SSH) den laufenden Container des Cockpits; seinen Namen zeigt `docker ps`:
+
+```bash
+docker exec <cockpit-container> node dist/cli/index.js installer-sql > installer.sql
+```
+
+Er kennt die neuen Adressen noch nicht. Bei eigenen Rollennamen geben Sie sie mit, ohne Passwort: `docker exec -e COCKPIT_INSTALLER_URL=postgres://<rolle>@x/x -e COCKPIT_LESER_URL=postgres://<rolle>@x/x <cockpit-container> …`.
+
+Die Ausgabe (gekürzt):
+
+```sql
+-- Rollen für den Installer des Cockpits. Als Superuser in der Datenbank des Cockpits ausführen (PostgreSQL 16 oder neuer).
+--   \set ON_ERROR_STOP on
+--   \prompt 'Passwort für cockpit_installer: ' installer_passwort
+--   \prompt 'Passwort für cockpit_leser: ' leser_passwort
+--   \i installer.sql
+BEGIN;
+...
+DO $installer$ ... CREATE ROLE, GRANT CREATE und CONNECT auf der Datenbank ... $installer$;
+
+ALTER ROLE "cockpit_installer" WITH LOGIN CREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS PASSWORD :'installer_passwort';
+ALTER ROLE "cockpit_leser" WITH LOGIN NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS PASSWORD :'leser_passwort';
+
+COMMIT;
+```
+
+### 3. Als Superuser ausführen
+
+```bash
+docker compose cp installer.sql <postgres-dienst>:/tmp/installer.sql
+docker compose exec <postgres-dienst> psql -U postgres -d <datenbank>
+```
+
+**In Coolify**, auf dem Server:
+
+```bash
+docker cp installer.sql <postgres-container>:/tmp/installer.sql
+docker exec -it <postgres-container> psql -U postgres -d <datenbank>
+```
+
+In `psql`, die Passwörter aus Schritt 1 eingeben, wenn danach gefragt wird:
+
+```
+\set ON_ERROR_STOP on
+\prompt 'Passwort für cockpit_installer: ' installer_passwort
+\prompt 'Passwort für cockpit_leser: ' leser_passwort
+\i /tmp/installer.sql
+\q
+```
+
+### 4. Starten
+
+```bash
+docker compose up -d
+```
+
+`up` startet `cockpit` neu (er bekommt `COCKPIT_LESER_URL`) und dann `cockpit-installer`.
+
+**In Coolify** rollen Sie den Service neu aus („Redeploy“). Erst damit gelten die geänderte Compose-Datei
+und die neuen Variablen; `cockpit-migrieren` läuft von selbst mit.
+
+### 5. Prüfen
+
+```bash
+docker compose logs cockpit-installer
+```
+
+In Coolify zeigt es der Reiter „Logs“ des Dienstes oder auf dem Server `docker logs <installer-container>`.
+
+Eine Zeile mit `"msg":"Installer arbeitet"` heißt: Rechte geprüft, Sperre erhalten. Er meldet sich danach laufend in der Datenbank (`SELECT * FROM cockpit.installer;`, `gemeldet_am` ist jünger als eine Minute). Steht stattdessen `INSTALLER STARTET NICHT` da, nennt die Zeile darunter den Grund:
+
+| Meldung | Abhilfe |
+| --- | --- |
+| `… ist nicht gesetzt` | die Variable in der `.env` ergänzen |
+| Migration ausstehend (Exit 3) | `migrieren` ausführen |
+| der Rolle fehlt `CREATEROLE` oder `CREATE` | Schritt 2 und 3 wiederholen |
+| Rolle ist Superuser | in `COCKPIT_INSTALLER_URL` die Rolle aus Schritt 2 eintragen, nie den Superuser |
+
+**Ein installiertes Modul zeigt „Dieses Modul ist gerade nicht verfügbar.“**, obwohl die Installation gelang: Dann fehlt meist `COCKPIT_LESER_URL` beim Dienst `cockpit` (der Installer allein genügt nicht). Den Grund nennt das Log des Cockpits bei jedem Öffnen der Seite (`docker compose logs cockpit`):
+
+| `grund` im Log | Abhilfe |
+| --- | --- |
+| `keine Leserolle eingerichtet (COCKPIT_LESER_URL)` | die Zeile unter `cockpit` → `environment` und der Wert in der `.env`, dann `docker compose up -d cockpit`, in Coolify neu ausrollen |
+| `password authentication failed for user "cockpit_leser"` | Passwort in der Adresse und in der Datenbank gleichziehen: Schritt 2 und 3 wiederholen |
+
+Eine Installation wartet bei „Rückfrage“, bis ein Agent sie freigibt, der `?art=modul-installieren` abholt: Gibt es auf der Instanz keinen solchen Agenten, stellen Sie den Freigabemodus für Module unter Verwaltung → Updates auf „Direkt installieren“.
+
+Läuft schon ein zweiter Installer auf derselben Datenbank, wartet dieser still und meldet sich nicht; es arbeitet immer nur einer. Ist GitHub nicht erreichbar, endet eine Prüfung als abgelehnt mit „später erneut versuchen“; eine schon bestätigte Installation versucht er bis zu 30 Minuten lang weiter und gibt sie dann als „abgebrochen, bitte neu beantragen“ zurück.
+
+### Update und Rückweg
+
+Der Installer läuft immer mit demselben Image wie das Cockpit: bei jedem Update und jedem Rückweg beide auf denselben Digest, und der Installer wird vorher angehalten (`docker compose stop cockpit-installer`, in Coolify `docker stop <installer-container>`), weil ein laufender Schritt nicht unterbrochen wird ([Update](../../installation.md#8-update-solange-es-cockpit-update-noch-nicht-gibt)). Er prüft das selbst: Ist die Datenbank neuer als sein Image oder meldet das Cockpit eine andere Version, nimmt er keine Arbeit an, meldet sich nicht mehr und schreibt `"msg":"Installer angehalten: …"` mit dem Grund ins Log. Sobald beide wieder passen, arbeitet er weiter.
+
+Wartet er auf einen anderen Installer, steht einmal `Installer wartet: ein anderer arbeitet` mit dessen Datenbankrolle im Log. Gesperrt wird die leere Tabelle `cockpit.installer_sperre` mit dem Zugang des Cockpits (`DATABASE_URL`); die Rollen der Module haben kein Recht an ihr. Die [Sicherung](sicherung.md) mit `pg_dump` läuft trotzdem, ein `VACUUM` oder `ANALYZE` über die ganze Datenbank wartet dagegen an dieser Tabelle, solange der Installer läuft: Lassen Sie sie mit `--skip-locked` aus oder halten Sie den Installer dafür an.
+
+Eine Prüfung, die länger als 30 Minuten offen war (etwa weil der Installer nicht lief), schließt er als abgelehnt: „bitte erneut prüfen“.
+
+### Wieder entfernen
+
+1. Die Zeile `COMPOSE_PROFILES` (oder `installer` darin) und `COCKPIT_INSTALLER_URL` aus der `.env` nehmen, in Coolify den Block wieder auskommentieren.
+2. `docker compose --profile installer rm -s -f cockpit-installer`
+   In Coolify stattdessen neu ausrollen; bleibt der Container stehen, `docker rm -f <installer-container>`.
+3. Die Rolle stilllegen, als Superuser: `ALTER ROLE cockpit_installer NOLOGIN PASSWORD NULL;`
+
+**`COCKPIT_LESER_URL` und `cockpit_leser` bleiben, solange installierte Module da sind**: Ohne sie sind diese Module nicht lesbar. Schemata und Daten der Module bleiben in jedem Fall stehen. Erneut einrichten geht mit Schritt 1 bis 4.

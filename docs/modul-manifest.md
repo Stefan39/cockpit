@@ -1,6 +1,6 @@
 # Das Modul-Manifest
 
-Stand: 15.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
+Stand: 24.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
 Manifest (üblicherweise `cockpit-modul.yaml` im Wurzelverzeichnis des Pakets). Das Manifest bündelt, was ein Modul dem
 Cockpit gibt: Navigationsgruppe, Menüeinträge, Widgets für die Übersicht, Einstellungen, eigene Rechte, Agenten-Vorlagen,
 Ereignisse, Fachmigrationen und optional den bisherigen `cockpit:`-Block als `ansicht` ([Modul-Vertrag](modul-vertrag.md)).
@@ -32,7 +32,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `version` | ja | genaue SemVer-Version, z. B. `1.0.0` | Version des Pakets |
 | `lizenz` | ja | 1 bis 60 Zeichen | Lizenz, z. B. `Apache-2.0` |
 | `herausgeber` | ja | 1 bis 80 Zeichen | Wer das Modul herausgibt |
-| `quelle` | nein | Adresse mit `https:` oder `git+https:` | Wo es das Modul gibt (für die spätere Update-Prüfung) |
+| `quelle` | nein | Adresse mit `https:` oder `git+https:` | Wo es das Modul gibt. Für den Installer Pflicht (siehe „Paketaufbau“) |
 | `kern` | ja | gültiger SemVer-Bereich, z. B. `>=1.9.0` | Welche Kernversionen das Modul braucht |
 | `art` | nein | `fach` (Standard) oder `betrieb` | Wie beim Block: Fachmodule sieht der Betreuer nur nach Freigabe, technische (`betrieb`) immer |
 | `gruppe` | ja | Objekt, siehe unten | Vorgeschlagene Navigationsgruppe |
@@ -136,6 +136,7 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `name` | ja | 1 bis 40 Zeichen | Anzeigename |
 | `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
 | `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON |
+| `datenbank` | nein | Wahrheitswert; `true` bei höchstens einem Agenten je Modul (ab Cockpit 2.8) | Der Agent bekommt die Datenbankrolle `<schema>_agent`. Ein Manifest mit dem Feld lehnen ältere Kerne ab: `kern: ">=2.8.0"` angeben |
 
 ### `ereignisse[]`
 
@@ -159,6 +160,121 @@ ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Age
 | --- | --- | --- | --- |
 | `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung der Fähigkeit, etwa `anlegen` |
 | `name` | ja | 1 bis 60 Zeichen | Anzeigename |
+
+## Paketaufbau (Installer)
+
+Ab Cockpit 2.8 kann der Installer ein deklaratives Modul aus einem **öffentlichen Repo auf github.com** holen. Angegeben
+wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besitzer>/<repo>.git`) und eine Version; ohne
+Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
+`Stefan39`, alle anderen als fremd.
+
+```text
+cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
+sql/<schema>/0001_name.sql         Migrationen (oder im Ordner aus `migrationen`)
+sql/<schema>/0002_name.sql
+sql/views/v_modul_name.sql         je View eine Datei, Dateiname = View-Name
+sql/rechte.sql                     optional
+```
+
+Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
+
+- `version` im Manifest gleicht dem Tag, `kern` passt zum laufenden Cockpit, `quelle` ist da und nennt dasselbe Repo.
+- `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema. `fach.schema` hat höchstens 41 Zeichen
+  (`^[a-z][a-z0-9_]{0,40}$`), ist weder `cockpit`, `public`, `information_schema` noch `pg_*` und gehört keinem anderen
+  Modul.
+- Die Migrationen heißen `NNNN_name.sql` (vier Ziffern, Kleinbuchstaben, Ziffern, `_`), liegen direkt in ihrem Ordner und
+  sind ab `0001` ohne Lücke und Dopplung nummeriert. Der Ordner ist nicht das Wurzelverzeichnis und enthält sonst nichts, auch
+  kein README, keine Unterordner und keine Datei auf `.SQL` (heißt er `sql`, dürfen darin `rechte.sql` und `views/` liegen). `fach.mindestens` ist nicht höher als die letzte Nummer.
+- Direkt in `sql/` liegt nur `rechte.sql`, genau so geschrieben, dazu die Migrationen, falls ihr Ordner `sql` heißt. Jede andere
+  Datei dort lehnt der Installer ab, auch `Rechte.sql` oder ein README.
+- Jede View, die das Manifest nennt (`ansicht.view`, `ansicht.hinweise`, `ansicht.anhaenge`, `ansicht.uebersicht.verlauf`,
+  `widgets[].quelle.view`), hat ihre Datei unter `sql/views/`; dort liegt keine weitere Datei.
+- Manifest und `.sql`-Dateien sind gültiges UTF-8, das Manifest höchstens 256 KB groß.
+- Das Repo enthält nur Dateien und Ordner, keine symbolischen Links. Grenzen: Archiv 5 MB, entpackt 20 MB, 1000 Dateien,
+  30 Sekunden für das Holen.
+
+Alles, was im Repo liegt (auch README, Bilder und Tests), zählt gegen die Grenzen und geht in die Prüfsumme des Inhalts
+ein: SHA-256 über die nach Pfad sortierten Paare aus Pfad und SHA-256 des Inhalts.
+
+### Wie der Installer das SQL ausführt
+
+Das SQL eines Pakets läuft nie mit der Rolle des Cockpits, sondern angemeldet als `<schema>_modul`. Diese Rolle besitzt das
+Schema und darf sonst nichts. Für die Dateien heißt das:
+
+- **Der Name des Schemas** darf keiner Datenbankrolle gehören und nicht auf `_modul` oder `_agent` enden: PostgreSQL sucht
+  Funktionen und Tabellen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle heißt.
+- **Das Schema gibt es schon**, wenn `0001` läuft. `CREATE SCHEMA` darf die Rolle nicht, auch nicht mit `IF NOT EXISTS`.
+- **Rechte an die Rolle `cockpit` sind überflüssig:** Das Cockpit liest nur die Views, über seine Leserolle, und die Rechte
+  dafür vergibt der Installer.
+- **Migrationen** haben je ihre eigene Transaktion (`BEGIN` … `COMMIT`) und buchen sich selbst, genau mit ihrer Nummer:
+  `<schema>._migration` mit den Spalten `version` und `herkunft`, die Herkunft aus `current_setting('fach.herkunft', true)`.
+  `0001` legt die Tabelle an. Bucht sich eine Datei nicht oder eine weitere Nummer dazu, scheitert der Lauf. Was gebucht
+  ist, läuft nicht noch einmal. Migrationen müssen zur bisherigen Version passen: deren Views bestehen noch, wenn sie laufen.
+- **`sql/rechte.sql`** läuft bei jeder Installation und muss wiederholbar sein. Hier stehen die Rechte für `<schema>_agent`
+  (auch `USAGE` auf dem Schema). Eine offene Transaktion am Ende ist ein Fehler.
+- **View-Dateien** legen `<schema>.<view>` an, mit vollem Namen. Alle laufen in einer Transaktion des Installers, die sie nicht
+  beenden dürfen. Zuvor entfernt der Installer alle Views im Schema, die mit `v_modul_` beginnen, auch solche aus einer
+  Migration; eigene Hilfs-Views brauchen deshalb einen anderen Namen und bauen nicht auf `v_modul_*` auf. Angelegt wird in der
+  Reihenfolge der Namen; baut eine View auf einer anderen auf, muss sie also im Alphabet dahinter stehen.
+- **Aufschiebbare Trigger** (`CREATE CONSTRAINT TRIGGER … DEFERRABLE`) sind nicht erlaubt: Sie liefen erst nach der Prüfung.
+  Aufschiebbare Fremdschlüssel und eindeutige Schlüssel sind es.
+- Danach darf die Leserolle genau die genannten Views lesen. Rechte für sie oder für `PUBLIC` an allen anderen Tabellen,
+  Views und Folgen im Schema nimmt der Installer zurück, ebenso `CREATE` am Schema und ein eigenes Recht der Leserolle an
+  Funktionen. Nach dem
+  Abschluss prüft er Views und Rechte noch einmal.
+- Eine Anweisung läuft höchstens 5 Minuten und wartet höchstens 15 Sekunden auf eine Sperre, eine Datei läuft höchstens 10
+  Minuten. Auf einer Verbindung darf die Datenbank höchstens 8 MB zurückschicken; große `SELECT`-Ausgaben gehören in keine Datei.
+
+### Entscheidungen und Aufträge im eigenen Schema
+
+Die SQL-Dateien und Views eines Pakets können **nichts im Schema `cockpit` lesen**, auch nicht `cockpit.entscheidung` und
+`cockpit.auftrag`: Eine solche View scheitert schon beim Installieren. Was Menschen im Cockpit entscheiden und beauftragen, holt der
+Agent des Moduls über die [Agenten-API](agenten-api.md#entscheidungen-get-internvorgaengeentscheidungen-copi-91) und schreibt es als
+`<schema>_agent` in das eigene Schema. Die View liest dann nur dort. Beispiel für ein Modul `lager` (Ausschnitte):
+
+```sql
+-- sql/lager/0002_rueckmeldung.sql
+ALTER TABLE lager.vorschlag ADD COLUMN entscheidung text, ADD COLUMN entschieden_am timestamptz,
+  ADD COLUMN ticket text, ADD COLUMN ticket_url text;
+
+-- sql/rechte.sql
+GRANT USAGE ON SCHEMA lager TO lager_agent;
+GRANT SELECT, UPDATE (entscheidung, entschieden_am, ticket, ticket_url) ON lager.vorschlag TO lager_agent;
+
+-- sql/views/v_modul_lager.sql
+CREATE VIEW lager.v_modul_lager AS
+SELECT v.id, v.titel, CASE WHEN v.entscheidung IS NULL THEN 'gelb' ELSE 'gruen' END AS status, v.aktualisiert_am, v.ticket, v.ticket_url
+  FROM lager.vorschlag v;
+```
+
+Der Agent fragt regelmäßig ab und übernimmt:
+
+| Abfrage | Schreiben |
+| --- | --- |
+| `GET /intern/vorgaenge/entscheidungen?modul=lager` | je Eintrag `UPDATE lager.vorschlag SET entscheidung = <wert>, entschieden_am = <am> WHERE id = <id>`; zurückgenommene siehe unten |
+| `GET /intern/vorgaenge/auftraege?von=lager` | je Eintrag `UPDATE lager.vorschlag SET ticket = <schluessel>, ticket_url = <url> WHERE id = <vorgang_id>` |
+
+**Zurückgenommene Entscheidungen** nennt die API nicht, sie fehlen nur in der Liste. Die Liste endet aber bei den 500 jüngsten
+geltenden Entscheidungen. Setzen Sie eine übernommene, die fehlt, deshalb nur so zurück (`entscheidung = NULL`, `entschieden_am = NULL`):
+
+- **Weniger als 500 Einträge:** Die Liste ist vollständig. Jede übernommene, die fehlt, ist zurückgenommen.
+- **Genau 500 Einträge:** Nur, wenn das gespeicherte `entschieden_am` mehr als eine Minute jünger ist als `am` des letzten Eintrags.
+  Alle älteren bleiben, wie sie sind: Sie können fehlen, weil die Liste voll ist.
+- Nur nach einer Antwort mit `200`. Ein Fehler ist keine leere Liste.
+
+Eine Grenze bleibt: Ab 500 geltenden Entscheidungen erfährt der Agent von der Rücknahme einer **älteren** nichts, denn einzelne
+Vorgänge lassen sich nicht abfragen. Dasselbe gilt, wenn durch das Zurücknehmen eine ältere Entscheidung wieder gilt, die nicht mehr
+in der Liste steht: Der Agent sieht dann nur, dass die jüngere fehlt. Das Cockpit selbst zeigt auf der Detailseite immer den
+richtigen Stand; die Zeile im Schema des Moduls gleichen Sie in diesem Fall von Hand an.
+
+Bis der Agent das getan hat, zeigt die Detailseite Entscheidung und Auftrag trotzdem schon, denn die liest das Cockpit selbst. Mit
+`entscheidung.aufgabe` verschwindet eine entschiedene Zeile sofort aus „Freigaben“, solange `aktualisiert_am` nicht jünger ist als die
+Entscheidung. Setzen Sie `aktualisiert_am` deshalb beim Übernehmen nicht neu, sondern nur, wenn wieder ein Mensch gebraucht wird.
+
+Ein Paket ersetzt ein vorhandenes Modul derselben Kennung nur, wenn dessen Manifest dieselbe `quelle` nennt und das Schema
+gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt. Ist das vorhandene
+Modul von Hand eingespielt, zählt die Version in dessen Manifest, und dieselbe Version darf es übernehmen. Dieselbe Version mit
+demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, aber keine Migration.
 
 ## Der Kern als Manifest
 

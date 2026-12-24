@@ -44,6 +44,7 @@ import { ANSICHT_LISTE_DETAIL } from '../../module/block.js';
 import { adresseMitFilter, listenFilterAus } from '../../module/listen-filter.js';
 import type { ListenFilter } from '../../module/liste-detail.js';
 import type { AktivesModul } from '../../module/modul-speicher.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { DOWNLOAD_CSP } from '../sicherheit.js';
@@ -52,6 +53,7 @@ import { nichtGefunden } from './neutral.js';
 
 export interface ModulAnhangAbhaengigkeiten {
   readonly pool?: pg.Pool;
+  readonly views?: ViewZugang;
   readonly zugangLesen?: ZugangLesen;
   readonly jetzt: () => Date;
 }
@@ -81,6 +83,7 @@ interface AnhangZiel {
   readonly zugang: Zugang | undefined;
   readonly modul: AktivesModul;
   readonly db: pg.Pool;
+  readonly views: ViewZugang;
   readonly konto: string;
   readonly id: string;
   readonly anhangId: string;
@@ -104,10 +107,10 @@ function gueltigeId(wert: string): boolean {
 }
 
 export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten: ModulAnhangAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses (wie bei Sperre und Freigabe): nach einem Neustart gilt keine alte Bestätigung.
   const schluessel = randomBytes(32);
-  const modulZiel = modulZielFinder(app, pool, zugangLesen);
+  const modulZiel = modulZielFinder(app, pool, views, zugangLesen);
   let laufend = 0;
 
   /** Schritt 1 (siehe Kopf): Modul, Konto, Block mit Anhängen, gültige Längen. `undefined`: die 404 ist gesendet. */
@@ -116,7 +119,7 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
     if (ziel === undefined) {
       return undefined;
     }
-    const { zugang, modul, pool: db } = ziel;
+    const { zugang, modul, pool: db, views } = ziel;
     const { id, anhang: anhangId } = request.params;
     const konto = zugang?.benutzerId;
     if (konto === undefined || modul.block.ansicht !== ANSICHT_LISTE_DETAIL || modul.block.anhaenge === undefined || !gueltigeId(id) || !gueltigeId(anhangId)) {
@@ -126,12 +129,12 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
     }
     const filter = listenFilterAus(request.query, modul.block);
     const detail = adresseMitFilter(detailPfad(modul.kennung, id), filter);
-    return { zugang, modul, db, konto, id, anhangId, filter, detail, warnseite: adresseMitFilter(anhangPfad(modul.kennung, id, anhangId), filter) };
+    return { zugang, modul, db, views, konto, id, anhangId, filter, detail, warnseite: adresseMitFilter(anhangPfad(modul.kennung, id, anhangId), filter) };
   }
 
   /** Der Anhang aus der View; nicht verfügbar: `503`, nicht da: neutrale 404. `undefined`: die Antwort ist gesendet. */
   async function anhangHolen(request: FastifyRequest, reply: FastifyReply, ziel: AnhangZiel): Promise<AnhangMitHash | undefined> {
-    const gelesen = await anhangLesen(ziel.db, ziel.modul.kennung, ziel.modul.block, ziel.id, ziel.anhangId, request.log);
+    const gelesen = await anhangLesen(ziel.views, ziel.modul, ziel.id, ziel.anhangId, request.log);
     if (!gelesen.ok) {
       await modulHinweisSenden(app, reply, ziel.zugang, 503, FEHLER.nichtVerfuegbar, ziel.detail);
       return undefined;
@@ -208,7 +211,7 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
     }
     laufend += 1;
     try {
-      const inhalt = await anhangInhaltLesen(ziel.db, ziel.modul.kennung, ziel.modul.block, ziel.id, ziel.anhangId, anhang.sha256, request.log);
+      const inhalt = await anhangInhaltLesen(ziel.views, ziel.modul, ziel.id, ziel.anhangId, anhang.sha256, request.log);
       if (!inhalt.ok || inhalt.wert === undefined) {
         return await nichtGefunden(app, reply);
       }
@@ -263,7 +266,7 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
       }
       laufend += 1;
       try {
-        const inhalt = await anhangInhaltLesen(ziel.db, ziel.modul.kennung, ziel.modul.block, ziel.id, ziel.anhangId, sha256, request.log);
+        const inhalt = await anhangInhaltLesen(ziel.views, ziel.modul, ziel.id, ziel.anhangId, sha256, request.log);
         if (!inhalt.ok) {
           return await modulHinweisSenden(app, reply, ziel.zugang, 503, FEHLER.nichtVerfuegbar, ziel.warnseite);
         }

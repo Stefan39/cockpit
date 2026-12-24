@@ -11,18 +11,16 @@
  * Transaktion mit 10 s Zeitgrenze, nur bis `ANHANG_HOECHSTENS_BYTES` und nur, wenn der SHA-256 noch der ist, den die
  * Warnseite bestätigt hat.
  *
- * Bezeichner kommen nur aus dem geprüften Block, immer über `escapeIdentifier`; Werte nur als Parameter (wie
+ * Bezeichner kommen nur aus dem geprüften Block, immer über den `ViewZugang`; Werte nur als Parameter (wie
  * `liste-detail.ts`). Vor jedem Lesen prüft der Katalog beide Views erneut.
  */
-import pg from 'pg';
+import type pg from 'pg';
 import { protokollSchreiben } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { ANHANG_HOECHSTENS_BYTES, ANHANG_KOPF_BYTES, anhangEinstufen, dateinameBereinigen, type AnhangEinstufung } from './anhang-pruefung.js';
-import type { ModulBlock } from './block.js';
-import { modulLesen, type Meldung, type ModulLeseErgebnis } from './liste-detail.js';
-import { anhaengeViewPruefen, modulViewPruefen, type KatalogErgebnis } from './registry.js';
-
-const { escapeIdentifier } = pg;
+import { modulLesen, type Meldung, type ModulLeseErgebnis, type ViewPruefung } from './liste-detail.js';
+import { anhaengeViewPruefen, modulViewPruefen } from './registry.js';
+import type { LesbaresModul, ViewLeser, ViewZugang } from './view-zugang.js';
 
 /** Höchstens so viele Anhänge zeigt eine Detailseite; eine Mail mit mehr ist ohnehin ein Fall fürs Postfach. */
 export const ANHAENGE_HOECHSTENS = 50;
@@ -61,18 +59,16 @@ function anhangAus(zeile: AnhangZeile): Anhang {
 }
 
 /** Beide Views, die ein Anhang braucht: die Modul-View (wer was sieht) und die Anhang-View. */
-function beidePruefen(pool: pg.Pool, block: ModulBlock): () => Promise<KatalogErgebnis> {
-  return async () => {
-    const modul = await modulViewPruefen(pool, block);
-    return modul.ok ? anhaengeViewPruefen(pool, block) : modul;
-  };
-}
+const beidePruefen: ViewPruefung = async (db, block, schema) => {
+  const modul = await modulViewPruefen(db, block, schema);
+  return modul.ok ? anhaengeViewPruefen(db, block, schema) : modul;
+};
 
 /** `FROM … WHERE` für die Anhänge einer Zeile, die in der Modul-View steht; `$1` ist die `id` der Zeile. */
-function anhaengeDerZeile(block: ModulBlock, anhaenge: string): string {
-  return `FROM cockpit.${escapeIdentifier(anhaenge)} a
+function anhaengeDerZeile(leser: ViewLeser, modul: LesbaresModul, anhaenge: string): string {
+  return `FROM ${leser.relation(anhaenge)} a
          WHERE a.vorgang_id = $1
-           AND EXISTS (SELECT 1 FROM cockpit.${escapeIdentifier(block.view)} v WHERE v.id = $1)`;
+           AND EXISTS (SELECT 1 FROM ${leser.relation(modul.block.view)} v WHERE v.id = $1)`;
 }
 
 const METADATEN = `a.id, a.dateiname, a.groesse, substring(a.inhalt FROM 1 FOR ${String(ANHANG_KOPF_BYTES)}) AS kopf, octet_length(a.inhalt) AS laenge`;
@@ -81,15 +77,15 @@ const METADATEN = `a.id, a.dateiname, a.groesse, substring(a.inhalt FROM 1 FOR $
  * Die Anhänge einer Zeile, ohne Inhalt; ohne Feld `anhaenge` im Block: keine. Sortiert nach `position`, wenn die View sie
  * trägt, dann nach Name.
  */
-export function anhaengeLesen(pool: pg.Pool, kennung: string, block: ModulBlock, vorgangId: string, log?: Meldung): Promise<ModulLeseErgebnis<readonly Anhang[]>> {
-  const anhaenge = block.anhaenge;
+export function anhaengeLesen(views: ViewZugang, modul: LesbaresModul, vorgangId: string, log?: Meldung): Promise<ModulLeseErgebnis<readonly Anhang[]>> {
+  const anhaenge = modul.block.anhaenge;
   if (anhaenge === undefined) {
     return Promise.resolve({ ok: true, wert: [] });
   }
-  return modulLesen(pool, kennung, beidePruefen(pool, block), log, 'Anhänge konnten nicht gelesen werden', async (client, optionale) => {
+  return modulLesen(views, modul, beidePruefen, log, 'Anhänge konnten nicht gelesen werden', async (leser, optionale) => {
     const reihenfolge = optionale.includes('position') ? 'a.position NULLS LAST, a.dateiname, a.id' : 'a.dateiname, a.id';
-    const ergebnis = await client.query<AnhangZeile>(
-      `SELECT ${METADATEN} ${anhaengeDerZeile(block, anhaenge)} ORDER BY ${reihenfolge} LIMIT ${String(ANHAENGE_HOECHSTENS)}`,
+    const ergebnis = await leser.query<AnhangZeile>(
+      `SELECT ${METADATEN} ${anhaengeDerZeile(leser, modul, anhaenge)} ORDER BY ${reihenfolge} LIMIT ${String(ANHAENGE_HOECHSTENS)}`,
       [vorgangId],
     );
     return ergebnis.rows.map(anhangAus);
@@ -105,18 +101,18 @@ export interface AnhangMitHash extends Anhang {
 }
 
 /** Ein einzelner Anhang einer Zeile, für die Warnseite; `undefined` im Wert, wenn es ihn (für diese Zeile) nicht gibt. */
-export function anhangLesen(pool: pg.Pool, kennung: string, block: ModulBlock, vorgangId: string, anhangId: string, log?: Meldung): Promise<ModulLeseErgebnis<AnhangMitHash | undefined>> {
-  const anhaenge = block.anhaenge;
+export function anhangLesen(views: ViewZugang, modul: LesbaresModul, vorgangId: string, anhangId: string, log?: Meldung): Promise<ModulLeseErgebnis<AnhangMitHash | undefined>> {
+  const anhaenge = modul.block.anhaenge;
   if (anhaenge === undefined) {
     return Promise.resolve({ ok: true, wert: undefined });
   }
-  return modulLesen(pool, kennung, beidePruefen(pool, block), log, 'Anhang konnte nicht gelesen werden', async (client, optionale) => {
-    const ergebnis = await client.query<AnhangZeile & { sha256: string | null; typ: string | null; vorgang_titel: string | null }>(
+  return modulLesen(views, modul, beidePruefen, log, 'Anhang konnte nicht gelesen werden', async (leser, optionale) => {
+    const ergebnis = await leser.query<AnhangZeile & { sha256: string | null; typ: string | null; vorgang_titel: string | null }>(
       `SELECT ${METADATEN},
               CASE WHEN octet_length(a.inhalt) <= ${String(ANHANG_HOECHSTENS_BYTES)} THEN encode(sha256(a.inhalt), 'hex') END AS sha256,
               ${optionale.includes('typ') ? 'a.typ' : 'NULL::text'} AS typ,
-              (SELECT v.titel FROM cockpit.${escapeIdentifier(block.view)} v WHERE v.id = $1 LIMIT 1) AS vorgang_titel
-         ${anhaengeDerZeile(block, anhaenge)} AND a.id = $2 LIMIT 1`,
+              (SELECT v.titel FROM ${leser.relation(modul.block.view)} v WHERE v.id = $1 LIMIT 1) AS vorgang_titel
+         ${anhaengeDerZeile(leser, modul, anhaenge)} AND a.id = $2 LIMIT 1`,
       [vorgangId, anhangId],
     );
     const zeile = ergebnis.rows[0];
@@ -131,27 +127,26 @@ export function anhangLesen(pool: pg.Pool, kennung: string, block: ModulBlock, v
  * er sich seit der Warnseite geändert), mit 10 s Zeitgrenze. `undefined` im Wert: nicht (mehr) so da.
  */
 export function anhangInhaltLesen(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   vorgangId: string,
   anhangId: string,
   sha256: string,
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<Buffer | undefined>> {
-  const anhaenge = block.anhaenge;
+  const anhaenge = modul.block.anhaenge;
   if (anhaenge === undefined) {
     return Promise.resolve({ ok: true, wert: undefined });
   }
   return modulLesen(
-    pool,
-    kennung,
-    beidePruefen(pool, block),
+    views,
+    modul,
+    beidePruefen,
     log,
     'Anhang konnte nicht ausgeliefert werden',
-    async (client) => {
-      const ergebnis = await client.query<{ inhalt: Buffer }>(
-        `SELECT a.inhalt ${anhaengeDerZeile(block, anhaenge)} AND a.id = $2
+    async (leser) => {
+      const ergebnis = await leser.query<{ inhalt: Buffer }>(
+        `SELECT a.inhalt ${anhaengeDerZeile(leser, modul, anhaenge)} AND a.id = $2
             AND octet_length(a.inhalt) <= ${String(ANHANG_HOECHSTENS_BYTES)}
             AND encode(sha256(a.inhalt), 'hex') = $3
           LIMIT 1`,

@@ -16,6 +16,7 @@ import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { alleNachrichtenGelesen } from '../../chat/nachricht-speicher.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { posteingangMitGelesenenLesen, sichtbarePostfaecher } from '../../posteingang/lesen.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { modulQuelle, QUELLE_MELDUNGEN } from '../../posteingang/posteingang.js';
@@ -24,6 +25,7 @@ import { nichtGefunden } from './neutral.js';
 
 export interface PosteingangAbhaengigkeiten {
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
 }
@@ -42,7 +44,7 @@ export function zurueckZu(referer: string | undefined, host: string | undefined)
 }
 
 export function registrierePosteingangRouten(app: FastifyInstance, abhaengigkeiten: PosteingangAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt } = abhaengigkeiten;
 
   app.get('/posteingang', async (request, reply) => {
     const zugang = await zugangLesen(request);
@@ -51,7 +53,7 @@ export function registrierePosteingangRouten(app: FastifyInstance, abhaengigkeit
     }
     // Mit `gelesene=1` (die Glocke beim Öffnen) kommen die gelesenen Einträge dazu, sonst nicht (Punkt 30).
     const mitGelesenen = (request.query as { gelesene?: unknown }).gelesene === '1';
-    const posteingang = mitGelesenen ? ((await posteingangMitGelesenenLesen(pool, zugang, jetzt(), request.log, () => registryJeAnfrage(request, pool))) ?? zugang.posteingang) : zugang.posteingang;
+    const posteingang = mitGelesenen ? ((await posteingangMitGelesenenLesen(pool, views, zugang, jetzt(), request.log, () => registryJeAnfrage(request, pool))) ?? zugang.posteingang) : zugang.posteingang;
     const html = await app.render('partials/posteingang.eta', { posteingang });
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });

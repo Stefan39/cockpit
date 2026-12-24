@@ -6,6 +6,7 @@
   COPI-140: meldet die Wache ein Ziel (`m.update`), steht es mit „Update installieren" oben im Antragsteil — der Knopf
   schickt nur `quelle=wache`, das Ziel liest der Server. Die Eingabe eines Commits ist der eingeklappte Notweg
   (`<details class="notweg">`); nach einer falschen Eingabe ist er offen. `nur-konsole`: Herkunft nicht unter module/, kein Antrag.
+  `installiert`: als Paket installiert (COPI-261); verlinkt nur mit `antrag.modulSeite` (Recht `module_installieren`).
 */%>
 <% const m = it.modul %>
 <% const hier = it.antrag.modul === m.kennung %>
@@ -24,7 +25,7 @@
     <% if (m.sollCommit) { %>
     <div><dt>Ziel</dt><dd class="digest-wert"><code class="digest"><%= m.sollCommit %></code></dd></div>
     <% } %>
-    <% if (m.antrag.art !== 'ohne-herkunft') { %>
+    <% if (m.antrag.art !== 'ohne-herkunft' && m.antrag.art !== 'installiert') { %>
     <div><dt>Verfügbar</dt><dd><%= m.verfuegbar ?? 'noch nicht gemeldet' %></dd></div>
     <div><dt>Versions-Wache</dt><dd<% if (m.wache.ueberfaellig) { %> class="wert-warn"<% } %>><%= m.wache.text %></dd></div>
     <% } %>
@@ -75,6 +76,8 @@
     </div></details>
     <% } else if (m.antrag.art === 'nur-konsole') { %>
     <p class="bereich-satz">Herkunft nicht unter module/: Update nur per Server-Konsole (<code>einspielen <%= m.kennung %> &lt;commit&gt;</code>). Danach lässt sich das Modul hier aktualisieren.</p>
+    <% } else if (m.antrag.art === 'installiert') { %>
+    <p class="bereich-satz">Dieses Modul ist als Paket installiert. Updates prüfen und beantragen Sie unter <% if (it.antrag.modulSeite) { %><a href="/verwaltung/system/module">Verwaltung → Module</a><% } else { %>Verwaltung → Module<% } %>.</p>
     <% } else if (m.antrag.art === 'ohne-herkunft') { %>
     <p class="bereich-satz">Ein Update lässt sich erst beantragen, wenn das Modul mit Herkunft aus agent-blueprints eingespielt ist.</p>
     <% } else if (m.antrag.art === 'zurueckziehen') { %>

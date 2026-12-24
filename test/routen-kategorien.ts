@@ -168,6 +168,13 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /einstellungen/app-symbol/zuruecksetzen': 'geschuetzt',
   'POST /einstellungen/betreuer-zugriff': 'geschuetzt',
   'POST /einstellungen/freigabe': 'geschuetzt',
+  // Module hinzufügen (COPI-261): Recht `module_installieren` auf jeder Route.
+  'GET /verwaltung/system/module': 'geschuetzt',
+  'GET /verwaltung/system/module/hinzufuegen': 'geschuetzt',
+  'POST /verwaltung/system/module/hinzufuegen': 'geschuetzt',
+  'GET /verwaltung/system/module/pruefung/:id': 'geschuetzt',
+  'POST /verwaltung/system/module/pruefung/:id/installieren': 'geschuetzt',
+  'POST /verwaltung/system/module/pruefung/:id/zurueckziehen': 'geschuetzt',
   // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
   'GET /verwaltung': 'geschuetzt',
   'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',

@@ -11,7 +11,7 @@ import { aktiveModule } from '../../module/modul-speicher.js';
 import { FREIGABE_BEREICH_TEXT, FREIGABE_BEREICHE, FREIGABE_MODI, FREIGABE_TEXT, freigabeModiLesen } from '../../status/freigabe-modus.js';
 import { WARTUNGSFENSTER_STANDARD, WARTUNGSFENSTER_TEXT, type Wartungsfenster } from '../../status/wartungsfenster.js';
 import { betreuerVersionenLesen, kundenVersionenLesen } from '../../status/versionen-speicher.js';
-import { betreuerVersionen, kundenVersionen } from '../../status/versionen.js';
+import { betreuerVersionen, type BetreuerVersionen, kundenVersionen } from '../../status/versionen.js';
 import { zeitText } from '../../chat/ansicht.js';
 import { geraetName } from '../../chat/push.js';
 import { aktiveAbos } from '../../chat/push-speicher.js';
@@ -23,6 +23,9 @@ import { navigationFuerZugang } from '../navigation.js';
 import { darstellungLesen } from '../darstellung-speicher.js';
 import { wegeAbschnitt, WEGE_HINWEISE } from './konto-wege.js';
 import { eigeneStartWahlTitel } from '../../dashboard/dashboard-speicher.js';
+import { INSTALLATION_STATUS_TEXT } from '../../module/installation-ansicht.js';
+import { installationenLesen, istOffen, type Installation } from '../../status/modul-installation-speicher.js';
+import { darfModuleInstallieren } from './verwaltung-module.js';
 
 /** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
@@ -263,6 +266,13 @@ export function darfUpdatesSehen(zugang: Zugang | undefined): boolean {
   return zugang !== undefined && (hatRecht(zugang, 'erscheinungsbild_aendern') || hatRecht(zugang, 'update_beantragen'));
 }
 
+/** Solange die Installation eines Moduls offen ist, bietet seine Karte kein Update an: es gibt je Modul nur einen Antrag. */
+function ohneUpdateWaehrendInstallation(versionen: BetreuerVersionen, installationen: readonly Installation[]): BetreuerVersionen {
+  const offen = new Set(installationen.map((eine) => eine.kennung));
+  const antrag = { art: 'unterwegs', satz: 'Für dieses Modul ist eine Installation offen. Ihr Stand steht unter „Modul-Installationen“.' } as const;
+  return { ...versionen, module: versionen.module.map((modul) => (offen.has(modul.kennung) ? { ...modul, antrag, update: undefined } : modul)) };
+}
+
 /**
  * Verwaltung → System → Updates (COPI-39, COPI-40, COPI-141): der Abschnitt **Versionen** mit der Freigabe von Updates —
  * aufgebaut wie der Bildschirm „Einstellungen" des Prototyps. Die Stammdaten des Prototyps (Benachrichtigungs-E-Mail)
@@ -288,8 +298,10 @@ export async function updatesSenden(
   const { pool, jetzt } = abhaengigkeiten;
   const fenster = abhaengigkeiten.wartungsfenster ?? WARTUNGSFENSTER_STANDARD;
   const betreuer = zugang !== undefined && hatRecht(zugang, 'technik_sehen');
+  // Offene Modul-Installationen (COPI-261) stehen als eigener Abschnitt da, nicht als Update.
+  const installationen = pool && darfModuleInstallieren(zugang) ? (await installationenLesen(pool)).filter(istOffen) : [];
   const versionen = betreuer
-    ? { sicht: 'betreuer', ...betreuerVersionen(pool ? await betreuerVersionenLesen(pool, jetzt(), fenster) : { instanz: undefined, antrag: undefined, wache: undefined }, jetzt()) }
+    ? { sicht: 'betreuer', ...ohneUpdateWaehrendInstallation(betreuerVersionen(pool ? await betreuerVersionenLesen(pool, jetzt(), fenster) : { instanz: undefined, antrag: undefined, wache: undefined }, jetzt()), installationen) }
     : { sicht: 'kunde', ...kundenVersionen(pool ? await kundenVersionenLesen(pool) : { antragStatus: undefined }) };
   const beantragen = zugang !== undefined && hatRecht(zugang, 'update_beantragen');
   const freigabe = await freigabeAbschnitt(pool, betreuer && beantragen, jetzt(), rueckmeldung.freigabeHinweis, fenster);
@@ -302,8 +314,9 @@ export async function updatesSenden(
       nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
       ansicht: ansichtVon(zugang),
       versionen,
+      installationen: installationen.map((eine) => ({ ...eine, stand: INSTALLATION_STATUS_TEXT[eine.status] })),
       // Ohne das Recht gibt es keinen Antrag — und damit auch keine Rückmeldung dazu.
-      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true } : { moeglich: false },
+      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true, modulSeite: darfModuleInstallieren(zugang) } : { moeglich: false },
       freigabe,
     },
     status,

@@ -26,12 +26,53 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
+| `installer-sql [--schema <name> …]` | das SQL für die Datenbankrollen des Installers **ausgeben**; ausgeführt wird nichts (siehe unten) |
+| `agent-zugang <kennung>` | neues Passwort für die Datenbankrolle `<schema>_agent` eines installierten Moduls, einmalig auf stdout; nur im Container des Installers (siehe unten) |
 | `umstellen-2-0 [--ausfuehren]` | bestehende Instanz auf 2.0 umstellen: Gruppen „Module“ und „Weitere Module“, je Grundrolle ein Rollen-Dashboard. Ohne `--ausfuehren` ein Probelauf, der nichts schreibt; Handelnder ist der Hauptbetreuer (ohne ihn Exit 1); ein zweiter Lauf ändert nichts. Ablauf: [Umstieg auf 2.0](umstieg-2-0.md) |
 | `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis, COPI-97). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
 
 `--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen
 `DATABASE_URL`; die Adresse in den Links kommt aus `COCKPIT_DOMAIN` (ohne sie
 `http://localhost:PORT`), beides sind im Container schon die Werte der Anwendung.
+
+**Installer einrichten (`installer-sql`, COPI-261).** Der Installer spielt Module aus Paketen ein. Er braucht PostgreSQL 16
+oder neuer und zwei eigene Datenbankrollen, die nur ein Superuser anlegen kann:
+
+| Rolle | darf |
+| --- | --- |
+| `cockpit_installer` | sich anmelden, Rollen anlegen (`CREATEROLE`) und Schemata anlegen; kein Superuser |
+| `cockpit_leser` | sich anmelden; Leserechte bekommt sie erst vom Installer, nur auf die Views installierter Module |
+
+```bash
+docker compose exec -T cockpit node dist/cli/index.js installer-sql > installer.sql
+```
+
+Der Befehl braucht keine Datenbank. Wie Sie die Datei in `psql` ausführen, steht in ihrem Kopf; nach den beiden Passwörtern
+fragt `psql`, in der Datei stehen sie nicht. Andere Rollennamen nimmt der Befehl aus `COCKPIT_INSTALLER_URL` und
+`COCKPIT_LESER_URL`, wenn sie gesetzt sind. Ein zweiter Lauf ist erlaubt und setzt die Passwörter neu.
+
+**Ein vorhandenes Schema übergeben.** Meldet eine Installation, dass ein Schema oder eine Rolle nicht dem Installer gehört,
+führen Sie die Ausgabe von `installer-sql --schema <name>` aus (mehrfach möglich), aber **nur, wenn das Schema schon zu diesem
+Modul gehört**: Das Paket kann danach alles darin lesen, ändern und löschen. Schema, Tabellen, Folgen, Views, Funktionen,
+Typen und erweiterte Statistiken gehören danach `<schema>_modul`; eine vorhandene Rolle `<schema>_agent` kann der Installer dann verwalten. Vergebene
+Rechte an diesen Objekten bleiben, auch die eines bisherigen Eigentümers. Heißt die Rolle eines Agenten anders, bleibt sie
+unberührt. Das Skript bricht ganz ab, ohne etwas zu ändern, wenn
+
+- es das Schema nicht gibt oder eine Datenbankrolle genauso heißt,
+- eine View oder Regel darin auf Tabellen außerhalb des Schemas zugreift, oder
+- eine Funktion darin `SECURITY DEFINER` ist.
+
+Solche Views und Funktionen laufen mit den Rechten ihres Eigentümers. Als `<schema>_modul` kämen sie an nichts außerhalb des
+Schemas und scheiterten erst beim nächsten Gebrauch. Die Meldung nennt sie: Entfernen Sie sie, beschränken Sie Views auf das
+Schema, oder stellen Sie Funktionen auf `SECURITY INVOKER` um, und führen Sie das Skript dann noch einmal aus.
+
+**Agentenzugang (`agent-zugang`).** Nennt das Manifest eines Moduls einen Agenten mit `datenbank: true`, legt der Installer die
+Rolle `<schema>_agent` an, ohne Passwort und ohne Anmeldung. Dieser Befehl setzt ihr ein Passwort und zeigt es einmal; jeder
+weitere Aufruf ersetzt es. Offene Verbindungen des Agenten bleiben dabei bestehen.
+
+```bash
+docker compose exec cockpit-installer node dist/cli/index.js agent-zugang <kennung>
+```
 
 **Ausgabe und Exit-Codes.** Ergebnis und Token stehen **nur auf stdout**, Fehler
 und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von

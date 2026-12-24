@@ -1,6 +1,6 @@
 # 0004 — Module als Pakete mit Manifest, Installation durch einen offenen Installer
 
-- **Status:** angenommen, 15.12.2026 (COPI-258, Entscheidung Stefan)
+- **Status:** angenommen, 15.12.2026 (COPI-258, Entscheidung Stefan); Nachtrag 24.12.2026 (COPI-261)
 - **Bezug:** „Design Cockpit 2.0 (15.12.2026)", Abschnitte 4 und 6; [ADR 0002](0002-freigabe-direkt.md), [ADR 0003](0003-update-automatisch.md); [Modul-Manifest](../modul-manifest.md)
 - **Ändert:** die Leitplanken „Modulseiten sind deklariert, nicht programmiert", „Cockpit schreibt keine Fachtabellen", „Registry lebt in der Datenbank" und „Updates nur durch den Admin-Agenten mit `cockpit-update`" (siehe unten); die Fachmodul-Freigabe per Server-Kommando
 
@@ -73,3 +73,20 @@ oder Passkey Pflicht.
 - **C: Jedes Modul als eigener Container** — zu schwer für die Größe der Module.
 - **Weg 1 (Fundament zuerst) und Weg 2 (Oberfläche zuerst)** — Weg 1 zeigt lange nichts Sichtbares, Weg 2 baut die
   Herkunft von Widgets und Menüs zweimal.
+
+## Nachtrag 24.12.2026 (COPI-261, Etappe 4a: deklarative Module)
+
+- **Das Manifest holt der Installer, nicht das Cockpit.** Oben steht „Das Cockpit lädt nur das Manifest“. Seit 4a lädt es
+  auch das nicht: Es schreibt Adresse und Version in `cockpit.modul_pruefung`, der Installer holt das Paket, prüft es und
+  trägt das Ergebnis ein. So braucht der öffentlich erreichbare Dienst keine Verbindung nach außen. Bestätigt werden Commit
+  und Prüfsumme dieser Prüfung, nicht ein Name.
+- **Rollen in der Datenbank.** `cockpit_installer` legt Rollen und Schemata an und ist kein Superuser; `<schema>_modul`
+  besitzt das Schema des Moduls und meldet sich nur für einen Lauf an; `cockpit_leser` liest nur die im Manifest genannten
+  Views; ein Agent mit eigener Datenbank bekommt `<schema>_agent`. Das Cockpit führt nie Modul-SQL aus.
+- **Migrationen müssen rückwärtsverträglich sein, ein `down` gibt es nicht** (oben lässt beides zu). Scheitert ein Lauf,
+  bleiben alte Views und altes Manifest aktiv, und ein neuer Lauf setzt an der offenen Migration an.
+- **Freigabe:** Es gilt der Modus aus Verwaltung → Updates für Module; `automatisch` zählt bei Installationen als
+  Rückfrage. In 4a hat der Installer weder Docker-Socket noch Port und baut kein Image.
+- **Ein Installer zur Zeit:** Die Sperre ist `LOCK TABLE cockpit.installer_sperre`, keine Advisory-Sperre, denn die kann
+  jede Datenbankrolle belegen.
+
