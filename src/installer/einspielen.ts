@@ -21,7 +21,7 @@ import { kernVersion } from '../status/instanz.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 import { genannteViews, MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
-import { InstallationsFehler, LESER_ROLLE, ModulRollen, modulRollenSperren } from './rollen.js';
+import { InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung, VORUEBERGEHEND } from './rollen.js';
 
 export { STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 
@@ -80,8 +80,6 @@ export async function installationPruefen(kern: pg.Pool, paket: Paket): Promise<
 /** Verbindungsadressen und Passwortangaben, wie sie in einer Meldung der Datenbank oder des Pakets stehen können. */
 const ZUGANG = /postgres(?:ql)?:\/\/\S+|\bpassword\s*=\s*\S+/gi;
 
-const VORUEBERGEHEND = /^(?:08|53|57P)/;
-
 /** Der Grund für den Antrag. Eine Störung ist keiner und wird weitergeworfen. */
 function grundAus(fehler: unknown): string {
   const ausDatenbank = fehler instanceof pg.DatabaseError && !VORUEBERGEHEND.test(fehler.code ?? '');
@@ -102,13 +100,10 @@ function abbruch(grund: string): never {
   throw new InstallationsFehler(grund);
 }
 
-/** Die Anmeldung als Modulrolle scheiterte an Netz oder Datenbank, nicht an der Rolle: der Antrag bleibt in Arbeit. */
-class VerbindungsStoerung extends Error {}
-
-/** Ohne SQLSTATE war es das Netz; die Klassen 08, 53 und 57P sagen „gerade nicht“. Alles andere weist die Rolle ab. */
+/** Scheitert die Anmeldung als Modulrolle an Netz oder Datenbank, bleibt der Antrag in Arbeit; alles andere weist die Rolle ab. */
 function keineVerbindung(rolle: string, passwort: string, fehler: unknown): never {
   const grund = `Keine Verbindung als „${rolle}“: ${(fehler instanceof Error ? fehler.message : 'unbekannter Fehler').replaceAll(passwort, '…')}`;
-  if (!(fehler instanceof pg.DatabaseError) || VORUEBERGEHEND.test(fehler.code ?? '')) {
+  if (istStoerung(fehler)) {
     throw new VerbindungsStoerung(grund);
   }
   return abbruch(grund);

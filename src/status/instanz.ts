@@ -117,3 +117,12 @@ export function paketVersionLesen(): string {
 export function kernVersion(umgebung: string | undefined = process.env.COCKPIT_VERSION): string {
   return anzeigeVersion(umgebung) ?? paketVersionLesen();
 }
+
+/**
+ * Die Version, die das Cockpit mit diesem `COCKPIT_VERSION` anzeigt, also aus dem, was es meldet (`instanzAngaben`). Anders als
+ * `kernVersion` übernimmt sie nichts aus Werten, die beim Melden durchfallen (Build-Metadaten): damit vergleicht sich der Installer.
+ */
+export function gemeldeteVersion(umgebung: string | undefined = process.env.COCKPIT_VERSION): string {
+  const paket = paketVersionLesen();
+  return anzeigeVersion(instanzAngaben({ nodeEnv: 'development', version: umgebung, commit: undefined, digest: undefined }, paket).version) ?? paket;
+}

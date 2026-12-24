@@ -38,6 +38,17 @@ export class InstallationsFehler extends Error {
   }
 }
 
+/** Netz oder Datenbank, nicht das Paket: geht an den Aufrufer, der Antrag bleibt in Arbeit. */
+export class VerbindungsStoerung extends Error {}
+
+/** SQLSTATE-Klassen, die „gerade nicht“ sagen. */
+export const VORUEBERGEHEND = /^(?:08|53|57P)/;
+
+/** Ohne SQLSTATE war es das Netz. */
+export function istStoerung(fehler: unknown): boolean {
+  return !(fehler instanceof pg.DatabaseError) || VORUEBERGEHEND.test(fehler.code ?? '');
+}
+
 export function modulRolleZu(schema: string): string {
   return `${schema}_modul`;
 }
@@ -107,6 +118,12 @@ async function alsInstaller<T>(pool: pg.Pool, arbeit: (client: pg.PoolClient) =>
   const ergebnis = await inTransaktion(pool, async (client) => {
     await client.query(`SET LOCAL search_path = pg_catalog, pg_temp; SET LOCAL lock_timeout = '2s'`);
     return { wert: await arbeit(client) };
+  }).catch((fehler: unknown) => {
+    // Auch mitten in einer Datei des Pakets: fällt die Verbindung des Installers aus, ist das nicht dessen Fehler.
+    if (fehler instanceof InstallationsFehler || !istStoerung(fehler)) {
+      throw fehler;
+    }
+    throw new VerbindungsStoerung(fehler instanceof Error ? fehler.message : 'unbekannter Fehler', { cause: fehler });
   });
   if (ergebnis === undefined) {
     throw new Error('Transaktion ohne Ergebnis');
@@ -291,6 +308,31 @@ async function wechselErlauben(client: pg.PoolClient, modulRolle: string): Promi
   if (darf.rows[0]?.setzen !== true) {
     await client.query(`GRANT ${escapeIdentifier(modulRolle)} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`);
   }
+}
+
+/**
+ * Beendet die Sitzungen verwalteter Modul- und Agentenrollen, die die Advisory-Sperre `name` halten oder auf sie warten, und nennt deren
+ * Rollen. Sonst sperrte ein Paket den Dienst aus. Nur diese Sitzungen: nebenher kann ein anderer Installer mit Recht arbeiten.
+ */
+export async function sperrSitzungenBeenden(installer: pg.Pool, name: string): Promise<string[]> {
+  return alsInstaller(installer, async (client) => {
+    // Ein Schlüssel aus einer Zahl steht in `pg_locks` geteilt in `classid` (obere 32 Bit) und `objid`.
+    const ergebnis = await client.query<{ rolle: string; pid: number }>(
+      `SELECT DISTINCT r.rolname AS rolle, l.pid FROM pg_locks l
+         JOIN pg_stat_activity a ON a.pid = l.pid JOIN pg_roles r ON r.oid = a.usesysid
+        WHERE l.locktype = 'advisory' AND l.objsubid = 1 AND a.datname = current_database()
+          AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtext($1)::bigint
+          AND r.rolname ~ '_(modul|agent)$' AND pg_has_role(r.oid, 'MEMBER WITH ADMIN OPTION')`,
+      [name],
+    );
+    for (const { rolle, pid } of ergebnis.rows) {
+      await wechselErlauben(client, rolle);
+      await client.query(`SET LOCAL ROLE ${escapeIdentifier(rolle)}`);
+      await client.query('SELECT pg_terminate_backend($1)', [pid]);
+      await client.query('RESET ROLE');
+    }
+    return ergebnis.rows.map((zeile) => zeile.rolle);
+  });
 }
 
 /**

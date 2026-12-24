@@ -4,6 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import { setTimeout as warten } from 'node:timers/promises';
+import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { installerDienst, verbindungenErstellen, type DienstOptionen } from '../src/installer/dienst.js';
@@ -12,10 +13,12 @@ import { installerStand } from '../src/installer/installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
 import type { Paket } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
+import { ModulRollen, verbindenAlsErstellen } from '../src/installer/rollen.js';
 import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
+import { instanzAngaben, paketVersionLesen } from '../src/status/instanz.js';
 import { einrichtungAnlegen, githubNachbauen, grundMigration, KENNUNG, listenView, migration, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -238,12 +241,17 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       const neu = await pruefungNeu();
       let aufrufe = 0;
       const github = githubNachbauen([paketBauen(s)]);
-      const abh = abhaengigkeiten((eingabe, init) => {
-        aufrufe += 1;
-        return github(eingabe, init);
-      });
+      const warnungen: { felder: object; meldung: string }[] = [];
+      const abh: LaufAbhaengigkeiten = {
+        ...abhaengigkeiten((eingabe, init) => {
+          aufrufe += 1;
+          return github(eingabe, init);
+        }),
+        log: { ...STUMM, warn: (felder, meldung) => void warnungen.push({ felder, meldung }) },
+      };
 
       expect(await laufSchritt(abh, new Date())).toBe('fehlgeschlagen');
+      expect(warnungen).toEqual([{ felder: { pruefungen: 1 }, meldung: 'Prüfungen verfallen: länger als 30 Minuten offen' }]);
 
       expect(await pruefungLesen(e.pool, alt.rows[0]?.id ?? 0)).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(/bitte erneut prüfen/) as string });
       expect(aufrufe).toBe(0);
@@ -409,8 +417,12 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       try {
         const erlangt = nachfolger.query(`SELECT pg_advisory_lock(hashtext('cockpit.installer'))`);
         await bis(async () => (await sperren(false)) === 1);
-        await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1', [e.installerRolle]);
+        const beendet = (await e.pool.query<{ pid: number }>('SELECT pid FROM pg_stat_activity WHERE usename = $1', [e.installerRolle])).rows.map((zeile) => zeile.pid);
+        await e.pool.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = ANY($1)', [beendet]);
         await erlangt;
+        // Sonst greift der alte Schritt manchmal eine sterbende Verbindung aus dem Pool und scheitert auch ohne Kappen.
+        await bis(async () => (await e.pool.query('SELECT 1 FROM pg_stat_activity WHERE pid = ANY($1)', [beendet])).rowCount === 0);
+        await warten(200);
 
         // Der alte Schritt holt jetzt sein Paket und hat noch alles zu schreiben.
         freigeben();
@@ -423,6 +435,60 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
         nachfolger.release();
       }
       await bis(async () => (await antrag(id))?.status === 'erledigt');
+    });
+
+    const SPERRE_NEHMEN = `SELECT pg_advisory_lock(hashtext('cockpit.installer'))`;
+
+    async function anmelden(rolle: string, passwort: string): Promise<pg.Client> {
+      return verbindenAlsErstellen(e.installerUrl)(rolle, passwort);
+    }
+
+    it('beendet beim Warten die Sitzungen verwalteter Rollen, die seine Sperre halten oder auf sie warten', async () => {
+      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false);
+      await rollen.anlegen();
+      const halter = await anmelden(e.modulRolle, await rollen.oeffnen());
+      // Wie `installer-sql` es anlegt: der Installer verwaltet die Agentenrolle, darf aber noch nicht zu ihr wechseln.
+      await e.pool.query(`CREATE ROLE ${e.agentRolle} LOGIN PASSWORD 'agent'; GRANT ${e.agentRolle} TO ${e.installerRolle} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;`);
+      const wartend = await anmelden(e.agentRolle, 'agent');
+      try {
+        await halter.query(SPERRE_NEHMEN);
+        const ansteht = wartend.query(SPERRE_NEHMEN).then(
+          () => 'erlangt',
+          () => 'beendet',
+        );
+        await bis(async () => (await sperren(false)) === 1);
+
+        starten('dienst');
+
+        await bis(async () => (await gemeldet()) === 'dienst');
+        await ansteht;
+        await expect(halter.query('SELECT 1')).rejects.toThrow();
+        await expect(wartend.query('SELECT 1')).rejects.toThrow();
+      } finally {
+        await Promise.all([halter.end(), wartend.end()].map((ende) => ende.catch(() => undefined)));
+      }
+    });
+
+    it('lässt beim Warten in Ruhe, was die Sperre nicht anfasst, und jeden anderen, der sie hält', async () => {
+      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false);
+      await rollen.anlegen();
+      const arbeitet = await anmelden(e.modulRolle, await rollen.oeffnen());
+      const andererInstaller = await e.pool.connect();
+      try {
+        await arbeitet.query(`SELECT pg_advisory_lock(hashtext('etwas.anderes'))`);
+        await andererInstaller.query(SPERRE_NEHMEN);
+
+        starten('dienst');
+        await warten(400);
+
+        await expect(arbeitet.query('SELECT 1')).resolves.toBeDefined();
+        await expect(andererInstaller.query('SELECT 1')).resolves.toBeDefined();
+        expect(await gemeldet()).toBeUndefined();
+      } finally {
+        await andererInstaller.query('SELECT pg_advisory_unlock_all()');
+        andererInstaller.release();
+        await arbeitet.end();
+      }
     });
 
     it('wartet auf die Sperre mit genau einer Zeile im Log, die ihren Halter nennt', async () => {
@@ -551,6 +617,24 @@ describe.skipIf(!url)('Installer als Prozess (echte Datenbank)', () => {
     const { code, stderr } = await starten({ ...umgebung(), COCKPIT_INSTALLER_URL: url ?? '' }).ende;
     expect(code).toBe(1);
     expect(stderr).toContain('Superuser');
+  });
+
+  it('hält wegen Build-Metadaten in COCKPIT_VERSION nicht an: beide melden gleich', async () => {
+    const version = '9.9.9+meta';
+    const cockpit = instanzAngaben({ nodeEnv: 'development', version, commit: undefined, digest: undefined }, paketVersionLesen()).version;
+    await e.pool.query('DELETE FROM cockpit.installer');
+    await e.pool.query('INSERT INTO cockpit.instanz (id, version) VALUES (true, $1) ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version', [cockpit]);
+    try {
+      const { prozess, ende } = starten({ ...umgebung(), COCKPIT_VERSION: version });
+      await expect.poll(() => installerStand(e.pool, new Date()), { timeout: 10_000 }).toBe('verbunden');
+
+      prozess.kill('SIGTERM');
+      expect((await ende).stdout).not.toContain('angehalten');
+    } finally {
+      await e.pool.query('DELETE FROM cockpit.instanz');
+      // Sonst hielte der nächste Test die Meldung dieses Prozesses für die seines eigenen.
+      await e.pool.query('DELETE FROM cockpit.installer');
+    }
   });
 
   it('meldet sich, schreibt JSON-Zeilen ohne Passwörter und endet bei SIGTERM mit 0', async () => {

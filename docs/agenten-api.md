@@ -435,8 +435,9 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
    Das Cockpit kann nicht wissen, ob Stefan freigegeben hat; es prüft nur, dass der Digest zum Eingriff passt.
 3. **`freigegeben`** melden, mit `ziel_digest` und `ziel_version` (SemVer ohne Build-Metadaten, wie das Tag des Release,
    z. B. `1.5.0`). Die Version gehört zum Erfolgsbeleg: das neue Cockpit meldet sie beim Start.
-4. **Im Wartungsfenster** (Vorgabe: Di 07:00–09:00): **zuerst `laeuft` melden**, dann den Dienst `cockpit` und, falls
-   eingerichtet, `cockpit-installer` mit dem Digest aus dem Eingriff ziehen und starten (beide `image:`-Zeilen **und**
+4. **Im Wartungsfenster** (Vorgabe: Di 07:00–09:00): **zuerst `laeuft` melden**, dann, falls eingerichtet, `cockpit-installer`
+   anhalten (`docker compose stop cockpit-installer`: ein laufender Schritt prüft den Stand erst danach wieder) und den
+   Dienst `cockpit` und `cockpit-installer` mit dem Digest aus dem Eingriff ziehen und starten (beide `image:`-Zeilen **und**
    `COCKPIT_IMAGE_DIGEST` in der Compose-Datei auf denselben Digest setzen; nie ein Tag). Beide teilen sich das Schema:
    Ein Installer auf anderem Stand hält an. Andere Dienste bleiben unberührt. Andersherum startet das neue Cockpit, während der Eingriff noch `freigegeben` ist, und
    bestätigt nichts.

@@ -646,6 +646,39 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       expect(await modulInstallieren(e.zugaenge, paket, antrag)).toEqual({ ok: true });
     });
 
+    /** Der Pool des Installers, dessen `nummer`-tes Öffnen der Modulrolle an einer abgewiesenen Verbindung scheitert. */
+    const ohneInstallerBeim = (nummer: number): Zugaenge => {
+      let oeffnungen = 0;
+      const installer = {
+        connect: async () => {
+          const client = await e.zugaenge.installer.connect();
+          return {
+            query: (text: string, werte?: unknown[]) =>
+              text.includes('WITH LOGIN PASSWORD') && (oeffnungen += 1) === nummer
+                ? Promise.reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }))
+                : client.query(text, werte),
+            release: () => client.release(),
+          };
+        },
+      } as unknown as pg.Pool;
+      return { ...e.zugaenge, installer };
+    };
+
+    // Die erste Öffnung liest die Buchführung, die zweite führt die Migration aus, die dritte liest nach, die vierte ist für die Rechte.
+    it.each([
+      ['eine Migration', 2],
+      ['sql/rechte.sql', 4],
+    ])('lässt den Antrag in Arbeit, wenn die Verbindung des Installers bei %s ausfällt', async (_wobei, nummer) => {
+      const paket = paketBauen(s, { rechte: `GRANT USAGE ON SCHEMA ${s} TO PUBLIC;` });
+      const antrag = await antragAnlegen(e.pool, paket);
+
+      await expect(modulInstallieren(ohneInstallerBeim(nummer), paket, antrag)).rejects.toThrow(/ECONNREFUSED/);
+
+      expect(await status(antrag)).toBe('laeuft');
+      await modulRolleGesperrt();
+      expect(await modulInstallieren(e.zugaenge, paket, antrag)).toEqual({ ok: true });
+    });
+
     it('beendet den Antrag, wenn die Anmeldung als Modulrolle abgewiesen wird', async () => {
       const ergebnis = await installieren(paketBauen(s), scheitertBeimVerbinden(() => datenbankFehler('28P01')));
 

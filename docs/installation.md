@@ -218,6 +218,9 @@ Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
 2. Stefan gibt außerhalb des Cockpits frei.
 3. Am Server: den neuen Digest an **allen** Stellen eintragen (beide `image:`-Zeilen und `COCKPIT_IMAGE_DIGEST`), dann
 
+   **Mit Installer zuerst** `docker compose stop cockpit-installer`: Er vergleicht den Stand nur zwischen zwei Schritten,
+   eine laufende Installation unterbricht das nicht und träfe auf die neue Datenbank.
+
    ```bash
    docker compose pull cockpit
    docker compose run --rm cockpit node dist/cli/index.js migrieren
@@ -246,7 +249,7 @@ setzen. Das Update selbst läuft trotzdem durch — der offene Antrag ist sichtb
 ## 9. Rückweg
 
 Der Regelweg ist **das ältere Image auf der neueren Datenbank**: den vorherigen Digest wieder an allen Stellen
-eintragen, `docker compose pull cockpit`, `docker compose up -d cockpit`; mit Installer ebenso
+eintragen (mit Installer zuerst `docker compose stop cockpit-installer`), `docker compose pull cockpit`, `docker compose up -d cockpit`; mit Installer ebenso
 `docker compose pull cockpit-installer` und `docker compose up -d cockpit-installer`. `migrieren` entfällt. Die meisten
 Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Der Installer
 dagegen arbeitet nicht auf einer Datenbank, die neuer ist als sein Image: Bis zum nächsten neueren Image ruht er und

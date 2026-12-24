@@ -6,7 +6,7 @@
  */
 import pg from 'pg';
 import { startpruefung } from '../datenbank/migrationen.js';
-import { kernVersion } from '../status/instanz.js';
+import { gemeldeteVersion } from '../status/instanz.js';
 import { installerDienst } from './dienst.js';
 import { rollenAusAdressen } from './einrichten-sql.js';
 import { kurzText } from './einspielen.js';
@@ -58,7 +58,7 @@ async function starten(signal: AbortSignal): Promise<void> {
   if (gruende.length > 0) {
     abbrechen(gruende.join('\n'));
   }
-  await installerDienst({ installerUrl, kernUrl, leserRolle: rollen.leser, holen: fetch, log, version: kernVersion(), signal });
+  await installerDienst({ installerUrl, kernUrl, leserRolle: rollen.leser, holen: fetch, log, version: gemeldeteVersion(), signal });
 }
 
 const ende = new AbortController();

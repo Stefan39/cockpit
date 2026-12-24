@@ -12,7 +12,7 @@ import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { Header } from 'tar/core';
 import { installerDienst } from './dist/installer/dienst.js';
-import { kernVersion } from './dist/status/instanz.js';
+import { gemeldeteVersion } from './dist/status/instanz.js';
 
 const { DATABASE_URL, COCKPIT_INSTALLER_URL, COCKPIT_LESER_URL, SMOKE_SCHEMA: schema } = process.env;
 const rollen = [COCKPIT_INSTALLER_URL, COCKPIT_LESER_URL].map((adresse) => new URL(adresse).username);
@@ -109,7 +109,7 @@ async function installieren() {
     holen: github(),
     log: { info: zeile, warn: zeile, error: zeile },
     // Wie `index.ts`: bei einer anderen Version als der des Cockpits hielte der Installer an.
-    version: kernVersion(),
+    version: gemeldeteVersion(),
     signal: ende.signal,
     taktMs: 100,
   });

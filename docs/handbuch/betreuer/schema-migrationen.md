@@ -10,6 +10,8 @@ nachgezogen, **ohne dass jemand von Hand SQL ausführt**. Der Weg ist ein Befehl
 
 ```bash
 # Neue Instanz: einmal vor dem ersten Start. Update: nach jedem Wechsel des Images.
+# Nur mit Installer, vor dem Wechsel: anhalten, damit keine Installation in das Update läuft.
+docker compose stop cockpit-installer
 docker compose run --rm cockpit node dist/cli/index.js migrieren
 docker compose up -d cockpit
 # Nur mit Installer, nach jedem Wechsel des Images: er braucht dasselbe wie das Cockpit.

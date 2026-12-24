@@ -17,7 +17,7 @@ import { anzeigeVersion } from '../status/instanz.js';
 import { kurzText, STANDARD_GRENZEN, type Grenzen, type Zugaenge } from './einspielen.js';
 import { installerMelden } from './installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from './lauf.js';
-import { modulRollenSperren, verbindenAlsErstellen } from './rollen.js';
+import { modulRollenSperren, sperrSitzungenBeenden, verbindenAlsErstellen } from './rollen.js';
 
 const TAKT_MS = 5000;
 /** Das Cockpit hält den Installer nach zwei Minuten ohne Meldung für weg. */
@@ -117,21 +117,43 @@ async function amtszeit(o: DienstOptionen): Promise<void> {
   }
 }
 
-/** Wartet still, solange ein anderer Installer arbeitet; `false` beim Stoppsignal. */
+/**
+ * Wartet, solange ein anderer die Sperre hat; `false` beim Stoppsignal. Hält oder verlangt sie die Sitzung einer Rolle, die nur das
+ * SQL eines Pakets benutzt, wird diese Sitzung beendet: auf die Sperre wartet sie in der Datenbank auch nach dem Kappen weiter.
+ */
 async function sperreErlangen(o: DienstOptionen, sperre: pg.Client): Promise<boolean> {
+  const helfer = new pg.Pool({ connectionString: o.installerUrl, max: 1, application_name: `${NAME}-sperre`, connectionTimeoutMillis: VERBINDEN_MS });
+  helfer.on('error', () => undefined);
   let gemeldet = false;
-  while (!o.signal.aborted) {
-    const ergebnis = await sperre.query<{ frei: boolean }>('SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtext($1)) AS frei', [SPERRE]);
-    if (ergebnis.rows[0]?.frei === true) {
-      return true;
+  try {
+    while (!o.signal.aborted) {
+      const ergebnis = await sperre.query<{ frei: boolean }>('SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtext($1)) AS frei', [SPERRE]);
+      if (ergebnis.rows[0]?.frei === true) {
+        return true;
+      }
+      if (!gemeldet) {
+        gemeldet = true;
+        o.log.info({ halter: await halterLesen(sperre) }, 'Installer wartet: ein anderer arbeitet');
+      }
+      await fremdeSitzungenBeenden(o, helfer);
+      await pause(o.taktMs ?? TAKT_MS, o.signal);
     }
-    if (!gemeldet) {
-      gemeldet = true;
-      o.log.info({ halter: await halterLesen(sperre) }, 'Installer wartet: ein anderer arbeitet');
-    }
-    await pause(o.taktMs ?? TAKT_MS, o.signal);
+    return false;
+  } finally {
+    await helfer.end();
   }
-  return false;
+}
+
+/** Scheitert das, wartet der Dienst weiter und versucht es im nächsten Takt noch einmal. */
+async function fremdeSitzungenBeenden(o: DienstOptionen, helfer: pg.Pool): Promise<void> {
+  try {
+    const rollen = await sperrSitzungenBeenden(helfer, SPERRE);
+    if (rollen.length > 0) {
+      o.log.warn({ rollen }, 'Installer: Sitzungen beendet, die seine Sperre hielten oder verlangten');
+    }
+  } catch (fehler) {
+    o.log.warn({ grund: grundAus(fehler) }, 'Installer: Sitzungen an seiner Sperre nicht beendet');
+  }
 }
 
 /** Die Rolle, die die Sperre hält; `unbekannt`, wenn sie inzwischen frei oder nicht zu lesen ist. */

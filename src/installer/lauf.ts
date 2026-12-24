@@ -164,17 +164,21 @@ interface OffenePruefung {
 }
 
 /** Schließt, was zu lange offen ist, bevor es wieder versucht wird; `true`, wenn es etwas zu schließen gab. */
-async function verfalleneAblehnen(kern: pg.Pool): Promise<boolean> {
+async function verfalleneAblehnen({ zugaenge: { kern }, log }: LaufAbhaengigkeiten): Promise<boolean> {
   const ergebnis = await kern.query(`UPDATE cockpit.modul_pruefung SET status = 'abgelehnt', grund = $1 WHERE status = 'offen' AND angefragt_am < now() - $2::interval`, [
     VERFALLEN,
     HOECHSTENS,
   ]);
-  return (ergebnis.rowCount ?? 0) > 0;
+  const anzahl = ergebnis.rowCount ?? 0;
+  if (anzahl > 0) {
+    log.warn({ pruefungen: anzahl }, 'Prüfungen verfallen: länger als 30 Minuten offen');
+  }
+  return anzahl > 0;
 }
 
 async function pruefungBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis> {
   const { kern } = abh.zugaenge;
-  if (await verfalleneAblehnen(kern)) {
+  if (await verfalleneAblehnen(abh)) {
     return 'fehlgeschlagen';
   }
   const offen = await kern.query<OffenePruefung>(`SELECT id::int AS id, quelle, version FROM cockpit.modul_pruefung WHERE status = 'offen' ORDER BY id`);

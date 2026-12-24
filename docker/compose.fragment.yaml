@@ -15,6 +15,7 @@
 # ist (Exit 3, mit Meldung). Vor dem ERSTEN Start und nach JEDEM Wechsel des Images, in dieser
 # Reihenfolge — `run --rm`, nicht `exec`, weil es ohne Schema keinen laufenden Container gibt:
 #
+#   docker compose stop cockpit-installer       (nur wenn eingerichtet, vor dem Wechsel)
 #   docker compose run --rm cockpit node dist/cli/index.js migrieren
 #   docker compose up -d cockpit
 #   docker compose up -d cockpit-installer      (nur wenn eingerichtet: immer dasselbe Image wie `cockpit`)
