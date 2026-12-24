@@ -166,7 +166,7 @@ describe('modulBlockPruefen — jede Regel einzeln verletzt', () => {
     const ergebnis = modulBlockPruefen(mit({ eingriffe: ['uebernehmen', eingriff] }));
     expect(ergebnis.ok).toBe(false);
     expect(!ergebnis.ok && ergebnis.grund).toContain('eingriffe: Eingriff');
-    expect(!ergebnis.ok && ergebnis.grund).toContain('noch nicht umgesetzt (bisher nur „uebernehmen", „antwort_freigeben", „entscheiden", „erfassen")');
+    expect(!ergebnis.ok && ergebnis.grund).toContain('noch nicht umgesetzt (bisher nur „uebernehmen", „antwort_freigeben", „entscheiden", „erfassen", „beauftragen")');
   });
 
   it('lehnt einen Eingriff ab, der kein Name ist (Objekt statt Text)', () => {

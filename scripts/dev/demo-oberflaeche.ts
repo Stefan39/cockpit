@@ -66,10 +66,13 @@ const ROLLEN_DASHBOARDS: readonly { readonly rolle: Rolle; readonly titel: strin
     widgets: [
       { schluessel: 'kern.meldungen-letzte', groesse: '2x1' },
       { schluessel: 'kern.agenten-status', groesse: '1x1' },
+      // Persönlich (COPI-260): nur die Anfragen des angemeldeten Kontos.
+      { schluessel: 'demo-anfragen.meine', groesse: '2x1' },
     ],
     plaetze: [
       { x: 0, y: 0, b: 8, h: 5 },
       { x: 8, y: 0, b: 4, h: 5 },
+      { x: 0, y: 5, b: 8, h: 3 },
     ],
   },
 ];
@@ -100,6 +103,8 @@ export async function demoOberflaecheAbraeumen(pool: pg.Pool): Promise<void> {
     await client.query(`DELETE FROM cockpit.dashboard_teilen WHERE dashboard_id IN (${eigene})`, [DEMO_KONTO]);
     await client.query(`DELETE FROM cockpit.start_dashboard WHERE dashboard_id IN (${eigene}) OR benutzer_id = $1`, [DEMO_KONTO]);
     await client.query('DELETE FROM cockpit.dashboard WHERE erstellt_von = $1', [DEMO_KONTO]);
+    // Aufträge der Demo-Module (COPI-260), auch die in der Vorschau selbst erteilten: jeder Lauf beginnt gleich.
+    await client.query('DELETE FROM cockpit.auftrag WHERE von_modul LIKE $1', [`${DEMO_PRAEFIX}%`]);
     await client.query('DELETE FROM cockpit.admin_vertretung WHERE an = $1', [DEMO_BETREUERIN]);
     await client.query('DELETE FROM cockpit.betreuer_person WHERE benutzer_id = $1', [DEMO_BETREUERIN]);
     await client.query('DELETE FROM cockpit."user" WHERE id = $1', [DEMO_BETREUERIN]);

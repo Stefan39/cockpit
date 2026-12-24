@@ -34,6 +34,7 @@ const NACHWEISTABELLEN = [
   'anhang_download',
   'api_token',
   'app_symbol',
+  'auftrag',
   'befund',
   'betreuer_person',
   'chat_mail',

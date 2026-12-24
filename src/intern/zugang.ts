@@ -41,6 +41,7 @@ import { antworten } from './antwort.js';
 import { registriereAgentenRoute } from './agenten.js';
 import { registriereBefundRoute } from './befund.js';
 import type { ChatEreignisse } from '../chat/ereignisse.js';
+import { registriereAuftragRouten } from './auftraege.js';
 import { registriereChatAntwortRoute } from './chat.js';
 import { registriereEingriffRouten } from './eingriffe.js';
 import { registriereEreignisRoute } from './ereignis.js';
@@ -319,6 +320,7 @@ export function registriereInternApi(
       registriereZustandRoute(router, abhaengigkeiten);
       registriereVerbrauchRoute(router, abhaengigkeiten);
       registriereVorgangRoute(router, abhaengigkeiten);
+      registriereAuftragRouten(router, abhaengigkeiten);
       registriereEreignisRoute(router, abhaengigkeiten);
       registriereKiVerbrauchRoute(router, abhaengigkeiten);
       registriereWechselkursRoute(router, abhaengigkeiten);

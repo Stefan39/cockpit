@@ -153,6 +153,14 @@
               "view": {
                 "type": "string",
                 "pattern": "^v_modul_[a-z0-9_]{1,55}$"
+              },
+              "konto": {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+              },
+              "verweis": {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
               }
             },
             "required": [
@@ -374,6 +382,29 @@
           "kennung",
           "name",
           "schwere"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "bietet": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kennung": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "kennung",
+          "name"
         ],
         "additionalProperties": false
       }

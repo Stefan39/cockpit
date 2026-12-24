@@ -119,6 +119,34 @@ describe('manifestPruefen', () => {
     expect(grundVon(daten)).toContain('sicherheit');
   });
 
+  it('akzeptiert quelle.konto und quelle.verweis als Spaltennamen (COPI-260)', () => {
+    const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_w', konto: 'bearbeiter_mail', verweis: 'ticket' } };
+    expect(manifestPruefen({ ...MINIMAL, widgets: [widget] }).ok).toBe(true);
+  });
+
+  it.each(['konto', 'verweis'])('lehnt quelle.%s ab, wenn es kein Spaltenname ist (COPI-260)', (feld) => {
+    for (const wert of ['', 'Mail', 'a b', 'x"; DROP TABLE y', 'a'.repeat(64)]) {
+      const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_w', [feld]: wert } };
+      const grund = grundVon({ ...MINIMAL, widgets: [widget] });
+      expect(grund).toContain(`widgets.0.quelle.${feld}`);
+      expect(grund).not.toContain('unbekanntes Feld');
+    }
+  });
+
+  it('lehnt quelle.verweis bei ansicht: kennzahlen ab, denn es gibt keine Detailseiten (COPI-260)', () => {
+    const ansicht = {
+      ...BLOCK,
+      ansicht: 'kennzahlen',
+      spalten: [{ name: 'wert', label: 'Wert', format: 'zahl' }],
+    };
+    const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_w', konto: 'mail' } };
+
+    expect(manifestPruefen({ ...MINIMAL, ansicht, widgets: [widget] })).toMatchObject({ ok: true });
+    expect(grundVon({ ...MINIMAL, ansicht, widgets: [{ ...widget, quelle: { view: 'v_modul_w', verweis: 'ticket' } }] })).toContain(
+      'widgets.0.quelle.verweis: nicht bei ansicht: kennzahlen möglich',
+    );
+  });
+
   it('lehnt ein unbekanntes Recht in einem Widget ab', () => {
     const widget = { kennung: 'w', titel: 'W', groessen: { min: '1x1', standard: '1x1' }, recht: 'gibt_es_nicht', quelle: { view: 'v_modul_w' } };
     expect(grundVon({ ...MINIMAL, widgets: [widget] })).toContain('gibt_es_nicht');

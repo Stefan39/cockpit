@@ -123,6 +123,15 @@ Getestet in `test/modul-sichtbarkeit.test.ts` und `test/modul-ansicht.test.ts` (
 echte Datenbank: Rollen, Escaping, Injection, eine nachträglich veränderte View, die Sortierung, die
 Übereinstimmung mit `wachenZustand`).
 
+### Filter in der Liste (COPI-260)
+
+Deklariert ein Modul `filter: [kanal, status]` (1–4 Textspalten aus `spalten`, nur bei `ansicht: liste-detail`), steht
+über der Liste bzw. den Kacheln je Spalte ein Auswahlfeld, dazu „Filtern“ und „Filter aufheben“. Der Filter steht in der
+Adresse (`?f_kanal=mail`, `-` für „ohne Wert“), lässt sich also als Lesezeichen speichern, und bleibt beim Öffnen eines
+Eintrags und beim Zurück erhalten. Regeln und Grenzen: `docs/modul-vertrag.md`, Abschnitt „Filter“. Ab Cockpit 2.6; `kern: ">=2.6.0"` angeben.
+
+![Modulliste „Anfragen“, gefiltert nach dem Objekt „Ferienhaus A“: über der Liste das Auswahlfeld „Objekt“, der Knopf „Filtern“ und „Filter aufheben“, darunter zwei Anfragen](../bilder/modul-filter-desktop.png)
+
 ### Übernahme-Sperre (COPI-85)
 
 Ein Mensch übernimmt einen Vorgang, und die Agenten antworten dort nicht mehr, bis er ihn zurückgibt. **Ein Vorgang ist
@@ -173,3 +182,23 @@ unveränderlich bis auf Übernahme oder Verwerfen, nie beides); der Agent des Mo
 - **Modul deaktiviert:** Offene Einträge bleiben liegen, bis das Modul wieder aktiv ist; der Agent holt sie dann ab.
 - **Wer erfassen darf:** jede Rolle, die das Modul sieht; mit `erfassen.recht` nur, wer das Modulrecht hat (Betriebs-Admin
   immer, Mitarbeiter über eine eigene Rolle, Abschnitt „Rollen").
+
+### Beauftragen (COPI-260, ab Cockpit 2.6)
+
+Mit `eingriffe: [beauftragen]` und dem Abschnitt `auftraege:` (`docs/modul-vertrag.md`, Abschnitt „Beauftragen") beauftragen Menschen
+an einer Zeile die Fähigkeit eines anderen Moduls, das sie im Manifest unter `bietet` nennt. Das Cockpit hält den Auftrag in
+`cockpit.auftrag` (Migration 0081, nie löschen, Inhalt unveränderlich, Übergänge nur vorwärts).
+
+- **Zugang für den Agenten des Zielmoduls:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Der
+  Agent des beauftragenden Moduls braucht zum Lesen der Ergebnisse nur `vorgang_lesen`.
+- **Der Knopf fehlt:** Ist das Zielmodul eingespielt und aktiv, und nennt sein Manifest die Fähigkeit? Passt die Zeile zu `wenn`, und
+  hat das Konto das `recht` des Auftrags? Beim Einspielen meldet das Cockpit ein fehlendes Zielmodul nicht.
+- **Ein Auftrag bleibt auf „Beauftragt" oder „In Arbeit":** meist läuft der Agent des Zielmoduls nicht, oder das Zielmodul ist
+  deaktiviert (seine Abfragen bekommen dann `404`). Aufträge bleiben liegen und kommen nach dem Aktivieren wieder.
+- **Das Zielsystem lehnt ab:** Die Karte bleibt auch dann auf „In Arbeit" stehen; beheben Sie die Ursache dort, der Agent versucht
+  es erneut.
+- **Die Zeile fällt aus der View:** Dann gibt es keine Detailseite und kein Zurückziehen; der offene Auftrag bleibt für den Agenten
+  abholbar.
+- **Quellmodul deaktiviert:** Neue Aufträge gibt es nicht, bestehende arbeitet das Zielmodul noch ab.
+- **Wer beauftragen darf:** jede Rolle, die in dem Modul handeln darf; mit `recht` nur, wer das Modulrecht hat. Dieselben Personen
+  können einen offenen Auftrag zurückziehen, auch einen fremden (Protokoll `auftrag_zurueckgezogen`).

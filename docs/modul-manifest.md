@@ -42,6 +42,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `rechte` | ja | Liste, siehe unten | Rechte, die das Modul neu einführt |
 | `agenten` | ja | Liste, siehe unten | Agenten, die das Modul braucht |
 | `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
+| `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
 | `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
 | `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
@@ -71,8 +72,25 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `titel` | ja | 1 bis 60 Zeichen | Titel auf der Übersicht |
 | `groessen` | ja | `min` und `standard`, je eines von `1x1`, `2x1`, `3x1`, `1x2`, `2x2`, `3x2` (Breite x Höhe) | Rasterfelder; `standard` darf in Breite und Höhe nicht kleiner sein als `min`. Das Dashboard rechnet sie ×4 auf sein 12-Spalten-Raster um (Breite W → 4·W Spalten, Höhe H → 4·H Zeilen): `min` ist die kleinste Größe, auf die Nutzer das Widget ziehen können, `standard` die Größe beim Hinzufügen (`2x1` → 8 × 4) |
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Widget sehen darf |
-| `quelle` | ja | Objekt mit `view`: `^v_modul_[a-z0-9_]{1,55}$` | Datenquelle, deklarativ über eine View |
+| `quelle` | ja | Objekt, siehe unten | Datenquelle, deklarativ über eine View |
 | `einstellungen` | nein | Liste von Einstellungsfeldern (Regeln wie unten) | Einstellungen des einzelnen Widgets |
+
+#### `widgets[].quelle`
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `view` | ja | `^v_modul_[a-z0-9_]{1,55}$` | View mit den Spalten `titel`, `wert`, `einheit`, `hinweis`, `stand`; das Widget zeigt höchstens 6 Zeilen |
+| `konto` | nein | Spaltenname wie im Block: `^[a-z_][a-z0-9_]{0,62}$` | Nur Zeilen, deren Spalte der E-Mail des angemeldeten Kontos gleicht (ab Cockpit 2.6) |
+| `verweis` | nein | Spaltenname, Regel wie bei `konto` | Spalte mit der Zeilen-`id` des Moduls; die Zeile führt auf `/module/<kennung>/<id>` (ab Cockpit 2.6) |
+
+- **`konto`:** Groß- und Kleinschreibung zählen nicht, sonst muss der Wert genau passen. Gefiltert wird in der Datenbank
+  vor der Grenze von 6 Zeilen. Zeilen ohne Wert erscheinen nie; ohne passende Zeile zeigt das Widget „Keine Einträge für
+  Sie.“. In der Ansicht als Rolle bleiben es die Zeilen der Person, die ansieht. `konto` ist eine Auswahl für das Widget,
+  keine Zugriffssperre: Wer das Modul sieht, sieht auf dessen Seiten weiterhin alle Zeilen.
+- **`verweis`:** Die Spalte liefert die `id`, unter der die View der `ansicht` die Zeile führt; das Modul braucht also
+  Detailseiten, bei `ansicht: kennzahlen` wird `verweis` deshalb abgelehnt. Ohne Wert, mit `.` oder `..` oder mit mehr als 200 Zeichen bleibt die Zeile ohne Link.
+- Fehlt eine der genannten Spalten in der View, zeigt das Widget den Fehlerzustand.
+- Ein Manifest mit `konto` oder `verweis` lehnen ältere Kerne ab: `kern: ">=2.6.0"` angeben.
 
 ### `einstellungen[]`
 
@@ -96,7 +114,7 @@ Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie 
 | `beschreibung` | ja | 1 bis 200 Zeichen | Was das Recht erlaubt |
 
 Wo ein Manifest ein Recht nennt (`menue[].recht`, `widgets[].recht`, `ereignisse[].recht`), muss es ein Kernrecht sein
-oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`) muss hier deklariert sein; ein
+oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`, `auftraege[].recht`) muss hier deklariert sein; ein
 Kernrecht gilt dort nicht.
 
 **Wer ein Modulrecht hat** (ab Cockpit 2.1, COPI-260; vorher galt jedes Modulrecht mit dem sichtbaren Modul): nur für Module,
@@ -129,6 +147,18 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
 
 Der Agent eines Moduls löst diese Ereignisse über die Agenten-API aus (`POST /intern/ereignis`, Recht `modul_schreiben`, [Agenten-API](agenten-api.md)), solange das Modul aktiv ist; andere Schlüssel nimmt der Kern nicht an. Ein Ereignis der Schwere `achtung` oder `stoerung` steht 7 Tage in der Glocke, `info` geht nur an Kanäle und persönliche Wege. `daten.titel` (bis 120 Zeichen) ist der einzige Freitext. Einzelheiten: [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
+
+### `bietet[]`
+
+Optional, ab Cockpit 2.6 (COPI-260). Ein anderes Modul beauftragt eine Fähigkeit mit `an: <modulkennung>.<kennung>` in seinem
+Abschnitt `auftraege:` ([Modul-Vertrag](modul-vertrag.md), „Beauftragen"). Der Knopf dort erscheint nur, solange dieses Modul aktiv
+ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Agenten dieses Moduls ([Agenten-API](agenten-api.md),
+„Aufträge").
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung der Fähigkeit, etwa `anlegen` |
+| `name` | ja | 1 bis 60 Zeichen | Anzeigename |
 
 ## Der Kern als Manifest
 

@@ -8,18 +8,28 @@
  *
  * **Wie ein echtes Fachmodul:** eine Tabelle, darüber die View `cockpit.v_modul_demo_anfragen` direkt auf der Tabelle
  * (die Katalogprüfung verlangt das für Kundenrollen, `registry.ts`), eingespielt über dieselbe Funktion wie das
- * Server-Kommando (`modulEinspielen`), mit `eingriffe: [uebernehmen]` und allen drei Rollen.
+ * Server-Kommando (`modulEinspielen`), mit `eingriffe: [uebernehmen, beauftragen]` und allen drei Rollen.
+ *
+ * **Mit Manifest (COPI-260)**, damit die Demo die Funktionen ab Cockpit 2.6 zeigt: den Filter über der Liste (`objekt`),
+ * das persönliche Widget „Meine Anfragen" (die Anfragen des Vorschau-Kontos „Mitarbeiter") und den Auftrag „Reinigung
+ * beauftragen" an erledigten Anfragen. Das Zielmodul „Aufgaben" (`demo-aufgaben`) bietet die Fähigkeit nur an und steht
+ * in keinem Menü. Eine Anfrage trägt schon einen erledigten Auftrag (`anfragenAuftragEinspielen`).
  *
  * **Wiederholbar:** Tabelle und View werden angelegt, falls sie fehlen, die vier Zeilen per `ON CONFLICT` auf den Stand
  * gebracht (Zeiten relativ zu „jetzt"). Die Sperren des Moduls räumt `demo-daten.ts` mit den übrigen Demodaten ab
  * (Präfix `demo-`).
  */
 import type pg from 'pg';
+import { manifestAusText } from '../../src/module/manifest/schema.js';
 import { modulEinspielen } from '../../src/module/modul-speicher.js';
 import type { BefundStatus } from '../../src/status/zustand.js';
+import { DEMO_KONTO } from './demo-oberflaeche.js';
 
 /** Die Kennung des Demo-Moduls — mit dem Präfix `demo-`, an dem `demo-daten.ts` seine eigenen Zeilen erkennt. */
 export const DEMO_ANFRAGEN_KENNUNG = 'demo-anfragen';
+const DEMO_AUFGABEN_KENNUNG = 'demo-aufgaben';
+/** Das Konto, das `./dev vorschau --rolle betrieb_mitarbeiter` anlegt: ihm gehören die persönlichen Anfragen. */
+const DEMO_BEARBEITER = 'vorschau-betrieb_mitarbeiter@vorschau.invalid';
 
 export interface DemoAnfrage {
   readonly id: string;
@@ -31,6 +41,8 @@ export interface DemoAnfrage {
   readonly letzteNachricht: string;
   /** Minuten vor „jetzt": Eingang der Anfrage. */
   readonly eingangVorMinuten: number;
+  /** E-Mail-Adresse des Kontos, dem die Anfrage zugeordnet ist. */
+  readonly bearbeiter?: string;
 }
 
 /** Die vier Anfragen des Entwurfs, in dessen Reihenfolge. */
@@ -44,6 +56,7 @@ export const DEMO_ANFRAGEN: readonly DemoAnfrage[] = [
     objekt: 'Ferienwohnung B',
     letzteNachricht: 'Gast möchte kurzfristig stornieren und fragt nach der Erstattung.',
     eingangVorMinuten: 110,
+    bearbeiter: DEMO_BEARBEITER,
   },
   {
     id: 'demo-brandt',
@@ -54,6 +67,7 @@ export const DEMO_ANFRAGEN: readonly DemoAnfrage[] = [
     objekt: 'Ferienhaus A',
     letzteNachricht: 'Gast fragt nach einem Hochstuhl für das Kinderzimmer.',
     eingangVorMinuten: 12,
+    bearbeiter: DEMO_BEARBEITER,
   },
   {
     id: 'demo-vogt',
@@ -77,8 +91,32 @@ export const DEMO_ANFRAGEN: readonly DemoAnfrage[] = [
   },
 ];
 
-/** Der `cockpit:`-Block des Demo-Moduls, wie er in einer Agent-Blueprint-YAML stünde. */
-export const DEMO_ANFRAGEN_BLOCK = `cockpit:
+/** Gemeinsamer Kopf der beiden Demo-Manifeste. */
+function manifestKopf(kennung: string, name: string): string {
+  return `manifest: 1
+kennung: ${kennung}
+name: ${name}
+version: 1.0.0
+lizenz: Apache-2.0
+herausgeber: Demo
+kern: ">=2.6.0"
+gruppe: { kennung: module, name: Module }
+einstellungen: []
+rechte: []
+agenten: []
+ereignisse: []
+`;
+}
+
+/** Das Manifest des Demo-Moduls „Anfragen". */
+export const DEMO_ANFRAGEN_MANIFEST = `${manifestKopf(DEMO_ANFRAGEN_KENNUNG, 'Anfragen')}menue:
+  - { kennung: start, text: Anfragen, pfad: /module/${DEMO_ANFRAGEN_KENNUNG} }
+widgets:
+  - kennung: meine
+    titel: Meine Anfragen
+    groessen: { min: 1x1, standard: 2x1 }
+    quelle: { view: v_modul_demo_anfragen_meine, konto: bearbeiter_mail, verweis: anfrage_id }
+ansicht:
   kennung: ${DEMO_ANFRAGEN_KENNUNG}
   menuename: "Anfragen"
   ansicht: liste-detail
@@ -89,8 +127,34 @@ export const DEMO_ANFRAGEN_BLOCK = `cockpit:
     - { name: objekt, label: "Objekt" }
     - { name: letzte_nachricht, label: "Letzte Nachricht" }
     - { name: eingang, label: "Eingang", format: zeitpunkt }
+  filter: [objekt]
   rollen: [betreuer, betriebs_admin, betrieb_mitarbeiter]
-  eingriffe: [uebernehmen]
+  eingriffe: [uebernehmen, beauftragen]
+  auftraege:
+    - kennung: reinigung
+      an: ${DEMO_AUFGABEN_KENNUNG}.anlegen
+      label: "Reinigung beauftragen"
+      hinweis: "Der Agent legt die Aufgabe an und trägt den Link hier ein."
+      wenn: { spalte: status, werte: [gruen] }
+      titel: titel
+      beschreibung: letzte_nachricht
+      domains: [aufgaben.demo.invalid]
+`;
+
+/** Das Zielmodul der Aufträge: ohne Menü und Widgets, seine Seite listet die Aufträge an es. */
+const DEMO_AUFGABEN_MANIFEST = `${manifestKopf(DEMO_AUFGABEN_KENNUNG, 'Aufgaben')}menue: []
+widgets: []
+bietet:
+  - { kennung: anlegen, name: Aufgabe anlegen }
+ansicht:
+  kennung: ${DEMO_AUFGABEN_KENNUNG}
+  menuename: "Aufgaben"
+  ansicht: liste-detail
+  view: v_modul_demo_aufgaben
+  spalten:
+    - { name: titel, label: "Aufgabe" }
+  rollen: [betriebs_admin]
+  eingriffe: []
 `;
 
 const SCHEMA_SQL = `
@@ -105,20 +169,64 @@ const SCHEMA_SQL = `
     letzte_nachricht text        NOT NULL,
     eingang          timestamptz NOT NULL
   );
+  ALTER TABLE demo.anfrage ADD COLUMN IF NOT EXISTS bearbeiter text;
   CREATE OR REPLACE VIEW cockpit.v_modul_demo_anfragen AS
     SELECT id, titel, status, eingang AS aktualisiert_am, gast, zeitraum, objekt, letzte_nachricht, eingang
       FROM demo.anfrage;
+  CREATE OR REPLACE VIEW cockpit.v_modul_demo_anfragen_meine AS
+    SELECT titel, split_part(zeitraum, ' ', 1) AS wert, ''::text AS einheit, objekt AS hinweis, NULL::text AS stand,
+           bearbeiter AS bearbeiter_mail, id AS anfrage_id
+      FROM demo.anfrage
+     ORDER BY eingang DESC;
+  CREATE OR REPLACE VIEW cockpit.v_modul_demo_aufgaben AS
+    SELECT id::text AS id, inhalt ->> 'titel' AS titel, 'gelb'::text AS status, beauftragt_am AS aktualisiert_am
+      FROM cockpit.auftrag
+     WHERE an_modul = 'demo-aufgaben' AND geloescht_am IS NULL;
 `;
 
-/** Legt Schema, Tabelle und View an (falls nötig), bringt die vier Anfragen auf den Stand und spielt das Modul ein. */
+async function manifestEinspielen(pool: pg.Pool, rohtext: string, akteur: string): Promise<{ kennung: string; status: string; version: number }> {
+  const gelesen = manifestAusText(rohtext);
+  if (!gelesen.ok) {
+    throw new Error(`Demo-Manifest ungültig: ${gelesen.grund}`);
+  }
+  const ergebnis = await modulEinspielen(pool, { rohtext, manifest: gelesen.manifest, akteur, herkunft: 'scripts/dev/demo-anfragen.ts' });
+  if (!ergebnis.ok) {
+    throw new Error(`Modul „${gelesen.manifest.name}" konnte nicht eingespielt werden: ${ergebnis.grund}`);
+  }
+  return ergebnis;
+}
+
+/**
+ * Der erledigte Auftrag an der Anfrage der Nguyens, mit festen Zeiten relativ zu „jetzt". Nach `demoOberflaecheEinspielen`:
+ * beauftragt hat ihn dessen Konto `demo-admin`. Annehmen und Erledigen sind eigene Schritte, sonst lehnt die Datenbank ab.
+ */
+export async function anfragenAuftragEinspielen(pool: pg.Pool, jetzt: Date): Promise<string> {
+  const vorMinuten = (minuten: number): Date => new Date(jetzt.getTime() - minuten * 60_000);
+  const angelegt = await pool.query<{ id: string }>(
+    `INSERT INTO cockpit.auftrag (von_modul, vorgang_id, kennung, an_modul, faehigkeit, inhalt, domains, beauftragt_von, beauftragt_am)
+     VALUES ($1, 'demo-nguyen', 'reinigung', $2, 'anlegen', $3::jsonb, '{aufgaben.demo.invalid}', $4, $5)
+     RETURNING id::text AS id`,
+    [DEMO_ANFRAGEN_KENNUNG, DEMO_AUFGABEN_KENNUNG, JSON.stringify({ titel: 'Paar Nguyen – Anreisezeit', beschreibung: null }), DEMO_KONTO, vorMinuten(180)],
+  );
+  const id = angelegt.rows[0]?.id;
+  await pool.query('UPDATE cockpit.auftrag SET angenommen_am = $2 WHERE id = $1::bigint', [id, vorMinuten(175)]);
+  await pool.query(
+    `UPDATE cockpit.auftrag SET erledigt_am = $2, ergebnis_schluessel = 'REIN-14', ergebnis_url = 'https://aufgaben.demo.invalid/REIN-14' WHERE id = $1::bigint`,
+    [id, vorMinuten(170)],
+  );
+  return 'Auftrag: 1 erledigte Reinigung.';
+}
+
+/** Legt Schema, Tabelle und Views an (falls nötig), bringt die vier Anfragen auf den Stand und spielt beide Module ein. */
 export async function anfragenEinspielen(pool: pg.Pool, jetzt: Date, akteur: string): Promise<string> {
   await pool.query(SCHEMA_SQL);
   for (const anfrage of DEMO_ANFRAGEN) {
     await pool.query(
-      `INSERT INTO demo.anfrage (id, titel, status, gast, zeitraum, objekt, letzte_nachricht, eingang)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO demo.anfrage (id, titel, status, gast, zeitraum, objekt, letzte_nachricht, eingang, bearbeiter)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (id) DO UPDATE SET titel = EXCLUDED.titel, status = EXCLUDED.status, gast = EXCLUDED.gast,
-         zeitraum = EXCLUDED.zeitraum, objekt = EXCLUDED.objekt, letzte_nachricht = EXCLUDED.letzte_nachricht, eingang = EXCLUDED.eingang`,
+         zeitraum = EXCLUDED.zeitraum, objekt = EXCLUDED.objekt, letzte_nachricht = EXCLUDED.letzte_nachricht, eingang = EXCLUDED.eingang,
+         bearbeiter = EXCLUDED.bearbeiter`,
       [
         anfrage.id,
         anfrage.titel,
@@ -128,12 +236,11 @@ export async function anfragenEinspielen(pool: pg.Pool, jetzt: Date, akteur: str
         anfrage.objekt,
         anfrage.letzteNachricht,
         new Date(jetzt.getTime() - anfrage.eingangVorMinuten * 60_000),
+        anfrage.bearbeiter ?? null,
       ],
     );
   }
-  const ergebnis = await modulEinspielen(pool, { rohtext: DEMO_ANFRAGEN_BLOCK, akteur, herkunft: 'scripts/dev/demo-anfragen.ts' });
-  if (!ergebnis.ok) {
-    throw new Error(`Modul „Anfragen" konnte nicht eingespielt werden: ${ergebnis.grund}`);
-  }
+  await manifestEinspielen(pool, DEMO_AUFGABEN_MANIFEST, akteur);
+  const ergebnis = await manifestEinspielen(pool, DEMO_ANFRAGEN_MANIFEST, akteur);
   return `Modul ${ergebnis.kennung}: ${ergebnis.status}, Version ${String(ergebnis.version)}, ${String(DEMO_ANFRAGEN.length)} Anfragen.`;
 }

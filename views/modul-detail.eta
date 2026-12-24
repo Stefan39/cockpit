@@ -11,6 +11,9 @@
   Desktop ausgeblendet, dort führt die linke Spalte selbst
   zurück.
 
+  Mit Filter in der Adresse (COPI-260) ist die linke Liste gefiltert, darüber steht „Filter aufheben" (`aufheben`); das
+  Detail zeigt die gewählte Zeile auch, wenn sie nicht zum Filter passt.
+
   Moduldaten kommen aus einer Fach-View, nicht aus dem Cockpit selbst: alles wird escaped, nichts automatisch
   verlinkt (dieselbe Regel wie bei Gästeinhalten im Chat, JAC-577).
 
@@ -40,7 +43,10 @@
 <% } else { %>
 <div class="modul-splitt">
   <div class="modul-splitt-liste modul-splitt-liste-detailseite">
-    <%~ include('partials/modul-liste', { zeilen: it.zeilen, aktuelleId: it.id }) %>
+    <% if (it.aufheben) { %>
+    <p class="filter-zeile"><span class="filter-marke">Gefiltert</span><a href="<%= it.aufheben %>" class="abschnitt-link">Filter aufheben</a></p>
+    <% } %>
+    <%~ include('partials/modul-liste', { zeilen: it.zeilen, aktuelleId: it.id, gefiltert: it.aufheben !== undefined }) %>
   </div>
   <div class="modul-splitt-rechts">
     <% if (u && u.hinweis) { %>
@@ -64,6 +70,13 @@
     <% } %>
     <% if (it.verlauf && it.verlauf.length > 0) { %>
     <%~ include('partials/entscheidung-verlauf', { verlauf: it.verlauf }) %>
+    <% } %>
+    <%/* Aufträge an andere Module (COPI-260): je Auftrag eine Karte mit Knopf oder Stand. */%>
+    <% if (it.auftragMeldung) { %>
+    <%~ include('partials/hinweis', { art: 'info', text: it.auftragMeldung }) %>
+    <% } %>
+    <% for (const karte of it.auftraege ?? []) { %>
+    <%~ include('partials/auftrag-karte', { karte }) %>
     <% } %>
     <% if (u && u.sperre) { %>
     <div class="vorgang-band" role="status">

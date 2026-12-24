@@ -26,6 +26,8 @@ Ein Dashboard hat höchstens 30 Widgets, ein Konto höchstens 20 eigene Dashboar
 
 ## Was Sie sehen
 
+Manche Widgets eines Moduls sind **persönlich**: sie zeigen nur, was Ihrem Konto zugeordnet ist, erkannt an der E-Mail-Adresse Ihres Kontos, auch auf einem geteilten Dashboard. Ist Ihnen nichts zugeordnet, steht dort „Keine Einträge für Sie.“. Ist eine Kachel verlinkt (der Titel ist unterstrichen), öffnet ein Klick den Eintrag im Modul.
+
 Jedes Widget lädt für sich. Ein langsames Widget hält die anderen nicht auf; nach 10 Sekunden zeigt es „Dieses Widget lässt sich gerade nicht laden.“ Laden Sie die Seite dann später neu.
 
 Sie sehen nur Widgets, die Sie sehen dürfen. Steht auf einem geteilten Dashboard ein Widget, für das Ihnen das Recht fehlt, erscheint es bei Ihnen nicht, und die Seite verrät auch nicht, dass es dort steht. Ein Widget eines abgeschalteten Moduls fehlt ebenso still.

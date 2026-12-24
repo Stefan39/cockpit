@@ -877,6 +877,12 @@
     @apply text-[11px] font-semibold uppercase tracking-wider text-ink-2;
   }
 
+  /* Die Kachel eines Widgets als Link (COPI-260): wie `.agent-link`, die Fläche und der Fokusrahmen gelten der ganzen Kachel.
+     Der Rahmen liegt innen: außen schnitte ihn der scrollende Widget-Inhalt oben und links ab. */
+  .kennzahl-link {
+    @apply underline after:absolute after:inset-0 after:rounded-[14px] after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus;
+  }
+
   .kennzahl-wert {
     @apply text-[22px]/tight font-bold text-ink lg:text-[28px]/tight;
   }
@@ -1140,6 +1146,16 @@
     @apply contents;
   }
 
+  /* Auftragskarte (COPI-260): Fuß oder Band folgen direkt auf den Kopf, sonst stünden zwei Linien übereinander. */
+  .auftrag-karte .freigabe-kopf + :is(.freigabe-fuss, .freigabe-band) {
+    @apply border-t-0;
+  }
+
+  /* „Beauftragt von …“ steht unter dem Schlüssel des Ergebnisses, nicht in einem Satz mit ihm. */
+  .auftrag-karte .freigabe-band span span {
+    @apply block;
+  }
+
   .entscheidung-begruendung-feld {
     @apply sm:basis-full;
   }
@@ -1333,6 +1349,19 @@
    */
   .modul-chips {
     @apply mb-1.5 flex flex-wrap gap-2;
+  }
+
+  /* Filter einer Modulliste (COPI-260): mobil untereinander, ab `sm` in einer Reihe. */
+  .listen-filter {
+    @apply my-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end;
+  }
+
+  .listen-filter .feld {
+    @apply sm:w-52;
+  }
+
+  .listen-filter .abschnitt-link {
+    @apply sm:flex sm:min-h-11 sm:items-center;
   }
 
   /*

@@ -31,7 +31,7 @@ import { migrationenAnwenden } from '../../src/datenbank/migrationen.js';
 import { modulEinspielen } from '../../src/module/modul-speicher.js';
 import { befundMelden } from '../../src/status/befund-speicher.js';
 import { auswahlEinspielen } from './demo-auswahl.js';
-import { anfragenEinspielen } from './demo-anfragen.js';
+import { anfragenAuftragEinspielen, anfragenEinspielen } from './demo-anfragen.js';
 import { fachMigrationenEinspielen } from './fach-migrationen.js';
 import { kiVerbrauchEinspielen } from './demo-ki-verbrauch.js';
 import { kundengewinnungEinspielen } from './demo-kundengewinnung.js';
@@ -191,6 +191,7 @@ export async function demoDatenEinspielen(pool: pg.Pool, jetzt: Date, ausgabe: A
   ausgabe(await auswahlEinspielen(pool, jetzt, AKTEUR));
   ausgabe(await agentenEinspielen(pool, jetzt));
   ausgabe(await demoOberflaecheEinspielen(pool));
+  ausgabe(await anfragenAuftragEinspielen(pool, jetzt));
   const anzahlBefunde = await wachenEinspielen(pool, jetzt);
   ausgabe(`Demodaten angelegt: ${String(wachenDefinitionen().length)} Wachen, ${String(anzahlBefunde)} Befunde.`);
 }

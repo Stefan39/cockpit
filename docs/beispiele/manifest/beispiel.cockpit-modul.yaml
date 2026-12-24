@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../schema/cockpit-modul.schema.json
 #
-# Ein vollständiges Modul-Manifest (Cockpit 1.9): jedes Feld einmal belegt. Erklärung der Felder:
+# Ein vollständiges Modul-Manifest (Cockpit 2.6): jedes Feld einmal belegt. Erklärung der Felder:
 # docs/modul-manifest.md. Eingespielt wird es mit `modul-einspielen` (Standardeingabe).
 manifest: 1
 kennung: beispiel
@@ -9,7 +9,7 @@ version: 1.0.0
 lizenz: Apache-2.0
 herausgeber: Beispiel GmbH
 quelle: https://example.org/beispiel
-kern: ">=1.9.0"
+kern: ">=2.6.0"
 art: betrieb
 gruppe:
   kennung: beispiel
@@ -29,6 +29,9 @@ widgets:
     recht: eigenes_recht
     quelle:
       view: v_modul_beispiel_zustand
+      # Ab Cockpit 2.6: nur die Zeilen des angemeldeten Kontos, je Zeile ein Link auf die Detailseite.
+      konto: bearbeiter_mail
+      verweis: vorgang_id
     einstellungen:
       - kennung: zeitraum
         label: Zeitraum
@@ -59,6 +62,9 @@ ereignisse:
     name: Ausfall
     schwere: stoerung
     recht: eigenes_recht
+bietet:
+  - kennung: pruefen
+    name: Beispiel prüfen
 migrationen: db/migrationen
 ansicht:
   kennung: beispiel

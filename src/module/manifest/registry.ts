@@ -169,12 +169,16 @@ export interface WidgetEintrag {
   readonly modulArt: ModulArt | undefined;
   /** Nur bei `quelle: 'modul'`: die vom Schema geprüfte View (`v_modul_…`). */
   readonly view?: string;
+  /** Nur bei `quelle: 'modul'`: die Spalte, deren Wert der E-Mail des angemeldeten Kontos gleichen muss (COPI-260). */
+  readonly konto?: string | undefined;
+  /** Nur bei `quelle: 'modul'`: die Spalte mit der Zeilen-`id` des Moduls; die Zeile führt auf deren Detailseite (COPI-260). */
+  readonly verweis?: string | undefined;
 }
 
 /** Die Quelle eines Modul-Widgets: ein aus dem Block abgeleitetes Manifest trägt nur die Übersicht des Bestands. */
 function modulWidget(modul: RegistriertesModul, widget: ModulManifest['widgets'][number]): WidgetEintrag {
   const gemeinsam = { schluessel: schluessel(modul.kennung, widget.kennung), modul: modul.kennung, titel: widget.titel, groessen: widget.groessen, modulArt: modul.manifest.art };
-  return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, quelle: 'modul', view: widget.quelle.view };
+  return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, ...widget.quelle, quelle: 'modul' };
 }
 
 export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintrag[] {

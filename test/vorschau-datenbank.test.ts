@@ -312,6 +312,14 @@ describe.skipIf(!testDatenbankUrl)('Ansicht als Rolle (echte Datenbank)', () => 
       expect(await anzahl('dashboard')).toBe(1);
     });
 
+    it.each(['beauftragen', 'auftrag-zurueckziehen'])('lehnt POST …/%s mit 403 ab, bevor der Handler läuft', async (aktion) => {
+      const antwort = await senden('admin', `/module/akquise/1/${aktion}`, { auftrag: 'ticket', bis: '1', token: 'x' }, cookieFuer('admin', ADMIN));
+
+      expect(antwort.statusCode).toBe(403);
+      expect(antwort.json()).toEqual({ fehler: 'vorschau' });
+      expect(await anzahl('auftrag')).toBe(0);
+    });
+
     it('lehnt POST an /benutzer/:id/bestaetigen mit 403 ab', async () => {
       const antwort = await senden('admin', '/benutzer/ziel-mitarbeiter/bestaetigen', { aktion: 'entfernen', bis: '1', token: 'x' }, cookieFuer('admin', ADMIN));
 

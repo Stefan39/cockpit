@@ -1,6 +1,6 @@
 # Modul-Vertrag des Cockpits — der `cockpit:`-Block
 
-Stand: COPI-272 (Vergleichstabelle bei Kennzahlen), 22.12.2026; davor COPI-271 (Trichter bei Kennzahlen), 22.12.2026; davor COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
+Stand: COPI-260 (Beauftragen, Abschnitt `auftraege`; Filter in Modullisten, Feld `filter`), 24.12.2026; davor COPI-272 (Vergleichstabelle bei Kennzahlen), 22.12.2026; davor COPI-271 (Trichter bei Kennzahlen), 22.12.2026; davor COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
 Agent-Blueprints im Repo `agent-blueprints` (dort eigene PRs, Schema `schema/agent.schema.json`). Dieses Dokument
 soll genügen, um ein Fachmodul als Modulseite anzubinden, ohne in den Code des Cockpits zu sehen. Weicht der Code
 davon ab, ist das ein Fehler — im Code oder hier.
@@ -55,8 +55,9 @@ ignoriert werden).
 | `spalten[].formatierung` | nur bei `langtext`; nur `einfach` (COPI-131) | Den Langtext mit einfacher Formatierung zeigen, siehe „Langtext“ unten. Ab Cockpit v0.22.0. |
 | `art` | optional; `fach` (Standard) oder `betrieb` (COPI-134) | `fach`: Fachdaten des Kunden — der Betreuer sieht das Modul nur, wenn der Betriebs-Admin es freigibt (Handbuch „Betreuer-Zugriff auf Fachmodule"). `betrieb`: technisches Modul ohne Fachdaten (Server-Zustand, KI-Verbrauch), das der Betreuer immer sieht. Ab Cockpit v0.23.0. |
 | `rollen` | mindestens eine von `betreuer`, `betriebs_admin`, `betrieb_mitarbeiter` | Welche Kundenrollen das Modul sehen. Ein Fachmodul braucht mindestens `betriebs_admin` oder `betrieb_mitarbeiter`, sonst lehnt das Einspielen es ab (ab v0.23.0); `betreuer` gilt nur bei `art: betrieb`. |
-| `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden" und „Erfassen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1). |
+| `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen`, `beauftragen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden", „Erfassen" und „Beauftragen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1), `beauftragen` den Abschnitt `auftraege:` (ab Cockpit 2.6). |
 | `darstellung` | optional; `liste` (Standard) oder `kacheln`; nur bei `ansicht: liste-detail` | Wie `GET /module/<kennung>` die Zeilen zeigt (siehe unten). Ohne Angabe genau das bisherige Verhalten. |
+| `filter` | optional; 1–4 verschiedene Namen aus `spalten` mit Format `text` oder ohne; nur bei `ansicht: liste-detail` | Spalten, nach denen die Liste gefiltert werden kann (siehe „Filter“ unten); ab Cockpit 2.6, im Manifest `kern: ">=2.6.0"` angeben. |
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
 | `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (COPI-113, Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
 | `posteingang` | optional; `{ anriss, zeit }`; nur bei `ansicht: liste-detail` | Meldet die Zeilen für den Posteingang im Kopf und als Postfach unter „Nachrichten" an (siehe „Posteingang" unten). Ab Cockpit v0.12.0. |
@@ -146,6 +147,32 @@ sortiert wie die Liste (rot → gelb → grün, darin das zuletzt Geänderte zue
 
 Die Detailseite (`GET /module/<kennung>/<id>`) ändert `darstellung` nicht: sie zeigt unverändert alle deklarierten
 Spalten mit Label (siehe unten), am Desktop weiterhin mit der kompakten Liste links.
+
+## Filter: `filter` (optional, COPI-260)
+
+```yaml
+  filter: [kanal, status]
+```
+
+Über der Liste (bzw. den Kacheln) steht dann ein Formular ohne Skript mit einem Auswahlfeld je Spalte (Beschriftung aus
+`label`), dem Knopf „Filtern“ und, wenn gefiltert ist, „Filter aufheben“. Ab Cockpit 2.6; `kern: ">=2.6.0"` angeben.
+
+- **Erlaubt** sind 1–4 verschiedene, in `spalten` deklarierte Spalten mit Format `text` oder ohne Format — auch die
+  Pflichtspalte `status`, wenn sie dort steht (angezeigt mit ihrem Statuswort, verglichen wird `gruen`/`gelb`/`rot`).
+- **Adresse:** `?f_<spalte>=<wert>`, mehrere gelten mit UND. `-` heißt „ohne Wert“ (`NULL`). Ein leerer oder mehrfach
+  angegebener Parameter und eine nicht genannte Spalte werden übergangen.
+- **Vergleich:** genau der Text der View-Spalte. Ein unbekannter oder mehr als 200 Zeichen langer Wert trifft nichts —
+  die Seite zeigt „Keine passenden Einträge“, keinen Fehler.
+- **Vor dem Limit** von 200 Zeilen: gefiltert wird in der Abfrage.
+- **Auswahlwerte:** je Spalte höchstens 100 verschiedene aus der ganzen View, alphabetisch, „ohne Wert“ zuerst. Leere
+  Texte, ein wörtliches `-` und Werte über 200 Zeichen stehen nicht zur Wahl. Die View sollte dafür schnell genug sein:
+  es gilt dieselbe Zeitgrenze von zwei Sekunden.
+- **Links** zu Detailseiten und zurück behalten den Filter. Die linke Liste der Detailseite ist gefiltert; die
+  geöffnete Zeile erscheint rechts auch dann, wenn sie nicht passt. Nach einer Aktion (etwa „Übernehmen“) steht die
+  Seite wieder ohne Filter.
+- **Mit `darstellung: kacheln`** gelten Filter und Status-Chips (`?status=`) nebeneinander; die Zahlen der Chips zählen
+  die gefilterten Zeilen.
+- Übersicht und Posteingang sind vom Filter unberührt.
 
 ## Die View
 
@@ -412,6 +439,71 @@ Agent noch nicht übernommen hat. Ab Cockpit 2.1.
 - **Deaktiviertes Modul:** Offene Erfassungen bleiben liegen, bis das Modul wieder aktiv ist — der Agent bekommt sie solange
   nicht (seine Abfrage bekommt `404` wie für ein unbekanntes Modul), der Kasten ist nicht zu sehen, nichts wird verworfen. Nach dem Aktivieren holt der Agent sie wie gewohnt ab.
 - Die Zeilen-`id` `erfassen` ist reserviert (siehe „Pflichtspalten").
+
+## Beauftragen: `eingriffe: [beauftragen]` und `auftraege:` (COPI-260)
+
+Ein Mensch beauftragt an einer Zeile die Fähigkeit eines **anderen** Moduls (Beispiel: an einer geplanten Idee des Moduls
+„Wissen" den Knopf „Ticket erzeugen", das Modul „Tickets" legt es an). Der Agent des Zielmoduls holt den Auftrag ab, nimmt ihn
+an und meldet einen Schlüssel und einen Link; beide stehen dann auf der Detailseite der Zeile. Ab Cockpit 2.6.
+
+```yaml
+  eingriffe: [beauftragen]
+  auftraege:
+    - kennung: ticket
+      an: tickets.anlegen                                       # <modulkennung>.<faehigkeit>
+      label: "Ticket erzeugen"
+      hinweis: "Der Agent legt das Ticket an und trägt den Link hier ein."   # optional
+      recht: tickets_beauftragen                                # optional, nur mit Manifest
+      wenn: { spalte: stand, werte: [geplant] }
+      titel: titel
+      beschreibung: text                                        # optional
+      domains: [tickets.example.com]
+```
+
+| Feld | Regel | Bedeutung |
+| --- | --- | --- |
+| `auftraege` | 1–3 Einträge | Je Eintrag eine Karte auf der Detailseite |
+| `kennung` | `^[a-z0-9][a-z0-9-]{0,62}$`, je Block einmal | Kennung des Auftrags; je Zeile und Kennung gibt es höchstens einen lebenden Auftrag. Nicht mehr ändern: unter einer neuen Kennung erscheinen bestehende Aufträge nicht |
+| `an` | `<modulkennung>.<faehigkeit>` | Das Zielmodul und eine Fähigkeit aus dessen Manifest (`bietet[]`, `modul-manifest.md`) |
+| `label` / `hinweis` | 1–60 / 1–300 Zeichen | Beschriftung von Karte und Knopf / optionaler Satz darunter |
+| `wenn` | `{ spalte, werte }`, 1–20 Werte, je 1–80 Zeichen | Der Knopf erscheint nur, wenn die Spalte genau einen dieser Werte trägt |
+| `titel` | Name einer Textspalte | Titel des Auftrags, einzeilig, auf 200 Zeichen gekürzt; ohne Titel gibt es keinen Knopf |
+| `beschreibung` | optional; Name einer Spalte im Format `text` oder `langtext` | Beschreibung, auf 10.000 Zeichen gekürzt |
+| `domains` | 1–20 Hosts | Wohin der gemeldete Link führen darf, dieselbe Regel wie bei „Link" (`https`, Host genau oder als Subdomain) |
+| `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix aus `rechte[]` | Beauftragen und zurückziehen darf nur, wer dieses Modulrecht hat (dieselben Regeln wie `entscheidung.recht`); ohne das Recht kein Knopf, Absenden `403`. Den Stand sieht jeder, der die Zeile sieht |
+
+`wenn.spalte`, `titel` und `beschreibung` nennen Spalten aus `spalten` oder die Pflichtspalten `titel` und `status`. In der View
+haben sie den Typ `text` oder `character varying`, sonst lehnt das Einspielen den Block ab. `status` trägt immer `rot`, `gelb`
+oder `gruen`: bei `wenn.spalte: status` sind nur diese Werte erlaubt; eigene Stände wie `geplant` gehören in eine eigene
+Textspalte.
+
+- Nur bei `ansicht: liste-detail`; der Abschnitt ohne den Eingriff (und umgekehrt) wird abgelehnt.
+- **Das Zielmodul darf fehlen.** Beim Einspielen ist das kein Fehler. Solange es fehlt, inaktiv ist oder die Fähigkeit nicht
+  anbietet, erscheint der Knopf nicht. Ein schon erteilter Auftrag samt Ergebnis bleibt sichtbar.
+- **Gespeichert wird im Cockpit** (`cockpit.auftrag`, Migration 0081), nie in einer Fachtabelle. Titel und Beschreibung liest der
+  Server beim Absenden frisch aus der View; danach steht der Inhalt fest, auch wenn sich die Zeile ändert, ebenso `domains`. Im
+  Protokoll steht nur die Nummer (`auftrag_angelegt`, `auftrag_zurueckgezogen`, `auftrag_angenommen`, `auftrag_erledigt`).
+- **Der Server prüft beim Absenden alles erneut:** Zugriff, Herkunft und Recht (sonst `403`), die signierte Bestätigung (an Konto,
+  Modul, Zeile und Auftrag gebunden), die Zeile und `wenn`, dann das Zielmodul. Passt etwas nicht mehr, wird nichts beauftragt und
+  die Detailseite sagt es.
+- **Der Weg:** offen → angenommen → erledigt, oder offen → zurückgezogen. Zurückziehen geht, bis der Agent angenommen hat, auch wenn
+  die Zeile nicht mehr zu `wenn` passt; danach ist ein neuer Auftrag möglich. Ein **erledigter** Auftrag verhindert einen zweiten an
+  derselben Zeile. Gelöscht wird nie; die Datenbank lehnt jeden anderen Übergang ab (Trigger in Migration 0081).
+- **Gleichzeitig:** Klicken zwei Personen zugleich, entsteht genau ein Auftrag, und die zweite sieht den Hinweis. Zieht jemand zurück,
+  während der Agent annimmt, gelingt genau eines von beiden.
+- **Deaktiviertes Quellmodul:** Neue Aufträge gibt es nicht, bestehende bleiben für das Zielmodul abholbar.
+- **Verschwundene Zeile:** Fällt die Zeile aus der View, gibt es keine Detailseite mehr und damit kein Zurückziehen; der offene
+  Auftrag bleibt für den Agenten abholbar.
+- **Ergebnis in der View zeigen:** Ein Modul darf in seiner View `cockpit.auftrag` lesen (nur lesen). Die Bedingungen sind
+  `von_modul` (die eigene Kennung), `vorgang_id` (die `id` der Zeile), `kennung` (die des Auftrags), `erledigt_am IS NOT NULL`
+  und `geloescht_am IS NULL`; so trifft höchstens eine Zeile. Die Ergebnisspalten sind `ergebnis_schluessel` und `ergebnis_url`:
+
+  ```sql
+  LEFT JOIN cockpit.auftrag a
+    ON a.von_modul = 'wissen' AND a.vorgang_id = i.id AND a.kennung = 'ticket'
+   AND a.erledigt_am IS NOT NULL AND a.geloescht_am IS NULL
+  ```
+- **Was die Agenten tun müssen:** `agenten-api.md`, „Aufträge".
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)
 

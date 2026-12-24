@@ -28,7 +28,7 @@ export const GERAETE = {
 
 export interface Aufnahme {
   readonly rolle: Rolle;
-  /** Eine Route aus `ROUTEN`; `:id` löst das Skript über `dashboardTitel` auf, `:kennung` über `modul`. */
+  /** Eine Route aus `ROUTEN`, ggf. mit Abfrage; `:id` löst das Skript über `dashboardTitel` auf, `:kennung` über `modul`, `:zeile` über `zeile`. */
   readonly pfad: string;
   /** `<bereich>-<seite>-<zustand>.png` */
   readonly datei: string;
@@ -38,6 +38,8 @@ export interface Aufnahme {
   readonly dashboardTitel?: string;
   /** Die Kennung des Demo-Moduls, die für `:kennung` im Pfad eingesetzt wird. */
   readonly modul?: string;
+  /** Die ID der Demo-Zeile des Moduls, die für `:zeile` im Pfad eingesetzt wird. */
+  readonly zeile?: string;
 }
 
 const START = '/';
@@ -77,6 +79,10 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel' },
   { rolle: 'betreuer', pfad: '/module/:kennung', datei: 'modul-kennzahlen-desktop.png', geraet: 'desktop-hoch', modul: 'kundengewinnung' },
+  // COPI-260: Filter über der Liste und die Auftragskarte, mit Knopf und erledigt.
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung?f_objekt=Ferienhaus+A', datei: 'modul-filter-desktop.png', geraet: 'desktop', modul: 'demo-anfragen' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-desktop.png', geraet: 'desktop', modul: 'demo-anfragen', zeile: 'demo-vogt' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-erledigt-mobil.png', geraet: 'mobil', modul: 'demo-anfragen', zeile: 'demo-nguyen' },
 ];
 
 const DATEINAME = /^[a-z]+-[a-z0-9-]+-[a-z0-9-]+\.png$/;
@@ -248,7 +254,7 @@ async function main(): Promise<void> {
       if (vorschau === undefined) {
         throw new Error(`Keine Vorschau für ${aufnahme.rolle}.`);
       }
-      const mitModul = aufnahme.pfad.replace(':kennung', aufnahme.modul ?? ':kennung');
+      const mitModul = aufnahme.pfad.replace(':kennung', aufnahme.modul ?? ':kennung').replace(':zeile', aufnahme.zeile ?? ':zeile');
       const pfad = aufnahme.dashboardTitel === undefined ? mitModul : mitModul.replace(':id', await dashboardIdLesen(pool, aufnahme.dashboardTitel));
       await aufnehmen(browser, vorschau, aufnahme, pfad);
       // eslint-disable-next-line no-console

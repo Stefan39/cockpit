@@ -14,6 +14,9 @@
   `gefiltert`) und das Kartenraster (`kacheln` aus `kachelnAnsicht`/`kachelnGefiltert`, `partials/modul-kachel`).
   Die Detailseite bleibt unverändert (`modul-detail.eta` zeigt links immer die kompakte Liste).
 
+  Deklariert der Block `filter` (COPI-260), steht in beiden Darstellungen das Filterformular (`partials/listen-filter`,
+  `leiste`) über der Liste bzw. den Kacheln; `gefiltert` unterscheidet „nichts passt" von „noch nichts da".
+
   Mit Eingriff `erfassen` (COPI-260) steht unter dem Kopf der Knopf zum Formular und der Kasten „Erfasst, wird übernommen"
   (`partials/erfassung-kasten`, `kasten` aus `ErfassungRouten.kasten`), auch wenn die View gerade nicht lesbar ist.
 
@@ -37,6 +40,7 @@
   <a href="<%= chip.href %>" class="modul-chip<% if (chip.farbe) { %> modul-chip-<%= chip.farbe %><% } %>"<% if (chip.aktuell) { %> aria-current="true"<% } %>><% if (chip.farbe) { %><span class="punkt punkt-<%= chip.farbe %>" aria-hidden="true"></span><% } %><%= chip.text %></a>
   <% } %>
 </nav>
+<% if (it.leiste) { %><%~ include('partials/listen-filter', { leiste: it.leiste }) %><% } %>
 <% if (it.kacheln.length === 0) { %>
 <% if (it.gefiltert) { %>
 <%~ include('partials/status-karte', { status: { farbe: 'leer', satz: 'Keine passenden Einträge', detail: 'Zu diesem Filter gibt es nichts.' } }) %>
@@ -57,9 +61,10 @@
 <% if (!it.verfuegbar) { %>
 <%~ include('partials/hinweis', { art: 'fehler', text: 'Dieses Modul ist gerade nicht verfügbar.' }) %>
 <% } else { %>
+<% if (it.leiste) { %><%~ include('partials/listen-filter', { leiste: it.leiste }) %><% } %>
 <div class="modul-splitt">
   <div class="modul-splitt-liste">
-    <%~ include('partials/modul-liste', { zeilen: it.zeilen }) %>
+    <%~ include('partials/modul-liste', { zeilen: it.zeilen, gefiltert: it.gefiltert }) %>
   </div>
   <div class="modul-splitt-rechts modul-splitt-rechts-nur-lg">
     <div class="modul-leer">

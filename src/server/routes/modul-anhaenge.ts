@@ -24,6 +24,9 @@
  * `nosniff`, `no-store`, dieselbe Sandbox-CSP. Kein Download-Nachweis: angesehen ist nicht heruntergeladen (Entscheidung
  * im PR genannt); alles andere bleibt 404.
  *
+ * **Listenfilter (COPI-260):** `f_<spalte>` aus der Adresse (nur die Filterspalten des Blocks) hängt an „Zurück zum
+ * Vorgang", an der Formular-Adresse und an den Redirects zurück auf die Warnseite.
+ *
  * **Header der Antwort:** immer `attachment` mit bereinigtem Namen (`inhaltsAngabe`), `application/octet-stream`,
  * `nosniff`, `no-store`, eine eigene CSP `sandbox; default-src 'none'` (bleibt auch nach dem Sicherheits-Haken stehen,
  * `sicherheit.ts`) und `Cross-Origin-Resource-Policy: same-origin`.
@@ -38,6 +41,8 @@ import { anhangMeta, anhangZeileAnsicht, starkeWarnung } from '../../module/anha
 import { inhaltsAngabe } from '../../module/anhang-pruefung.js';
 import { anhangDownloadNachweisen, anhangInhaltLesen, anhangLesen, type AnhangMitHash } from '../../module/anhaenge.js';
 import { ANSICHT_LISTE_DETAIL } from '../../module/block.js';
+import { adresseMitFilter, listenFilterAus } from '../../module/listen-filter.js';
+import type { ListenFilter } from '../../module/liste-detail.js';
 import type { AktivesModul } from '../../module/modul-speicher.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -79,6 +84,8 @@ interface AnhangZiel {
   readonly konto: string;
   readonly id: string;
   readonly anhangId: string;
+  readonly filter: ListenFilter;
+  /** Detailseite und Warnseite, jeweils mit dem Listenfilter. */
   readonly detail: string;
   readonly warnseite: string;
 }
@@ -117,7 +124,9 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
       await nichtGefunden(app, reply);
       return undefined;
     }
-    return { zugang, modul, db, konto, id, anhangId, detail: detailPfad(modul.kennung, id), warnseite: anhangPfad(modul.kennung, id, anhangId) };
+    const filter = listenFilterAus(request.query, modul.block);
+    const detail = adresseMitFilter(detailPfad(modul.kennung, id), filter);
+    return { zugang, modul, db, konto, id, anhangId, filter, detail, warnseite: adresseMitFilter(anhangPfad(modul.kennung, id, anhangId), filter) };
   }
 
   /** Der Anhang aus der View; nicht verfügbar: `503`, nicht da: neutrale 404. `undefined`: die Antwort ist gesendet. */
@@ -132,6 +141,12 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
       return undefined;
     }
     return gelesen.wert;
+  }
+
+  /** Zurück auf die Warnseite mit einem der festen Hinweise. */
+  function mitHinweis(reply: FastifyReply, ziel: AnhangZiel, hinweis: keyof typeof HINWEISE): FastifyReply {
+    const pfad = `${anhangPfad(ziel.modul.kennung, ziel.id, ziel.anhangId)}?hinweis=${hinweis}`;
+    return reply.redirect(adresseMitFilter(pfad, ziel.filter), 303);
   }
 
   function bestaetigungsInhalt(ziel: AnhangZiel, sha256: string): readonly string[] {
@@ -225,7 +240,7 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
       const sha256 = typeof body.sha256 === 'string' && /^[0-9a-f]{64}$/.test(body.sha256) ? body.sha256 : '';
       if (sha256 === '' || !bestaetigungPruefen(schluessel, body, ANHANG_ZWECK, bestaetigungsInhalt(ziel, sha256), jetzt())) {
         request.log.warn('Anhang: Bestätigung ungültig oder abgelaufen');
-        return reply.redirect(`${ziel.warnseite}?hinweis=abgelaufen`, 303);
+        return mitHinweis(reply, ziel, 'abgelaufen');
       }
       const anhang = await anhangHolen(request, reply, ziel);
       if (anhang === undefined) {
@@ -237,10 +252,10 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
         return reply.redirect(ziel.warnseite, 303);
       }
       if (anhang.sha256 !== sha256) {
-        return reply.redirect(`${ziel.warnseite}?hinweis=geaendert`, 303);
+        return mitHinweis(reply, ziel, 'geaendert');
       }
       if (klasse === 'warnung' && body.erwartet !== 'ja') {
-        return reply.redirect(`${ziel.warnseite}?hinweis=haken`, 303);
+        return mitHinweis(reply, ziel, 'haken');
       }
       if (laufend >= DOWNLOADS_GLEICHZEITIG) {
         request.log.warn('Anhang: zu viele Downloads gleichzeitig');
@@ -253,7 +268,7 @@ export function registerModulAnhangRoutes(app: FastifyInstance, abhaengigkeiten:
           return await modulHinweisSenden(app, reply, ziel.zugang, 503, FEHLER.nichtVerfuegbar, ziel.warnseite);
         }
         if (inhalt.wert === undefined) {
-          return reply.redirect(`${ziel.warnseite}?hinweis=geaendert`, 303);
+          return mitHinweis(reply, ziel, 'geaendert');
         }
         await anhangDownloadNachweisen(ziel.db, {
           modul: ziel.modul.kennung,

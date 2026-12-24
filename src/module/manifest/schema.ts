@@ -21,7 +21,7 @@ import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
-import { blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
+import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
@@ -100,12 +100,21 @@ const EINSTELLUNG_SCHEMA = z.strictObject({
 
 export type ManifestEinstellung = z.infer<typeof EINSTELLUNG_SCHEMA>;
 
+const SPALTENNAME = z.string().regex(BEZEICHNER, 'erwartet: ein Spaltenname aus Kleinbuchstaben, Ziffern und „_“, der nicht mit einer Ziffer beginnt, höchstens 63 Zeichen.');
+
+/** Die Quelle eines Widgets: die View, dazu die Spalte fürs Konto und die für den Verweis auf die Detailseite (COPI-260). */
+const WIDGET_QUELLE = z.strictObject({
+  view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_“.'),
+  konto: SPALTENNAME.optional(),
+  verweis: SPALTENNAME.optional(),
+});
+
 const WIDGET_SCHEMA = z.strictObject({
   kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
   titel: text(1, 60),
   groessen: z.strictObject({ min: z.enum(WIDGET_GROESSEN), standard: z.enum(WIDGET_GROESSEN) }),
   recht: z.string().optional(),
-  quelle: z.strictObject({ view: z.string().regex(VIEW_NAME, 'erwartet: v_modul_ und 1 bis 55 Kleinbuchstaben, Ziffern oder „_“.') }),
+  quelle: WIDGET_QUELLE,
   einstellungen: z.array(EINSTELLUNG_SCHEMA).optional(),
 });
 
@@ -137,6 +146,12 @@ const EREIGNIS_SCHEMA = z.strictObject({
 
 export type ManifestEreignis = z.infer<typeof EREIGNIS_SCHEMA>;
 
+/** Eine Fähigkeit, mit der andere Module dieses beauftragen können (COPI-260): `an: <modul>.<kennung>` in deren `auftraege`. */
+const FAEHIGKEIT_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  name: text(1, 60),
+});
+
 /** Der optionale `cockpit:`-Block als `ansicht`: geprüft von `modulBlockPruefen`, mit dessen Grund bei Fehlern. */
 const ANSICHT_SCHEMA = z.unknown().transform((daten, ctx) => {
   const ergebnis = modulBlockPruefen(daten);
@@ -165,6 +180,7 @@ export const MANIFEST_SCHEMA = z
     rechte: z.array(RECHT_SCHEMA),
     agenten: z.array(AGENT_SCHEMA),
     ereignisse: z.array(EREIGNIS_SCHEMA),
+    bietet: z.array(FAEHIGKEIT_SCHEMA).max(10).optional(),
     migrationen: RELATIVER_PFAD.optional(),
     ansicht: ANSICHT_SCHEMA.optional(),
     code: z.unknown().optional(),
@@ -208,6 +224,9 @@ export const MANIFEST_SCHEMA = z
       rechtPruefen('widgets', stelle, widget.recht);
       groessePruefen(widget, stelle, melden);
       einstellungenPruefen(widget.einstellungen ?? [], ['widgets', stelle, 'einstellungen'], melden);
+      if (widget.quelle?.verweis !== undefined && manifest.ansicht?.ansicht === ANSICHT_KENNZAHLEN) {
+        melden(['widgets', stelle, 'quelle', 'verweis'], 'nicht bei ansicht: kennzahlen möglich: dort gibt es keine Detailseiten.');
+      }
     });
     manifest.ereignisse.forEach((ereignis, stelle) => {
       rechtPruefen('ereignisse', stelle, ereignis.recht);
@@ -217,8 +236,8 @@ export const MANIFEST_SCHEMA = z
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
     eingriffRechtePruefen(manifest, melden);
-    for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse'] as const) {
-      eindeutigPruefen(manifest[liste], [liste], melden);
+    for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse', 'bietet'] as const) {
+      eindeutigPruefen(manifest[liste] ?? [], [liste], melden);
     }
   });
 
