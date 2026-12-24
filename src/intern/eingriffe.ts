@@ -6,7 +6,8 @@
  *   * `GET /intern/eingriffe` — die jüngsten zuerst, höchstens 50. `?status=` filtert nach einem Status der Kette, nach
  *     `offen` (beantragt, freigegeben, laeuft) oder nach `haengt` (länger als 15 Minuten in `laeuft`). So fragen die
  *     Wachen des Agenten auch dann nach einem Fehlschlag, wenn die Seite „Versionen" niemand ansieht — oder das Cockpit
- *     nach einem misslungenen Update gar keine Seite mehr zeigt.
+ *     nach einem misslungenen Update gar keine Seite mehr zeigt. `?art=` filtert nach der Art; **ohne `art` fehlen die
+ *     Installationen** (`modul-installieren`, COPI-261), damit ein Agent, der sie nicht kennt, sie nicht ausführt.
  *   * `GET /intern/eingriffe/:id` — ein Eingriff.
  *   * `POST /intern/eingriffe/:id/status` — ein Übergang, genau einer von dreien:
  *       * `{"status": "freigegeben", "ziel_digest": "sha256:…", "ziel_version": "1.4.0"}` — die Freigabe lautet auf
@@ -18,6 +19,10 @@
  *         Ziel-Commit genau wie beantragt. Eine Freigabe der falschen Art passt nie (`ziel_passt_nicht`).
  *       * `{"status": "fehlgeschlagen", "grund": "Fachmigration 0005 fehlt"}` — `grund` ist freiwillig, Klartext,
  *         höchstens 300 Zeichen; die Einstellungen zeigen ihn beim letzten Antrag.
+ *
+ *       * `{"status": "freigegeben", "inhalt_summe": "<64 hex>"}` — die Freigabe einer Installation, auf die Inhaltssumme
+ *         der Prüfung. Mehr setzt ein Agent dort nicht: `laeuft` und `fehlgeschlagen` meldet der Installer selbst, hier
+ *         antwortet das Cockpit `409 nur_installer`.
  *
  *     `erledigt` gibt es hier nicht: das setzt nur das Cockpit selbst, wenn es sich mit Ziel-Digest und Ziel-Version
  *     meldet (`src/status/instanz-speicher.ts`), beim Modul, wenn die Registry die Version aus dem Ziel-Commit aktiviert
@@ -40,7 +45,9 @@ import type { FastifyReply } from 'fastify';
 import * as z from 'zod';
 import { eingriffeLesen, eingriffLesen, eingriffWeiterschalten, type Eingriff, type Uebergang } from '../status/eingriff-speicher.js';
 import {
+  EINGRIFF_ARTEN,
   EINGRIFF_STATUS,
+  INSTALLATION_ART,
   FEHLER_GRUND_HOECHSTENS,
   ZIEL_COMMIT_FORM,
   ZIEL_VERSION_FORM,
@@ -52,11 +59,15 @@ import { fehlerhafteFelder } from './eingabe.js';
 import { zugangKennung } from './token-speicher.js';
 import type { InternAbhaengigkeiten, InternerRouter } from './zugang.js';
 
+/** SHA-256 in Hex (`modul_pruefung_inhalt_summe_form`, 0082). */
+const INHALT_SUMME_FORM = /^[0-9a-f]{64}$/;
+
 /** Ein Übergang ist ein kleines Objekt; mehr ist kein Übergang. */
 const UEBERGANG_RUMPF_HOECHSTENS = 4 * 1024;
 
 const FILTER_SCHEMA = z.strictObject({
   status: z.enum([...EINGRIFF_STATUS, 'offen', 'haengt']).optional(),
+  art: z.enum(EINGRIFF_ARTEN).optional(),
 });
 
 /** Die Nummer eines Eingriffs in der Adresse: eine positive ganze Zahl ohne Vorzeichen, führende Null oder Exponent. */
@@ -72,21 +83,27 @@ const NUMMER_SCHEMA = z.strictObject({
  * zusätzliche Feld ebenso: ein Tippfehler soll auffallen, nicht verschluckt werden.
  */
 const UEBERGANG_SCHEMA = z.discriminatedUnion('status', [
-  // Beim Image Ziel-Digest und Ziel-Version, beim Modul-Update (COPI-106) nur der Ziel-Commit — genau eins von beiden.
+  // Beim Image Ziel-Digest und Ziel-Version, beim Modul-Update (COPI-106) nur der Ziel-Commit, bei der Installation
+  // (COPI-261) nur die Inhaltssumme — genau eine der drei Formen.
   z
     .strictObject({
       status: z.literal('freigegeben'),
       ziel_digest: z.string().regex(DIGEST_FORM).optional(),
       ziel_version: z.string().max(ZIEL_VERSION_HOECHSTENS).regex(ZIEL_VERSION_FORM).optional(),
       ziel_commit: z.string().regex(ZIEL_COMMIT_FORM).optional(),
+      inhalt_summe: z.string().regex(INHALT_SUMME_FORM).optional(),
     })
     .superRefine((daten, kontext) => {
-      // Mit Commit stört jedes Feld des Images; ohne Commit fehlt, was vom Image nicht da ist.
-      const mitCommit = daten.ziel_commit !== undefined;
-      for (const feld of ['ziel_digest', 'ziel_version'] as const) {
-        if ((daten[feld] !== undefined) === mitCommit) {
-          kontext.addIssue({ code: 'custom', path: [feld], message: 'Ziel-Digest mit Ziel-Version oder Ziel-Commit' });
-        }
+      // Mit Summe oder Commit stört jedes Feld des Images, mit Summe auch der Commit; ohne beide fehlt, was vom Image
+      // nicht da ist.
+      const mitSumme = daten.inhalt_summe !== undefined;
+      const ohneImage = mitSumme || daten.ziel_commit !== undefined;
+      const felder: string[] = (['ziel_digest', 'ziel_version'] as const).filter((feld) => (daten[feld] !== undefined) === ohneImage);
+      if (mitSumme && daten.ziel_commit !== undefined) {
+        felder.push('ziel_commit');
+      }
+      for (const feld of felder) {
+        kontext.addIssue({ code: 'custom', path: [feld], message: 'Ziel-Digest mit Ziel-Version, Ziel-Commit oder Inhaltssumme' });
       }
     }),
   z.strictObject({ status: z.literal('laeuft') }),
@@ -95,6 +112,10 @@ const UEBERGANG_SCHEMA = z.discriminatedUnion('status', [
 
 function zeit(wert: Date | undefined): string | null {
   return wert === undefined ? null : wert.toISOString();
+}
+
+function pruefungAlsJson({ inhaltSumme, ...rest }: NonNullable<Eingriff['pruefung']>): Record<string, unknown> {
+  return { ...rest, inhalt_summe: inhaltSumme };
 }
 
 /** Der Eingriff als JSON, in den Namen der Datenbank. */
@@ -117,6 +138,7 @@ function alsJson(eingriff: Eingriff): Record<string, unknown> {
     freigegeben_am: zeit(eingriff.freigegebenAm),
     laeuft_seit: zeit(eingriff.laeuftSeit),
     abgeschlossen_am: zeit(eingriff.abgeschlossenAm),
+    ...(eingriff.pruefung === undefined ? {} : { pruefung: pruefungAlsJson(eingriff.pruefung) }),
   };
 }
 
@@ -130,7 +152,10 @@ function nichtGefunden(reply: FastifyReply): FastifyReply {
 
 function uebergangAus(daten: z.infer<typeof UEBERGANG_SCHEMA>): Uebergang {
   if (daten.status === 'freigegeben') {
-    // Die Prüfung oben lässt nur eine der beiden Formen durch.
+    if (daten.inhalt_summe !== undefined) {
+      return { nach: 'freigegeben', inhaltSumme: daten.inhalt_summe };
+    }
+    // Die Prüfung oben lässt nur eine der drei Formen durch.
     return daten.ziel_commit !== undefined
       ? { nach: 'freigegeben', zielCommit: daten.ziel_commit }
       : { nach: 'freigegeben', zielDigest: daten.ziel_digest ?? '', zielVersion: daten.ziel_version ?? '' };
@@ -150,7 +175,7 @@ export function registriereEingriffRouten(router: InternerRouter, abhaengigkeite
       if (!filter.success) {
         return ungueltig(reply, filter.error);
       }
-      const eingriffe = await eingriffeLesen(pool, filter.data.status, jetzt());
+      const eingriffe = await eingriffeLesen(pool, filter.data.status, jetzt(), filter.data.art);
       return reply.code(200).send({ eingriffe: eingriffe.map(alsJson) });
     },
   });
@@ -190,6 +215,10 @@ export function registriereEingriffRouten(router: InternerRouter, abhaengigkeite
       }
 
       const id = nummer.data.id;
+      // Die Art steht seit dem Antrag fest, vorab gelesen genügt: eine Installation führt nur der Installer aus.
+      if (geprueft.data.status !== 'freigegeben' && (await eingriffLesen(pool, id, jetzt()))?.art === INSTALLATION_ART) {
+        return antworten(reply, 409, 'nur_installer');
+      }
       const ergebnis = await eingriffWeiterschalten(pool, id, uebergangAus(geprueft.data), zugangKennung(zugang.id), jetzt());
       if (ergebnis.ok) {
         request.log.info({ eingriff: id, status: ergebnis.eingriff.status }, 'Eingriff weitergeschaltet');

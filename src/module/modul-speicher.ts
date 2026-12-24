@@ -201,6 +201,10 @@ export interface AktivesModul {
   readonly version: number;
   readonly block: ModulBlock;
   readonly eingespieltAm: Date;
+  /** Das Datenbankschema der Modul-View (COPI-261); Bestandsmodule liegen in `cockpit`. */
+  readonly viewSchema: string;
+  /** Nur bei installierten Paketen (COPI-261). */
+  readonly paketVersion?: string;
   /** Was der Kunde dem Betreuer an diesem Modul freigegeben hat (COPI-134); bei `art: betrieb` ohne Bedeutung. */
   readonly betreuerZugriff: BetreuerZugriff;
   /** Das eingespielte Manifest (COPI-258); bei einer Bestandszeile vor 1.9.0 nicht gesetzt (siehe `manifest/registry.ts`). */
@@ -213,7 +217,7 @@ export interface AktivesModul {
  * (ADR); ein Cache widerspräche genau dem.
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
-  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null }>(
+  const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null; paket_version: string | null; view_schema: string | null }>(
     AKTIVE_MODULE_MIT_ZUGRIFF_SQL,
   );
   // Eine Zeile mit der Kennung des Kerns kann nur an `modulEinspielen` vorbei entstehen; sie ist kein Modul (die Registry meldet sie als fehlerhaft).
@@ -224,15 +228,20 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
     if (!geprueft.ok) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${geprueft.grund}`);
     }
-    const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
+    const modul: AktivesModul = {
+      kennung: zeile.kennung,
+      version: zeile.version,
+      block: geprueft.block,
+      eingespieltAm: zeile.eingespielt_am,
+      betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
+      viewSchema: zeile.view_schema ?? 'cockpit',
+      ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
+    };
     if (zeile.manifest === null) {
-      return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
+      return modul;
     }
     const manifest = manifestPruefen(zeile.manifest);
-    if (!manifest.ok) {
-      // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
-      return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff };
-    }
-    return { kennung: zeile.kennung, version: zeile.version, block: geprueft.block, eingespieltAm: zeile.eingespielt_am, betreuerZugriff, manifest: manifest.manifest };
+    // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
+    return manifest.ok ? { ...modul, manifest: manifest.manifest } : modul;
   });
 }

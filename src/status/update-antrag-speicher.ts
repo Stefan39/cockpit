@@ -4,7 +4,8 @@
  *
  * Die Regeln der Kette stehen in der Datenbank (Migration 0015 und 0018), nicht hier: der Antrag beginnt als
  * `beantragt`, Ziel und Rückweg sind danach unveränderlich, zurückziehen geht nur aus `beantragt`, und es gibt
- * höchstens einen offenen Antrag je Art und Modul (`eingriff_ein_offener_antrag`, seit 0040 je Modul). Diese Datei
+ * höchstens einen offenen Antrag je Art und Modul (`eingriff_ein_offener_antrag`, seit 0040 je Modul; seit 0082 zählen
+ * `modul` und `modul-installieren` zusammen). Diese Datei
  * übersetzt nur, was die Datenbank sagt: scheitert der Antrag an dieser Regel, ist das ein Ergebnis („es gibt schon einen"), kein Fehler.
  *
  * Das Cockpit schreibt hier nur Anträge. Freigabe und Ausführung (`freigegeben`, `laeuft`, …) gehören dem
@@ -207,8 +208,8 @@ export async function updateZurueckziehen(
 export async function offenerAntragVorhanden(pool: pg.Pool, modul?: string): Promise<boolean> {
   const ergebnis = await pool.query(
     `SELECT 1 FROM cockpit.eingriff
-      WHERE art = $1 AND coalesce(modul_kennung, '') = $2 AND status IN ('beantragt', 'freigegeben', 'laeuft') LIMIT 1`,
-    [modul === undefined ? 'cockpit-image' : 'modul', modul ?? ''],
+      WHERE art = ANY($1::text[]) AND coalesce(modul_kennung, '') = $2 AND status IN ('beantragt', 'freigegeben', 'laeuft') LIMIT 1`,
+    [modul === undefined ? ['cockpit-image'] : ['modul', 'modul-installieren'], modul ?? ''],
   );
   return (ergebnis.rowCount ?? 0) > 0;
 }

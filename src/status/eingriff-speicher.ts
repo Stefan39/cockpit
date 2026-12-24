@@ -14,12 +14,24 @@ import {
   AGENTEN_UEBERGAENGE,
   haengt,
   haengtGrenze,
+  INSTALLATION_ART,
   istEingriffStatus,
   OFFENE_STATUS,
   type AgentenZiel,
+  type EingriffArt,
   type EingriffStatus,
 } from './eingriff.js';
 import { istAntragModus, type AntragModus } from './freigabe-modus.js';
+
+/** Was geprüft wurde und installiert werden soll (`cockpit.modul_pruefung`). */
+export interface AntragPruefung {
+  readonly id: number;
+  readonly quelle: string;
+  readonly version: string;
+  readonly commit: string;
+  readonly inhaltSumme: string;
+  readonly fremd: boolean;
+}
 
 /** Ein Eingriff, wie er gespeichert ist — ohne `beantragt_von`: wer beantragt hat, braucht hier niemand. */
 export interface EingriffDaten {
@@ -36,6 +48,8 @@ export interface EingriffDaten {
   readonly modulKennung: string | undefined;
   readonly zielCommit: string | undefined;
   readonly herkunftVorher: string | undefined;
+  /** Nur bei `modul-installieren` (COPI-261): die Prüfung, auf die der Antrag lautet. */
+  readonly pruefung: AntragPruefung | undefined;
   /** Was der Agent mit `fehlgeschlagen` als Grund nannte. */
   readonly fehlerGrund: string | undefined;
   /** Wie freigegeben wird, beim Antrag festgeschrieben (COPI-141). */
@@ -65,6 +79,7 @@ interface Zeile {
   readonly ziel_commit: string | null;
   readonly herkunft_vorher: string | null;
   readonly fehler_grund: string | null;
+  readonly pruefung: { id: number; quelle: string; version: string; commit: string; inhalt_summe: string; fremd: boolean } | null;
   readonly freigabe_modus: string;
   readonly automatisch: boolean;
   readonly beantragt_am: Date;
@@ -74,7 +89,18 @@ interface Zeile {
 }
 
 const SPALTEN = `id::int AS id, art, status, ziel_digest, ziel_version, digest_vorher,
-                 modul_kennung, ziel_commit, herkunft_vorher, fehler_grund, freigabe_modus, automatisch, beantragt_am, freigegeben_am, laeuft_seit, abgeschlossen_am`;
+                 modul_kennung, ziel_commit, herkunft_vorher, fehler_grund, freigabe_modus, automatisch, beantragt_am, freigegeben_am, laeuft_seit, abgeschlossen_am,
+                 (SELECT jsonb_build_object('id', p.id, 'quelle', p.quelle, 'version', p.version, 'commit', p."commit",
+                                            'inhalt_summe', p.inhalt_summe, 'fremd', p.fremd)
+                    FROM cockpit.modul_pruefung p WHERE p.id = pruefung_id) AS pruefung`;
+
+function pruefungAus(zeile: Zeile['pruefung']): AntragPruefung | undefined {
+  if (zeile === null) {
+    return undefined;
+  }
+  const { inhalt_summe: inhaltSumme, ...rest } = zeile;
+  return { ...rest, inhaltSumme };
+}
 
 function datenLesen(zeile: Zeile): EingriffDaten {
   if (!istEingriffStatus(zeile.status) || !istAntragModus(zeile.freigabe_modus)) {
@@ -91,6 +117,7 @@ function datenLesen(zeile: Zeile): EingriffDaten {
     modulKennung: zeile.modul_kennung ?? undefined,
     zielCommit: zeile.ziel_commit ?? undefined,
     herkunftVorher: zeile.herkunft_vorher ?? undefined,
+    pruefung: pruefungAus(zeile.pruefung),
     fehlerGrund: zeile.fehler_grund ?? undefined,
     freigabeModus: zeile.freigabe_modus,
     automatisch: zeile.automatisch,
@@ -112,20 +139,23 @@ export type EingriffFilter = EingriffStatus | 'offen' | 'haengt';
 /** So viele Eingriffe höchstens je Abfrage, die jüngsten zuerst. */
 export const EINGRIFFE_HOECHSTENS = 50;
 
-export async function eingriffeLesen(db: Abfrager, filter: EingriffFilter | undefined, jetzt: Date): Promise<Eingriff[]> {
-  let bedingung = '';
-  const werte: unknown[] = [EINGRIFFE_HOECHSTENS];
+/**
+ * Ohne `art` fehlen die Installationen (COPI-261): ein Agent, der die Art nicht kennt, führt sie so nicht aus.
+ */
+export async function eingriffeLesen(db: Abfrager, filter: EingriffFilter | undefined, jetzt: Date, art?: EingriffArt): Promise<Eingriff[]> {
+  const werte: unknown[] = [EINGRIFFE_HOECHSTENS, art ?? INSTALLATION_ART];
+  const bedingungen = [art === undefined ? 'art <> $2' : 'art = $2'];
   if (filter === 'offen') {
     werte.push([...OFFENE_STATUS]);
-    bedingung = 'WHERE status = ANY($2::text[])';
+    bedingungen.push('status = ANY($3::text[])');
   } else if (filter === 'haengt') {
     werte.push(haengtGrenze(jetzt));
-    bedingung = `WHERE status = 'laeuft' AND laeuft_seit < $2`;
+    bedingungen.push(`status = 'laeuft' AND laeuft_seit < $3`);
   } else if (filter !== undefined) {
     werte.push(filter);
-    bedingung = 'WHERE status = $2';
+    bedingungen.push('status = $3');
   }
-  const ergebnis = await db.query<Zeile>(`SELECT ${SPALTEN} FROM cockpit.eingriff ${bedingung} ORDER BY id DESC LIMIT $1`, werte);
+  const ergebnis = await db.query<Zeile>(`SELECT ${SPALTEN} FROM cockpit.eingriff WHERE ${bedingungen.join(' AND ')} ORDER BY id DESC LIMIT $1`, werte);
   return ergebnis.rows.map((zeile) => zeileLesen(zeile, jetzt));
 }
 
@@ -154,6 +184,8 @@ export type Uebergang =
   | { readonly nach: 'freigegeben'; readonly zielDigest: string; readonly zielVersion: string }
   /** Die Freigabe eines Modul-Updates (COPI-106) lautet auf den Ziel-Commit, genau wie beantragt. */
   | { readonly nach: 'freigegeben'; readonly zielCommit: string }
+  /** Die Freigabe einer Installation (COPI-261) lautet auf die Inhaltssumme der Prüfung. */
+  | { readonly nach: 'freigegeben'; readonly inhaltSumme: string }
   | { readonly nach: 'laeuft' }
   | { readonly nach: 'fehlgeschlagen'; readonly grund?: string | undefined };
 
@@ -171,6 +203,10 @@ const PROTOKOLL_ART = {
   laeuft: 'update_gestartet',
   fehlgeschlagen: 'update_fehlgeschlagen',
 } as const satisfies Record<AgentenZiel, string>;
+
+function protokollArt(nach: AgentenZiel, art: string): (typeof PROTOKOLL_ART)[AgentenZiel] | 'modul_installation_fehlgeschlagen' {
+  return nach === 'fehlgeschlagen' && art === INSTALLATION_ART ? 'modul_installation_fehlgeschlagen' : PROTOKOLL_ART[nach];
+}
 
 /**
  * Schaltet einen Eingriff weiter, wie es der Admin-Agent meldet, mit Protokolleintrag. Scheitert eine Prüfung, ändert
@@ -200,6 +236,9 @@ export async function eingriffWeiterschalten(
 }
 
 function zielPasst(uebergang: Extract<Uebergang, { nach: 'freigegeben' }>, eingriff: EingriffDaten): boolean {
+  if ('inhaltSumme' in uebergang) {
+    return uebergang.inhaltSumme === eingriff.pruefung?.inhaltSumme;
+  }
   return 'zielDigest' in uebergang
     ? eingriff.art === 'cockpit-image' && uebergang.zielDigest === eingriff.zielDigest
     : eingriff.art === 'modul' && uebergang.zielCommit === eingriff.zielCommit;
@@ -241,6 +280,6 @@ async function weiterschaltenIn(
   if (nachher === undefined) {
     throw new Error('Eingriff verschwand während des Übergangs');
   }
-  await protokollSchreiben(client, { art: PROTOKOLL_ART[uebergang.nach], akteur, einzelheiten: { eingriff_id: id } });
+  await protokollSchreiben(client, { art: protokollArt(uebergang.nach, vorher.art), akteur, einzelheiten: { eingriff_id: id } });
   return { ok: true, eingriff: zeileLesen(nachher, jetzt) };
 }

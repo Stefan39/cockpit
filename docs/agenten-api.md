@@ -344,11 +344,11 @@ Antragstellers gibt die API nicht heraus.
 
 | Route | Was |
 | --- | --- |
-| `GET /intern/eingriffe` | die jüngsten zuerst, höchstens 50: `{"eingriffe":[…]}`. `?status=` filtert: ein Status der Kette, `offen` (beantragt, freigegeben, laeuft) oder `haengt` |
+| `GET /intern/eingriffe` | die jüngsten zuerst, höchstens 50: `{"eingriffe":[…]}`. `?status=` filtert: ein Status der Kette, `offen` (beantragt, freigegeben, laeuft) oder `haengt`. `?art=` filtert: `cockpit-image`, `modul` oder `modul-installieren`; **ohne `art` fehlen die Installationen** (Abschnitt „Modul-Installationen") |
 | `GET /intern/eingriffe/:id` | ein Eingriff: `{"eingriff":{…}}` |
 | `POST /intern/eingriffe/:id/status` | ein Übergang, Rumpf höchstens 4 KiB, Antwort `{"eingriff":{…}}` |
 
-Der Agent kennt **genau drei Übergänge**:
+Beim Image und beim Modul-Update kennt der Agent **genau drei Übergänge**:
 
 | Rumpf | von | wann |
 | --- | --- | --- |
@@ -365,10 +365,40 @@ Der Agent kennt **genau drei Übergänge**:
 | `400` | `ungueltige_anfrage` | anderes Ziel als die drei, fehlende oder falsch geformte Angabe (Digest nicht `sha256:` + 64 hex, Version kein SemVer ohne Build-Metadaten), unbekanntes Feld, unbekannter Filter, ungültige Nummer |
 | `404` | `nicht_gefunden` | kein Eingriff mit dieser Nummer |
 | `409` | `status_passt_nicht` | der Eingriff steht nicht dort, woher der Übergang führt — Antwort `{"fehler":"status_passt_nicht","status":"<aktueller Stand>"}`. Auch ein **doppelter** Wechsel ist ein `409`, kein Nichtstun |
-| `409` | `ziel_passt_nicht` | die Freigabe nennt einen anderen Digest bzw. Commit als der Eingriff, oder sie passt nicht zu seiner Art (Commit beim Image, Digest beim Modul) |
+| `409` | `ziel_passt_nicht` | die Freigabe nennt einen anderen Digest, Commit bzw. eine andere Inhaltssumme als der Eingriff, oder sie passt nicht zu seiner Art (Commit beim Image, Digest beim Modul) |
+| `409` | `nur_installer` | `laeuft` oder `fehlgeschlagen` auf eine Installation (`modul-installieren`): das meldet nur der Installer |
 
 Ein Übergang ist atomar: Zeile und Protokolleintrag gelten zusammen oder gar nicht; von zwei gleichzeitigen Wechseln kommt
 genau einer durch. Bei jedem Fehler ändert sich nichts.
+
+### Modul-Installationen (`art: modul-installieren`, COPI-261)
+
+Ein Antrag, ein geprüftes Modul-Paket zu installieren. Ausgeführt wird er vom **Installer**, nicht vom Admin-Agenten.
+`GET /intern/eingriffe` zeigt diese Art nur mit `?art=modul-installieren`, damit ein Agent, der sie nicht kennt, sie
+nicht ausführt; `GET /intern/eingriffe/:id` liefert sie wie jeden Eingriff, dazu `pruefung`:
+
+```json
+{
+  "id": 21,
+  "art": "modul-installieren",
+  "status": "beantragt",
+  "modul": "beispiel",
+  "pruefung": {
+    "id": 4,
+    "quelle": "github.com/beispiel/cockpit-modul-beispiel",
+    "version": "1.0.0",
+    "commit": "3f2a9c1e0b7d44c2a9f1c0de5b6a7d8e9f0a1b2c",
+    "inhalt_summe": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "fremd": false
+  },
+  "ziel_digest": null, "ziel_version": null, "digest_vorher": null, "ziel_commit": null, "herkunft_vorher": null
+}
+```
+
+Der Agent setzt hier **nur `freigegeben`** (bei `freigabe_modus: rueckfrage`, nach Stefans Freigabe), auf Vorgangs-ID
+und Inhaltssumme: `{"status":"freigegeben","inhalt_summe":"<64 hex>"}`. `laeuft` und `fehlgeschlagen` meldet der
+Installer selbst (`409 nur_installer`). `erledigt` setzt das Cockpit, wenn die aktive Version des Moduls diese
+Inhaltssumme trägt. Je Modul ist höchstens ein Antrag offen, über Update und Installation hinweg.
 
 ### Freigabemodus (COPI-141)
 

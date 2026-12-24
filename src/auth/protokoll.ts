@@ -102,6 +102,11 @@ export const PROTOKOLL_ARTEN = [
   'auftrag_zurueckgezogen',
   'auftrag_angenommen',
   'auftrag_erledigt',
+  // COPI-261, Migration 0082: ein Modul-Paket zur Prüfung angefragt, seine Installation beantragt, gelungen oder gescheitert.
+  'modul_pruefung_angefragt',
+  'modul_installation_beantragt',
+  'modul_installiert',
+  'modul_installation_fehlgeschlagen',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -159,6 +164,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   'erfassung_id',
   // Auftrag zwischen Modulen (COPI-260): die Nummer des Auftrags. Module, Vorgang, Inhalt und Ergebnis stehen in dessen Zeile.
   'auftrag_id',
+  // Modul-Prüfung (COPI-261): die Nummer der Prüfung. Quelle, Version und Ergebnis stehen in deren Zeile.
+  'pruefung_id',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];
