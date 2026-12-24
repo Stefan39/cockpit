@@ -62,6 +62,9 @@ ereignisse:
     name: Ausfall
     schwere: stoerung
     recht: eigenes_recht
+bietet:
+  - kennung: pruefen
+    name: Beispiel prüfen
 migrationen: db/migrationen
 ansicht:
   kennung: beispiel

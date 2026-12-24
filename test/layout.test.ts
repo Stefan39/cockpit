@@ -965,6 +965,19 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
       zuruecknehmen: { entscheidung: '7', href: '/module/buchungen/1/entscheidung-zuruecknehmen', bis: '1790000000000', token: 'A'.repeat(43) },
       meldung: undefined,
     },
+    // Beauftragen (COPI-260): der Knopf, die drei Stände; das Ergebnis ohne Link (den mit Link prüft `auftrag-datenbank.test.ts`).
+    auftragMeldung: 'Diesen Auftrag gibt es schon.',
+    auftraege: [
+      { kennung: 'ticket', label: 'Ticket erzeugen', hinweis: 'Der Agent legt das Ticket an.', beauftragen: { href: '/module/buchungen/1/beauftragen', bis: '1790000000000', token: 'A'.repeat(43) } },
+      {
+        kennung: 'pruefung',
+        label: 'Prüfen lassen',
+        auftrag: { nummer: '3', von: 'Anna Albers', am: '14:02', stand: 'beauftragt' },
+        zurueckziehen: { href: '/module/buchungen/1/auftrag-zurueckziehen', bis: '1790000000000', token: 'A'.repeat(43) },
+      },
+      { kennung: 'in-arbeit', label: 'Übersetzen lassen', auftrag: { nummer: '4', von: 'Anna Albers', am: '14:02', stand: 'in-arbeit' } },
+      { kennung: 'ohne-link', label: 'Ticket erzeugen', auftrag: { nummer: '5', von: 'Anna Albers', am: '14:02', stand: 'erledigt', ergebnis: { schluessel: 'ABC-2', href: undefined } } },
+    ],
     // Anhänge (COPI-110): jede Klasse einmal, ladbare als Link auf die Warnseite.
     anhaenge: [
       { id: '1', name: 'Anforderungen.pdf', klasse: 'normal', meta: 'PDF · 412 KB', grund: undefined, href: '/module/buchungen/1/anhang/1', symbol: 'datei' },

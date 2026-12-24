@@ -180,3 +180,19 @@ unveränderlich bis auf Übernahme oder Verwerfen, nie beides); der Agent des Mo
 - **Modul deaktiviert:** Offene Einträge bleiben liegen, bis das Modul wieder aktiv ist; der Agent holt sie dann ab.
 - **Wer erfassen darf:** jede Rolle, die das Modul sieht; mit `erfassen.recht` nur, wer das Modulrecht hat (Betriebs-Admin
   immer, Mitarbeiter über eine eigene Rolle, Abschnitt „Rollen").
+
+### Beauftragen (COPI-260, ab Cockpit 2.6)
+
+Mit `eingriffe: [beauftragen]` und dem Abschnitt `auftraege:` (`docs/modul-vertrag.md`, Abschnitt „Beauftragen") beauftragen Menschen
+an einer Zeile die Fähigkeit eines anderen Moduls, das sie im Manifest unter `bietet` nennt. Das Cockpit hält den Auftrag in
+`cockpit.auftrag` (Migration 0081, nie löschen, Inhalt unveränderlich, Übergänge nur vorwärts).
+
+- **Zugang für den Agenten des Zielmoduls:** `api-token-erzeugen --name <agent> --scope vorgang_lesen --scope modul_schreiben`. Der
+  Agent des beauftragenden Moduls braucht zum Lesen der Ergebnisse nur `vorgang_lesen`.
+- **Der Knopf fehlt:** Ist das Zielmodul eingespielt und aktiv, und nennt sein Manifest die Fähigkeit? Passt die Zeile zu `wenn`, und
+  hat das Konto das `recht` des Auftrags? Beim Einspielen meldet das Cockpit ein fehlendes Zielmodul nicht.
+- **Ein Auftrag bleibt auf „Beauftragt" oder „In Arbeit":** meist läuft der Agent des Zielmoduls nicht, oder das Zielmodul ist
+  deaktiviert (seine Abfragen bekommen dann `404`). Aufträge bleiben liegen und kommen nach dem Aktivieren wieder.
+- **Quellmodul deaktiviert:** Neue Aufträge gibt es nicht, bestehende arbeitet das Zielmodul noch ab.
+- **Wer beauftragen darf:** jede Rolle, die in dem Modul handeln darf; mit `recht` nur, wer das Modulrecht hat. Dieselben Personen
+  können einen offenen Auftrag zurückziehen, auch einen fremden (Protokoll `auftrag_zurueckgezogen`).

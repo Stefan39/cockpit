@@ -38,6 +38,9 @@
  * des Texts, den die Seite gezeigt hat. Hat sich der Entwurf inzwischen geändert, wird nichts freigegeben und die Seite
  * sagt es. Ist der Vorgang übernommen, gibt es kein Freigeben (der Agent sendet dort ohnehin nicht).
  *
+ * **Beauftragen (COPI-260).** Trägt der Block `auftraege:`, zeigt die Detailseite je Auftrag eine Karte; Routen und Prüfungen
+ * stehen in `modul-auftrag.ts`.
+ *
  * Ist der Vorgang schon übernommen, zeigt die Detailseite „bereits von <Name> übernommen" (kein Fehler). Eine fremde
  * Sperre zurückgeben darf nur, wer übernommen hat, sowie Betriebs-Admin und Betreuer; sonst `403`.
  */
@@ -49,7 +52,8 @@ import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { berlinerTag } from '../../chat/tageslimit.js';
 import { modulDetailAbschnitte, modulDetailAnsicht, modulListeAnsicht, modulZeilenTitel, moduleAnsicht } from '../../module/ansicht.js';
-import { ANSICHT_KENNZAHLEN, DARSTELLUNG_STANDARD, entscheidenErlaubt, freigabeErlaubt, inHauptnavigation, uebernehmenErlaubt } from '../../module/block.js';
+import { lebendeAuftraege } from '../../module/auftrag.js';
+import { ANSICHT_KENNZAHLEN, beauftragenErlaubt, DARSTELLUNG_STANDARD, entscheidenErlaubt, freigabeErlaubt, inHauptnavigation, uebernehmenErlaubt } from '../../module/block.js';
 import { anhangZeileAnsicht } from '../../module/anhang-ansicht.js';
 import { anhaengeLesen } from '../../module/anhaenge.js';
 import { entscheidungEntwurfLesen, entscheidungsVerlauf, type Entscheidung } from '../../module/entscheidung.js';
@@ -77,6 +81,7 @@ import { navigationFuerZugang } from '../navigation.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { rueckwegMitHerkunft, ZURUECK_MODULE } from '../../module/rueckweg.js';
 import { anhangPfad, bildPfad } from './modul-anhaenge.js';
+import { registerModulAuftragRoutes } from './modul-auftrag.js';
 import { entscheidungenFuer, registerModulEntscheidungRoutes, type BegruendungEingabe } from './modul-entscheidung.js';
 import { registerModulErfassungRoutes } from './modul-erfassung.js';
 import { detailPfad, modulHinweisSenden, modulZielFinder, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
@@ -387,6 +392,11 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     // Anhänge (COPI-110): scheitert ihr Lesen, fehlt nur die Liste — die Zeile selbst erscheint trotzdem.
     const anhaenge = gelesen.ok && zeile !== undefined ? await anhaengeLesen(db, modul.kennung, modul.block, id, request.log) : undefined;
     const freigaben = entwurf?.ok === true && entwurf.wert !== undefined ? await freigabenLesen(db, modul.kennung, id) : [];
+    // Beauftragen (COPI-260): der Stand je Auftrag und die aktiven Module, unter denen das Zielmodul sein muss.
+    const auftragKarten =
+      zeile !== undefined && beauftragenErlaubt(modul.block)
+        ? auftrag.karten(zugang, modul, id, zeile, await lebendeAuftraege(db, { modul: modul.kennung, vorgangId: id }), await aktiveModule(db))
+        : [];
     // Ohne Recht zu handeln (Betreuer mit nur lesendem Zugriff, COPI-134) bauen die Karten keine Formulare: ohne Zugang
     // gibt es kein Konto und damit keine Aktion — Inhalte, Sperre und geltende Entscheidung bleiben sichtbar.
     const handelnd = modulHandelnErlaubt(zugang, modul) ? zugang : undefined;
@@ -411,6 +421,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       freigabe: freigabeAnsicht(handelnd, modul, id, entwurf?.ok === true ? entwurf.wert : undefined, freigaben, sperren.has(id), query),
       entscheidung: zeile ? entscheidung.ansicht(entscheidend, modul, id, geltende.get(id), entscheidungEntwurf?.ok === true ? entscheidungEntwurf.wert : undefined, query.hinweis, eingabe) : undefined,
       verlauf: entscheidung.verlauf(verlauf),
+      auftraege: auftragKarten,
+      auftragMeldung: auftrag.meldung(query.hinweis),
       anhaenge: anhaenge?.ok === true ? anhaenge.wert.map((anhang) => anhangZeileAnsicht(anhang, adresseMitFilter(anhangPfad(modul.kennung, id, anhang.id), listenFilter))) : [],
       // Bildvorschau (COPI-124): nur mit `bildvorschau: true` und nur erkannte Bilder (PNG, JPEG, WebP).
       bilder:
@@ -430,6 +442,8 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
   const vorgangAktionPruefen = vorgangAktionPruefer(app, modulZiel);
   // Entscheiden (COPI-91): eigene Routen, die Karte der Detailseite kommt von dort (dieselben Schlüssel).
   const entscheidung = registerModulEntscheidungRoutes(app, jetzt, vorgangAktionPruefen, detailSenden);
+  // Beauftragen (COPI-260): ebenso.
+  const auftrag = registerModulAuftragRoutes(app, jetzt, vorgangAktionPruefen);
 
   /** Beide Aktionen der Übernahme-Sperre (COPI-85): dieselben Prüfungen in derselben Reihenfolge (siehe Kopf). */
   async function sperrAktion(

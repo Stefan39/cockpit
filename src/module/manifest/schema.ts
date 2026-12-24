@@ -146,6 +146,12 @@ const EREIGNIS_SCHEMA = z.strictObject({
 
 export type ManifestEreignis = z.infer<typeof EREIGNIS_SCHEMA>;
 
+/** Eine Fähigkeit, mit der andere Module dieses beauftragen können (COPI-260): `an: <modul>.<kennung>` in deren `auftraege`. */
+const FAEHIGKEIT_SCHEMA = z.strictObject({
+  kennung: z.string().regex(KENNUNG, KENNUNG_TEXT),
+  name: text(1, 60),
+});
+
 /** Der optionale `cockpit:`-Block als `ansicht`: geprüft von `modulBlockPruefen`, mit dessen Grund bei Fehlern. */
 const ANSICHT_SCHEMA = z.unknown().transform((daten, ctx) => {
   const ergebnis = modulBlockPruefen(daten);
@@ -174,6 +180,7 @@ export const MANIFEST_SCHEMA = z
     rechte: z.array(RECHT_SCHEMA),
     agenten: z.array(AGENT_SCHEMA),
     ereignisse: z.array(EREIGNIS_SCHEMA),
+    bietet: z.array(FAEHIGKEIT_SCHEMA).max(10).optional(),
     migrationen: RELATIVER_PFAD.optional(),
     ansicht: ANSICHT_SCHEMA.optional(),
     code: z.unknown().optional(),
@@ -226,8 +233,8 @@ export const MANIFEST_SCHEMA = z
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
     eingriffRechtePruefen(manifest, melden);
-    for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse'] as const) {
-      eindeutigPruefen(manifest[liste], [liste], melden);
+    for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse', 'bietet'] as const) {
+      eindeutigPruefen(manifest[liste] ?? [], [liste], melden);
     }
   });
 

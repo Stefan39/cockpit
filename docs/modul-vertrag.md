@@ -55,7 +55,7 @@ ignoriert werden).
 | `spalten[].formatierung` | nur bei `langtext`; nur `einfach` (COPI-131) | Den Langtext mit einfacher Formatierung zeigen, siehe „Langtext“ unten. Ab Cockpit v0.22.0. |
 | `art` | optional; `fach` (Standard) oder `betrieb` (COPI-134) | `fach`: Fachdaten des Kunden — der Betreuer sieht das Modul nur, wenn der Betriebs-Admin es freigibt (Handbuch „Betreuer-Zugriff auf Fachmodule"). `betrieb`: technisches Modul ohne Fachdaten (Server-Zustand, KI-Verbrauch), das der Betreuer immer sieht. Ab Cockpit v0.23.0. |
 | `rollen` | mindestens eine von `betreuer`, `betriebs_admin`, `betrieb_mitarbeiter` | Welche Kundenrollen das Modul sehen. Ein Fachmodul braucht mindestens `betriebs_admin` oder `betrieb_mitarbeiter`, sonst lehnt das Einspielen es ab (ab v0.23.0); `betreuer` gilt nur bei `art: betrieb`. |
-| `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden" und „Erfassen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1). |
+| `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen`, `beauftragen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden", „Erfassen" und „Beauftragen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1), `beauftragen` den Abschnitt `auftraege:` (ab Cockpit 2.6). |
 | `darstellung` | optional; `liste` (Standard) oder `kacheln`; nur bei `ansicht: liste-detail` | Wie `GET /module/<kennung>` die Zeilen zeigt (siehe unten). Ohne Angabe genau das bisherige Verhalten. |
 | `filter` | optional; 1–4 verschiedene Namen aus `spalten` mit Format `text` oder ohne; nur bei `ansicht: liste-detail` | Spalten, nach denen die Liste gefiltert werden kann (siehe „Filter“ unten). |
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
@@ -439,6 +439,57 @@ Agent noch nicht übernommen hat. Ab Cockpit 2.1.
 - **Deaktiviertes Modul:** Offene Erfassungen bleiben liegen, bis das Modul wieder aktiv ist — der Agent bekommt sie solange
   nicht (seine Abfrage bekommt `404` wie für ein unbekanntes Modul), der Kasten ist nicht zu sehen, nichts wird verworfen. Nach dem Aktivieren holt der Agent sie wie gewohnt ab.
 - Die Zeilen-`id` `erfassen` ist reserviert (siehe „Pflichtspalten").
+
+## Beauftragen: `eingriffe: [beauftragen]` und `auftraege:` (COPI-260)
+
+Ein Mensch beauftragt an einer Zeile die Fähigkeit eines **anderen** Moduls (Beispiel: an einer geplanten Idee des Moduls
+„Wissen" den Knopf „Ticket erzeugen", das Modul „Tickets" legt es an). Der Agent des Zielmoduls holt den Auftrag ab, nimmt ihn
+an und meldet einen Schlüssel und einen Link; beide stehen dann auf der Detailseite der Zeile. Ab Cockpit 2.6.
+
+```yaml
+  eingriffe: [beauftragen]
+  auftraege:
+    - kennung: ticket
+      an: tickets.anlegen                                       # <modulkennung>.<faehigkeit>
+      label: "Ticket erzeugen"
+      hinweis: "Der Agent legt das Ticket an und trägt den Link hier ein."   # optional
+      recht: tickets_beauftragen                                # optional, nur mit Manifest
+      wenn: { spalte: stand, werte: [geplant] }
+      titel: titel
+      beschreibung: text                                        # optional
+      domains: [tickets.example.com]
+```
+
+| Feld | Regel | Bedeutung |
+| --- | --- | --- |
+| `auftraege` | 1–3 Einträge | Je Eintrag eine Karte auf der Detailseite |
+| `kennung` | `^[a-z0-9][a-z0-9-]{0,62}$`, je Block einmal | Kennung des Auftrags; je Zeile und Kennung gibt es höchstens einen lebenden Auftrag. Nicht mehr ändern: unter einer neuen Kennung erscheinen bestehende Aufträge nicht |
+| `an` | `<modulkennung>.<faehigkeit>` | Das Zielmodul und eine Fähigkeit aus dessen Manifest (`bietet[]`, `modul-manifest.md`) |
+| `label` / `hinweis` | 1–60 / 1–300 Zeichen | Beschriftung von Karte und Knopf / optionaler Satz darunter |
+| `wenn` | `{ spalte, werte }`, 1–20 Werte, je 1–80 Zeichen | Der Knopf erscheint nur, wenn die Spalte genau einen dieser Werte trägt |
+| `titel` | Name einer Textspalte | Titel des Auftrags, einzeilig, auf 200 Zeichen gekürzt; ohne Titel gibt es keinen Knopf |
+| `beschreibung` | optional; Name einer Spalte im Format `text` oder `langtext` | Beschreibung, auf 10.000 Zeichen gekürzt |
+| `domains` | 1–20 Hosts | Wohin der gemeldete Link führen darf, dieselbe Regel wie bei „Link" (`https`, Host genau oder als Subdomain) |
+| `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix aus `rechte[]` | Beauftragen und zurückziehen darf nur, wer dieses Modulrecht hat (dieselben Regeln wie `entscheidung.recht`); ohne das Recht kein Knopf, Absenden `403`. Den Stand sieht jeder, der die Zeile sieht |
+
+`wenn.spalte`, `titel` und `beschreibung` nennen Spalten aus `spalten` oder die Pflichtspalten `titel` und `status`.
+
+- Nur bei `ansicht: liste-detail`; der Abschnitt ohne den Eingriff (und umgekehrt) wird abgelehnt.
+- **Das Zielmodul darf fehlen.** Beim Einspielen ist das kein Fehler. Solange es fehlt, inaktiv ist oder die Fähigkeit nicht
+  anbietet, erscheint der Knopf nicht. Ein schon erteilter Auftrag samt Ergebnis bleibt sichtbar.
+- **Gespeichert wird im Cockpit** (`cockpit.auftrag`, Migration 0081), nie in einer Fachtabelle. Titel und Beschreibung liest der
+  Server beim Absenden frisch aus der View; danach steht der Inhalt fest, auch wenn sich die Zeile ändert, ebenso `domains`. Im
+  Protokoll steht nur die Nummer (`auftrag_angelegt`, `auftrag_zurueckgezogen`, `auftrag_angenommen`, `auftrag_erledigt`).
+- **Der Server prüft beim Absenden alles erneut:** Zugriff, Herkunft und Recht (sonst `403`), die signierte Bestätigung (an Konto,
+  Modul, Zeile und Auftrag gebunden), die Zeile und `wenn`, dann das Zielmodul. Passt etwas nicht mehr, wird nichts beauftragt und
+  die Detailseite sagt es.
+- **Der Weg:** offen → angenommen → erledigt, oder offen → zurückgezogen. Zurückziehen geht, bis der Agent angenommen hat, auch wenn
+  die Zeile nicht mehr zu `wenn` passt; danach ist ein neuer Auftrag möglich. Ein **erledigter** Auftrag verhindert einen zweiten an
+  derselben Zeile. Gelöscht wird nie; die Datenbank lehnt jeden anderen Übergang ab (Trigger in Migration 0081).
+- **Gleichzeitig:** Klicken zwei Personen zugleich, entsteht genau ein Auftrag, und die zweite sieht den Hinweis. Zieht jemand zurück,
+  während der Agent annimmt, gelingt genau eines von beiden.
+- **Deaktiviertes Quellmodul:** Neue Aufträge gibt es nicht, bestehende bleiben für das Zielmodul abholbar.
+- **Was die Agenten tun müssen:** `agenten-api.md`, „Aufträge".
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)
 

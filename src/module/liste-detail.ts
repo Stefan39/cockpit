@@ -256,6 +256,13 @@ export async function modulListeUndZeileLesen(
   });
 }
 
+/** Eine Zeile mit allen deklarierten Spalten samt Langtext, frisch aus der View (COPI-260) — `undefined`, wenn es sie nicht gibt. */
+export async function modulZeileLesen(pool: pg.Pool, kennung: string, block: ModulBlock, id: string, log?: Meldung): Promise<ModulLeseErgebnis<ModulZeileRoh | undefined>> {
+  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Zeile konnte nicht gelesen werden', (client, optionale) =>
+    zeileAbfragen(client, escapeIdentifier(block.view), spaltenSql(spaltenListe(block, optionale, true)), id),
+  );
+}
+
 /**
  * Gibt es die Zeile `id` in der View (COPI-85)? Ein Vorgang ist eine Zeile — übernehmen und zurückgeben gibt es nur für
  * eine, die es gibt. Dieselbe Katalogprüfung und dieselbe lesende Transaktion wie jedes andere Lesen.

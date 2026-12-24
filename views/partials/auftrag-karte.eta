@@ -1,0 +1,41 @@
+<%/*
+  Eine Auftragskarte der Detailseite (COPI-260, Aufträge zwischen Modulen). Angabe: `karte` (aus `karten`,
+  `routes/modul-auftrag.ts`).
+
+  Ohne Auftrag der Knopf („Ticket erzeugen"). Mit Auftrag der Stand: „Beauftragt" mit „Zurückziehen" (nur für den, der
+  beauftragen darf), „In Arbeit", sobald der Agent angenommen hat, danach der gemeldete Schlüssel als Link nach außen, nur wenn
+  `modulLink` ihn erlaubt, sonst als Text. Name und Schlüssel sind Fremdtext und werden maskiert.
+*/%>
+<% const k = it.karte; %>
+<% const a = k.auftrag; %>
+<section class="freigabe-karte<% if (!a) { %> freigabe-karte-offen<% } %>" aria-labelledby="auftrag-<%= k.kennung %>">
+  <div class="freigabe-kopf">
+    <span class="freigabe-kopf-links"><%~ include('./symbol', { name: 'senden' }) %><span class="freigabe-titel" id="auftrag-<%= k.kennung %>"><%= k.label %></span></span>
+    <% if (a) { %><span class="freigabe-marke <%= a.stand === 'erledigt' ? 'freigabe-marke-ok' : 'freigabe-marke-warten' %>"><%= a.stand === 'erledigt' ? 'Erledigt' : a.stand === 'in-arbeit' ? 'In Arbeit' : 'Beauftragt' %></span><% } %>
+  </div>
+  <% if (a) { %>
+  <div class="freigabe-band<% if (a.stand === 'erledigt') { %> freigabe-band-ok<% } %>" role="status"><p><%~ include('./symbol', { name: a.stand === 'erledigt' ? 'ok' : 'uhr' }) %><span><% if (a.ergebnis && a.ergebnis.href) { %><strong><a class="extern-link" href="<%= a.ergebnis.href %>" rel="noopener noreferrer" target="_blank"><%= a.ergebnis.schluessel %><%~ include('./symbol', { name: 'extern' }) %></a></strong> <% } else if (a.ergebnis) { %><strong><%= a.ergebnis.schluessel %></strong> <% } %><span>Beauftragt von <%= a.von %>, <%= a.am %></span></span></p></div>
+  <% } %>
+  <% if (k.beauftragen || k.zurueckziehen || k.hinweis) { %>
+  <div class="freigabe-fuss">
+    <% if (k.beauftragen) { %>
+    <form method="post" action="<%= k.beauftragen.href %>">
+      <input type="hidden" name="auftrag" value="<%= k.kennung %>">
+      <input type="hidden" name="bis" value="<%= k.beauftragen.bis %>">
+      <input type="hidden" name="token" value="<%= k.beauftragen.token %>">
+      <button type="submit" class="knopf knopf-primaer"><%= k.label %></button>
+    </form>
+    <% } %>
+    <% if (k.zurueckziehen) { %>
+    <form method="post" action="<%= k.zurueckziehen.href %>">
+      <input type="hidden" name="auftrag" value="<%= k.kennung %>">
+      <input type="hidden" name="nummer" value="<%= a.nummer %>">
+      <input type="hidden" name="bis" value="<%= k.zurueckziehen.bis %>">
+      <input type="hidden" name="token" value="<%= k.zurueckziehen.token %>">
+      <button type="submit" class="knopf knopf-sekundaer knopf-gefahr">Zurückziehen</button>
+    </form>
+    <% } %>
+    <% if (k.hinweis) { %><p class="freigabe-hinweis"><%= k.hinweis %></p><% } %>
+  </div>
+  <% } %>
+</section>

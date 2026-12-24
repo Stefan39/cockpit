@@ -71,6 +71,13 @@
     <% if (it.verlauf && it.verlauf.length > 0) { %>
     <%~ include('partials/entscheidung-verlauf', { verlauf: it.verlauf }) %>
     <% } %>
+    <%/* Aufträge an andere Module (COPI-260): je Auftrag eine Karte mit Knopf oder Stand. */%>
+    <% if (it.auftragMeldung) { %>
+    <%~ include('partials/hinweis', { art: 'info', text: it.auftragMeldung }) %>
+    <% } %>
+    <% for (const karte of it.auftraege ?? []) { %>
+    <%~ include('partials/auftrag-karte', { karte }) %>
+    <% } %>
     <% if (u && u.sperre) { %>
     <div class="vorgang-band" role="status">
       <span class="vorgang-band-symbol"><%~ include('partials/symbol', { name: 'schloss' }) %></span>

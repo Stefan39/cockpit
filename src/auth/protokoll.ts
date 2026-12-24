@@ -97,6 +97,11 @@ export const PROTOKOLL_ARTEN = [
   'erfassung_verworfen',
   // COPI-269, Migration 0077: das eigene Passwort nach frischer Bestätigung geändert.
   'passwort_geaendert',
+  // COPI-260, Migration 0081: ein Auftrag an ein anderes Modul angelegt, zurückgezogen, vom Agenten angenommen oder erledigt.
+  'auftrag_angelegt',
+  'auftrag_zurueckgezogen',
+  'auftrag_angenommen',
+  'auftrag_erledigt',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -152,6 +157,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   'regel_id',
   // Erfassung (COPI-260): die Nummer der Erfassung. Modul, Werte und Vorgangs-ID stehen in deren Zeile — nie ein Feldwert.
   'erfassung_id',
+  // Auftrag zwischen Modulen (COPI-260): die Nummer des Auftrags. Module, Vorgang, Inhalt und Ergebnis stehen in dessen Zeile.
+  'auftrag_id',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];

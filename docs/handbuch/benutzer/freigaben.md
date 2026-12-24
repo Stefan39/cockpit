@@ -66,6 +66,24 @@ ein Betriebs-Admin über eine eigene Rolle.
 
 Getestet in `test/erfassung.test.ts`, `test/erfassung-datenbank.test.ts` und `test/intern-erfassung-datenbank.test.ts`.
 
+## Ein anderes Modul beauftragen (ab Cockpit 2.6, COPI-260)
+
+Module mit dem Eingriff `beauftragen` zeigen auf der Detailseite passender Einträge eine Karte mit einem Knopf, etwa „Ticket
+erzeugen" an einer geplanten Idee. Ein Klick übergibt Titel und Beschreibung des Eintrags, so wie sie in diesem Moment sind, an ein
+anderes Modul; dessen Agent erledigt den Rest. Die Karte zeigt den Stand:
+
+- **Beauftragt:** von wem und wann. Solange der Agent noch nicht begonnen hat, können Sie den Auftrag **zurückziehen** und danach neu
+  erteilen.
+- **In Arbeit:** der Agent hat angenommen; zurückziehen geht nicht mehr.
+- **Erledigt:** der gemeldete Schlüssel als Link, er öffnet in einem neuen Tab. Ein zweiter Auftrag am selben Eintrag ist dann nicht
+  möglich.
+
+Fehlt der Knopf, passt der Eintrag nicht (etwa eine Idee, die noch nicht geplant ist), das andere Modul ist nicht aktiv, oder Ihnen
+fehlt das Recht dafür (`recht` des Auftrags); es gibt Ihnen ein Betriebs-Admin über eine eigene Rolle. War jemand schneller, sagt es
+die Seite, und es entsteht kein zweiter Auftrag.
+
+Getestet in `test/auftrag-block.test.ts`, `test/auftrag-datenbank.test.ts` und `test/intern-auftrag-datenbank.test.ts`.
+
 ## Anhänge (COPI-110)
 
 Module mit `anhaenge:` (`docs/modul-vertrag.md`, „Anhänge") zeigen auf der Detailseite unter dem Mailtext die **Anhänge**

@@ -42,6 +42,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `rechte` | ja | Liste, siehe unten | Rechte, die das Modul neu einführt |
 | `agenten` | ja | Liste, siehe unten | Agenten, die das Modul braucht |
 | `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
+| `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
 | `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
 | `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
@@ -113,7 +114,7 @@ Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie 
 | `beschreibung` | ja | 1 bis 200 Zeichen | Was das Recht erlaubt |
 
 Wo ein Manifest ein Recht nennt (`menue[].recht`, `widgets[].recht`, `ereignisse[].recht`), muss es ein Kernrecht sein
-oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`) muss hier deklariert sein; ein
+oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`, `auftraege[].recht`) muss hier deklariert sein; ein
 Kernrecht gilt dort nicht.
 
 **Wer ein Modulrecht hat** (ab Cockpit 2.1, COPI-260; vorher galt jedes Modulrecht mit dem sichtbaren Modul): nur für Module,
@@ -146,6 +147,18 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `recht` | nein | Kernrecht oder in `rechte` deklariert | Wer das Ereignis sehen darf |
 
 Der Agent eines Moduls löst diese Ereignisse über die Agenten-API aus (`POST /intern/ereignis`, Recht `modul_schreiben`, [Agenten-API](agenten-api.md)), solange das Modul aktiv ist; andere Schlüssel nimmt der Kern nicht an. Ein Ereignis der Schwere `achtung` oder `stoerung` steht 7 Tage in der Glocke, `info` geht nur an Kanäle und persönliche Wege. `daten.titel` (bis 120 Zeichen) ist der einzige Freitext. Einzelheiten: [Ereignisse auslösen und speichern](handbuch/entwickler/ereignisse.md).
+
+### `bietet[]`
+
+Optional, ab Cockpit 2.6 (COPI-260). Ein anderes Modul beauftragt eine Fähigkeit mit `an: <modulkennung>.<kennung>` in seinem
+Abschnitt `auftraege:` ([Modul-Vertrag](modul-vertrag.md), „Beauftragen"). Der Knopf dort erscheint nur, solange dieses Modul aktiv
+ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Agenten dieses Moduls ([Agenten-API](agenten-api.md),
+„Aufträge").
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung der Fähigkeit, etwa `anlegen` |
+| `name` | ja | 1 bis 60 Zeichen | Anzeigename |
 
 ## Der Kern als Manifest
 
