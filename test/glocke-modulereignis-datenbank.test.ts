@@ -261,7 +261,7 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
       };
     };
 
-    const href = '/verwaltung/system/updates';
+    const href = '/verwaltung/system/updates/module';
     expect(await kernEintraege(CARLA)).toEqual({
       glocke: [{ herkunft: 'Betrieb', titel: 'Modul-Update verfügbar', href }],
       uebersicht: [{ quelle: 'kern', modul: undefined, titel: 'Modul-Update verfügbar', href }],

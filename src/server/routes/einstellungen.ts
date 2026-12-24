@@ -8,7 +8,7 @@ import { betreuerPersonenLesen } from '../../auth/betreuer-personen.js';
 import { BETREUER_ZUGRIFF_STANDARD, BETREUER_ZUGRIFF_STUFEN, BETREUER_ZUGRIFF_TEXT, betreuerZugriffeLesen, type BetreuerZugriffStand } from '../../module/betreuer-zugriff.js';
 import { istBetriebsmodul } from '../../module/block.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
-import { FREIGABE_BEREICH_TEXT, FREIGABE_BEREICHE, FREIGABE_MODI, FREIGABE_TEXT, freigabeModiLesen } from '../../status/freigabe-modus.js';
+import { FREIGABE_BEREICH_TEXT, FREIGABE_BEREICHE, FREIGABE_MODI, FREIGABE_TEXT, freigabeModiLesen, type FreigabeBereich } from '../../status/freigabe-modus.js';
 import { WARTUNGSFENSTER_STANDARD, WARTUNGSFENSTER_TEXT, type Wartungsfenster } from '../../status/wartungsfenster.js';
 import { betreuerVersionenLesen, kundenVersionenLesen } from '../../status/versionen-speicher.js';
 import { betreuerVersionen, type BetreuerVersionen, kundenVersionen } from '../../status/versionen.js';
@@ -23,15 +23,19 @@ import { navigationFuerZugang } from '../navigation.js';
 import { darstellungLesen } from '../darstellung-speicher.js';
 import { wegeAbschnitt, WEGE_HINWEISE } from './konto-wege.js';
 import { eigeneStartWahlTitel } from '../../dashboard/dashboard-speicher.js';
-import { INSTALLATION_STATUS_TEXT } from '../../module/installation-ansicht.js';
-import { installationenLesen, istOffen, type Installation } from '../../status/modul-installation-speicher.js';
 import { gueltigeZugaengeZaehlen } from '../../intern/token-speicher.js';
 import { darfModuleInstallieren, MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
+import type { Installation } from '../../status/modul-installation-speicher.js';
+import { installerMeldungLesen } from '../../installer/installer-speicher.js';
+import { instanzLesen } from '../../status/instanz-speicher.js';
+import { installerAnsicht } from '../../status/modul-updates.js';
+import { modulUpdateOffen } from '../../status/update-hinweis.js';
+import { updatesLeiste, UPDATES_PFAD } from './updates-leiste.js';
 
 /** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
 export const KONTO_PFAD = '/konto';
-export const UPDATES_PFAD = '/verwaltung/system/updates';
+export { UPDATES_PFAD };
 export const ERSCHEINUNGSBILD_PFAD = '/verwaltung/system/erscheinungsbild';
 export const BETREUUNG_PFAD = '/verwaltung/betrieb/betreuung';
 
@@ -83,6 +87,8 @@ export interface AntragsRueckmeldung {
   readonly eingabe?: string;
   /** Betrifft die Rückmeldung ein Modul (COPI-106), steht sie bei dessen Karte; sonst beim Cockpit. */
   readonly modul?: string;
+  /** Eine Rückmeldung zu Modulen, die keine Karte nennt: sie gehört in den Reiter „Module" (COPI-261). */
+  readonly bereich?: 'module';
 }
 
 /**
@@ -213,12 +219,13 @@ const FREIGABE_HINWEISE: Readonly<Record<string, ZugriffHinweis>> = {
  * Freigabe von Updates (COPI-141): je Bereich der geltende Modus und wer ihn wann gesetzt hat. Nur für den Betreuer, der
  * beantragen darf, und nur mit Datenbank.
  */
-async function freigabeAbschnitt(
+export async function freigabeAbschnitt(
   pool: pg.Pool | undefined,
   moeglich: boolean,
   jetzt: Date,
   hinweis: ZugriffHinweis | undefined,
   fenster: Wartungsfenster,
+  nur: FreigabeBereich,
 ) {
   if (pool === undefined || !moeglich) {
     return undefined;
@@ -227,7 +234,7 @@ async function freigabeAbschnitt(
   return {
     hinweis,
     modi: FREIGABE_MODI.map((modus) => ({ wert: modus, text: FREIGABE_TEXT[modus] })),
-    bereiche: FREIGABE_BEREICHE.map((bereich) => {
+    bereiche: FREIGABE_BEREICHE.filter((bereich) => bereich === nur).map((bereich) => {
       const stand = staende[bereich];
       return {
         bereich,
@@ -236,16 +243,38 @@ async function freigabeAbschnitt(
         text: FREIGABE_TEXT[stand.modus],
         fenster: bereich === 'cockpit' && stand.modus === 'automatisch' ? WARTUNGSFENSTER_TEXT[fenster] : undefined,
         herkunft: stand.am === undefined ? undefined : `von ${stand.von ?? 'einem entfernten Konto'}, ${zeitText(stand.am, jetzt)}`,
+        // Pakete installiert die Automatik nie (G1): das sagt die Zeile, in der jemand „automatisch" gewählt hat.
+        pakete: bereich === 'module' && stand.modus === 'automatisch' ? PAKETE_NICHT_AUTOMATISCH : undefined,
       };
     }),
   };
 }
+
+export const PAKETE_NICHT_AUTOMATISCH = 'Gilt nicht für Module aus Paketen: Deren Updates bestätigen Sie selbst.';
 
 const SYMBOL_HINWEISE: Readonly<Record<string, string>> = {
   gespeichert: 'Das neue Symbol ist gespeichert.',
   zurueckgesetzt: 'Das Standard-Symbol gilt wieder.',
   darstellung: 'Der Standard für Hell und Dunkel ist gespeichert.',
 };
+
+/** Die Antworten auf „Jetzt prüfen" und „Update prüfen" (COPI-261). */
+const SUCHE_HINWEISE: Readonly<Record<string, string>> = {
+  angefordert: 'Die Suche ist vorgemerkt. Der Installer fragt die Quellen ab; laden Sie die Seite gleich neu.',
+  nichts: 'Es wurde nichts neu angefordert: jedes Modul wurde gerade erst geprüft oder ist schon vorgemerkt.',
+  'ohne-installer': 'Es wurde nichts angefordert: der Installer meldet sich nicht.',
+  'nicht-moeglich': 'Es wurde nichts geprüft: für dieses Modul gibt es gerade kein Update zu prüfen.',
+};
+
+export interface UpdatesAbfrage {
+  readonly antrag?: unknown;
+  readonly modul?: unknown;
+  readonly freigabe?: unknown;
+  readonly suche?: unknown;
+  readonly pruefen?: unknown;
+}
+
+export type UpdatesRueckmeldung = AntragsRueckmeldung & { readonly freigabeHinweis?: ZugriffHinweis; readonly sucheHinweis?: string };
 
 /** Die Rückmeldungen, die nach einem Antrag in der Adresse stehen dürfen: nur feste Texte, nie ein Wert aus ihr. */
 const HINWEISE: Readonly<Record<string, string>> = {
@@ -256,11 +285,11 @@ const HINWEISE: Readonly<Record<string, string>> = {
 };
 
 /** Die Rolle der Ansicht für die Kopfzeile („Ansicht: Betreuer"); ohne Sitzung oder bei unbekannter Rolle keine. */
-function ansichtVon(zugang: Zugang | undefined): string | undefined {
+export function ansichtVon(zugang: Zugang | undefined): string | undefined {
   return zugang?.angemeldet === true && istRolle(zugang.rolle) ? ROLLEN_NAMEN[zugang.rolle] : undefined;
 }
 
-async function seiteSenden(app: FastifyInstance, reply: FastifyReply, vorlage: string, daten: Record<string, unknown>, status: number): Promise<void> {
+export async function seiteSenden(app: FastifyInstance, reply: FastifyReply, vorlage: string, daten: Record<string, unknown>, status: number): Promise<void> {
   const html = await app.render(vorlage, daten);
   await reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
 }
@@ -271,16 +300,15 @@ export function darfUpdatesSehen(zugang: Zugang | undefined): boolean {
 }
 
 /** Solange die Installation eines Moduls offen ist, bietet seine Karte kein Update an: es gibt je Modul nur einen Antrag. */
-function ohneUpdateWaehrendInstallation(versionen: BetreuerVersionen, installationen: readonly Installation[]): BetreuerVersionen {
+export function ohneUpdateWaehrendInstallation(versionen: BetreuerVersionen, installationen: readonly Installation[]): BetreuerVersionen {
   const offen = new Set(installationen.map((eine) => eine.kennung));
   const antrag = { art: 'unterwegs', satz: 'Für dieses Modul ist eine Installation offen. Ihr Stand steht unter „Modul-Installationen“.' } as const;
   return { ...versionen, module: versionen.module.map((modul) => (offen.has(modul.kennung) ? { ...modul, antrag, update: undefined } : modul)) };
 }
 
 /**
- * Verwaltung → System → Updates (COPI-39, COPI-40, COPI-141): der Abschnitt **Versionen** mit der Freigabe von Updates —
- * aufgebaut wie der Bildschirm „Einstellungen" des Prototyps. Die Stammdaten des Prototyps (Benachrichtigungs-E-Mail)
- * kommen erst, wenn es sie gibt.
+ * Verwaltung → System → Updates, Reiter „System" (COPI-39, COPI-40, COPI-141, COPI-261): das Cockpit mit der Freigabe seiner
+ * Updates und der Installer. Module und Agenten haben eigene Reiter (`updates-reiter.ts`).
  *
  * **Zwei Sichten** (ADR 13.1): wer das Recht `technik_sehen` hat (der Betreuer), sieht Version, laufenden Digest,
  * Soll-Digest, verfügbare Version und den Stand der Versions-Wache; alle anderen einen Klartextsatz je Bereich,
@@ -296,19 +324,19 @@ export async function updatesSenden(
   reply: FastifyReply,
   zugang: Zugang | undefined,
   abhaengigkeiten: Pick<EinstellungenAbhaengigkeiten, 'pool' | 'jetzt' | 'wartungsfenster'>,
-  rueckmeldung: AntragsRueckmeldung & { readonly freigabeHinweis?: ZugriffHinweis } = {},
+  rueckmeldung: UpdatesRueckmeldung = {},
   status = 200,
 ): Promise<void> {
   const { pool, jetzt } = abhaengigkeiten;
   const fenster = abhaengigkeiten.wartungsfenster ?? WARTUNGSFENSTER_STANDARD;
   const betreuer = zugang !== undefined && hatRecht(zugang, 'technik_sehen');
-  // Offene Modul-Installationen (COPI-261) stehen als eigener Abschnitt da, nicht als Update.
-  const installationen = pool && darfModuleInstallieren(zugang) ? (await installationenLesen(pool)).filter(istOffen) : [];
   const versionen = betreuer
-    ? { sicht: 'betreuer', ...ohneUpdateWaehrendInstallation(betreuerVersionen(pool ? await betreuerVersionenLesen(pool, jetzt(), fenster) : { instanz: undefined, antrag: undefined, wache: undefined }, jetzt()), installationen) }
+    ? { sicht: 'betreuer', ...betreuerVersionen(pool ? await betreuerVersionenLesen(pool, jetzt(), fenster) : { instanz: undefined, antrag: undefined, wache: undefined }, jetzt()), module: [] }
     : { sicht: 'kunde', ...kundenVersionen(pool ? await kundenVersionenLesen(pool) : { antragStatus: undefined }) };
   const beantragen = zugang !== undefined && hatRecht(zugang, 'update_beantragen');
-  const freigabe = await freigabeAbschnitt(pool, betreuer && beantragen, jetzt(), rueckmeldung.freigabeHinweis, fenster);
+  const freigabe = await freigabeAbschnitt(pool, betreuer && beantragen, jetzt(), rueckmeldung.freigabeHinweis, fenster, 'cockpit');
+  const installer = pool && installerAnsicht(await installerMeldungLesen(pool), (await instanzLesen(pool))?.version, betreuer, jetzt());
+  const modulUpdate = pool !== undefined && zugang !== undefined && (await modulUpdateOffen(pool, zugang, jetzt()));
   await seiteSenden(
     app,
     reply,
@@ -318,9 +346,10 @@ export async function updatesSenden(
       nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
       ansicht: ansichtVon(zugang),
       versionen,
-      installationen: installationen.map((eine) => ({ ...eine, stand: INSTALLATION_STATUS_TEXT[eine.status] })),
+      reiter: updatesLeiste(zugang, 'system', modulUpdate),
+      installer,
       // Ohne das Recht gibt es keinen Antrag — und damit auch keine Rückmeldung dazu.
-      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true, modulSeite: darfModuleInstallieren(zugang) } : { moeglich: false },
+      antrag: betreuer && beantragen ? { ...rueckmeldung, moeglich: true } : { moeglich: false },
       freigabe,
     },
     status,
@@ -396,12 +425,18 @@ export async function kontoSenden(
 const festerText = (tabelle: Readonly<Record<string, string>>, wert: unknown): string | undefined => (typeof wert === 'string' && Object.hasOwn(tabelle, wert) ? tabelle[wert] : undefined);
 
 /** Die Rückmeldungen aus der Adresse von Verwaltung → System → Updates: nur feste Texte, nie ein Wert aus ihr. */
-export function updatesHinweise(abfrage: { readonly antrag?: unknown; readonly modul?: unknown; readonly freigabe?: unknown }): AntragsRueckmeldung & { readonly freigabeHinweis?: ZugriffHinweis } {
+export function updatesHinweise(abfrage: UpdatesAbfrage): UpdatesRueckmeldung {
   const hinweis = festerText(HINWEISE, abfrage.antrag);
   // Nur eine gültige Kennung, und nur als Zuordnung zu einer Karte: der Text bleibt fest.
   const modul = hinweis !== undefined && typeof abfrage.modul === 'string' && istModulKennung(abfrage.modul) ? abfrage.modul : undefined;
   const freigabe = typeof abfrage.freigabe === 'string' && Object.hasOwn(FREIGABE_HINWEISE, abfrage.freigabe) ? FREIGABE_HINWEISE[abfrage.freigabe] : undefined;
-  return { ...(hinweis === undefined ? {} : { hinweis }), ...(modul === undefined ? {} : { modul }), ...(freigabe === undefined ? {} : { freigabeHinweis: freigabe }) };
+  const suche = festerText(SUCHE_HINWEISE, abfrage.suche) ?? festerText(SUCHE_HINWEISE, abfrage.pruefen);
+  return {
+    ...(hinweis === undefined ? {} : { hinweis }),
+    ...(modul === undefined ? {} : { modul }),
+    ...(freigabe === undefined ? {} : { freigabeHinweis: freigabe }),
+    ...(suche === undefined ? {} : { sucheHinweis: suche }),
+  };
 }
 
 export const symbolHinweis = (wert: unknown): string | undefined => festerText(SYMBOL_HINWEISE, wert);

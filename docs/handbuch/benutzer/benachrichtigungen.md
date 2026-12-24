@@ -51,7 +51,7 @@ Dieselben Regeln wie auf den Seiten dahinter, keine zweiten:
 - **Postfächer:** nur Module, die Sie öffnen dürfen. Ein Betreuer sieht ein Fachmodul erst, wenn der Betriebs-Admin es
   freigegeben hat.
 - **Modul-Update verfügbar:** wer Module installieren darf, sieht eine neue Version eines Moduls 7 Tage lang unter den
-  Meldungen (Quelle „Meldungen“, Herkunft „Meldung“); der Eintrag führt auf Verwaltung → Updates.
+  Meldungen (Quelle „Meldungen“, Herkunft „Meldung“); der Eintrag nennt Modul und Version und führt auf Verwaltung → Updates, Reiter Module.
 - **Meldungen der Module** (seit Cockpit 2.1): ein Modul meldet etwas, das Aufmerksamkeit braucht, etwa „Neue Idee:
   Dark Mode" oder eine Störung im Abgleich. Sie stehen 7 Tage unter den Meldungen der Glocke und auf dieser Seite (Art
   „Meldung", Herkunft der Name des Moduls) und führen auf die Seite des Moduls. Eine Meldung an Sie persönlich sehen nur

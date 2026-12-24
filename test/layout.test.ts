@@ -458,9 +458,14 @@ const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), ze
 /** Kein Inventar gemeldet. */
 const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: undefined, gruppen: [] } };
 
+/** Die Reiter der Updates (COPI-261). */
+const UPDATES_REITER = [
+  { text: 'System', href: '/verwaltung/system/updates', aktuell: true, punkt: false },
+  { text: 'Module', href: '/verwaltung/system/updates/module', aktuell: false, punkt: true },
+];
+
 /** Verwaltung → Updates (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
 const UPDATES_BETREUER = {
-  installationen: [],
   titel: 'Updates',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betreuer',
@@ -822,7 +827,28 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     gueltigStunden: 3,
   },
   'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
-  'verwaltung-system-updates.eta': UPDATES_BETREUER,
+  'verwaltung-system-updates.eta': { ...UPDATES_BETREUER, reiter: UPDATES_REITER, installer: { version: '2.9.0', gemeldet: 'vor 5 Minuten', warnung: 'Der Installer läuft mit Version 2.9.0, das Cockpit mit 2.10.0.' } },
+  'verwaltung-system-updates-module.eta': {
+    titel: 'Updates',
+    nav: navBeispiel('verwaltung'),
+    reiter: UPDATES_REITER,
+    sucheHinweis: 'Die Suche ist vorgemerkt.',
+    pakete: {
+      installer: 'verbunden',
+      karten: [{ kennung: 'lager', name: 'Lagerliste', installiert: '0.9.0', quelle: 'github.com/beispiel/modul', neueste: '1.0.0', geprueft: 'vor 2 Stunden', fehler: 'Status 409', hinweise: ['Neue Hauptversion: Sie kann Gewohntes ändern.'], pruefen: true }],
+      installationen: [{ name: 'Lagerliste', version: '1.0.0', quelle: 'https://github.com/beispiel/modul', stand: 'wartet auf Freigabe', pruefungId: 3 }],
+    },
+    module: UPDATES_BETREUER.versionen.module,
+    antrag: { moeglich: true },
+    freigabe: { modi: [{ wert: 'rueckfrage', text: 'Rückfrage in Slack' }], bereiche: [{ bereich: 'module', name: 'Module', modus: 'rueckfrage' }] },
+  },
+  'verwaltung-system-updates-agenten.eta': {
+    titel: 'Updates',
+    nav: navBeispiel('verwaltung'),
+    reiter: UPDATES_REITER,
+    inventar: { stand: 'gemeldet vor 5 Minuten', karten: [{ rolle: 'Betrieb', kennung: 'admin-agent', version: '4.2.0' }] },
+    module: [{ name: 'Lagerliste', agenten: [{ name: 'Lagerhelfer', verbindung: { text: 'Kein Token', ok: false } }] }],
+  },
   'verwaltung-system-module.eta': {
     titel: 'Module',
     nav: navBeispiel('verwaltung'),
@@ -1752,6 +1778,8 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-system-module.eta',
         'verwaltung-system-rolle.eta',
         'verwaltung-system-rollen.eta',
+        'verwaltung-system-updates-agenten.eta',
+        'verwaltung-system-updates-module.eta',
         'verwaltung-system-updates.eta',
         'verwaltung.eta',
         'zeitplan.eta',

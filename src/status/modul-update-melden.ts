@@ -6,7 +6,6 @@
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { kernEreignisSpeichern, zustellungStarten, type MeldeUmgebung } from '../ereignisse/melden.js';
 import { alsGemeldetVermerken, ungemeldeteLesen, type Ungemeldet } from '../installer/quelle-stand-speicher.js';
-import { neuesteVersion } from '../installer/versionen.js';
 
 /** Ereignisdaten sind Kennungen: ohne Punkt und höchstens 40 Zeichen. `1.2.0` steht als `1_2_0`. */
 function alsKennung(wert: string): string {
@@ -25,10 +24,6 @@ async function melden(umgebung: MeldeUmgebung, fund: Ungemeldet): Promise<number
 
 export async function modulUpdatesMelden(umgebung: MeldeUmgebung): Promise<void> {
   for (const fund of await ungemeldeteLesen(umgebung.pool)) {
-    // Inzwischen installiert, aber noch nicht wieder geprüft: kein Update mehr.
-    if (neuesteVersion([`v${fund.neueste}`], fund.installiert) === undefined) {
-      continue;
-    }
     const id = await melden(umgebung, fund);
     if (id !== undefined) {
       zustellungStarten(umgebung, id);

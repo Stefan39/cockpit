@@ -40,8 +40,8 @@ So fügen Sie ein Modul hinzu:
 **Wer bei Rückfrage freigibt.** Steht der Freigabemodus für Module auf „Rückfrage“ (auch „Automatisch installieren“ zählt
 so), installiert der Installer erst, wenn ein **Agent** den Antrag freigibt: einer, der Modul-Installationen abholt
 (`GET /intern/eingriffe?art=modul-installieren`) und bei Ihnen zurückfragt. **Ohne einen solchen Agenten wartet der Antrag,
-bis ihn jemand zurückzieht.** Dann muss der Modus auf „Direkt installieren“ stehen: Verwaltung → Updates, „Freigabe von
-Updates“, Module. Umstellen kann das der Betreuer. Ein schon gestellter Antrag behält die Rückfrage: ziehen Sie ihn zurück
+bis ihn jemand zurückzieht.** Dann muss der Modus auf „Direkt installieren“ stehen: Verwaltung → Updates, Reiter „Module“,
+„Freigabe von Updates“. Umstellen kann das der Betreuer. Ein schon gestellter Antrag behält die Rückfrage: ziehen Sie ihn zurück
 und lassen Sie das Paket neu prüfen.
 
 ![Ein geprüftes Modul vor dem Installieren](../bilder/admin-modul-pruefung-desktop.png)

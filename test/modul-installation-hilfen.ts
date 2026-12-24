@@ -80,11 +80,11 @@ export async function pruefungGeprueft(pool: pg.Pool, wunsch: PruefungWunsch = {
 }
 
 /** Eine aktive, als Paket installierte Version des Moduls. */
-export async function modulInstalliert(pool: pg.Pool, manifest: ModulManifest, version = '0.9.0', inhaltSumme = 'f'.repeat(64)): Promise<void> {
+export async function modulInstalliert(pool: pg.Pool, manifest: ModulManifest, version = '0.9.0', inhaltSumme = 'f'.repeat(64), herkunft: string | null = null): Promise<void> {
   await pool.query(
-    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, paket_version, inhalt_summe, view_schema)
-     VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now(), $5, $7, $6)`,
-    [manifest.kennung, JSON.stringify(manifest.ansicht), JSON.stringify(manifest), 'f'.repeat(64), version, SCHEMA, inhaltSumme],
+    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, paket_version, inhalt_summe, view_schema, herkunft)
+     VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now(), $5, $7, $6, $8)`,
+    [manifest.kennung, JSON.stringify(manifest.ansicht), JSON.stringify(manifest), 'f'.repeat(64), version, SCHEMA, inhaltSumme, herkunft],
   );
 }
 

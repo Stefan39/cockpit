@@ -46,3 +46,9 @@ Ein dritter Modus `automatisch`, getrennt für **Cockpit** und **Module**, Stand
 - **Ein eigener Wert `automatisch` in `freigabe_modus`** — der Agent hätte ihn auswerten müssen, ohne dass sich für ihn
   etwas ändert.
 - **Wartungsfenster auch für Module** — Modul-Updates sind View und Block, ohne Neustart; Stefan will sie sofort.
+
+## Nachtrag 24.12.2026 (COPI-261, G1: Pakete nie automatisch)
+
+„Automatisch installieren“ gilt **nicht für Module aus Paketen**. Der Planer ist unverändert: Er liest nur die
+Versions-Wache und nimmt nur Module mit Herkunft unter `module/`. Ein Paket führt Datenbank-Skripte eines Herausgebers aus;
+das bestätigt ein Mensch. Die Oberfläche sagt das im Modus „automatisch“ (Reiter Module und Bestätigungsseite).

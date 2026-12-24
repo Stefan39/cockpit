@@ -395,4 +395,4 @@ Abschnitt „Manifest statt Block".
   bereit, die Oberfläche dazu folgt in den nächsten Etappen.
 - **`migrationen`** und **`quelle`** werden in 1.9 geprüft und gespeichert, aber nicht ausgewertet: Fachmigrationen
   laufen weiter über den `fach`-Teil des Blocks (Handbuch „Fachmigrationen"), die Update-Prüfung über die Quelle kommt
-  später.
+  später (seit 2.x: Der Installer sucht nach neuen Versionen installierter Pakete, Handbuch „Updates“).

@@ -91,7 +91,7 @@ const GEHOERT_ZU: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Die Rechte, mit denen die Verwaltung etwas anbietet. */
-const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben', 'betriebs_admins_betreuen', 'rollen_verwalten', 'module_installieren'];
+const VERWALTUNGSRECHTE: readonly Recht[] = ['erscheinungsbild_aendern', 'update_beantragen', 'benutzer_sehen', 'betreuer_zugriff_freigeben', 'betriebs_admins_betreuen', 'rollen_verwalten', 'module_installieren', 'technik_sehen'];
 
 /** Ob die Verwaltung dem Konto etwas anbietet (mindestens ein Verwaltungsrecht); sonst gibt es weder Eintrag noch Seite. */
 export function verwaltungSichtbar(zugang: Zugang | undefined): zugang is Zugang {
@@ -139,7 +139,7 @@ export function navigationFuerZugang(aktuell: NavSeite, zugang: Zugang | undefin
   const seitenPfad = pfadOhneAbfrage(pfad ?? SEITEN_PFAD[aktuell]);
   const dashboard: Roh = { text: 'Dashboard', href: HREF_DASHBOARD, zahl: undefined };
   const verwaltung: Roh | undefined = verwaltungSichtbar(zugang)
-    ? { text: 'Verwaltung', href: HREF_VERWALTUNG, zahl: undefined, punkt: zugang.updateInstallierbar === true && hatRecht(zugang, 'technik_sehen') }
+    ? { text: 'Verwaltung', href: HREF_VERWALTUNG, zahl: undefined, punkt: zugang.updateInstallierbar === true && (hatRecht(zugang, 'technik_sehen') || hatRecht(zugang, 'module_installieren')) }
     : undefined;
   const konto: Roh = { text: 'Mein Konto', href: HREF_KONTO, zahl: undefined };
   const gruppenRoh = rohEintraege(zugang);

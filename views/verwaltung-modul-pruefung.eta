@@ -40,7 +40,7 @@
   <% if (it.antrag.rueckfrage) { %>
   <p class="bereich-satz"><%= it.antrag.rueckfrage %></p>
   <% if (it.umstellbar) { %>
-  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <p><a href="/verwaltung/system/updates/module">Freigabemodus für Module ändern</a></p>
   <% } %>
   <% } else if ((it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') && it.installer !== 'verbunden') { %>
   <%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
@@ -129,7 +129,7 @@
     direkt: 'Freigabe: direkt. Mit „Freigeben und installieren“ ist die Installation freigegeben, der Installer beginnt sofort.',
   }) %>
   <% if (it.bestaetigen.modus === 'rueckfrage' && it.umstellbar) { %>
-  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <p><a href="/verwaltung/system/updates/module">Freigabemodus für Module ändern</a></p>
   <% } %>
   <form method="post" action="/verwaltung/system/module/pruefung/<%= it.pruefung.id %>/installieren" class="formular">
     <input type="hidden" name="modus" value="<%= it.bestaetigen.modus %>" />

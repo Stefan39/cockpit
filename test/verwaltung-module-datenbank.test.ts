@@ -516,12 +516,12 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
         expect(seite).toContain('Direkt installieren');
         expect(seite).toContain('Verwaltung → Updates');
         // Der Betriebs-Admin darf den Modus nicht ändern: kein Link, sondern der Betreuer.
-        expect(seite).not.toContain('href="/verwaltung/system/updates"');
+        expect(seite).not.toContain('href="/verwaltung/system/updates/module"');
         expect(seite).toContain('Betreuer');
       }
       expect(nachher).toContain('ziehen Sie diesen Antrag zurück');
       rolle = 'betreuer';
-      expect((await get(pruefseite(id))).body).toContain('href="/verwaltung/system/updates"');
+      expect((await get(pruefseite(id))).body).toContain('href="/verwaltung/system/updates/module"');
     });
 
     it('verspricht nicht, dass Module voneinander nichts lesen, und warnt bei fremder Quelle davor', async () => {
@@ -663,11 +663,11 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       expect(await antraege()).toMatchObject([{ status: 'beantragt' }]);
     });
 
-    it.each<Rolle>(['betreuer', 'betriebs_admin'])('zeigt dem %s die offene Installation mit Name, Version und Quelle unter Updates', async (r) => {
+    it.each<Rolle>(['betreuer', 'betriebs_admin'])('zeigt dem %s die offene Installation mit Name, Version und Quelle unter Updates, Reiter Module', async (r) => {
       await beantragt();
       rolle = r;
 
-      const seite = (await get('/verwaltung/system/updates')).body;
+      const seite = (await get('/verwaltung/system/updates/module')).body;
 
       for (const text of ['Lagerliste', '1.0.0', QUELLE, 'wartet auf Freigabe', `href="${MODULE}"`]) {
         expect(seite, text).toContain(text);
@@ -675,11 +675,16 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     });
 
     it('bietet an der Karte eines Moduls kein Update an, solange seine Installation läuft', async () => {
-      await modulInstalliert(pool, manifestBeispiel());
+      // Ein von Hand eingespieltes Modul, das gerade als Paket übernommen wird: seine Karte bleibt die alte.
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft)
+         VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', true, now(), $4)`,
+        [KENNUNG, JSON.stringify(manifestBeispiel().ansicht), 'f'.repeat(64), `agent-blueprints@8d41e07:module/${KENNUNG}.cockpit.yaml`],
+      );
       await beantragt();
       rolle = 'betreuer';
 
-      const seite = (await get('/verwaltung/system/updates')).body;
+      const seite = (await get('/verwaltung/system/updates/module')).body;
 
       expect(seite).toContain('Für dieses Modul ist eine Installation offen');
       expect(seite).not.toContain('action="/einstellungen/modul-update"');

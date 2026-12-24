@@ -7,6 +7,7 @@
  * Abbruch mitten darin zählt also als Fehlschlag.
  */
 import type { Abfrager } from '../auth/protokoll.js';
+import { nochNeuer } from './versionen.js';
 
 /** So lange gilt eine gelungene Prüfung (H1). */
 const NACH_ERFOLG = '6 hours';
@@ -75,7 +76,7 @@ export interface Ungemeldet {
   readonly neueste: string;
 }
 
-/** Gefundene Versionen zur heutigen Quelle, die noch nicht gemeldet sind; ob sie neuer sind, prüft der Aufrufer. */
+/** Neue Versionen zur heutigen Quelle, die noch nicht gemeldet sind. */
 export async function ungemeldeteLesen(db: Abfrager): Promise<Ungemeldet[]> {
   const ergebnis = await db.query<Ungemeldet>(
     `SELECT m.kennung, m.version AS installiert, s.neueste_version AS neueste FROM (${PAKETE}) m
@@ -83,7 +84,8 @@ export async function ungemeldeteLesen(db: Abfrager): Promise<Ungemeldet[]> {
       WHERE s.neueste_version IS NOT NULL AND s.gemeldete_version IS DISTINCT FROM s.neueste_version
       ORDER BY m.kennung`,
   );
-  return ergebnis.rows;
+  // Inzwischen installiert, aber noch nicht wieder geprüft: kein Update mehr.
+  return ergebnis.rows.filter((zeile) => nochNeuer(zeile.neueste, zeile.installiert) !== undefined);
 }
 
 /**
@@ -96,4 +98,52 @@ export async function alsGemeldetVermerken(db: Abfrager, { kennung, neueste }: U
     [kennung, neueste],
   );
   return ergebnis.rowCount === 1;
+}
+
+export interface PaketStand {
+  readonly kennung: string;
+  readonly installiert: string;
+  /** `github.com/<besitzer>/<repo>`. */
+  readonly quelle: string;
+  /** Die gefundene Version, wenn sie neuer ist als die installierte. */
+  readonly neueste: string | undefined;
+  /** Die letzte gelungene Prüfung. */
+  readonly geprueftAm: Date | undefined;
+  readonly fehler: string | undefined;
+  /** Ein Antrag auf dieses Modul ist offen: es gibt je Modul nur einen. */
+  readonly antragOffen: boolean;
+}
+
+/** Je Paket, was die Suche zu seiner heutigen Quelle weiß, nach Kennung. */
+export async function paketStaendeLesen(db: Abfrager): Promise<PaketStand[]> {
+  const ergebnis = await db.query<{ kennung: string; installiert: string; quelle: string; neueste: string | null; geprueft_am: Date | null; fehler: string | null; antrag_offen: boolean }>(
+    `SELECT m.kennung, m.version AS installiert, m.quelle, s.neueste_version AS neueste, s.geprueft_am, s.fehler,
+            EXISTS (SELECT 1 FROM cockpit.eingriff e WHERE e.modul_kennung = m.kennung AND e.status IN ('beantragt', 'freigegeben', 'laeuft')) AS antrag_offen
+       FROM (${PAKETE}) m
+       LEFT JOIN cockpit.modul_quelle_stand s ON s.modul_kennung = m.kennung AND s.quelle = lower(m.quelle)
+      ORDER BY m.kennung`,
+  );
+  return ergebnis.rows.map((zeile) => ({
+    kennung: zeile.kennung,
+    installiert: zeile.installiert,
+    quelle: zeile.quelle,
+    neueste: nochNeuer(zeile.neueste, zeile.installiert),
+    geprueftAm: zeile.geprueft_am ?? undefined,
+    fehler: zeile.fehler ?? undefined,
+    antragOffen: zeile.antrag_offen,
+  }));
+}
+
+/**
+ * „Jetzt prüfen": merkt jedes Paket vor, dessen letzter Versuch mindestens eine Minute her ist und das nicht schon vorgemerkt ist; so
+ * entsteht je Modul und Minute höchstens eine Abfrage. Nie geprüfte sind ohnehin fällig. Gibt die Zahl der neu vorgemerkten zurück.
+ */
+export async function suchenAnfordern(db: Abfrager): Promise<number> {
+  const ergebnis = await db.query(
+    `UPDATE cockpit.modul_quelle_stand s SET angefordert_am = now() FROM (${PAKETE}) m
+      WHERE s.modul_kennung = m.kennung AND s.quelle = lower(m.quelle)
+        AND s.versucht_am <= now() - interval '1 minute'
+        AND (s.angefordert_am IS NULL OR s.angefordert_am <= s.versucht_am)`,
+  );
+  return ergebnis.rowCount ?? 0;
 }

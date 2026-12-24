@@ -6,6 +6,8 @@
  *   * `GET|POST /verwaltung/system/module/hinzufuegen` — Adresse und Version; der POST legt die Prüfung an (`303` auf ihre Seite).
  *   * `GET  /verwaltung/system/module/pruefung/:id` — was der Installer gefunden hat, danach der Stand des Antrags.
  *   * `POST …/pruefung/:id/installieren` und `…/zurueckziehen`.
+ *   * `POST /verwaltung/system/updates/module/:kennung/pruefen` — „Update prüfen": die vom Installer gefundene Version prüfen lassen.
+ *   * `POST /verwaltung/system/updates/module/suchen` — „Jetzt prüfen": nach neuen Versionen suchen lassen.
  *
  * **Das Cockpit holt und installiert nichts.** Es fragt eine Prüfung an und stellt einen Antrag (`cockpit.eingriff`); beides
  * führt der Installer aus.
@@ -22,7 +24,8 @@ import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { installerZustand, type InstallerZustand } from '../../installer/installer-speicher.js';
-import { pruefungAnfragen, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
+import { pruefungAnfragen, pruefungAnfragenEinmal, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
+import { paketStaendeLesen, suchenAnfordern } from '../../installer/quelle-stand-speicher.js';
 import { quelleLesen } from '../../installer/quelle.js';
 import { einstellungenLesen } from '../../module/einstellungen-speicher.js';
 import { modulEinstellungenAnsicht } from '../../module/einstellungen.js';
@@ -30,6 +33,7 @@ import { INSTALLATION_STATUS_TEXT, paketAnsicht, type PruefungSchritte } from '.
 import { istSemver, type ModulManifest } from '../../module/manifest/schema.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { paketAngebot } from '../../status/modul-updates.js';
 import { antragModus, freigabeModusLesen, istAntragModus, type AntragModus } from '../../status/freigabe-modus.js';
 import { aktiveInhaltSumme, herkunftJeModul, installationenLesen, installationZurPruefung, istOffen, neuerePruefung, type Installation } from '../../status/modul-installation-speicher.js';
 import { modulInstallationBeantragen, offenerAntragVorhanden, updateZurueckziehen } from '../../status/update-antrag-speicher.js';
@@ -37,6 +41,7 @@ import { navigationFuerZugang } from '../navigation.js';
 import { text } from './formular.js';
 import { fehlendeNamen } from './modul-einrichten-ansicht.js';
 import { nichtGefunden } from './neutral.js';
+import { UPDATES_MODULE_PFAD } from './updates-leiste.js';
 
 export const MODULE_VERWALTUNG_PFAD = '/verwaltung/system/module';
 const HINZUFUEGEN_PFAD = `${MODULE_VERWALTUNG_PFAD}/hinzufuegen`;
@@ -71,7 +76,7 @@ const INSTALLER_TEXT: Readonly<Record<InstallerZustand, string>> = {
 function rueckfrageText(darfUmstellen: boolean, beantragt: boolean): string {
   return [
     'Freigabe mit Rückfrage: Installiert wird erst, wenn ein Agent den Antrag freigibt, der Modul-Installationen abholt und bei Ihnen zurückfragt.',
-    'Haben Sie keinen solchen Agenten, wartet der Antrag, bis ihn jemand zurückzieht. Dann muss der Freigabemodus für Module auf „Direkt installieren“ stehen: Verwaltung → Updates, „Freigabe von Updates“, Module.',
+    'Haben Sie keinen solchen Agenten, wartet der Antrag, bis ihn jemand zurückzieht. Dann muss der Freigabemodus für Module auf „Direkt installieren“ stehen: Verwaltung → Updates, Reiter „Module“, „Freigabe von Updates“.',
     ...(darfUmstellen ? [] : ['Umstellen kann das Ihr Betreuer.']),
     beantragt ? 'Nach dem Umstellen ziehen Sie diesen Antrag zurück und prüfen das Paket neu: für ihn gilt weiter die Rückfrage.' : 'Bis zur Freigabe lässt sich der Antrag zurückziehen.',
   ].join(' ');
@@ -378,6 +383,29 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     }
     request.log.info({ eingriff: ergebnis.id, modul: manifest.kennung, modus: ergebnis.modus }, 'Modul-Installation beantragt');
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(pruefung.id)}`, 303);
+  });
+
+  app.post(`${UPDATES_MODULE_PFAD}/suchen`, { preHandler: nurMitRecht }, async (request, reply) => {
+    if ((await installerZustand(pool, jetzt())) !== 'verbunden') {
+      return reply.redirect(`${UPDATES_MODULE_PFAD}?suche=ohne-installer`, 303);
+    }
+    const vorgemerkt = await suchenAnfordern(pool);
+    request.log.info({ vorgemerkt }, 'Suche nach neuen Modul-Versionen angefordert');
+    return reply.redirect(`${UPDATES_MODULE_PFAD}?suche=${vorgemerkt > 0 ? 'angefordert' : 'nichts'}`, 303);
+  });
+
+  // Quelle und Version kommen aus dem Stand der Suche, nie aus dem Formular.
+  app.post<{ Params: { kennung: string } }>(`${UPDATES_MODULE_PFAD}/:kennung/pruefen`, { preHandler: nurMitRecht }, async (request, reply) => {
+    const konto = (await zugangLesen(request)).benutzerId;
+    const { kennung } = request.params;
+    const installer = await installerZustand(pool, jetzt());
+    const stand = (await paketStaendeLesen(pool)).find((eintrag) => eintrag.kennung === kennung);
+    if (konto === undefined || stand === undefined || !paketAngebot(stand, installer)) {
+      return reply.redirect(`${UPDATES_MODULE_PFAD}?pruefen=nicht-moeglich`, 303);
+    }
+    const id = await pruefungAnfragenEinmal(pool, { quelle: `https://${stand.quelle}`, version: stand.neueste, konto }, kennung);
+    request.log.info({ pruefung: id, modul: kennung }, 'Modul-Prüfung für ein Update angefragt');
+    return reply.redirect(`${PRUEFUNG_PFAD}/${String(id)}`, 303);
   });
 
   app.post<MitNummer>(`${PRUEFUNG_PFAD}/${ID}/zurueckziehen`, { preHandler: nurMitRecht }, async (request, reply) => {

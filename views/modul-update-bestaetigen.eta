@@ -7,7 +7,7 @@
   Freigabemodus (COPI-141): `modus` (wird weitergetragen) und `notweg`, siehe `partials/freigabe-ankuendigung.eta`.
 */%>
 <div class="seite-schmal">
-<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung/system/updates', ziel: 'Updates' } }) %>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung/system/updates/module', ziel: 'Updates' } }) %>
 <section class="bereich" aria-labelledby="bestaetigen-titel">
   <h2 id="bestaetigen-titel" class="bereich-name">Modul · <%= it.modul.name %></h2>
   <p class="bereich-satz">Bitte prüfen: Das Modul soll vom eingespielten Stand auf den Ziel-Commit wechseln.</p>
@@ -18,7 +18,7 @@
     <div><dt>Läuft jetzt (Version <%= it.modul.version %>)</dt><dd><code class="digest-voll"><%= it.vorher %></code></dd></div>
     <div><dt>Ziel</dt><dd><code class="digest-voll"><%= it.ziel %></code></dd></div>
   </dl>
-  <%~ include('partials/freigabe-ankuendigung', { modus: it.modus, notweg: it.notweg, rueckfrage: 'Das Cockpit spielt nichts ein. Der Antrag wird außerhalb des Cockpits freigegeben, danach holt der Admin-Agent Block und View dieses Commits und spielt erst die View, dann den Block ein. Verlangt der Block eine Fachmigration, die fehlt, bricht er vorher ab. Bis zur Freigabe lässt sich der Antrag unter Verwaltung → Updates zurückziehen.' }) %>
+  <%~ include('partials/freigabe-ankuendigung', { modus: it.modus, notweg: it.notweg, rueckfrage: 'Das Cockpit spielt nichts ein. Der Antrag wird außerhalb des Cockpits freigegeben, danach holt der Admin-Agent Block und View dieses Commits und spielt erst die View, dann den Block ein. Verlangt der Block eine Fachmigration, die fehlt, bricht er vorher ab. Bis zur Freigabe lässt sich der Antrag unter Verwaltung → Updates, Reiter „Module“, zurückziehen.' }) %>
   <form method="post" action="/einstellungen/modul-update/bestaetigen" class="knopf-reihe">
     <input type="hidden" name="modul" value="<%= it.modul.kennung %>" />
     <input type="hidden" name="ziel" value="<%= it.ziel %>" />
@@ -29,7 +29,7 @@
     <input type="hidden" name="bis" value="<%= it.bis %>" />
     <input type="hidden" name="token" value="<%= it.token %>" />
     <%~ include('partials/knopf', { text: it.modus === 'direkt' ? 'Freigeben und installieren' : 'Antrag stellen' }) %>
-    <a href="/verwaltung/system/updates" class="knopf knopf-sekundaer">Abbrechen</a>
+    <a href="/verwaltung/system/updates/module" class="knopf knopf-sekundaer">Abbrechen</a>
   </form>
 </section>
 </div>

@@ -22,3 +22,8 @@ export function neuesteVersion(tags: readonly string[], installiert: string): st
     .filter((version) => istSemver(version) && (mitVorab || semver.prerelease(version) === null) && semver.gt(version, installiert));
   return semver.rsort(neuer)[0];
 }
+
+/** Ein gespeicherter Fund, wenn er noch neuer ist: seit der Prüfung kann installiert worden sein. */
+export function nochNeuer(gefunden: string | null, installiert: string): string | undefined {
+  return gefunden === null ? undefined : neuesteVersion([`v${gefunden}`], installiert);
+}

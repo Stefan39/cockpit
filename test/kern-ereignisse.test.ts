@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { datenGueltig, ereignisAusloesen } from '../src/ereignisse/ausloesen.js';
 import { ereignisMailBauen } from '../src/ereignisse/ereignis-mail.js';
-import { glockenTitel, KERN_KATALOG, mailEmpfaenger } from '../src/ereignisse/kern-ereignisse.js';
+import { glockenTitel, KERN_KATALOG, mailEmpfaenger, ereignisTitel } from '../src/ereignisse/kern-ereignisse.js';
 import type { GespeichertesEreignis } from '../src/ereignisse/speicher.js';
 
 const NAMEN: Record<string, string> = { admin: 'Anna <b>Admin</b>', person: 'Paula', konto: 'Karl' };
@@ -20,6 +20,11 @@ describe('Kern-Ereignisse', () => {
     expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.modul-update', 'kern.freigabe-offen']);
     expect(KERN_KATALOG.filter((art) => art.schwere === 'sicherheit')).toHaveLength(5);
     expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-update')).toMatchObject({ schwere: 'achtung', recht: 'module_installieren' });
+  });
+
+  it('nennt beim Modul-Update Kennung und Version, ohne Version nur den Namen', () => {
+    expect(ereignisTitel('kern.modul-update', { modul: 'lager', version: '1_2_0' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar: lager 1.2.0');
+    expect(ereignisTitel('kern.modul-update', { modul: 'lager' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar');
   });
 
   it('schickt die Mail an das betroffene Konto, bei Betreuung und Vertretung auch an die Betriebs-Admins', () => {

@@ -132,8 +132,8 @@ export interface Zugang {
    */
   readonly updateVerfuegbar?: { readonly text: string };
   /**
-   * Mindestens eine Karte unter Einstellungen › Versionen bietet „Update installieren" an (COPI-140): dann trägt
-   * „Einstellungen" in der Navigation einen Hinweispunkt. Gelesen wie `updateVerfuegbar`, nur mit `technik_sehen`.
+   * Mindestens eine Karte unter Verwaltung › Updates bietet ein Update an (COPI-140, Pakete COPI-261): dann trägt
+   * „Verwaltung" in der Navigation einen Hinweispunkt. Gelesen wie `updateVerfuegbar`, mit `technik_sehen` oder `module_installieren`.
    */
   readonly updateInstallierbar?: boolean;
   /**

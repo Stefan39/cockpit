@@ -1,0 +1,105 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Updates, Reiter „Module" (COPI-261). Angaben: `reiter`, `sucheHinweis`, `hinweis`, `fehler` (Rückmeldungen
+  ohne Karte); `pakete` (nur mit `module_installieren`) mit `installer`, `karten` (`paketKarte`, `status/modul-updates.ts`) und
+  `installationen`; `module` und `antrag` wie bei `partials/modul-version` (nur Betreuersicht); `freigabe` wie bei
+  `partials/freigabe-modus`. Name, Quelle und Fehler stammen aus Paketen bzw. von deren Quelle: maskiert, nie verlinkt.
+*/%>
+<div class="seite-schmal umbrechen">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
+<%~ include('partials/updates-reiter', { reiter: it.reiter }) %>
+<% if (it.sucheHinweis) { %>
+<%~ include('partials/hinweis', { art: 'info', text: it.sucheHinweis }) %>
+<% } %>
+<% if (it.hinweis) { %>
+<%~ include('partials/hinweis', { art: 'ok', text: it.hinweis }) %>
+<% } %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
+<% } %>
+<% if (it.pakete) { %>
+<% if (it.pakete.installationen.length > 0) { %>
+<section class="seiten-abschnitt" aria-labelledby="installationen-titel">
+  <h2 id="installationen-titel">Modul-Installationen</h2>
+  <ul class="bereiche">
+    <% for (const eine of it.pakete.installationen) { %>
+    <li class="bereich">
+      <h3 class="bereich-name"><%= eine.name %></h3>
+      <dl class="werte">
+        <div><dt>Version</dt><dd><%= eine.version %></dd></div>
+        <div><dt>Quelle</dt><dd><%= eine.quelle %></dd></div>
+        <div><dt>Stand</dt><dd><%= eine.stand %></dd></div>
+      </dl>
+      <p><a href="/verwaltung/system/module/pruefung/<%= eine.pruefungId %>">Antrag ansehen<span class="sr-only">: <%= eine.name %></span></a></p>
+    </li>
+    <% } %>
+  </ul>
+  <p><a href="/verwaltung/system/module">Zu den Modulen</a></p>
+</section>
+<% } %>
+<section class="seiten-abschnitt" aria-labelledby="pakete-titel">
+  <h2 id="pakete-titel">Module aus Paketen</h2>
+  <% if (it.pakete.karten.length === 0) { %>
+  <p class="bereich-satz">Noch kein Modul aus einem Paket installiert.</p>
+  <% } else { %>
+  <% if (it.pakete.installer === 'verbunden') { %>
+  <p class="bereich-satz">Der Installer sucht alle 6 Stunden nach neuen Versionen. Installiert wird nichts von selbst.</p>
+  <form method="post" action="/verwaltung/system/updates/module/suchen">
+    <%~ include('partials/knopf', { text: 'Jetzt prüfen', art: 'sekundaer' }) %>
+  </form>
+  <% } else { %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Der Installer meldet sich nicht, deshalb wird gerade nicht nach neuen Versionen gesucht.' }) %>
+  <% } %>
+  <ul class="bereiche">
+    <% for (const karte of it.pakete.karten) { %>
+    <li class="bereich">
+      <div class="bereich-kopf">
+        <h3 class="bereich-name"><%= karte.name %></h3>
+        <% if (karte.pruefen) { %>
+        <span class="plakette plakette-gelb">Update verfügbar</span>
+        <% } %>
+      </div>
+      <dl class="werte">
+        <div><dt>Installiert</dt><dd><%= karte.installiert %></dd></div>
+        <div><dt>Neueste Version</dt><dd><%= karte.neueste %></dd></div>
+        <div><dt>Zuletzt geprüft</dt><dd><%= karte.geprueft %></dd></div>
+        <div><dt>Quelle</dt><dd><%= karte.quelle %></dd></div>
+      </dl>
+      <% if (karte.fehler) { %>
+      <p class="bereich-satz wert-rot">Letzte Prüfung gescheitert: <%= karte.fehler %></p>
+      <% } %>
+      <% for (const hinweis of karte.hinweise) { %>
+      <p class="bereich-satz wert-warn"><%= hinweis %></p>
+      <% } %>
+      <% if (karte.pruefen) { %>
+      <form method="post" action="/verwaltung/system/updates/module/<%= karte.kennung %>/pruefen">
+        <button type="submit" class="knopf knopf-primaer">Update prüfen<span class="sr-only">: <%= karte.name %></span></button>
+      </form>
+      <% } else if (karte.grund) { %>
+      <p class="bereich-satz"><%= karte.grund %></p>
+      <% } %>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+<% if (it.module.length > 0) { %>
+<section class="einstellungen-abschnitt" aria-labelledby="bibliothek-titel">
+  <div class="abschnitt-kopf">
+    <h2 id="bibliothek-titel">Module ohne Paket</h2>
+    <span class="nur-betreuer">Nur Betreuer</span>
+  </div>
+  <ul class="bereiche">
+    <% for (const modul of it.module) { %>
+    <%~ include('partials/modul-version', { modul, antrag: it.antrag }) %>
+    <% } %>
+  </ul>
+</section>
+<% } %>
+<% if (it.freigabe) { %>
+<section class="einstellungen-abschnitt" aria-labelledby="freigabe-titel">
+<%~ include('partials/freigabe-modus', { freigabe: it.freigabe }) %>
+</section>
+<% } %>
+</div>

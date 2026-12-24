@@ -68,7 +68,7 @@ export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern
  * Ereignisse des Kerns, die wie die der Module 7 Tage in der Glocke stehen, bei jedem Konto mit dem Recht der Ereignisart, und
  * wohin sie führen. Die Abfrage dazu (`modulGlockenEreignisseLesen`) nennt die Schlüssel wörtlich, wie ihr Teilindex.
  */
-export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = { 'kern.modul-update': '/verwaltung/system/updates' };
+export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = { 'kern.modul-update': '/verwaltung/system/updates/module' };
 
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -76,8 +76,13 @@ const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'kern.betreuer-neu': { gesperrt: 'Betreuer-Person gesperrt' },
 };
 
-/** Der Titel eines Ereignisses: der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten. */
+/** Der Titel eines Ereignisses: der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten. Beim Update eines
+ * Pakets mit Kennung und Version (in den Daten als `1_2_0`, ein Punkt ist dort kein Zeichen einer Kennung). */
 export function ereignisTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, name: string): string {
+  const { modul, version } = daten;
+  if (schluessel === 'kern.modul-update' && typeof modul === 'string' && typeof version === 'string') {
+    return `${name}: ${modul} ${version.replaceAll('_', '.')}`;
+  }
   return AKTION_TITEL[schluessel]?.[String(daten.aktion)] ?? name;
 }
 

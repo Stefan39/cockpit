@@ -1,0 +1,9 @@
+<%/*
+  Die Reiter von Verwaltung → System → Updates (COPI-261). Angaben: `reiter` (je `text`, `href`, `aktuell`, `punkt`); nur die, die
+  das Konto sehen darf.
+*/%>
+<nav class="seiten-reiter" aria-label="Bereiche der Updates">
+  <% for (const r of it.reiter) { %>
+  <a href="<%= r.href %>"<% if (r.aktuell) { %> aria-current="page"<% } %>><%= r.text %><% if (r.punkt) { %><span class="nav-punkt"><span class="sr-only">, Update verfügbar</span></span><% } %></a>
+  <% } %>
+</nav>

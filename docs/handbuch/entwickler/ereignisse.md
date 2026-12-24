@@ -126,4 +126,4 @@ Sicherheitsereignisse des **eigenen** Kontos (`betrifft`) stehen in der Glocke u
 Meldungen (`posteingang_stand`, Quelle `meldungen`); „Alle als gelesen" und die Seite Meldungen rücken ihn vor. In der Ansicht
 als Rolle wird nichts geschrieben. `update-verfuegbar` und `freigabe-offen` stehen nicht in der Glocke. Modul-Ereignisse der
 Schwere `achtung` und `stoerung` stehen 7 Tage dort (Abschnitt „Modul-Ereignisse"), ebenso `modul-update` bei Konten mit dem
-Recht `module_installieren` (Herkunft „Betrieb", Link auf Verwaltung → Updates).
+Recht `module_installieren` (Herkunft „Betrieb", Link auf Verwaltung → Updates, Reiter Module).

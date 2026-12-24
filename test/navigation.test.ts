@@ -180,6 +180,8 @@ describe('Rest', () => {
 
     expect(verwaltung('betreuer', { updateInstallierbar: true })?.punkt).toBe(true);
     expect(verwaltung('betreuer', {})?.punkt).toBe(false);
-    expect(verwaltung('betriebs_admin', { updateInstallierbar: true })?.punkt).toBe(false);
+    // COPI-261: auch wer Module installieren darf; wer weder das noch die Technik sieht, nie.
+    expect(verwaltung('betriebs_admin', { updateInstallierbar: true })?.punkt).toBe(true);
+    expect(verwaltung('betriebs_admin', { updateInstallierbar: true, rechte: new Set(['benutzer_sehen']) })?.punkt).toBe(false);
   });
 });

@@ -25,7 +25,7 @@ import { KERN_KENNUNG, KERN_MANIFEST } from '../module/manifest/kern.js';
 import { ereignisArten, registryLesen, type RegistryStand } from '../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { TITEL_FELD, type EreignisDaten } from './ausloesen.js';
-import { GLOCKE_RECHT_ZIELE } from './kern-ereignisse.js';
+import { GLOCKE_RECHT_ZIELE, ereignisTitel } from './kern-ereignisse.js';
 import { modulEreignisFuerKonto } from './regeln.js';
 import { modulGlockenEreignisseLesen, type GespeichertesEreignis } from './speicher.js';
 
@@ -87,6 +87,6 @@ export async function modulGlockeLesen(db: Abfrager, zugang: Zugang, jetzt: Date
     const modul = art.modul === KERN_KENNUNG ? undefined : art.modul;
     const herkunft = modul === undefined ? KERN_MANIFEST.gruppe.name : (stand.module.find((kandidat) => kandidat.kennung === modul)?.manifest.name ?? modul);
     const href = modul === undefined ? GLOCKE_RECHT_ZIELE[art.schluessel] : `/module/${encodeURIComponent(modul)}`;
-    return href === undefined ? [] : [{ ereignis, modul, herkunft, titel: modulEreignisText(art.name, ereignis.daten), rot: art.schwere === 'stoerung', href }];
+    return href === undefined ? [] : [{ ereignis, modul, herkunft, titel: modulEreignisText(ereignisTitel(art.schluessel, ereignis.daten, art.name), ereignis.daten), rot: art.schwere === 'stoerung', href }];
   });
 }

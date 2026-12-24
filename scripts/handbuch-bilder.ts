@@ -89,6 +89,7 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-erledigt-mobil.png', geraet: 'mobil', modul: 'demo-anfragen', zeile: 'demo-nguyen' },
   // COPI-261: Module in der Verwaltung und die Prüfseite eines Pakets.
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module', datei: 'admin-module-desktop.png', geraet: 'desktop' },
+  { rolle: 'betreuer', pfad: '/verwaltung/system/updates/module', datei: 'admin-updates-module-desktop.png', geraet: 'desktop-hoch' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module/pruefung/:id', datei: 'admin-modul-pruefung-desktop.png', geraet: 'desktop-lang', pruefungQuelle: DEMO_MODUL_QUELLE },
 ];
 

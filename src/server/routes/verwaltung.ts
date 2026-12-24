@@ -7,19 +7,23 @@
  *     (COPI-259, F1/F2); sonst hat sie unter System „Betriebs-Admins" (Recht `betriebs_admins_betreuen`).
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).
  *   * Kanäle und Regeln für Ereignisse: `verwaltung-kanaele.ts` (`erscheinungsbild_aendern`).
- *   * `GET /verwaltung/system/updates` — Versionen, Freigabemodus, Update-Antrag (wer im Bereich System etwas darf).
+ *   * `GET /verwaltung/system/updates[/module|/agenten]` — die drei Reiter (COPI-261): Cockpit und Installer, Module, Agenten;
+ *     je Reiter eigene Rechte (`updates-leiste.ts`).
  *   * `GET /verwaltung/betrieb/betreuung` — der Betreuer-Zugriff auf Fachmodule (`betreuer_zugriff_freigeben` ändert, der
  *     der Betreuer eines Kunden hat die Seite nicht, der der Betreiber-Instanz sieht und setzt sie).
  *
- * Die Rechte sind die der früheren Abschnitte der Einstellungen (E5); wer sie nicht hat, bekommt die neutrale 404. Das
+ * Die Rechte sind die der früheren Abschnitte der Einstellungen (E5); wer sie nicht hat, bekommt die neutrale 404 (bei den
+ * Reitern der Updates 403, wenn das Konto einen anderen davon sieht). Das
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { hatRecht, ROLLE_BETREUER, type Zugang } from '../../auth/berechtigung.js';
 import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
 import { VERTRETUNG_HINWEISE } from '../../auth/admin-vertretung-ansicht.js';
 import { festerHinweis, SPERREN_HINWEISE } from '../../auth/betreuer-personen-ansicht.js';
-import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
+import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, seiteSenden, type EinstellungenAbhaengigkeiten, type UpdatesAbfrage } from './einstellungen.js';
+import { reiterSperre, updatesStart, UPDATES_AGENTEN_PFAD, UPDATES_MODULE_PFAD, UPDATES_PFAD, type UpdatesReiter } from './updates-leiste.js';
+import { agentenReiterSenden, moduleReiterSenden } from './updates-reiter.js';
 import { nichtGefunden } from './neutral.js';
 import { darfModuleInstallieren, MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
 
@@ -52,7 +56,7 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
     // Ohne das Recht zum Installieren bleibt der Weg zur Modulübersicht, wie bisher für alle, die „System“ sehen.
     ...eintrag(darfModuleInstallieren(zugang) ? MODULE_VERWALTUNG_PFAD : '/module', 'Module', 'module', darfModuleInstallieren(zugang) || darfUpdatesSehen(zugang)),
-    ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),
+    ...eintrag(updatesStart(zugang) ?? UPDATES_PFAD, 'Updates', 'update', updatesStart(zugang) !== undefined),
     ...eintrag('/verwaltung/system/betreuung', 'Betreuer-Personen', 'schloss', zugang !== undefined && zugang.rolle === ROLLE_BETREUER && hatRecht(zugang, 'betriebs_admins_betreuen')),
     ...eintrag('/verwaltung/system/betriebs-admins', 'Betriebs-Admins', 'personen', zugang !== undefined && hatRecht(zugang, 'betriebs_admins_betreuen')),
   ];
@@ -92,14 +96,32 @@ export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: 
     return reply;
   });
 
-  app.get<{ Querystring: { antrag?: unknown; modul?: unknown; freigabe?: unknown } }>('/verwaltung/system/updates', async (request, reply) => {
-    const zugang = await zugangVon(request);
-    if (!darfUpdatesSehen(zugang)) {
-      return nichtGefunden(app, reply);
+  /** Die Abweisung eines Reiters: 404 für Konten ohne jeden, sonst 403. */
+  async function reiterAbweisen(reply: FastifyReply, zugang: Zugang | undefined, status: 403 | 404): Promise<FastifyReply> {
+    if (status === 404 || zugang === undefined) {
+      await nichtGefunden(app, reply);
+      return reply;
     }
-    await updatesSenden(app, reply, zugang, abhaengigkeiten, updatesHinweise(request.query));
+    await seiteSenden(app, reply, 'benutzer-hinweis.eta', { titel: 'Nicht erlaubt', nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD), text: 'Dieser Reiter ist für dieses Konto nicht erlaubt.', zurueck: VERWALTUNG_PFAD }, 403);
     return reply;
-  });
+  }
+
+  const reiter: readonly [UpdatesReiter, string, typeof updatesSenden][] = [
+    ['system', UPDATES_PFAD, updatesSenden],
+    ['module', UPDATES_MODULE_PFAD, moduleReiterSenden],
+    ['agenten', UPDATES_AGENTEN_PFAD, agentenReiterSenden],
+  ];
+  for (const [kennung, pfad, reiterSenden] of reiter) {
+    app.get<{ Querystring: UpdatesAbfrage }>(pfad, async (request, reply) => {
+      const zugang = await zugangVon(request);
+      const sperre = reiterSperre(zugang, kennung);
+      if (sperre !== undefined) {
+        return reiterAbweisen(reply, zugang, sperre);
+      }
+      await reiterSenden(app, reply, zugang, abhaengigkeiten, updatesHinweise(request.query));
+      return reply;
+    });
+  }
 
   app.get<{ Querystring: { zugriff?: unknown; person?: unknown; vertretung?: unknown } }>('/verwaltung/betrieb/betreuung', async (request, reply) => {
     const zugang = await zugangVon(request);

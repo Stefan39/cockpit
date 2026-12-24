@@ -10,13 +10,17 @@
  * keine Route etwas davon wissen muss. Scheitert die Abfrage, gibt es einen Warnhinweis im Log und keinen Hinweis — nie
  * eine Fehlerseite: die Anzeige ist eine Randnotiz.
  *
- * **Der Hinweispunkt an „Einstellungen" (COPI-140)** folgt denselben Karten wie die Seite: er steht genau dann, wenn
- * mindestens eine Karte „Update installieren" anbietet (`betreuerVersionen`). So zeigt er nichts an, was dort schon
+ * **Der Hinweispunkt an „Verwaltung" (COPI-140)** folgt denselben Karten wie die Seiten unter Updates: er steht genau dann,
+ * wenn mindestens eine Karte „Update installieren" (`betreuerVersionen`, nur mit `technik_sehen`) oder bei einem Paket
+ * „Update prüfen" anbietet (`paketAngebot`, nur mit `module_installieren`, COPI-261). So zeigt er nichts an, was dort schon
  * beantragt, eingespielt oder nur per Server-Konsole möglich ist.
  */
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
+import { installerZustand } from '../installer/installer-speicher.js';
+import { paketStaendeLesen } from '../installer/quelle-stand-speicher.js';
+import { paketAngebot } from './modul-updates.js';
 import { betreuerVersionenLesen } from './versionen-speicher.js';
 import { betreuerVersionen, VERSIONS_WACHE } from './versionen.js';
 
@@ -41,18 +45,46 @@ export async function updateHinweisLesen(pool: pg.Pool, zugang: Zugang, log?: Me
   }
 }
 
-/** Ob mindestens eine Karte „Update installieren" anbietet (COPI-140); nur mit `technik_sehen`, sonst nie. */
-export async function updateInstallierbarLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung): Promise<boolean> {
-  if (zugang.angemeldet !== true || zugang.zweiterFaktorAktiv !== true || !hatRecht(zugang, 'technik_sehen')) {
+async function paketAngeboten(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<boolean> {
+  if (!hatRecht(zugang, 'module_installieren')) {
+    return false;
+  }
+  const installer = await installerZustand(pool, jetzt);
+  return (await paketStaendeLesen(pool)).some((stand) => paketAngebot(stand, installer));
+}
+
+/** Die Karten „Update installieren" der Betreuersicht; ohne `technik_sehen` keine. */
+async function karten(pool: pg.Pool, zugang: Zugang, jetzt: Date) {
+  if (!hatRecht(zugang, 'technik_sehen')) {
+    return { bereiche: [], module: [] };
+  }
+  return betreuerVersionen(await betreuerVersionenLesen(pool, jetzt), jetzt);
+}
+
+/** Ein Lesen für den Hinweispunkt: ohne Sitzung samt zweitem Faktor nie, und ein Fehler ist nie eine Fehlerseite. */
+async function punkt(zugang: Zugang, log: Meldung | undefined, lesen: () => Promise<boolean>): Promise<boolean> {
+  if (zugang.angemeldet !== true || zugang.zweiterFaktorAktiv !== true) {
     return false;
   }
   try {
-    const versionen = betreuerVersionen(await betreuerVersionenLesen(pool, jetzt), jetzt);
-    return [...versionen.bereiche, ...versionen.module].some((bereich) => bereich.update !== undefined);
+    return await lesen();
   } catch (fehler) {
     log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Update-Hinweis: Versionen konnten nicht gelesen werden');
     return false;
   }
+}
+
+/** Ob im Reiter „Module" eine Karte ein Update anbietet. */
+export async function modulUpdateOffen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung): Promise<boolean> {
+  return punkt(zugang, log, async () => (await karten(pool, zugang, jetzt)).module.some((modul) => modul.update !== undefined) || (await paketAngeboten(pool, zugang, jetzt)));
+}
+
+/** Ob irgendeine Karte unter Updates ein Update anbietet (COPI-140, COPI-261). */
+export async function updateInstallierbarLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung): Promise<boolean> {
+  return punkt(zugang, log, async () => {
+    const { bereiche, module } = await karten(pool, zugang, jetzt);
+    return [...bereiche, ...module].some((bereich) => bereich.update !== undefined) || (await paketAngeboten(pool, zugang, jetzt));
+  });
 }
 
 /** Wie `zugangLesen`, aber mit `updateVerfuegbar` und `updateInstallierbar` ergänzt (siehe Kopf). */

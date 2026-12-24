@@ -14,6 +14,11 @@ export async function installerMelden(db: Abfrager, version: string): Promise<vo
   );
 }
 
+export async function installerMeldungLesen(db: Abfrager): Promise<{ readonly version: string; readonly gemeldetAm: Date } | undefined> {
+  const zeile = (await db.query<{ version: string; gemeldet_am: Date }>('SELECT version, gemeldet_am FROM cockpit.installer')).rows[0];
+  return zeile === undefined ? undefined : { version: zeile.version, gemeldetAm: zeile.gemeldet_am };
+}
+
 /** Wie `InstallerStand`, unterscheidet aber, ob sich je ein Installer gemeldet hat: ohne ihn läuft die Instanz wie bisher. */
 export type InstallerZustand = InstallerStand | 'nie';
 

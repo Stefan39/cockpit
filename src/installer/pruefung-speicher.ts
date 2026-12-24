@@ -47,23 +47,46 @@ export interface PruefungAnfrage {
   readonly konto: string;
 }
 
-/** Legt die Prüfung als `offen` an, mit Protokolleintrag in derselben Transaktion. */
-export async function pruefungAnfragen(pool: pg.Pool, anfrage: PruefungAnfrage): Promise<number> {
-  const id = await inTransaktion(pool, async (client) => {
-    const ergebnis = await client.query<{ id: number }>(
-      'INSERT INTO cockpit.modul_pruefung (quelle, version, angefragt_von) VALUES ($1, $2, $3) RETURNING id::int AS id',
-      [anfrage.quelle, anfrage.version, anfrage.konto],
-    );
-    const neu = ergebnis.rows[0]?.id;
-    if (neu !== undefined) {
-      await protokollSchreiben(client, { art: 'modul_pruefung_angefragt', akteur: anfrage.konto, einzelheiten: { pruefung_id: neu } });
-    }
-    return neu;
-  });
+async function pruefungEintragen(client: pg.PoolClient, anfrage: PruefungAnfrage): Promise<number> {
+  const ergebnis = await client.query<{ id: number }>(
+    'INSERT INTO cockpit.modul_pruefung (quelle, version, angefragt_von) VALUES ($1, $2, $3) RETURNING id::int AS id',
+    [anfrage.quelle, anfrage.version, anfrage.konto],
+  );
+  const id = ergebnis.rows[0]?.id;
+  if (id === undefined) {
+    throw new Error('Prüfung ohne Nummer');
+  }
+  await protokollSchreiben(client, { art: 'modul_pruefung_angefragt', akteur: anfrage.konto, einzelheiten: { pruefung_id: id } });
+  return id;
+}
+
+/** `inTransaktion` kennt `undefined` als Abbruch; hier gibt es immer eine Nummer. */
+async function mitNummer(pool: pg.Pool, arbeit: (client: pg.PoolClient) => Promise<number>): Promise<number> {
+  const id = await inTransaktion(pool, arbeit);
   if (id === undefined) {
     throw new Error('Prüfung ohne Nummer');
   }
   return id;
+}
+
+/** Legt die Prüfung als `offen` an, mit Protokolleintrag in derselben Transaktion. */
+export async function pruefungAnfragen(pool: pg.Pool, anfrage: PruefungAnfrage): Promise<number> {
+  return mitNummer(pool, (client) => pruefungEintragen(client, anfrage));
+}
+
+/**
+ * Wie `pruefungAnfragen`, aber eine noch offene Prüfung derselben Quelle und Version gilt weiter. Die Zeile des aktiven Moduls
+ * `kennung` reiht gleichzeitige Anfragen (ein Doppelklick) hintereinander.
+ */
+export async function pruefungAnfragenEinmal(pool: pg.Pool, anfrage: PruefungAnfrage, kennung: string): Promise<number> {
+  return mitNummer(pool, async (client) => {
+    await client.query('SELECT 1 FROM cockpit.modul WHERE kennung = $1 AND aktiv FOR NO KEY UPDATE', [kennung]);
+    const offen = await client.query<{ id: number }>(
+      `SELECT id::int AS id FROM cockpit.modul_pruefung WHERE status = 'offen' AND quelle = $1 AND version = $2 ORDER BY id DESC LIMIT 1`,
+      [anfrage.quelle, anfrage.version],
+    );
+    return offen.rows[0]?.id ?? pruefungEintragen(client, anfrage);
+  });
 }
 
 interface Zeile {
