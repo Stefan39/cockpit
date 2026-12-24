@@ -3,6 +3,8 @@
  * ein Widget mit der Maus verschieben, ein anderes an der Ecke vergrößern, „Fertig" — das Dashboard zeigt danach die neuen
  * Plätze als Klassen, und kein Schritt hat die CSP verletzt.
  *
+ * Dazu die Seitenleiste bei wenig Höhe (COPI-260): Menü und Fuß dürfen sich nicht überdecken, das misst nur ein Browser.
+ *
  * Läuft nur mit `TEST_DATABASE_URL` und einem Chromium für Playwright: Playwrights eigenes oder das, welches
  * `HANDBUCH_BROWSER_PFAD` nennt (wie `npm run handbuch-bilder`). Ohne Browser wird der Test übersprungen, nicht rot.
  * `RASTER_BILD_PFAD` speichert zusätzlich ein Bild der Seite nach dem Vergrößern (1440 px breit).
@@ -132,6 +134,26 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Dashboard anordnen im Browser 
     expect(html).toMatch(new RegExp(`class="widget rx-0 rb-4 ry-5 rh-4" data-widget-src="/widget/kern\\.agenten-status\\?w=${String(agenten)}&amp;r=1"`));
     await seite.waitForLoadState('networkidle');
     expect(verstoesse).toEqual([]);
+    await kontext.close();
+  });
+
+  it.each([
+    ['Seitenleiste am Desktop', { width: 1440, height: 360 }, false],
+    ['Schublade am Handy', { width: 390, height: 360 }, true],
+  ])('%s: ist das Menü höher als das Fenster, rollt es, statt unter den Fuß zu rutschen', { timeout: 60_000 }, async (_, viewport, alsSchublade) => {
+    const kontext = await browser.newContext({ viewport, locale: 'de-DE', reducedMotion: 'reduce' });
+    const seite = await kontext.newPage();
+    await seite.goto(`${basis}/konto`, { waitUntil: 'networkidle' });
+    if (alsSchublade) {
+      await seite.locator('.kopfzeile-menue').click();
+    }
+    const letzter = seite.locator('.hauptnav a').last();
+    await letzter.waitFor();
+    const leiste = await seite.locator('.schublade').evaluate((e) => ({ inhalt: e.scrollHeight, hoehe: e.clientHeight }));
+    expect(leiste.inhalt).toBeGreaterThan(leiste.hoehe);
+    const unten = await letzter.boundingBox();
+    const fuss = await seite.locator('.rahmen-fuss').boundingBox();
+    expect((unten?.y ?? Infinity) + (unten?.height ?? 0)).toBeLessThanOrEqual(fuss?.y ?? 0);
     await kontext.close();
   });
 });

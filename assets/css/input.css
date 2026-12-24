@@ -2599,8 +2599,9 @@
     @apply size-[18px];
   }
 
+  /* Wächst (der Fuß bleibt unten), schrumpft aber nie: sonst liefe ein langes Menü unter den Fuß. Es rollt die ganze Leiste. */
   .hauptnav {
-    @apply flex min-h-0 flex-1 flex-col gap-1;
+    @apply flex shrink-0 grow flex-col gap-1;
   }
 
   .hauptnav-liste {
