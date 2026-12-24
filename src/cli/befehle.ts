@@ -31,7 +31,6 @@
  */
 import { parseArgs } from 'node:util';
 import type pg from 'pg';
-import { satisfies as semverErfuellt } from 'semver';
 import { parse as yamlParsen } from 'yaml';
 import { benutzerIdZuEmail } from '../auth/anmeldevorgang.js';
 import {
@@ -62,7 +61,7 @@ import {
 import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen } from '../intern/token-speicher.js';
 import { API_SCOPES, API_TOKEN_NAME, istApiScope, type ApiScope } from '../intern/token.js';
 import { istBetriebsmodul } from '../module/block.js';
-import { manifestPruefen, istManifestDokument, type ModulManifest } from '../module/manifest/schema.js';
+import { manifestPruefen, istManifestDokument, kernFehler, type ModulManifest } from '../module/manifest/schema.js';
 import { aktiveModule, MANIFEST_OHNE_ANSICHT, modulEinspielen } from '../module/modul-speicher.js';
 import { kernVersion } from '../status/instanz.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
@@ -734,9 +733,9 @@ function manifestPruefenFuerEinspielen(rohtext: string): { readonly manifest: Mo
     return { grund: geprueft.grund };
   }
   const manifest = geprueft.manifest;
-  const kern = kernVersion();
-  if (!semverErfuellt(kern, manifest.kern, { includePrerelease: true })) {
-    return { grund: `Das Modul ${manifest.kennung} braucht Cockpit ${manifest.kern}, installiert ist ${kern}.` };
+  const unpassend = kernFehler(manifest, kernVersion());
+  if (unpassend !== undefined) {
+    return { grund: unpassend };
   }
   if (manifest.ansicht === undefined) {
     return { grund: MANIFEST_OHNE_ANSICHT };

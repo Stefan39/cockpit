@@ -1,6 +1,6 @@
 # Das Modul-Manifest
 
-Stand: 15.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
+Stand: 24.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
 Manifest (üblicherweise `cockpit-modul.yaml` im Wurzelverzeichnis des Pakets). Das Manifest bündelt, was ein Modul dem
 Cockpit gibt: Navigationsgruppe, Menüeinträge, Widgets für die Übersicht, Einstellungen, eigene Rechte, Agenten-Vorlagen,
 Ereignisse, Fachmigrationen und optional den bisherigen `cockpit:`-Block als `ansicht` ([Modul-Vertrag](modul-vertrag.md)).
@@ -136,6 +136,7 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `name` | ja | 1 bis 40 Zeichen | Anzeigename |
 | `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
 | `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON |
+| `datenbank` | nein | Wahrheitswert; `true` bei höchstens einem Agenten je Modul (ab Cockpit 2.8) | Der Agent bekommt die Datenbankrolle `<schema>_agent`. Ein Manifest mit dem Feld lehnen ältere Kerne ab: `kern: ">=2.8.0"` angeben |
 
 ### `ereignisse[]`
 
@@ -159,6 +160,38 @@ ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Age
 | --- | --- | --- | --- |
 | `kennung` | ja | `^[a-z0-9][a-z0-9-]{0,62}$`, je Liste eindeutig | Kennung der Fähigkeit, etwa `anlegen` |
 | `name` | ja | 1 bis 60 Zeichen | Anzeigename |
+
+## Paketaufbau (Installer)
+
+Ab Cockpit 2.8 kann der Installer ein deklaratives Modul aus einem **öffentlichen Repo auf github.com** holen. Angegeben
+wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besitzer>/<repo>.git`) und eine Version; ohne
+Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
+`Stefan39`, alle anderen als fremd.
+
+```text
+cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
+sql/<schema>/0001_name.sql         Migrationen (oder im Ordner aus `migrationen`)
+sql/<schema>/0002_name.sql
+sql/views/v_modul_name.sql         je View eine Datei, Dateiname = View-Name
+sql/rechte.sql                     optional
+```
+
+Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
+
+- `version` im Manifest gleicht dem Tag, `kern` passt zum laufenden Cockpit, `quelle` (falls genannt) nennt dasselbe Repo.
+- `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema. `fach.schema` hat höchstens 41 Zeichen
+  (`^[a-z][a-z0-9_]{0,40}$`), ist weder `cockpit`, `public`, `information_schema` noch `pg_*` und gehört keinem anderen
+  Modul.
+- Die Migrationen heißen `NNNN_name.sql` (vier Ziffern, Kleinbuchstaben, Ziffern, `_`), liegen direkt in ihrem Ordner und
+  sind ab `0001` ohne Lücke und Dopplung nummeriert. `fach.mindestens` ist nicht höher als die letzte Nummer.
+- Jede View, die das Manifest nennt (`ansicht.view`, `ansicht.hinweise`, `ansicht.anhaenge`, `ansicht.uebersicht.verlauf`,
+  `widgets[].quelle.view`), hat ihre Datei unter `sql/views/`; dort liegt keine weitere `.sql`-Datei.
+- Manifest und `.sql`-Dateien sind gültiges UTF-8, das Manifest höchstens 256 KB groß.
+- Das Repo enthält nur Dateien und Ordner, keine symbolischen Links. Grenzen: Archiv 5 MB, entpackt 20 MB, 1000 Dateien,
+  30 Sekunden für das Holen.
+
+Alles, was im Repo liegt (auch README, Bilder und Tests), zählt gegen die Grenzen und geht in die Prüfsumme des Inhalts
+ein: SHA-256 über die nach Pfad sortierten Paare aus Pfad und SHA-256 des Inhalts.
 
 ## Der Kern als Manifest
 

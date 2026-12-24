@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../schema/cockpit-modul.schema.json
 #
-# Ein vollständiges Modul-Manifest (Cockpit 2.6): jedes Feld einmal belegt. Erklärung der Felder:
+# Ein vollständiges Modul-Manifest (Cockpit 2.8): jedes Feld einmal belegt. Erklärung der Felder:
 # docs/modul-manifest.md. Eingespielt wird es mit `modul-einspielen` (Standardeingabe).
 manifest: 1
 kennung: beispiel
@@ -9,7 +9,7 @@ version: 1.0.0
 lizenz: Apache-2.0
 herausgeber: Beispiel GmbH
 quelle: https://example.org/beispiel
-kern: ">=2.6.0"
+kern: ">=2.8.0"
 art: betrieb
 gruppe:
   kennung: beispiel
@@ -57,6 +57,8 @@ agenten:
     zweck: Prüft das Beispiel.
     vorlagen:
       - agenten/beispiel.yaml
+    # Ab Cockpit 2.8: dieser Agent bekommt die Datenbankrolle <schema>_agent; höchstens einer je Modul.
+    datenbank: true
 ereignisse:
   - kennung: ausfall
     name: Ausfall
