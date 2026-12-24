@@ -75,12 +75,56 @@ const ANFRAGEN: Readonly<Record<string, 'keiner' | 'egal' | ((modul: string, id:
   'POST /intern/pipeline/merkmal': 'keiner',
 };
 
+/** Was die Route auf die Anfrage oben antwortet, wenn die Bindung sie durchlässt: für `wissen` und für `tickets`, sonst für beide gleich. */
+const STATUS: Readonly<Record<string, number | readonly [wissen: number, tickets: number]>> = {
+  'GET /intern/ping': 200,
+  'POST /intern/befund': 400,
+  'PUT /intern/agenten': 400,
+  'GET /intern/eingriffe': 200,
+  'GET /intern/eingriffe/:id': 404,
+  'POST /intern/eingriffe/:id/status': 400,
+  'POST /intern/ereignis': 201,
+  'POST /intern/chat/antwort': 400,
+  'POST /intern/chat/agenten': 400,
+  'POST /intern/agenten/ereignis': 400,
+  'GET /intern/zustand': 200,
+  'GET /intern/chat/verbrauch': 200,
+  'GET /intern/modul/einstellungen': 200,
+  'GET /intern/vorgaenge/sperre': 200,
+  'GET /intern/vorgaenge/freigabe': 404,
+  'GET /intern/vorgaenge/entscheidungen': 404,
+  'GET /intern/vorgaenge/erfassungen': 404,
+  'POST /intern/vorgaenge/erfassungen/:id/uebernommen': 404,
+  'GET /intern/vorgaenge/auftraege': 200,
+  // Der Auftrag geht an `tickets`; erledigt melden lässt er sich erst nach dem Annehmen.
+  'POST /intern/vorgaenge/auftraege/:id/angenommen': [404, 200],
+  'POST /intern/vorgaenge/auftraege/:id/erledigt': [404, 409],
+  'POST /intern/verbrauch': 400,
+  'GET /intern/verbrauch/tickets': 200,
+  'POST /intern/wechselkurs': 400,
+  'POST /intern/pipeline/jobs': 400,
+  'GET /intern/pipeline/jobs': 200,
+  'GET /intern/pipeline/jobs/:id': 400,
+  'GET /intern/pipeline/freigaben': 200,
+  'POST /intern/pipeline/jobs/:id/freigabe-erledigt': 400,
+  'POST /intern/pipeline/aufraeumen': 200,
+  'GET /intern/pipeline/verbrauch': 400,
+  'POST /intern/pipeline/aufwand': 400,
+  'POST /intern/pipeline/merkmal': 400,
+};
+
+function erwartet(route: string): readonly (number | undefined)[] {
+  const status = STATUS[route];
+  return typeof status === 'object' ? status : [status, status];
+}
+
 const INTERNE = Object.entries(ROUTEN).filter(([, kategorie]) => kategorie === 'maschinell').map(([route]) => route);
 const MODULROUTEN = INTERNE.filter((route) => typeof ANFRAGEN[route] === 'function');
 const FALSCHES_MODUL = { status: 403, json: { fehler: 'falsches_modul' } };
 
 it('kennt jede Route unter /intern', () => {
   expect(Object.keys(ANFRAGEN).sort()).toEqual([...INTERNE].sort());
+  expect(Object.keys(STATUS).sort()).toEqual([...INTERNE].sort());
 });
 
 describe.skipIf(!testDatenbankUrl)('Token mit Modulbindung (echte Datenbank)', () => {
@@ -193,13 +237,12 @@ describe.skipIf(!testDatenbankUrl)('Token mit Modulbindung (echte Datenbank)', (
     });
 
     it.each(MODULROUTEN)('%s: das eigene Modul scheitert nicht an der Bindung', async (route) => {
-      expect((await anfragen(route, 'tickets', gebunden.token)).status).not.toBe(403);
+      expect((await anfragen(route, 'tickets', gebunden.token)).status).toBe(erwartet(route)[1]);
     });
 
     it.each(INTERNE.filter((route) => route !== 'GET /intern/modul/einstellungen'))('%s: ein Token ohne Bindung arbeitet wie bisher', async (route) => {
-      for (const modul of ['wissen', 'tickets']) {
-        expect((await anfragen(route, modul, frei.token)).status).not.toBe(403);
-      }
+      const status = [(await anfragen(route, 'wissen', frei.token)).status, (await anfragen(route, 'tickets', frei.token)).status];
+      expect(status).toEqual(erwartet(route));
     });
 
     it('/intern/ping geht mit gebundenem Token', async () => {

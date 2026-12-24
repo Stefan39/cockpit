@@ -76,6 +76,14 @@ export async function betreuerZugriffeLesen(db: Abfrager): Promise<ReadonlyMap<s
   );
 }
 
+/**
+ * Hält die Stufe eines Moduls bis zum Ende der Transaktion fest: Wer sie setzt, wartet. Wer auch das Modul sperrt (`modulSperren`), tut das
+ * immer zuerst.
+ */
+export async function betreuerZugriffSperren(client: pg.PoolClient, kennung: string): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cockpit.modul_betreuer_zugriff:${kennung}`]);
+}
+
 export interface BetreuerZugriffSetzen {
   readonly kennung: string;
   readonly stufe: BetreuerZugriff;
@@ -93,7 +101,7 @@ export type BetreuerZugriffErgebnis =
  */
 export async function betreuerZugriffSetzen(pool: pg.Pool, eingabe: BetreuerZugriffSetzen): Promise<BetreuerZugriffErgebnis> {
   const ergebnis = await inTransaktion<BetreuerZugriffErgebnis>(pool, async (client) => {
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cockpit.modul_betreuer_zugriff:${eingabe.kennung}`]);
+    await betreuerZugriffSperren(client, eingabe.kennung);
     const modul = await client.query<{ art: string | null }>(`SELECT block->>'art' AS art FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`, [eingabe.kennung]);
     const zeile = modul.rows[0];
     if (zeile === undefined) {

@@ -199,7 +199,6 @@ Datenbank schreibt: Das Passwort seiner Rolle setzt `agent-zugang <kennung>` im 
 **Vor einem Rückweg auf eine Version vor 2.10** widerrufen Sie die Token, die `api-token-auflisten` mit „nur Modul …“ zeigt: Das ältere
 Image kennt die Bindung nicht, und sie gälten dort für alle Module.
 
-
 Der Installer läuft immer mit demselben Image wie das Cockpit: bei jedem Update und jedem Rückweg beide auf denselben Digest, und der Installer wird vorher angehalten (`docker compose stop cockpit-installer`, in Coolify `docker stop <installer-container>`), weil ein laufender Schritt nicht unterbrochen wird ([Update](../../installation.md#8-update-solange-es-cockpit-update-noch-nicht-gibt)). Er prüft das selbst: Ist die Datenbank neuer als sein Image oder meldet das Cockpit eine andere Version, nimmt er keine Arbeit an, meldet sich nicht mehr und schreibt `"msg":"Installer angehalten: …"` mit dem Grund ins Log. Sobald beide wieder passen, arbeitet er weiter.
 
 Wartet er auf einen anderen Installer, steht einmal `Installer wartet: ein anderer arbeitet` mit dessen Datenbankrolle im Log. Gesperrt wird die leere Tabelle `cockpit.installer_sperre` mit dem Zugang des Cockpits (`DATABASE_URL`); die Rollen der Module haben kein Recht an ihr. Die [Sicherung](sicherung.md) mit `pg_dump` läuft trotzdem, ein `VACUUM` oder `ANALYZE` über die ganze Datenbank wartet dagegen an dieser Tabelle, solange der Installer läuft: Lassen Sie sie mit `--skip-locked` aus oder halten Sie den Installer dafür an.

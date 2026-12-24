@@ -25,7 +25,8 @@ import { wegeAbschnitt, WEGE_HINWEISE } from './konto-wege.js';
 import { eigeneStartWahlTitel } from '../../dashboard/dashboard-speicher.js';
 import { INSTALLATION_STATUS_TEXT } from '../../module/installation-ansicht.js';
 import { installationenLesen, istOffen, type Installation } from '../../status/modul-installation-speicher.js';
-import { darfModuleInstallieren } from './verwaltung-module.js';
+import { gueltigeZugaengeZaehlen } from '../../intern/token-speicher.js';
+import { darfModuleInstallieren, MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
 
 /** Das Präfix der schreibenden Pfade (E6: die POST-Pfade bleiben); die Seiten dazu liegen unter Verwaltung und Mein Konto. */
 export const EINSTELLUNGEN_PFAD = '/einstellungen';
@@ -167,7 +168,7 @@ async function betreuerZugriffAbschnitt(zugang: Zugang | undefined, pool: pg.Poo
     return undefined;
   }
   const aendern = hatRecht(zugang, 'betreuer_zugriff_freigeben');
-  const [module, staende] = await Promise.all([aktiveModule(pool), betreuerZugriffeLesen(pool)]);
+  const [module, staende, zugaenge] = await Promise.all([aktiveModule(pool), betreuerZugriffeLesen(pool), gueltigeZugaengeZaehlen(pool)]);
   return {
     aendern,
     hinweis,
@@ -183,6 +184,9 @@ async function betreuerZugriffAbschnitt(zugang: Zugang | undefined, pool: pg.Poo
           stufe,
           text: BETREUER_ZUGRIFF_TEXT[stufe],
           herkunft: stand === undefined ? undefined : zugriffHerkunft(stand, jetzt),
+          // Eine niedrigere Stufe widerruft keine Token (COPI-261): laufende Agenten blieben sonst stehen.
+          agentenZugaenge: zugaenge.get(modul.kennung) ?? 0,
+          einrichten: modul.manifest !== undefined && darfModuleInstallieren(zugang) ? `${MODULE_VERWALTUNG_PFAD}/${modul.kennung}/einrichten` : undefined,
         };
       }),
   };

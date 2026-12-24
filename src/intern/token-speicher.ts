@@ -123,6 +123,14 @@ export async function gebundeneZugaenge(db: Abfrager, modul: string): Promise<Ap
   return ergebnis.rows.map(zeileLesen);
 }
 
+/** Wie viele gültige Zugänge an jedes Modul gebunden sind; ein Modul ohne einen fehlt. */
+export async function gueltigeZugaengeZaehlen(db: Abfrager): Promise<ReadonlyMap<string, number>> {
+  const ergebnis = await db.query<{ modul: string; anzahl: number }>(
+    'SELECT modul_kennung AS modul, count(*)::int AS anzahl FROM cockpit.api_token WHERE modul_kennung IS NOT NULL AND widerrufen_am IS NULL GROUP BY modul_kennung',
+  );
+  return new Map(ergebnis.rows.map(({ modul, anzahl }) => [modul, anzahl]));
+}
+
 const NUTZUNG_ABSTAND_MS = 60_000;
 
 /** Vermerkt die Nutzung, höchstens einmal je Minute; die Bedingung in der Anweisung gilt auch bei gleichzeitigen Anfragen. */

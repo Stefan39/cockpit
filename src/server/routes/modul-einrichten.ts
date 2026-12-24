@@ -23,7 +23,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
-import { agentTokenErzeugen } from '../../intern/agent-token.js';
+import { agentTokenErzeugen, type AgentTokenErgebnis } from '../../intern/agent-token.js';
 import { apiTokenWiderrufen, gebundeneZugaenge } from '../../intern/token-speicher.js';
 import { KENNUNG as AGENT_KENNUNG } from '../../intern/eingabe.js';
 import type { Mailversand } from '../../mail/versand.js';
@@ -68,9 +68,6 @@ const FEHLER = {
   frisch: 'Es wurde nichts gespeichert. Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten alt ist.',
   schluessel: 'Es wurde nichts gespeichert. Auf dieser Instanz fehlt der Schlüssel zum Verschlüsseln (COCKPIT_SCHLUESSEL), deshalb lässt sich kein Secret speichern. Bitte wenden Sie sich an Ihren Betreuer.',
   veraltet: 'Die Einstellungen wurden inzwischen geändert, es wurde nichts gespeichert. Bitte prüfen Sie die Werte und speichern Sie noch einmal.',
-  tokenFrisch: 'Es wurde kein Token erzeugt. Das geht nur, wenn die Anmeldung höchstens 15 Minuten alt ist.',
-  tokenFreigabe: 'Es wurde kein Token erzeugt. Für dieses Modul braucht die Betreuung dazu die Freigabe „Lesen und entscheiden“ durch den Betriebs-Admin.',
-  tokenVeraltet: 'Es wurde kein weiteres Token erzeugt, weil es seit dem Öffnen der Seite schon ein neues gibt. Haben Sie es nicht notiert, widerrufen Sie es und erzeugen Sie ein neues.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte versuchen Sie es später noch einmal.',
 } as const;
 
@@ -116,6 +113,17 @@ function aenderungenAus(schritte: ReadonlyMap<string, Schritt>, tresor: Tresor |
   return aenderungen;
 }
 
+/** Warum kein Token entstanden ist. */
+const TOKEN_ABWEISUNG = {
+  freigabe: { status: 403, meldung: 'Es wurde kein Token erzeugt. Für dieses Modul braucht die Betreuung dazu die Freigabe „Lesen und entscheiden“ durch den Betriebs-Admin.' },
+  frisch: {
+    status: 403,
+    meldung: 'Es wurde kein Token erzeugt. Das geht nur, wenn die Anmeldung höchstens 15 Minuten alt ist.',
+    neuAnmelden: 'Ein Token lässt sich nur erzeugen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.',
+  },
+  veraltet: { status: 409, meldung: 'Es wurde kein weiteres Token erzeugt, weil es seit dem Öffnen der Seite schon ein neues gibt. Haben Sie es nicht notiert, widerrufen Sie es und erzeugen Sie ein neues.' },
+} as const;
+
 export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengigkeiten: ModulEinrichtenAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt, tresor, versand } = abhaengigkeiten;
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
@@ -138,7 +146,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     const summe = await aktiveInhaltSumme(pool, kennung);
     const vorhanden = summe === undefined ? new Set<string>() : await vorlagenPfade(pool, summe);
     return {
-      ...agentenPruefliste(manifest, { zugaenge: await gebundeneZugaenge(pool, kennung), vorhanden, schema: modul.viewSchema, jetzt: jetzt() }),
+      ...agentenPruefliste(manifest, { zugaenge: await gebundeneZugaenge(pool, kennung), vorhanden, schema: modul.installiert ? modul.viewSchema : undefined, jetzt: jetzt() }),
       erzeugen: agentTokenErlaubt(zugang, modul),
     };
   }
@@ -201,7 +209,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     try {
       const eingabe = { modul: lage.kennung, konto, stand: text(formular['stand']), aenderungen };
       if (!(await einstellungenSpeichern(pool, eingabe))) {
-        return await veraltet(reply, zugang, lage.kennung);
+        return await seiteJetzt(reply, zugang, lage.kennung, { status: 409, meldung: FEHLER.veraltet });
       }
     } catch (fehler) {
       request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Moduleinstellungen: Schreiben fehlgeschlagen');
@@ -210,14 +218,14 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     return reply.redirect(`${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten?stand=${aenderungen.length > 0 ? 'gespeichert' : 'unveraendert'}`, 303);
   }
 
-  /** Die Seite mit dem, was jetzt gilt, ohne die abgeschickten Eingaben. */
-  async function veraltet(reply: FastifyReply, zugang: Zugang, kennung: string): Promise<FastifyReply> {
+  /** Die Seite mit dem, was jetzt gilt, ohne die abgeschickten Eingaben; ist das Modul nicht mehr aktiv, `404`. */
+  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung' | 'neuAnmelden'>): Promise<FastifyReply> {
     const lage = await lageLesen(kennung);
     if (lage === undefined) {
       await nichtGefunden(app, reply);
       return reply;
     }
-    return seite(reply, zugang, lage, { abweisung: { status: 409, meldung: FEHLER.veraltet, schritte: new Map() } });
+    return seite(reply, zugang, lage, { abweisung: { ...abweisung, schritte: new Map() } });
   }
 
   app.post<Anfrage>(ROUTE, { preHandler: nurMitRecht }, async (request, reply) => {
@@ -248,6 +256,19 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       .send(Buffer.from(inhalt));
   });
 
+  /** Das Token gilt schon. Scheitert die Seite, muss die Antwort das sagen: niemand kennt es, und es gehört widerrufen. */
+  async function tokenZeigen(request: FastifyRequest, reply: FastifyReply, zugang: Zugang, lage: Lage, agent: string, { id, token }: { readonly id: number; readonly token: string }): Promise<FastifyReply> {
+    const zurueck = `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten`;
+    try {
+      return await senden(reply, zugang, 'verwaltung-modul-token.eta', { titel: 'Neues Token', name: lage.name, kennung: lage.kennung, agent, token, zurueck });
+    } catch (fehler) {
+      // Ohne die Meldung: sie könnte Daten der Seite enthalten.
+      request.log.error({ fehler: fehler instanceof Error ? fehler.name : 'unbekannt', token_id: id }, 'Agenten-Token: erzeugt, aber die Seite ließ sich nicht anzeigen');
+      const meldung = `Das Token Nr. ${String(id)} ist erzeugt und gilt, ließ sich aber nicht anzeigen. Widerrufen Sie es unter „Einrichten“ und erzeugen Sie ein neues.`;
+      return senden(reply, zugang, 'benutzer-hinweis.eta', { titel: 'Token nicht angezeigt', text: meldung, zurueck }, 500);
+    }
+  }
+
   app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: nurMitRecht }, async (request, reply) => {
     const zugang = await zugangLesen(request);
     const lage = await lageLesen(request.params.kennung);
@@ -256,37 +277,30 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       await nichtGefunden(app, reply);
       return reply;
     }
-    const abweisen = (status: Abweisung['status'], meldung: string, neuAnmelden?: string): Promise<FastifyReply> =>
-      seite(reply, zugang, lage, { abweisung: { status, meldung, schritte: new Map(), ...(neuAnmelden === undefined ? {} : { neuAnmelden }) } });
     if (!agentTokenErlaubt(zugang, lage.modul)) {
-      return abweisen(403, FEHLER.tokenFreigabe);
+      return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.freigabe);
     }
     if (!frischAngemeldet(zugang, jetzt())) {
-      return abweisen(403, FEHLER.tokenFrisch, 'Ein Token lässt sich nur erzeugen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.');
+      return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.frisch);
     }
+    let ergebnis: AgentTokenErgebnis;
     try {
       const umgebung = { pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: app.betreiberInstanz };
-      const ergebnis = await agentTokenErzeugen(umgebung, { bindung: { modul: lage.kennung, agent: agent.kennung }, konto: zugang.benutzerId, bisher: text(request.body?.['bisher']) });
-      if (!ergebnis.ok && ergebnis.grund === 'unbekannt') {
-        // Zwischen dem Lesen und dem Erzeugen abgeschaltet, oder ein Update nennt den Agenten nicht mehr.
-        await nichtGefunden(app, reply);
-        return reply;
-      }
-      if (!ergebnis.ok) {
-        return await abweisen(409, FEHLER.tokenVeraltet);
-      }
-      return await senden(reply, zugang, 'verwaltung-modul-token.eta', {
-        titel: 'Neues Token',
-        name: lage.name,
-        kennung: lage.kennung,
-        agent: agent.name,
-        token: ergebnis.token,
-        zurueck: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten`,
-      });
+      const bindung = { modul: lage.kennung, agent: agent.kennung };
+      ergebnis = await agentTokenErzeugen(umgebung, { bindung, zugang, konto: zugang.benutzerId, bisher: text(request.body?.['bisher']) });
     } catch (fehler) {
       request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Agenten-Token: Erzeugen fehlgeschlagen');
       return hinweisSeite(reply, zugang, 500, FEHLER.gescheitert);
     }
+    if (ergebnis.ok) {
+      return tokenZeigen(request, reply, zugang, lage, agent.name, ergebnis);
+    }
+    if (ergebnis.grund === 'unbekannt') {
+      // Zwischen dem Lesen und dem Erzeugen abgeschaltet, oder ein Update nennt den Agenten nicht mehr.
+      await nichtGefunden(app, reply);
+      return reply;
+    }
+    return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG[ergebnis.grund]);
   });
 
   app.post<{ Params: { kennung: string; agent: string; id: string } }>(`${ROUTE_TOKEN}/:id/widerrufen`, { preHandler: nurMitRecht }, async (request, reply) => {

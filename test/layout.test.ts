@@ -619,9 +619,9 @@ const BETREUUNG = {
       { wert: 'entscheiden', text: 'Entscheiden' },
     ],
     module: [
-      { kennung: 'lager', name: 'Lager', stufe: 'aus', text: 'Aus', herkunft: undefined },
-      { kennung: 'buero', name: 'Büro', stufe: 'lesen', text: 'Lesen', herkunft: 'von Anna, heute 18:10' },
-      { kennung: 'werkstatt', name: 'Werkstatt', stufe: 'entscheiden', text: 'Entscheiden', herkunft: 'per Server-Kommando, heute 09:00' },
+      { kennung: 'lager', name: 'Lager', stufe: 'aus', text: 'Aus', herkunft: undefined, agentenZugaenge: 0, einrichten: undefined },
+      { kennung: 'buero', name: 'Büro', stufe: 'lesen', text: 'Lesen', herkunft: 'von Anna, heute 18:10', agentenZugaenge: 1, einrichten: '/verwaltung/system/module/buero/einrichten' },
+      { kennung: 'werkstatt', name: 'Werkstatt', stufe: 'entscheiden', text: 'Entscheiden', herkunft: 'per Server-Kommando, heute 09:00', agentenZugaenge: 2, einrichten: undefined },
     ],
   },
 };

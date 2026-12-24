@@ -135,7 +135,10 @@ Auf der Seite „Modul einrichten“ entstehen Token für die Agenten eines Modu
   und nie in Adresse, Log, Protokoll oder Mail. Laden Sie die Seite neu, entsteht kein zweites.
 - **Erzeugen** verlangt eine höchstens 15 Minuten alte Anmeldung und bei einem Fachmodul für die Betreuung die Freigabe „Lesen und
   entscheiden“. Jedes neue Token löst das Sicherheitsereignis `kern.agent-token-neu` aus, mit Mail an die Betriebs-Admins; lässt es
-  sich nicht speichern, entsteht kein Token.
+  sich nicht speichern, entsteht kein Token. Es zählt die Freigabe, die beim Schreiben gilt; auch eine Vertretung des Betriebs-Admins
+  braucht sie.
+- **Eine gesenkte Freigabe sperrt keine Token.** Bestehende gelten weiter, bis sie jemand widerruft. Der Betriebs-Admin sieht unter
+  Verwaltung → Betreuung je Modul, wie viele es sind.
 - **Widerrufen** kann jeder mit dem Recht, Module zu installieren, auch ohne Freigabe und frische Anmeldung: Es nimmt nur Zugriff weg,
   und bei einem durchgesickerten Token zählt die Zeit.
 - **Secrets** aus den Einstellungen bekommt ein Agent über die Agenten-API nie.

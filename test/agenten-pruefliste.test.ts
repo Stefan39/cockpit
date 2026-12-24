@@ -5,7 +5,7 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { Writable } from 'node:stream';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { agentTokenErzeugen } from '../src/intern/agent-token.js';
@@ -13,7 +13,7 @@ import { apiTokenAnlegen, apiTokenAuflisten, apiTokenWiderrufen, type ApiTokenZe
 import { API_TOKEN_NAME } from '../src/intern/token.js';
 import type { Nachricht } from '../src/mail/versand.js';
 import { agentenPruefliste, tokenName } from '../src/module/agenten-pruefliste.js';
-import type { BetreuerZugriff } from '../src/module/betreuer-zugriff.js';
+import { betreuerZugriffSetzen, type BetreuerZugriff } from '../src/module/betreuer-zugriff.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, ereignisseAbraeumen, FORMULAR_KOPF, formular, protokollMarke, protokollSeit } from './hilfen.js';
 import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert, SCHEMA } from './modul-installation-hilfen.js';
@@ -94,6 +94,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
   let app: FastifyInstance;
   let rolle: Rolle;
   let angemeldetVorMs: number;
+  let vertretungBis: Date | undefined;
   let jetzt: Date;
   let logs: string;
   let mails: Nachricht[];
@@ -109,7 +110,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
 
   async function appBauen(): Promise<void> {
     const zugang = (): Promise<Zugang> =>
-      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, angemeldetSeit: new Date(jetzt.getTime() - angemeldetVorMs) });
+      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, angemeldetSeit: new Date(jetzt.getTime() - angemeldetVorMs), ...(vertretungBis === undefined ? {} : { vertretungBis }) });
     app = buildApp(
       { nodeEnv: 'test' },
       {
@@ -152,6 +153,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
     await pool.query('INSERT INTO cockpit.modul_vorlage (inhalt_summe, pfad, inhalt) VALUES ($1, $2, $3)', [SUMME, 'n8n/ablauf.n8n.json', INHALT]);
     rolle = 'betriebs_admin';
     angemeldetVorMs = 0;
+    vertretungBis = undefined;
     jetzt = new Date();
     logs = '';
     mails = [];
@@ -183,6 +185,20 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect(body).toContain(`${SCHEMA}_agent`);
       expect(body).toContain(`docker compose exec cockpit-installer node dist/cli/index.js agent-zugang ${KENNUNG}`);
       expect(body.match(/Kein Token/g)).toHaveLength(2);
+    });
+
+    it('nennt bei einem Modul ohne Paket keine Datenbankrolle: niemand hat sie angelegt', async () => {
+      await installationenAbraeumen(pool);
+      const manifest = manifestBeispiel({ agenten: AGENTEN });
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit) VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now())`,
+        [KENNUNG, JSON.stringify(manifest.ansicht), JSON.stringify(manifest), 'f'.repeat(64)],
+      );
+      const { statusCode, body } = await get();
+
+      expect(statusCode).toBe(200);
+      expect(body).not.toContain('agent-zugang');
+      expect(body).not.toContain('schreibt in die Datenbank');
     });
 
     it('zeigt den Stand der Verbindung aus der letzten Nutzung', async () => {
@@ -264,7 +280,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
     it('prüft Modul und Agent beim Schreiben noch einmal: dazwischen abgeschaltet heißt kein Token', async () => {
       const umgebung = { pool, versand: undefined, jetzt: new Date(), log: app.log, betreiberInstanz: false };
       for (const bindung of [{ modul: KENNUNG, agent: 'frueher' }, { modul: 'nicht-aktiv', agent: 'helfer' }]) {
-        expect(await agentTokenErzeugen(umgebung, { bindung, konto: 'konto', bisher: '0' })).toEqual({ ok: false, grund: 'unbekannt' });
+        expect(await agentTokenErzeugen(umgebung, { bindung, zugang: { angemeldet: true, zweiterFaktorAktiv: true, rolle: 'betriebs_admin', benutzerId: 'konto' }, konto: 'konto', bisher: '0' })).toEqual({ ok: false, grund: 'unbekannt' });
       }
       expect(await anzahl()).toBe(0);
     });
@@ -274,17 +290,21 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect(await anzahl()).toBe(0);
     });
 
-    it.each<[string, Rolle, BetreuerZugriff | undefined, { art?: string; rollen?: string[] }, number]>([
+    it.each<[string, Rolle, BetreuerZugriff | undefined, { art?: string; rollen?: string[]; vertretung?: true }, number]>([
       ['Betreuer, Fachmodul ohne Angabe', 'betreuer', undefined, {}, 403],
       ['Betreuer, Fachmodul „aus“', 'betreuer', 'aus', {}, 403],
       ['Betreuer, Fachmodul „lesen“', 'betreuer', 'lesen', {}, 403],
       ['Betreuer, Fachmodul „entscheiden“', 'betreuer', 'entscheiden', {}, 200],
+      ['Betreuer als Vertretung, Fachmodul ohne Angabe', 'betreuer', undefined, { vertretung: true }, 403],
+      ['Betreuer als Vertretung, Fachmodul „lesen“', 'betreuer', 'lesen', { vertretung: true }, 403],
+      ['Betreuer als Vertretung, Fachmodul „entscheiden“', 'betreuer', 'entscheiden', { vertretung: true }, 200],
       ['Betreuer, technisches Modul', 'betreuer', undefined, { art: 'betrieb', rollen: ['betreuer'] }, 200],
       ['Betriebs-Admin, Fachmodul', 'betriebs_admin', undefined, {}, 200],
       ['Betriebs-Admin, technisches Modul nur für die Betreuung', 'betriebs_admin', undefined, { art: 'betrieb', rollen: ['betreuer'] }, 200],
       ['Mitarbeiter', 'betrieb_mitarbeiter', undefined, {}, 403],
-    ])('%s: %s', async (_name, wer, stufe, ansicht, status) => {
+    ])('%s: %s', async (_name, wer, stufe, { vertretung, ...ansicht }, status) => {
       await installiert(ansicht);
+      vertretungBis = vertretung === undefined ? undefined : new Date(jetzt.getTime() + 24 * STUNDE);
       if (stufe !== undefined) {
         await betreuerDarf(pool, KENNUNG, stufe);
       }
@@ -295,6 +315,53 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect(antwort.statusCode).toBe(status);
       expect(await anzahl()).toBe(status === 200 ? 1 : 0);
       expect((await pool.query('SELECT 1 FROM cockpit.ereignis')).rowCount).toBe(status === 200 ? 1 : 0);
+    });
+
+    it('nimmt der Betriebs-Admin die Freigabe zwischen Lesen und Schreiben zurück, entsteht kein Token', async () => {
+      await betreuerDarf(pool, KENNUNG, 'entscheiden');
+      rolle = 'betreuer';
+      const marke = await protokollMarke(pool);
+      const andere = await pool.connect();
+      try {
+        // Wie `betreuerZugriffSetzen`, nur noch nicht abgeschlossen: die Seite liest vorher noch „entscheiden“.
+        await andere.query('BEGIN');
+        await andere.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cockpit.modul_betreuer_zugriff:${KENNUNG}`]);
+        await andere.query(`INSERT INTO cockpit.modul_betreuer_zugriff (modul_kennung, stufe, weg) VALUES ($1, 'lesen', 'konsole')`, [KENNUNG]);
+        let fertig = false;
+        const anfrage = post(`${BASIS}/agent/helfer/token`, { bisher: '0' }).finally(() => { fertig = true; });
+        await vi.waitUntil(async () => {
+          const wartet = await pool.query(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
+          return fertig || wartet.rowCount === 1;
+        }, { timeout: 5000 });
+        await andere.query('COMMIT');
+        const antwort = await anfrage;
+
+        expect(antwort.statusCode).toBe(403);
+        expect(antwort.body).toContain('Es wurde kein Token erzeugt.');
+        // Die Seite zeigt, was jetzt gilt.
+        expect(antwort.body).not.toContain('name="bisher"');
+      } finally {
+        await andere.query('ROLLBACK');
+        andere.release();
+      }
+      expect(await anzahl()).toBe(0);
+      expect(await protokollSeit(pool, marke)).toEqual([]);
+      expect((await pool.query('SELECT 1 FROM cockpit.ereignis')).rowCount).toBe(0);
+      expect(mails).toEqual([]);
+    });
+
+    it('lässt sich die Seite mit dem Token nicht anzeigen, sagt die Antwort, dass es eines gibt', async () => {
+      const anzeigen = app.render.bind(app);
+      vi.spyOn(app, 'render').mockImplementation((vorlage: string, daten?: Record<string, unknown>) => (vorlage === 'verwaltung-modul-token.eta' ? Promise.reject(new Error(`kaputt ${JSON.stringify(daten)}`)) : anzeigen(vorlage, daten)));
+      const antwort = await erzeugen();
+      const [zeile] = await apiTokenAuflisten(pool);
+
+      expect(antwort.statusCode).toBe(500);
+      expect(antwort.body).not.toContain('es wurde nichts geändert');
+      expect(antwort.body).toContain(`Token Nr. ${String(zeile?.id)} ist erzeugt und gilt`);
+      expect(antwort.body).toContain('Widerrufen Sie es');
+      expect(antwort.body).toContain(`href="${BASIS}/einrichten"`);
+      expect(antwort.body + logs).not.toContain('cpk_');
     });
 
     it('zeigt dem Betreuer ohne Freigabe den Grund statt des Knopfs', async () => {
@@ -334,6 +401,33 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       }
       expect(await anzahl()).toBe(0);
       expect(await protokollSeit(pool, marke)).toEqual([]);
+    });
+  });
+
+  describe('Betreuer-Zugriff senken', () => {
+    const betreuung = async (): Promise<string> => (await get('/verwaltung/betrieb/betreuung')).body.replace(/\s+/g, ' ');
+
+    it('sperrt kein Token, und die Seite des Betriebs-Admins sagt es', async () => {
+      expect(await betreuung()).not.toContain('von Agenten');
+      const token = tokenAus((await erzeugen()).body);
+      expect(await betreuung()).toContain('Für dieses Modul gilt ein Zugang eines Agenten. Eine niedrigere Freigabe sperrt ihn nicht; widerrufen Sie ihn bei Bedarf unter');
+      await erzeugen('zweiter.agent');
+      await betreuerDarf(pool, KENNUNG, 'entscheiden');
+      expect(await betreuerZugriffSetzen(pool, { kennung: KENNUNG, stufe: 'aus' })).toMatchObject({ ok: true, status: 'gesetzt' });
+
+      const html = await betreuung();
+      expect(html).toContain('Für dieses Modul gelten 2 Zugänge von Agenten. Eine niedrigere Freigabe sperrt sie nicht; widerrufen Sie sie bei Bedarf unter');
+      expect(html).toContain(`<a href="${BASIS}/einrichten">„Einrichten“</a>`);
+      expect((await ping(token)).statusCode).toBe(200);
+    });
+
+    it('zählt widerrufene Token und die anderer Module nicht', async () => {
+      const { id } = await apiTokenAnlegen(pool, { name: 'helfer', scopes: ['vorgang_lesen'], bindung: { modul: KENNUNG, agent: 'helfer' } });
+      await apiTokenAnlegen(pool, { name: 'helfer', scopes: ['vorgang_lesen'], bindung: { modul: 'anderes', agent: 'helfer' } });
+      await apiTokenAnlegen(pool, { name: 'konsole', scopes: ['vorgang_lesen'] });
+      await apiTokenWiderrufen(pool, id);
+
+      expect(await betreuung()).not.toContain('Für dieses Modul gelt');
     });
   });
 

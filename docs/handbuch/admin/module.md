@@ -127,7 +127,12 @@ mehr, stehen seine Token unter „Token ohne Agenten“, bis Sie sie widerrufen.
 **Wer das darf:** Ein Token erzeugen kann der Betriebs-Admin immer. Die Betreuung kann es bei technischen Modulen, bei
 Fachmodulen nur mit Ihrer Freigabe „Lesen und entscheiden“ (Verwaltung → Betreuung). Die Anmeldung darf dafür höchstens 15
 Minuten alt sein, und jedes neue Token meldet das Cockpit den Betriebs-Admins per Mail. Token sehen (Name und Zeiten, nie das
-Token selbst) und widerrufen kann jeder, der Module installieren darf, auch ohne Freigabe: Das nimmt nur Zugriff weg.
+Token selbst) und widerrufen kann jeder, der Module installieren darf, auch ohne Freigabe: Das nimmt nur Zugriff weg. Vertritt die
+Betreuung Sie auf Zeit, braucht sie für ein Token trotzdem die Freigabe.
+
+**Freigabe senken:** Nehmen Sie der Betreuung die Freigabe für ein Modul, gelten die Token seiner Agenten weiter, auch die von der
+Betreuung erzeugten; sonst blieben laufende Agenten stehen. Verwaltung → Betreuung zeigt beim Modul, wie viele gelten. Widerrufen
+Sie hier, was nicht mehr gelten soll.
 
 Bevor ein Modul abgeschaltet wird, widerrufen Sie seine Token. Danach zeigt die Verwaltung sie nicht mehr; ein Token kann dann zwar
 nichts mehr lesen oder ändern, gilt aber wieder, sobald das Modul wieder aktiv ist. Auf dem Server widerruft es Ihr Betreuer
