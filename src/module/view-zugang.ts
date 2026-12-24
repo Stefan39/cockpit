@@ -87,7 +87,10 @@ export function viewZugangErstellen(pools: { readonly kern: pg.Pool; readonly le
   };
 }
 
-/** Führt `arbeit` in einer lesenden Transaktion aus; keine Abfrage darin läuft länger als `zeit`. */
+/**
+ * Führt `arbeit` in einer lesenden Transaktion aus; keine Abfrage darin läuft länger als `zeit`. `READ ONLY` ist eine Sicherheitsgrenze:
+ * nur sie hindert eine `SECURITY DEFINER`-Funktion in der View eines installierten Moduls, beim Lesen Rechte oder Daten zu ändern.
+ */
 async function lesend<T>(db: Abfrager, zeit: LeseZeit, arbeit: () => Promise<T>): Promise<T> {
   try {
     await db.query('BEGIN READ ONLY');

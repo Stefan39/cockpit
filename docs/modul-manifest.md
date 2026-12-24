@@ -215,13 +215,15 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
 - **Aufschiebbare Trigger** (`CREATE CONSTRAINT TRIGGER … DEFERRABLE`) sind nicht erlaubt: Sie liefen erst nach der Prüfung.
   Aufschiebbare Fremdschlüssel und eindeutige Schlüssel sind es.
 - Danach darf die Leserolle genau die genannten Views lesen. Rechte für sie oder für `PUBLIC` an allen anderen Tabellen,
-  Views und Folgen im Schema nimmt der Installer zurück, ebenso ein eigenes Recht der Leserolle an Funktionen. Nach dem
+  Views und Folgen im Schema nimmt der Installer zurück, ebenso `CREATE` am Schema und ein eigenes Recht der Leserolle an
+  Funktionen. Nach dem
   Abschluss prüft er Views und Rechte noch einmal.
 - Eine Anweisung läuft höchstens 5 Minuten und wartet höchstens 15 Sekunden auf eine Sperre, eine Datei läuft höchstens 10
   Minuten. Auf einer Verbindung darf die Datenbank höchstens 8 MB zurückschicken; große `SELECT`-Ausgaben gehören in keine Datei.
 
 Ein Paket ersetzt ein vorhandenes Modul derselben Kennung nur, wenn dessen Manifest dieselbe `quelle` nennt und das Schema
-gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt.
+gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version mit anderem Inhalt. Dieselbe Version mit
+demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, aber keine Migration.
 
 ## Der Kern als Manifest
 

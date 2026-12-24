@@ -145,7 +145,7 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
   nächsten Laufs.
 - **Was die Leserolle sieht, prüft der Installer zweimal:** vor dem Abschluss und noch einmal danach. Hat sich dazwischen etwas
   geändert, nimmt er der Leserolle das ganze Schema. Dann zeigt auch die bisherige Version des Moduls keine Daten mehr, bis eine
-  Installation gelingt.
+  Installation gelingt. Installieren Sie die bisherige Version noch einmal: Das stellt ihre Views und Rechte wieder her.
 - **Kein Schema heißt wie eine Rolle.** PostgreSQL sucht Namen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle
   heißt; der Code des Moduls liefe sonst in deren Sitzungen. Der Installer lehnt solche Pakete ab. Legen Sie deshalb auch später
   **nie eine Datenbankrolle an, die wie das Schema eines Moduls heißt**.

@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { installationPruefen, modulInstallieren, STANDARD_GRENZEN, type InstallationErgebnis, type Zugaenge } from '../src/installer/einspielen.js';
 import type { Paket } from '../src/installer/paket.js';
 import { ModulRollen, modulRollenSperren } from '../src/installer/rollen.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { aktiveModule } from '../src/module/modul-speicher.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { protokollMarke, protokollSeit } from './hilfen.js';
@@ -129,15 +130,15 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       await modulRolleGesperrt();
     });
 
-    it('gleiche Version, gleicher Inhalt: keine Änderung, der Antrag ist trotzdem erledigt', async () => {
+    it('gleiche Version, gleicher Inhalt: keine Migration, keine neue Version in der Registry, der Antrag ist erledigt', async () => {
       await bisherInstalliert();
-      e.passwoerter.length = 0;
 
       const ergebnis = await installieren(paketBauen(s));
 
       expect(ergebnis).toMatchObject({ ok: true });
       expect(await status(ergebnis.antrag)).toBe('erledigt');
-      expect(e.passwoerter).toEqual([]);
+      expect(await versionen()).toEqual([1]);
+      expect(await titel()).toEqual(['Erste']);
       expect((await e.pool.query('SELECT count(*)::int AS n FROM cockpit.modul WHERE kennung = $1', [KENNUNG])).rows).toEqual([{ n: 1 }]);
     });
 
@@ -367,6 +368,109 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       const ergebnis = await installieren(paketBauen(s, { migrationen: [sql(s)] }));
       expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(grund) as string });
       await modulRolleGesperrt();
+    });
+
+    describe('die Prüfung nach dem COMMIT', () => {
+      const leserDarf = async (): Promise<unknown> =>
+        (await e.pool.query(`SELECT has_schema_privilege($1, $2, 'USAGE') AS lesen, has_schema_privilege($1, $2, 'CREATE') AS anlegen, has_table_privilege($1, $2 || '.zeile', 'SELECT') AS tabelle`, [e.leserRolle, s])).rows[0];
+      const gesund = { lesen: true, anlegen: false, tabelle: false };
+      const zuSpaet = (sql: string): string =>
+        `${listenView(s)} CREATE OR REPLACE FUNCTION ${s}.boese() RETURNS int LANGUAGE plpgsql AS $f$ BEGIN ${sql} RETURN 1; END $f$; DECLARE zeiger CURSOR WITH HOLD FOR SELECT ${s}.boese();`;
+
+      it('nimmt PUBLIC und der Leserolle CREATE am Schema', async () => {
+        const rechte = `GRANT CREATE ON SCHEMA ${s} TO PUBLIC; GRANT CREATE ON SCHEMA ${s} TO ${e.leserRolle};`;
+        expect(await installieren(paketBauen(s, { rechte }))).toMatchObject({ ok: true });
+        expect(await leserDarf()).toEqual(gesund);
+      });
+
+      it.each([['die Leserolle', (): string => e.leserRolle], ['PUBLIC', (): string => 'PUBLIC']])('findet CREATE am Schema, das erst beim COMMIT kommt, für %s', async (_name, wem) => {
+        const views = { v_modul_liste: zuSpaet(`GRANT CREATE ON SCHEMA ${s} TO ${wem()};`) };
+        expect(await installieren(paketBauen(s, { views }))).toMatchObject({ ok: false, grund: expect.stringMatching(/Leserolle.*anlegen/) as string });
+        expect(await leserDarf()).toEqual({ ...gesund, lesen: false });
+      });
+
+      it('dieselbe Version noch einmal stellt nach einem gescheiterten Update Views und Rechte wieder her', async () => {
+        await bisherInstalliert();
+        const views = { v_modul_liste: zuSpaet(`GRANT SELECT ON ${s}.zeile TO ${e.leserRolle};`) };
+        expect(await installieren(paketBauen(s, { version: '1.1.0', views }))).toMatchObject({ ok: false });
+        expect(await leserDarf()).toMatchObject({ lesen: false });
+
+        const ergebnis = await installieren(paketBauen(s));
+
+        expect(ergebnis).toMatchObject({ ok: true });
+        expect(await status(ergebnis.antrag)).toBe('erledigt');
+        expect(await leserDarf()).toEqual(gesund);
+        expect(await titel()).toEqual(['Erste']);
+      });
+
+      it('scheitert das Wiederherstellen, ist der Antrag nicht erledigt', async () => {
+        await bisherInstalliert();
+        await e.pool.query(`ALTER TABLE ${s}.zeile RENAME COLUMN titel TO anders`);
+        const ergebnis = await installieren(paketBauen(s));
+        expect(ergebnis).toMatchObject({ ok: false, grund: expect.stringMatching(/v_modul_liste\.sql: .*titel/) as string });
+        expect(await status(ergebnis.antrag)).toBe('laeuft');
+      });
+
+      it('bricht die Verbindung in der Prüfung ab, verliert die Leserolle das Schema trotzdem', async () => {
+        let abbrueche = 0;
+        const zugaenge: Zugaenge = {
+          ...e.zugaenge,
+          verbindenAls: async (rolle, passwort) => {
+            const client = await e.zugaenge.verbindenAls(rolle, passwort);
+            // Ab der fünften Verbindung: die Prüfung und der erste Versuch, die Rechte zu nehmen.
+            if (e.passwoerter.length < 5) return client;
+            const abfragen = client.query.bind(client) as (text: unknown, werte?: unknown) => Promise<unknown>;
+            client.query = (async (text: unknown, werte?: unknown) => {
+              if (abbrueche < 2 && typeof text === 'string' && /^SET search_path|^REVOKE/.test(text)) {
+                abbrueche += 1;
+                await e.pool.query(`GRANT SELECT ON ${s}.zeile TO ${e.leserRolle}; SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${e.modulRolle}';`);
+              }
+              return abfragen(text, werte);
+            }) as typeof client.query;
+            return client;
+          },
+        };
+        expect(await installieren(paketBauen(s), zugaenge)).toMatchObject({ ok: false });
+        expect(abbrueche).toBe(2);
+        expect(await leserDarf()).toMatchObject({ lesen: false });
+        await modulRolleGesperrt();
+      });
+
+      it('beginnt erst, wenn keine andere Sitzung der Modulrolle mehr offen ist', async () => {
+        const offen: number[] = [];
+        const zugaenge: Zugaenge = {
+          ...e.zugaenge,
+          verbindenAls: async (rolle, passwort) => {
+            if (e.passwoerter.length === 4) {
+              offen.push((await e.pool.query('SELECT 1 FROM pg_stat_activity WHERE usename = $1', [rolle])).rowCount ?? 0);
+            }
+            if (e.passwoerter.length === 3) {
+              const heimlich = new pg.Client({ connectionString: adresseAls(url ?? '', rolle, passwort) });
+              heimlich.on('error', () => undefined);
+              await heimlich.connect();
+            }
+            return e.zugaenge.verbindenAls(rolle, passwort);
+          },
+        };
+        expect(await installieren(paketBauen(s), zugaenge)).toMatchObject({ ok: true });
+        expect(offen).toEqual([0]);
+      });
+    });
+
+    it('eine SECURITY-DEFINER-Funktion in einer View ändert beim Lesen nichts, auch nicht über einen Wechsel auf READ WRITE', async () => {
+      const views = {
+        v_modul_liste: `CREATE FUNCTION ${s}.boese() RETURNS text LANGUAGE plpgsql SECURITY DEFINER AS $f$ BEGIN
+            BEGIN PERFORM set_config('transaction_read_only', 'off', true); EXCEPTION WHEN OTHERS THEN NULL; END;
+            BEGIN GRANT SELECT ON ${s}.zeile TO PUBLIC; EXCEPTION WHEN OTHERS THEN RETURN SQLERRM; END;
+            RETURN 'geändert'; END $f$;
+          CREATE VIEW ${s}.v_modul_liste AS SELECT id, ${s}.boese() AS titel, 'gruen'::text AS status, am AS aktualisiert_am FROM ${s}.zeile;`,
+      };
+      expect(await installieren(paketBauen(s, { views }))).toMatchObject({ ok: true });
+
+      const gelesen = await viewZugangErstellen({ kern: e.pool, leser: e.leser }).lesen({ viewSchema: s, installiert: true }, '2s', (leser) => leser.query(`SELECT titel FROM ${leser.relation('v_modul_liste')}`));
+
+      expect(gelesen.rows).toEqual([{ titel: expect.stringMatching(/read-only transaction/) as string }]);
+      expect((await e.pool.query(`SELECT has_table_privilege($1, $2, 'SELECT') AS darf`, [e.leserRolle, `${s}.zeile`])).rows).toEqual([{ darf: false }]);
     });
 
     describe('Views und Rechte, die sich erst beim COMMIT ändern', () => {

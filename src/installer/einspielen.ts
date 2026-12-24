@@ -60,9 +60,7 @@ export async function modulInstallieren(zugaenge: Zugaenge, paket: Paket, eingri
     await modulRollenSperren(zugaenge.installer);
     const vorhaben = await vorhabenPruefen(zugaenge.kern, paket);
     await antragPruefen(zugaenge.kern, paket, vorhaben, eingriffId);
-    if (!vorhaben.unveraendert) {
-      await datenbankEinspielen(zugaenge, paket, vorhaben, grenzen);
-    }
+    await datenbankEinspielen(zugaenge, paket, vorhaben, grenzen);
     await eintragen(zugaenge.kern, paket, vorhaben, eingriffId);
     return { ok: true };
   } catch (fehler) {
@@ -217,7 +215,10 @@ async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: V
   try {
     // Ein abgebrochener Lauf kann noch eine Sitzung offen haben, in der seine Migration weiterläuft.
     await rollen.sperren();
-    await lauf.migrieren();
+    // Derselbe Inhalt noch einmal stellt Rechte und Views wieder her, etwa nach einem gescheiterten Update; Migrationen gibt es keine neuen.
+    if (!vorhaben.unveraendert) {
+      await lauf.migrieren();
+    }
     await lauf.rechteVergeben();
     await lauf.viewsErsetzen(leserRolle);
     await lauf.nachpruefen(leserRolle);
@@ -318,6 +319,7 @@ class ModulLauf {
       const rolle = escapeIdentifier(leserRolle);
       const modulSchema = escapeIdentifier(schema);
       await db.query(`REVOKE ALL ON SCHEMA ${modulSchema} FROM ${rolle}`);
+      await db.query(`REVOKE CREATE ON SCHEMA ${modulSchema} FROM PUBLIC`);
       for (const art of ['TABLES', 'SEQUENCES']) {
         await db.query(`REVOKE ALL ON ALL ${art} IN SCHEMA ${modulSchema} FROM ${rolle}`);
         await db.query(`REVOKE ALL ON ALL ${art} IN SCHEMA ${modulSchema} FROM PUBLIC`);
@@ -346,19 +348,40 @@ class ModulLauf {
     });
   }
 
-  /** Was nach dem COMMIT wirklich gilt, auf einer frischen Verbindung. Stimmt es nicht, liest niemand mehr aus dem Schema. */
+  /**
+   * Was nach dem COMMIT wirklich gilt, auf einer frischen Verbindung und erst, wenn keine Sitzung des Pakets mehr etwas ändern kann. Stimmt
+   * es nicht oder lässt es sich nicht prüfen, liest niemand mehr aus dem Schema.
+   */
   async nachpruefen(leserRolle: string): Promise<void> {
-    await this.verbunden(async ({ db }) => {
-      await db.query('SET search_path = pg_catalog, pg_temp');
-      try {
+    try {
+      await this.rollen.sperren();
+      await this.verbunden(async ({ db }) => {
+        await db.query('SET search_path = pg_catalog, pg_temp');
         await this.viewsPruefen(db);
         await this.leserechtePruefen(db, leserRolle);
+      });
+    } catch (fehler) {
+      await this.schemaSchliessen(leserRolle);
+      throw fehler;
+    }
+  }
+
+  /** Je Versuch eine eigene Verbindung: die der Prüfung kann der Grund des Scheiterns sein. */
+  private async schemaSchliessen(leserRolle: string): Promise<void> {
+    const rolle = escapeIdentifier(leserRolle);
+    let zuletzt: unknown;
+    for (let versuch = 0; versuch < 3; versuch += 1) {
+      try {
+        await this.verbunden(({ db }) => db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(this.vorhaben.schema)} FROM PUBLIC, ${rolle}`));
+        return;
       } catch (fehler) {
-        const rolle = escapeIdentifier(leserRolle);
-        await db.query(`REVOKE ALL ON SCHEMA ${escapeIdentifier(this.vorhaben.schema)} FROM PUBLIC, ${rolle}`);
-        throw fehler;
+        zuletzt = fehler;
       }
-    });
+    }
+    if (zuletzt instanceof InstallationsFehler) {
+      abbruch(`Die Prüfung nach dem Einspielen scheiterte, und die Leserolle behielt ihre Rechte am Schema „${this.vorhaben.schema}“: ${zuletzt.message}`);
+    }
+    throw zuletzt;
   }
 
   private async viewsPruefen(db: Abfrager): Promise<void> {
@@ -382,8 +405,12 @@ class ModulLauf {
     }
   }
 
-  /** Lesen darf die Leserolle genau die genannten Views, auf welchem Weg auch immer sie ein Recht bekam. */
+  /** Lesen darf die Leserolle genau die genannten Views und nichts anlegen, auf welchem Weg auch immer sie ein Recht bekam. */
   private async leserechtePruefen(db: Abfrager, leserRolle: string): Promise<void> {
+    const schema = await db.query<{ anlegen: boolean }>(`SELECT has_schema_privilege($2, $1, 'CREATE') AS anlegen`, [this.vorhaben.schema, leserRolle]);
+    if (schema.rows[0]?.anlegen !== false) {
+      abbruch(`Die Leserolle darf im Schema „${this.vorhaben.schema}“ anlegen; das Recht kam nach der Prüfung dazu.`);
+    }
     const ergebnis = await db.query<{ name: string }>(
       `SELECT o.name FROM (
          SELECT c.relname AS name, CASE c.relkind WHEN 'S' THEN has_sequence_privilege($2, c.oid, 'USAGE, SELECT, UPDATE')
