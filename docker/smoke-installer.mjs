@@ -34,7 +34,8 @@ const manifest = {
   lizenz: 'Apache-2.0',
   herausgeber: 'Beispiel',
   quelle: 'https://github.com/beispiel/smoke',
-  kern: '>=2.0.0',
+  // Jede Version, auch Vorabversionen: die CI baut das Image als `0.0.0-ci`.
+  kern: '>=0.0.0-0',
   gruppe: { kennung: 'module', name: 'Module' },
   menue: [],
   widgets: [],
