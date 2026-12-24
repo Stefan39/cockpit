@@ -254,8 +254,9 @@ async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: V
     await lauf.nachpruefen(leserRolle);
   } catch (fehler) {
     await rollen.sperren().catch((sperrFehler: unknown) => {
-      // Eine Störung lässt den Antrag in Arbeit, dann sperrt der nächste Lauf. Sonst nennt der Antrag beides.
-      throw istGrund(sperrFehler) ? new InstallationsFehler(`${meldungVon(fehler)} Außerdem: ${meldungVon(sperrFehler)}`, { cause: fehler }) : sperrFehler;
+      // Eine Störung lässt den Antrag in Arbeit, dann sperrt der nächste Lauf. Sonst nennt der Antrag beides,
+      // je gekürzt: die Meldung eines Pakets darf nicht verdrängen, dass die Rolle offen blieb.
+      throw istGrund(sperrFehler) ? new InstallationsFehler(`${kurzText(meldungVon(fehler), 150)} Modulrolle nicht gesperrt: ${kurzText(meldungVon(sperrFehler), 120)}`, { cause: fehler }) : sperrFehler;
     });
     throw fehler;
   }

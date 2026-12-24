@@ -305,6 +305,21 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
       expect(await aktivePaketVersion()).toBeUndefined();
     });
 
+    it('nennt neben einem langen Fehler des Pakets auch, dass sich die Modulrolle nicht sperren ließ', async () => {
+      const zugaenge: Zugaenge = {
+        ...e.zugaenge,
+        verbindenAls: async (rolle, passwort) => {
+          const client = await e.zugaenge.verbindenAls(rolle, passwort);
+          // Die zweite Verbindung ist die der Migration: danach darf der Installer die Rolle nicht mehr sperren.
+          if (e.passwoerter.length === 2) await e.pool.query(`REVOKE ${e.modulRolle} FROM ${e.installerRolle} CASCADE`);
+          return client;
+        },
+      };
+      const paket = paketBauen(s, { migrationen: [`BEGIN; DO $$ BEGIN RAISE EXCEPTION 'Paketfehler %', repeat('x', 400); END $$; COMMIT;`] });
+
+      expect(await installieren(paket, zugaenge)).toMatchObject({ ok: false, grund: expect.stringMatching(/Paketfehler x+… Modulrolle nicht gesperrt: permission denied/) as string });
+    });
+
     it('beendet die Sitzung eines abgestürzten Laufs und setzt dessen Antrag fort', async () => {
       const paket = paketBauen(s);
       const antrag = await antragAnlegen(e.pool, paket);

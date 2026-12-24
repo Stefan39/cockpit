@@ -33,6 +33,7 @@ export const MANIFEST_DATEI = 'cockpit-modul.yaml';
 const MANIFEST_HOECHSTENS = 256 * 1024;
 export const VIEW_ORDNER = 'sql/views/';
 export const RECHTE_DATEI = 'sql/rechte.sql';
+const SQL_DATEI = /^sql\/[^/]+$/;
 const MIGRATION_DATEI = /^(\d{4})_[a-z0-9_]+\.sql$/;
 /** `<schema>_modul` und `<schema>_agent` müssen in die 63 Zeichen von Postgres passen. */
 export const SCHEMA_HOECHSTENS = 41;
@@ -463,11 +464,20 @@ function viewsSammeln({ dateien, pfade }: Paket, manifest: ModulManifest): ViewD
   return views;
 }
 
+/** Direkt in `sql/` liegen nur `rechte.sql` und dort abgelegte Migrationen: eine `Rechte.sql` bliebe sonst still ohne Wirkung. */
+function sqlOrdnerPruefen({ pfade }: Paket, migrationen: readonly Migration[]): void {
+  const fremd = pfade.find((datei) => SQL_DATEI.test(datei) && datei !== RECHTE_DATEI && !migrationen.some((migration) => migration.datei === datei));
+  if (fremd !== undefined) {
+    throw abgelehnt(`${fremd} ist hier nicht vorgesehen: direkt in sql/ liegt nur rechte.sql, genau so geschrieben.`);
+  }
+}
+
 function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
   const fach = fachPruefen(manifest, umgebung);
   const migrationen = migrationenSammeln(paket, manifest.migrationen ?? `sql/${fach.schema}`);
+  sqlOrdnerPruefen(paket, migrationen);
   if (fach.mindestens > migrationen.length) {
     throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
   }

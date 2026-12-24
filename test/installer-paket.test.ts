@@ -434,6 +434,12 @@ describe('paketPruefen', () => {
       paket({ ...dateienStandard(), [`sql/views/${name}`]: '' }),
       `sql/views/${name} gehört zu keiner View`,
     ]),
+    ...['Rechte.sql', 'rechte.SQL', 'rechte.sql.bak', 'README.md', '0001_vorgang.sql'].map((name): [string, Paket, string] => [
+      `sql/ mit ${name}`,
+      paket({ ...dateienStandard(), [`sql/${name}`]: '' }),
+      `sql/${name} ist hier nicht vorgesehen`,
+    ]),
+    ['Rechte.sql neben Migrationen in sql/', paket({ ...dateienOhne(['sql/tickets/0001_vorgang.sql', 'sql/tickets/0002_frist.sql'], { ...MANIFEST, migrationen: 'sql' }), 'sql/0001_a.sql': '', 'sql/Rechte.sql': '' }), 'sql/Rechte.sql ist keine Migration'],
     ['Migrationen im Wurzelverzeichnis', mit({ migrationen: './' }), 'eigenen Ordner'],
   ])('lehnt ab: %s', (_fall, geprueft, text) => {
     expect(grundVon(geprueft)).toContain(text);

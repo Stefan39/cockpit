@@ -46,8 +46,10 @@ Sicherung darin geschrieben haben.
    ```
 
    Auf demselben Server sind die Rollen noch da.
-3. **Nur auf demselben Server: die bisherige Datenbank beiseitelegen.** Sie bleibt als Rückweg erhalten. Der Befehl scheitert, solange
-   noch jemand verbunden ist.
+3. **Gibt es die Datenbank dort schon, sie beiseitelegen.** Auf demselben Server ist das immer so, und sie bleibt als Rückweg
+   erhalten. Auf einem neuen Server legt der PostgreSQL-Container sie oft beim ersten Start leer an (`POSTGRES_DB`); auch dann
+   umbenennen, sonst bricht Schritt 4 mit `database "…" already exists` ab. Ob es sie gibt, zeigt `psql -U postgres -l`. Der Befehl
+   scheitert, solange noch jemand verbunden ist.
 
    ```bash
    docker compose exec -T <postgres-dienst> psql -U postgres -d template1 -c 'ALTER DATABASE "<datenbank>" RENAME TO "<datenbank>_vorher"'

@@ -185,6 +185,8 @@ Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
 - Die Migrationen heißen `NNNN_name.sql` (vier Ziffern, Kleinbuchstaben, Ziffern, `_`), liegen direkt in ihrem Ordner und
   sind ab `0001` ohne Lücke und Dopplung nummeriert. Der Ordner ist nicht das Wurzelverzeichnis und enthält sonst nichts, auch
   kein README, keine Unterordner und keine Datei auf `.SQL` (heißt er `sql`, dürfen darin `rechte.sql` und `views/` liegen). `fach.mindestens` ist nicht höher als die letzte Nummer.
+- Direkt in `sql/` liegt nur `rechte.sql`, genau so geschrieben, dazu die Migrationen, falls ihr Ordner `sql` heißt. Jede andere
+  Datei dort lehnt der Installer ab, auch `Rechte.sql` oder ein README.
 - Jede View, die das Manifest nennt (`ansicht.view`, `ansicht.hinweise`, `ansicht.anhaenge`, `ansicht.uebersicht.verlauf`,
   `widgets[].quelle.view`), hat ihre Datei unter `sql/views/`; dort liegt keine weitere Datei.
 - Manifest und `.sql`-Dateien sind gültiges UTF-8, das Manifest höchstens 256 KB groß.
@@ -232,11 +234,12 @@ Agent des Moduls über die [Agenten-API](agenten-api.md#entscheidungen-get-inter
 
 ```sql
 -- sql/lager/0002_rueckmeldung.sql
-ALTER TABLE lager.vorschlag ADD COLUMN entscheidung text, ADD COLUMN ticket text, ADD COLUMN ticket_url text;
+ALTER TABLE lager.vorschlag ADD COLUMN entscheidung text, ADD COLUMN entschieden_am timestamptz,
+  ADD COLUMN ticket text, ADD COLUMN ticket_url text;
 
 -- sql/rechte.sql
 GRANT USAGE ON SCHEMA lager TO lager_agent;
-GRANT SELECT, UPDATE (entscheidung, ticket, ticket_url) ON lager.vorschlag TO lager_agent;
+GRANT SELECT, UPDATE (entscheidung, entschieden_am, ticket, ticket_url) ON lager.vorschlag TO lager_agent;
 
 -- sql/views/v_modul_lager.sql
 CREATE VIEW lager.v_modul_lager AS
@@ -248,8 +251,21 @@ Der Agent fragt regelmäßig ab und übernimmt:
 
 | Abfrage | Schreiben |
 | --- | --- |
-| `GET /intern/vorgaenge/entscheidungen?modul=lager` | je Eintrag `UPDATE lager.vorschlag SET entscheidung = <wert> WHERE id = <id>`; fehlt eine bisher übernommene in der Liste, wurde sie zurückgenommen: `entscheidung = NULL` |
+| `GET /intern/vorgaenge/entscheidungen?modul=lager` | je Eintrag `UPDATE lager.vorschlag SET entscheidung = <wert>, entschieden_am = <am> WHERE id = <id>`; zurückgenommene siehe unten |
 | `GET /intern/vorgaenge/auftraege?von=lager` | je Eintrag `UPDATE lager.vorschlag SET ticket = <schluessel>, ticket_url = <url> WHERE id = <vorgang_id>` |
+
+**Zurückgenommene Entscheidungen** nennt die API nicht, sie fehlen nur in der Liste. Die Liste endet aber bei den 500 jüngsten
+geltenden Entscheidungen. Setzen Sie eine übernommene, die fehlt, deshalb nur so zurück (`entscheidung = NULL`, `entschieden_am = NULL`):
+
+- **Weniger als 500 Einträge:** Die Liste ist vollständig. Jede übernommene, die fehlt, ist zurückgenommen.
+- **Genau 500 Einträge:** Nur, wenn das gespeicherte `entschieden_am` mehr als eine Minute jünger ist als `am` des letzten Eintrags.
+  Alle älteren bleiben, wie sie sind: Sie können fehlen, weil die Liste voll ist.
+- Nur nach einer Antwort mit `200`. Ein Fehler ist keine leere Liste.
+
+Eine Grenze bleibt: Ab 500 geltenden Entscheidungen erfährt der Agent von der Rücknahme einer **älteren** nichts, denn einzelne
+Vorgänge lassen sich nicht abfragen. Dasselbe gilt, wenn durch das Zurücknehmen eine ältere Entscheidung wieder gilt, die nicht mehr
+in der Liste steht: Der Agent sieht dann nur, dass die jüngere fehlt. Das Cockpit selbst zeigt auf der Detailseite immer den
+richtigen Stand; die Zeile im Schema des Moduls gleichen Sie in diesem Fall von Hand an.
 
 Bis der Agent das getan hat, zeigt die Detailseite Entscheidung und Auftrag trotzdem schon, denn die liest das Cockpit selbst. Mit
 `entscheidung.aufgabe` verschwindet eine entschiedene Zeile sofort aus „Freigaben“, solange `aktualisiert_am` nicht jünger ist als die

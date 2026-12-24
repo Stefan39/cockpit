@@ -710,7 +710,9 @@ curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vo
   sie freiwillig leer blieb.
 
 - Je Vorgang (`id` der Modul-View) die **geltende** Entscheidung: die jüngste nicht zurückgenommene. Eine
-  zurückgenommene verschwindet aus der Liste; ein Vorgang ohne Eintrag ist offen. Jüngste zuerst, höchstens 500.
+  zurückgenommene verschwindet aus der Liste; ein Vorgang ohne Eintrag ist offen. Jüngste zuerst, höchstens 500:
+  Bei genau 500 Einträgen kann ein älterer Vorgang fehlen, obwohl seine Entscheidung gilt
+  ([Regel für den Abgleich](modul-manifest.md#entscheidungen-und-aufträge-im-eigenen-schema)).
 - Der Agent handelt nur einmal je Entscheidung — er erkennt es an seinem eigenen Stand (Akquise: „interessant" ohne
   Schritt `bewerbung` → Bewerbungsentwurf schreiben; „beworben" ohne Schritt `beworben` → Lead über die Intake-API der
   Admin des Lead-Systems anlegen und den Schritt mit `adminUrl` schreiben; „passt_nicht" → Schritt `aussortiert`).
