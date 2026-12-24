@@ -8,7 +8,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { zugangFuerRolle } from '../src/dashboard/dashboard-rechte.js';
+import { auftragMoeglich } from '../src/module/auftrag.js';
 import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
+import { aktiveModule } from '../src/module/modul-speicher.js';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoDatenEinspielen } from '../scripts/dev/demo-daten.js';
 import { demoOberflaecheAbraeumen } from '../scripts/dev/demo-oberflaeche.js';
@@ -33,6 +35,7 @@ const ZAEHLER = [
   'SELECT count(*) FROM eingang.entwurf',
   'SELECT count(*) FROM auswahl.treffer',
   'SELECT count(*) FROM auswahl.schritt',
+  'SELECT count(*) FROM cockpit.auftrag',
 ] as const;
 
 /** Der Text aller Zeilen, die der Seed schreibt, als eine Zeichenkette zum Durchsuchen. */
@@ -56,7 +59,7 @@ async function seedAufraeumen(pool: pg.Pool): Promise<void> {
   const ordner = ['docs/beispiele', 'docs/demo'].filter((name) => existsSync(name));
   const views = ordner.flatMap((name) => readdirSync(name).filter((datei) => /^v_modul_[a-z0-9_]+\.sql$/.test(datei)).map((datei) => datei.slice(0, -4)));
   const schemas = ordner.flatMap((name) => (existsSync(`${name}/fach`) ? readdirSync(`${name}/fach`) : []));
-  for (const view of [...views, 'v_modul_demo_anfragen']) {
+  for (const view of [...views, 'v_modul_demo_anfragen', 'v_modul_demo_anfragen_meine', 'v_modul_demo_aufgaben']) {
     await pool.query(`DROP VIEW IF EXISTS cockpit.${pg.escapeIdentifier(view)}`);
   }
   for (const schema of [...schemas, 'demo']) {
@@ -135,6 +138,18 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
         }
       }
     }
+  });
+
+  it('zeigt Filter, möglichen und erledigten Auftrag und ein persönliches Widget (COPI-260)', async () => {
+    const aktive = await aktiveModule(pool);
+    const anfragen = aktive.find((modul) => modul.kennung === 'demo-anfragen');
+    const auftrag = anfragen?.block.auftraege?.[0];
+
+    expect(anfragen?.block.filter).toEqual(['objekt']);
+    expect(auftrag !== undefined && auftragMoeglich(auftrag, aktive)).toBe(true);
+    expect(anfragen?.manifest?.widgets[0]?.quelle).toMatchObject({ konto: 'bearbeiter_mail', verweis: 'anfrage_id' });
+    const erledigt = await pool.query('SELECT 1 FROM cockpit.auftrag WHERE von_modul = $1 AND erledigt_am IS NOT NULL', ['demo-anfragen']);
+    expect(erledigt.rowCount).toBe(1);
   });
 
   it('ist wiederholbar: ein zweiter Lauf verdoppelt nichts', async () => {

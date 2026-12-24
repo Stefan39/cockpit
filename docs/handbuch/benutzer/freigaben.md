@@ -72,6 +72,8 @@ Module mit dem Eingriff `beauftragen` zeigen auf der Detailseite passender Eintr
 erzeugen" an einer geplanten Idee. Ein Klick übergibt Titel und Beschreibung des Eintrags, so wie sie in diesem Moment sind, an ein
 anderes Modul; dessen Agent erledigt den Rest. Die Karte zeigt den Stand:
 
+![Detailseite einer Anfrage: oben die Karte „Reinigung beauftragen“ mit dem Knopf und dem Satz, dass der Agent die Aufgabe anlegt](../bilder/modul-auftrag-desktop.png)
+
 - **Beauftragt:** von wem und wann. Solange der Agent noch nicht begonnen hat, können Sie den Auftrag **zurückziehen** und danach neu
   erteilen.
 - **In Arbeit:** der Agent hat angenommen; zurückziehen geht nicht mehr.
@@ -81,6 +83,8 @@ anderes Modul; dessen Agent erledigt den Rest. Die Karte zeigt den Stand:
 Fehlt der Knopf, passt der Eintrag nicht (etwa eine Idee, die noch nicht geplant ist), das andere Modul ist nicht aktiv, oder Ihnen
 fehlt das Recht dafür (`recht` des Auftrags); es gibt Ihnen ein Betriebs-Admin über eine eigene Rolle. War jemand schneller, sagt es
 die Seite, und es entsteht kein zweiter Auftrag.
+
+![Mobilansicht eines erledigten Auftrags: Marke „Erledigt“, darunter der Link REIN-14 und von wem und wann beauftragt wurde](../bilder/modul-auftrag-erledigt-mobil.png)
 
 Getestet in `test/auftrag-block.test.ts`, `test/auftrag-datenbank.test.ts` und `test/intern-auftrag-datenbank.test.ts`.
 

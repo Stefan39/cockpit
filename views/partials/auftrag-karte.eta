@@ -8,7 +8,7 @@
 */%>
 <% const k = it.karte; %>
 <% const a = k.auftrag; %>
-<section class="freigabe-karte<% if (!a) { %> freigabe-karte-offen<% } %>" aria-labelledby="auftrag-<%= k.kennung %>">
+<section class="freigabe-karte auftrag-karte<% if (!a) { %> freigabe-karte-offen<% } %>" aria-labelledby="auftrag-<%= k.kennung %>">
   <div class="freigabe-kopf">
     <span class="freigabe-kopf-links"><%~ include('./symbol', { name: 'senden' }) %><span class="freigabe-titel" id="auftrag-<%= k.kennung %>"><%= k.label %></span></span>
     <% if (a) { %><span class="freigabe-marke <%= a.stand === 'erledigt' ? 'freigabe-marke-ok' : 'freigabe-marke-warten' %>"><%= a.stand === 'erledigt' ? 'Erledigt' : a.stand === 'in-arbeit' ? 'In Arbeit' : 'Beauftragt' %></span><% } %>

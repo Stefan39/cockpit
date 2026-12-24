@@ -4,7 +4,7 @@ import { ROUTEN } from './routen-kategorien.js';
 
 /** `/dashboard/1/bearbeiten` und `/dashboard/1` stehen in `ROUTEN` als `/dashboard/:id/bearbeiten` bzw. `/dashboard/:id`. */
 function routenMuster(pfad: string): string {
-  return `GET ${pfad.replace(/\/\d+/g, '/:id')}`;
+  return `GET ${pfad.replace(/\?.*$/, '').replace('/:zeile', '/:id').replace(/\/\d+/g, '/:id')}`;
 }
 
 describe('Handbuch-Bilder', () => {
@@ -49,6 +49,7 @@ describe('Handbuch-Bilder', () => {
     for (const aufnahme of AUFNAHMEN) {
       expect(aufnahme.pfad.includes(':kennung'), aufnahme.datei).toBe(aufnahme.modul !== undefined);
       expect(aufnahme.pfad.includes(':id'), aufnahme.datei).toBe(aufnahme.dashboardTitel !== undefined);
+      expect(aufnahme.pfad.includes(':zeile'), aufnahme.datei).toBe(aufnahme.zeile !== undefined);
     }
   });
 

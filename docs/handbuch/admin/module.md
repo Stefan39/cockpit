@@ -130,6 +130,8 @@ Deklariert ein Modul `filter: [kanal, status]` (1–4 Textspalten aus `spalten`,
 Adresse (`?f_kanal=mail`, `-` für „ohne Wert“), lässt sich also als Lesezeichen speichern, und bleibt beim Öffnen eines
 Eintrags und beim Zurück erhalten. Regeln und Grenzen: `docs/modul-vertrag.md`, Abschnitt „Filter“. Ab Cockpit 2.6; `kern: ">=2.6.0"` angeben.
 
+![Modulliste „Anfragen“, gefiltert nach dem Objekt „Ferienhaus A“: über der Liste das Auswahlfeld „Objekt“, der Knopf „Filtern“ und „Filter aufheben“, darunter zwei Anfragen](../bilder/modul-filter-desktop.png)
+
 ### Übernahme-Sperre (COPI-85)
 
 Ein Mensch übernimmt einen Vorgang, und die Agenten antworten dort nicht mehr, bis er ihn zurückgibt. **Ein Vorgang ist
