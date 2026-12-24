@@ -187,14 +187,15 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
     return (await app.inject({ method: 'GET', url })).body;
   }
 
+  const modulReiter = (): Promise<string> => einstellungen('/verwaltung/system/updates/module');
+
   describe('umschalten', () => {
     it('zeigt beiden Bereichen die Rückfrage als Standard', async () => {
-      const seite = await einstellungen();
-
-      expect(seite).toContain('Freigabe von Updates');
-      expect(seite).toContain('id="freigabe-cockpit"');
-      expect(seite).toContain('id="freigabe-module"');
-      expect(seite.match(/<option value="rueckfrage" selected>/g)).toHaveLength(2);
+      for (const [seite, bereich] of [[await einstellungen(), 'cockpit'], [await modulReiter(), 'module']] as const) {
+        expect(seite).toContain('Freigabe von Updates');
+        expect(seite).toContain(`id="freigabe-${bereich}"`);
+        expect(seite.match(/<option value="rueckfrage" selected>/g)).toHaveLength(1);
+      }
     });
 
     it('verlangt auf „direkt" erst eine Bestätigung, schaltet dann um und protokolliert alt → neu', async () => {
@@ -224,10 +225,10 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
     it('schreibt denselben Modus nicht noch einmal und schaltet ohne Bestätigung zurück auf die Rückfrage', async () => {
       await umschalten('module', 'direkt');
 
-      expect((await umschalten('module', 'direkt', false)).headers.location).toBe('/verwaltung/system/updates?freigabe=unveraendert#freigabe-titel');
+      expect((await umschalten('module', 'direkt', false)).headers.location).toBe('/verwaltung/system/updates/module?freigabe=unveraendert#freigabe-titel');
       const zurueck = await umschalten('module', 'rueckfrage', false);
 
-      expect(zurueck.headers.location).toBe('/verwaltung/system/updates?freigabe=gesetzt#freigabe-titel');
+      expect(zurueck.headers.location).toBe('/verwaltung/system/updates/module?freigabe=gesetzt#freigabe-titel');
       const zeilen = await pool.query('SELECT modus FROM cockpit.update_freigabemodus ORDER BY id');
       expect(zeilen.rows.map((zeile: { modus: string }) => zeile.modus)).toEqual(['direkt', 'rueckfrage']);
     });
@@ -288,7 +289,7 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
 
       const modul = await modulKlick();
       expect(modul.body).toContain('Freigeben und installieren');
-      expect((await bestaetigen(modul, '/einstellungen/modul-update/bestaetigen')).headers.location).toBe(`/verwaltung/system/updates?antrag=freigegeben&modul=${MODUL}`);
+      expect((await bestaetigen(modul, '/einstellungen/modul-update/bestaetigen')).headers.location).toBe(`/verwaltung/system/updates/module?antrag=freigegeben&modul=${MODUL}`);
       const cockpit = await cockpitKlick();
       expect(cockpit.body).toContain('Antrag stellen');
       await bestaetigen(cockpit, '/einstellungen/update/bestaetigen');
@@ -393,11 +394,11 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
       expect((await umschalten('cockpit', 'automatisch', false)).body).toContain('nur dienstags zwischen 7 und 9 Uhr');
       expect((await pool.query(`SELECT 1 FROM cockpit.update_freigabemodus WHERE modus = 'automatisch'`)).rowCount).toBe(0);
 
-      expect((await umschalten('module', 'automatisch')).headers.location).toBe('/verwaltung/system/updates?freigabe=gesetzt#freigabe-titel');
+      expect((await umschalten('module', 'automatisch')).headers.location).toBe('/verwaltung/system/updates/module?freigabe=gesetzt#freigabe-titel');
       expect(await protokollSeit(pool, marke)).toEqual([
         expect.objectContaining({ art: 'update_freigabemodus_geaendert', einzelheiten: expect.objectContaining({ von: 'direkt', an: 'automatisch' }) }),
       ]);
-      expect((await einstellungen()).match(/<option value="automatisch" selected>/g)).toHaveLength(1);
+      expect((await modulReiter()).match(/<option value="automatisch" selected>/g)).toHaveLength(1);
     });
 
     it('zeigt beim Cockpit im Modus automatisch das geltende Wartungsfenster (COPI-235), bei Modulen keins', async () => {
@@ -430,17 +431,17 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
     it('zeigt, was die Automatik tut: bereit, der automatische Antrag, nach einem Fehlschlag gesperrt', async () => {
       await umschalten('module', 'automatisch');
       await wacheMeldet('modul');
-      expect(await einstellungen()).toContain('Wird automatisch installiert.');
+      expect(await modulReiter()).toContain('Wird automatisch installiert.');
 
       const [versuch] = await updatePlanerLaufen(pool, new Date());
       const id = versuch?.ergebnis.ok === true ? versuch.ergebnis.id : 0;
-      expect(await einstellungen()).toContain('automatisch, ohne Klick');
+      expect(await modulReiter()).toContain('automatisch, ohne Klick');
       const intern = await app.inject({ method: 'GET', url: `/intern/eingriffe/${String(id)}`, headers: { authorization: `Bearer ${token}` } });
       expect(intern.json()).toMatchObject({ eingriff: { status: 'freigegeben', freigabe_modus: 'direkt', automatisch: true } });
 
       expect((await agent(id, { status: 'laeuft' })).statusCode).toBe(200);
       expect((await agent(id, { status: 'fehlgeschlagen', grund: 'Test' })).statusCode).toBe(200);
-      const seite = await einstellungen();
+      const seite = await modulReiter();
       expect(seite).toContain('Automatik für dieses Ziel gesperrt');
       expect(seite).toContain('Update installieren');
     });

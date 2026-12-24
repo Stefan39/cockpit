@@ -17,6 +17,9 @@ Moduls sieht, legt der Betriebs-Admin fest** — je Modul, Standard „kein Zugr
 - **Technische Module** (`art: betrieb` im Block: Server-Zustand, KI-Verbrauch) sieht der Betreuer immer; ohne sie kann
   er nicht betreuen. Für sie gibt es keine Stufe. Ein **Fachmodul** (Standard, `art: fach`) muss in `rollen` mindestens
   eine Kundenrolle nennen, sonst lehnt das Einspielen es ab — `betreuer` in `rollen` gilt für Fachmodule nicht mehr.
+- **Token der Agenten bleiben gültig (COPI-261).** Eine niedrigere Stufe widerruft keine Token, auch nicht die, die der Betreuer mit
+  `entscheiden` erzeugt hat: Laufende Agenten blieben sonst stehen. Die Seite nennt je Modul die Zahl der gültigen Zugänge und führt zu
+  „Einrichten“, wo Sie sie widerrufen ([Agenten einrichten](module.md#agenten-einrichten-copi-261)).
 - **Wer setzt:** der Betriebs-Admin unter Verwaltung → Betrieb und Daten → Betreuung (`/verwaltung/betrieb/betreuung`, `POST /einstellungen/betreuer-zugriff`,
   Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer eines Kunden sieht die Seite nicht (COPI-259, F1); auf der Betreiber-Instanz sieht und setzt sie der Hauptbetreuer (eine weitere Betreuer-Person auch dort nicht). Das Recht gehört
   zu denen, die er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`, mit der Benutzerverwaltung und `rollen_verwalten`). Auf der

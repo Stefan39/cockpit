@@ -14,6 +14,7 @@ import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { versionText } from '../module/fach-migration.js';
 import { modulEintragen, modulPruefen, modulSperren, type GeprueftesModul } from '../module/modul-speicher.js';
+import { vorlagenAblegen } from '../module/modul-vorlagen.js';
 import { katalogPruefen } from '../module/registry.js';
 import { eingriffLesen } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
@@ -505,8 +506,8 @@ function lueckenlos(versionen: readonly number[]): boolean {
   return versionen.every((version, stelle) => version === stelle + 1);
 }
 
-/** Registry, Antrag und Protokoll gelten zusammen oder gar nicht. */
-async function eintragen(kern: pg.Pool, paket: Paket, { modul, schema }: Vorhaben, eingriffId: number): Promise<void> {
+/** Registry, Vorlagen, Antrag und Protokoll gelten zusammen oder gar nicht. */
+async function eintragen(kern: pg.Pool, paket: Paket, { inhalt, modul, schema }: Vorhaben, eingriffId: number): Promise<void> {
   await inTransaktion(kern, async (client) => {
     const { kennung } = modul.block;
     await modulSperren(client, kennung);
@@ -526,6 +527,8 @@ async function eintragen(kern: pg.Pool, paket: Paket, { modul, schema }: Vorhabe
         paket: { version: paket.version, inhaltSumme: paket.inhaltSumme, viewSchema: schema },
       });
     }
+    // Auch bei unverändertem Inhalt: eine Installation von vor Cockpit 2.10 hat noch keine.
+    await vorlagenAblegen(client, paket.inhaltSumme, inhalt.vorlagen);
     const erledigt = await client.query(`UPDATE cockpit.eingriff SET status = 'erledigt' WHERE id = $1 AND art = $2 AND status = 'laeuft'`, [eingriffId, INSTALLATION_ART]);
     if (erledigt.rowCount !== 1) {
       abbruch('Der Antrag ist keine laufende Installation.');

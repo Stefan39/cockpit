@@ -14,7 +14,7 @@
  */
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
-import { migrationsstand } from '../datenbank/migrationen.js';
+import { migrationsstand, zeitgrenzenAbschalten } from '../datenbank/migrationen.js';
 import { instanzLesen } from '../status/instanz-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { kurzText, STANDARD_GRENZEN, type Grenzen, type Zugaenge } from './einspielen.js';
@@ -120,13 +120,6 @@ async function amtszeit(o: DienstOptionen): Promise<void> {
   } finally {
     await sperre.end().catch(() => undefined);
   }
-}
-
-/** Die Transaktion mit der Sperre ist die ganze Amtszeit untätig; `transaction_timeout` gibt es erst ab PostgreSQL 17. */
-async function zeitgrenzenAbschalten(sperre: pg.Client): Promise<void> {
-  await sperre.query(
-    `SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name IN ('idle_in_transaction_session_timeout', 'transaction_timeout')`,
-  );
 }
 
 /**

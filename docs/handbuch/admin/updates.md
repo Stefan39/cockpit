@@ -4,10 +4,22 @@
 
 ## Versionen (Epic E3, COPI-39)
 
-Die Seite **Verwaltung → Updates** (`/verwaltung/system/updates`, bis COPI-259 der Abschnitt „Versionen“ der Einstellungen; sie sehen Konten mit dem Recht „Erscheinungsbild ändern“ oder „Update beantragen“, also Betreuer und Betriebs-Admin) ist aufgebaut wie der Bildschirm „Einstellungen" des Prototyps: oben
-„Ansicht: <Rolle>", darunter der Abschnitt **Versionen** mit einer Karte je Bereich. Ein Bereich ist eine Komponente,
-die sich aktualisieren lässt — heute das Cockpit-Image, mit E5 die Module. Der Betreuer beantragt hier Updates
-(COPI-40, unten). Die Stammdaten des Prototyps (Benachrichtigungs-E-Mail) fehlen noch.
+Die Seite **Verwaltung → Updates** hat seit COPI-261 drei Reiter. Sie sehen nur die, für die Sie ein Recht haben; ein
+Reiter ohne Recht fehlt in der Leiste und antwortet mit „Nicht erlaubt“.
+
+| Reiter | Adresse | Was er zeigt | Wer |
+| --- | --- | --- | --- |
+| **System** | `/verwaltung/system/updates` | Cockpit mit Freigabemodus und Antrag, Installer | „Erscheinungsbild ändern“ oder „Update beantragen“ |
+| **Module** | `/verwaltung/system/updates/module` | [Module](#der-reiter-module-copi-261) und Freigabemodus für Module | Pakete: „Module installieren“; Module ohne Paket und Freigabemodus: Betreuersicht |
+| **Agenten** | `/verwaltung/system/updates/agenten` | gemeldete Agenten mit Version und die Agenten der Module mit ihrer letzten Meldung, nur Anzeige | Betreuersicht (`technik_sehen`) |
+
+Oben steht „Ansicht: <Rolle>", darunter je Bereich eine Karte. Der Betreuer beantragt hier Updates (COPI-40, unten).
+
+![Verwaltung → Updates, Reiter Module](../bilder/admin-updates-module-desktop.png)
+
+**Installer.** Ist ein Installer eingerichtet, nennt der Reiter System seine letzte Meldung, der Betreuersicht auch seine
+Version. Meldet er sich nicht, steht das dort; nannte seine letzte Meldung eine andere Version als die des Cockpits, warnt die
+Seite auch davor: Beide Images brauchen dieselbe Version.
 
 | Sicht | Wer | Was sie zeigt |
 | --- | --- | --- |
@@ -42,8 +54,8 @@ und Mitarbeiter sehen weder Feld noch Knopf, und ein „Jetzt aktualisieren" gib
    (läuft jetzt / Ziel). Angelegt wird hier noch nichts — ein Schritt gegen Fehlklicks.
 2. `POST /einstellungen/update/bestaetigen` (das Formular der Bestätigungsseite) schreibt **eine** Zeile
    `cockpit.eingriff` (`art: cockpit-image`, `ziel_digest`, `digest_vorher` = der laufende Digest, `beantragt_von` = das
-   Konto, Status `beantragt`) und den Protokolleintrag `update_beantragt` — in einer Transaktion — und kehrt zu den
-   Verwaltung → Updates zurück („Antrag gestellt. Die Freigabe erfolgt außerhalb des Cockpits.").
+   Konto, Status `beantragt`) und den Protokolleintrag `update_beantragt` — in einer Transaktion — und kehrt zum
+   Reiter System zurück („Antrag gestellt. Die Freigabe erfolgt außerhalb des Cockpits.").
 3. Solange der Antrag auf die Freigabe wartet, steht dort „Antrag Nr. … wartet auf die Freigabe." mit **Antrag
    zurückziehen** (`POST /einstellungen/update/zurueckziehen`, Status `zurueckgezogen`, Protokoll
    `update_zurueckgezogen`). Ist er freigegeben oder läuft, gibt es hier nichts mehr zu tun.
@@ -72,7 +84,7 @@ vergebbar ist, prüfen `test/berechtigung.test.ts` und `test/einladung-datenbank
 
 ### Modul-Update beantragen (COPI-106)
 
-Unter „Versionen" steht neben „Cockpit" je aktives Modul eine Karte (nur Betreuersicht): Version in der Registry und
+Im Reiter Module steht je aktives Modul ohne Paket eine Karte (nur Betreuersicht): Version in der Registry und
 seit wann sie aktiv ist, **Herkunft** (`bibliothek@<commit>:<pfad>`), „Verfügbar" aus der Versions-Wache
 `version-modul-<kennung>` (Text unverändert, vom Admin-Agenten) und der letzte Antrag mit Stand, Grund eines
 Fehlschlags, Ziel, Weg zurück und Stufen. Der Antrag läuft wie beim Image, mit eigenen Routen:
@@ -120,8 +132,8 @@ Kundenrollen) und `test/versionen-anzeige-datenbank.test.ts` (Punkt je Rolle).
 
 ### Freigabemodus: Rückfrage oder direkt (COPI-141)
 
-Unter „Versionen" steht für den Betreuer (Recht `update_beantragen`) der Block **Freigabe von Updates**: getrennt für
-**Cockpit** und **Module** (nicht je Modul) entweder **Rückfrage in Slack** (Standard, der Ablauf oben) oder **Direkt
+Für den Betreuer (Recht `update_beantragen`) gibt es den Block **Freigabe von Updates**, für das **Cockpit** im Reiter
+System und für die **Module** (nicht je Modul) im Reiter Module entweder **Rückfrage in Slack** (Standard, der Ablauf oben) oder **Direkt
 installieren**. Bei „direkt" ist die Bestätigung im Cockpit die Freigabe: der Antrag steht in derselben Transaktion auf
 `freigegeben` (beim Image mit der Version aus dem Wachen-Ziel, Protokoll `update_freigegeben` mit `weg: direkt`), und
 der Admin-Agent spielt ihn ohne Rückfrage ein. Ausgeführt wird weiterhin nur vom Agenten
@@ -172,17 +184,34 @@ und Rückzug, offener Antrag, ohne Update, Herkunft, Konto, Idempotenz, Regeln d
 (Zeitgrenzen, Sommer-/Winterzeit), `test/freigabe-modus-datenbank.test.ts` (Umschalten, Klick, Karte, Agenten-API) und
 `test/status-versionen.test.ts` (Sätze der Karte).
 
-### Modul-Installationen (COPI-261)
+### Der Reiter Module (COPI-261)
 
-Ist eine Installation aus **Verwaltung → Module** offen, steht sie hier unter „Modul-Installationen“ mit Name, Version,
-Quelle und Stand. So lange bietet die Karte dieses Moduls kein Update an. Zurückziehen und den Grund eines Fehlschlags finden
-Sie unter Verwaltung → Module ([Module hinzufügen](module.md#module-hinzufügen-copi-261)).
+Ein Modul, dessen Eintrag in der Datenbank kaputt ist, nennen die Reiter Module und Agenten mit seiner Kennung und dem Satz
+„Das Manifest dieses Moduls ist ungültig.“; die übrigen Module bleiben sichtbar, und sein Paket-Update wird weiter angeboten.
 
-Die Karte eines als Paket installierten Moduls bietet hier nie ein Update an, sie verweist auf Verwaltung → Module: Dort lassen
-Sie die neue Version prüfen und beantragen sie.
+**Module aus Paketen** (mit dem Recht „Module installieren“): je Modul die installierte und die neueste Version, wann
+zuletzt erfolgreich geprüft wurde, die Quelle und, wenn die letzte Prüfung scheiterte, der Grund. Der Installer sucht alle 6 Stunden;
+ist GitHub nicht erreichbar, bleibt die zuletzt gefundene Version stehen. Vorabversionen werden nur vorgeschlagen, wenn
+schon eine installiert ist.
 
-Der **Freigabemodus für Module** gilt auch hier: Bei „Direkt installieren“ gibt die Bestätigung die Installation frei.
-„Automatisch installieren“ zählt bei Installationen als Rückfrage.
+- **Jetzt prüfen** merkt die Suche für alle Module vor, je Modul höchstens einmal in der Minute; das steht im Protokoll.
+- **Update prüfen** lässt den Installer das Paket der gefundenen Version prüfen und führt auf die Prüfseite
+  ([Module hinzufügen](module.md#module-hinzufügen-copi-261)). Erst dort beantragen Sie die Installation.
+- Eine **neue Hauptversion** und eine **fremde Quelle** (alles außerhalb von `github.com/Stefan39/`) stehen an der Karte.
+- Der Knopf fehlt, solange für das Modul eine Installation oder ein Update offen ist oder der Installer sich nicht meldet;
+  die Karte sagt, warum.
+
+**Offene Installationen** stehen darüber unter „Modul-Installationen“ mit Name, Version, Quelle und Stand. Zurückziehen und
+den Grund eines Fehlschlags finden Sie unter Verwaltung → Module.
+
+**Module ohne Paket** (nur Betreuersicht) behalten ihre Karte mit Herkunft und Antrag wie oben. Solange eine Installation
+ihres Moduls offen ist, bieten sie kein Update an.
+
+Der **Freigabemodus für Module** gilt auch für Pakete: Bei „Direkt installieren“ gibt die Bestätigung die Installation frei.
+**„Automatisch installieren“ gilt nicht für Module aus Paketen:** Deren Updates bestätigen Sie selbst.
+
+Ein neues Paket-Update meldet außerdem die Glocke mit Modul und Version; der Eintrag führt auf diesen Reiter. Ein Punkt an
+„Verwaltung“ und am Reiter Module zeigt, dass ein Update bereitsteht.
 
 ### Selbstmeldung beim Start
 

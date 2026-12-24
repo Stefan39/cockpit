@@ -96,10 +96,19 @@ HEAD verhält sich wie GET.
 | `GET /verwaltung/system/module/pruefung/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/module/pruefung/:id/installieren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/module/pruefung/:id/zurueckziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/module/:kennung/einrichten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/module/:kennung/einrichten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/module/:kennung/vorlage/:nummer` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/module/:kennung/agent/:agent/token` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/module/:kennung/agent/:agent/token/:id/widerrufen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/erscheinungsbild` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/erscheinungsbild/darstellung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/updates` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/updates/module` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/updates/agenten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/updates/module/suchen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/updates/module/:kennung/pruefen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/betrieb/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betreuung/einladen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -217,6 +226,7 @@ HEAD verhält sich wie GET.
 | `POST /intern/agenten/ereignis` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/zustand` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/chat/verbrauch` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
+| `GET /intern/modul/einstellungen` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/vorgaenge/sperre` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/vorgaenge/freigabe` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | `GET /intern/vorgaenge/entscheidungen` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |

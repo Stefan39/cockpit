@@ -6,6 +6,7 @@
   COPI-140: meldet die Wache ein Ziel (`m.update`), steht es mit „Update installieren" oben im Antragsteil — der Knopf
   schickt nur `quelle=wache`, das Ziel liest der Server. Die Eingabe eines Commits ist der eingeklappte Notweg
   (`<details class="notweg">`); nach einer falschen Eingabe ist er offen. `nur-konsole`: Herkunft nicht unter module/, kein Antrag.
+  `kaputt`: aktive Zeile mit ungültigem Block oder Manifest.
   `installiert`: als Paket installiert (COPI-261); verlinkt nur mit `antrag.modulSeite` (Recht `module_installieren`).
 */%>
 <% const m = it.modul %>
@@ -19,7 +20,13 @@
     <span class="plakette plakette-info">ohne Herkunft</span>
     <% } %>
   </div>
+  <% if (it.kaputt) { %>
+  <p class="bereich-satz wert-rot">Das Manifest dieses Moduls ist ungültig.</p>
+  <% } %>
   <dl class="werte">
+    <% if (it.kaputt) { %>
+    <div><dt>Kennung</dt><dd><%= m.kennung %></dd></div>
+    <% } %>
     <div><dt>Version in der Registry</dt><dd><%= m.version %></dd></div>
     <div><dt>Herkunft</dt><dd class="digest-wert"><% if (m.herkunft) { %><code class="herkunft"><%= m.herkunft %></code><% } else { %>von Hand eingespielt<% } %></dd></div>
     <% if (m.sollCommit) { %>
@@ -77,7 +84,7 @@
     <% } else if (m.antrag.art === 'nur-konsole') { %>
     <p class="bereich-satz">Herkunft nicht unter module/: Update nur per Server-Konsole (<code>einspielen <%= m.kennung %> &lt;commit&gt;</code>). Danach lässt sich das Modul hier aktualisieren.</p>
     <% } else if (m.antrag.art === 'installiert') { %>
-    <p class="bereich-satz">Dieses Modul ist als Paket installiert. Updates prüfen und beantragen Sie unter <% if (it.antrag.modulSeite) { %><a href="/verwaltung/system/module">Verwaltung → Module</a><% } else { %>Verwaltung → Module<% } %>.</p>
+    <p class="bereich-satz">Dieses Modul ist als Paket installiert. Updates prüfen und beantragen Sie unter <% if (it.antrag.modulSeite) { %><a href="/verwaltung/system/updates/module">Verwaltung → Updates, Reiter Module</a><% } else { %>Verwaltung → Updates, Reiter Module<% } %>.</p>
     <% } else if (m.antrag.art === 'ohne-herkunft') { %>
     <p class="bereich-satz">Ein Update lässt sich erst beantragen, wenn das Modul mit Herkunft aus agent-blueprints eingespielt ist.</p>
     <% } else if (m.antrag.art === 'zurueckziehen') { %>

@@ -107,6 +107,9 @@ export const PROTOKOLL_ARTEN = [
   'modul_installation_beantragt',
   'modul_installiert',
   'modul_installation_fehlgeschlagen',
+  // COPI-261, Migration 0083: eine Einstellung eines Moduls gesetzt oder zurückgesetzt, die Suche nach neuen Versionen angestoßen.
+  'modul_einstellung_geaendert',
+  'modul_pruefung_angefordert',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -134,7 +137,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   // Update-Antrag (COPI-40) und seine Übergänge (COPI-41): die Nummer des Antrags. Digests und Ziel-Version stehen
   // unveränderlich in dessen Zeile.
   'eingriff_id',
-  // E-Mail-Zweitkanal (COPI-60): wie viele dringende Nachrichten eine Mail meldet — nie welche, nie ihr Inhalt.
+  // E-Mail-Zweitkanal (COPI-60): wie viele dringende Nachrichten eine Mail meldet — nie welche, nie ihr Inhalt. Bei
+  // „Jetzt prüfen" (COPI-261): wie viele Module vorgemerkt wurden.
   'anzahl',
   // Übernahme-Sperre (COPI-85): die Nummer der Sperre. Modul und Vorgang stehen unveränderlich in deren Zeile — die
   // `id` eines Vorgangs ist Text aus einer Fach-View und passt nicht sicher als Kennung ins Protokoll.
@@ -166,6 +170,9 @@ const EINZELHEITEN_SCHLUESSEL = [
   'auftrag_id',
   // Modul-Prüfung (COPI-261): die Nummer der Prüfung. Quelle, Version und Ergebnis stehen in deren Zeile.
   'pruefung_id',
+  // Moduleinstellung (COPI-261): die Kennungen aus dem Manifest, nie der Wert.
+  'modul',
+  'einstellung',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];
@@ -192,6 +199,10 @@ export interface Ereignis {
  * (43 Zeichen) aber nicht.
  */
 const KENNUNG = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** `modul` und `einstellung` sind Kennungen aus einem Manifest und dürfen so lang sein wie dort erlaubt. */
+const MANIFEST_KENNUNG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const MANIFEST_SCHLUESSEL: readonly string[] = ['modul', 'einstellung'];
 
 /** Ob `wert` eine Kennung ist (Regel des Protokolls): Buchstaben, Ziffern, `_` und `-`, höchstens 40 Zeichen. */
 export function istKennung(wert: string): boolean {
@@ -226,7 +237,9 @@ export function pruefeEreignis(ereignis: Ereignis): void {
       abgewiesen('unbekannter Schlüssel');
     }
     if (typeof wert === 'string') {
-      kennungPruefen(wert, 'Einzelheit');
+      if (!(MANIFEST_SCHLUESSEL.includes(schluessel) && MANIFEST_KENNUNG.test(wert))) {
+        kennungPruefen(wert, 'Einzelheit');
+      }
     } else if (typeof wert !== 'number' && typeof wert !== 'boolean') {
       abgewiesen('Einzelheit ist weder Kennung noch Zahl noch Wahrheitswert');
     }

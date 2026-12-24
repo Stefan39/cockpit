@@ -103,7 +103,49 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `standard` | nein | Text, Zahl oder Wahrheitswert; **nie** bei `secret`; bei `auswahl` eine der `optionen` | Vorgabewert |
 | `optionen` | bei `auswahl` | 1 bis 50 Texte à 1 bis 80 Zeichen; **nur** bei `auswahl` | Auswahlmöglichkeiten |
 
-Ein `secret` wird später verschlüsselt gespeichert und nach dem Speichern nie wieder angezeigt.
+Die Werte trägt man unter Verwaltung → Module → Einrichten ein (Recht `module_installieren`). Es gilt:
+
+| `typ` | Wert |
+| --- | --- |
+| `text` | eine Zeile, höchstens 500 Zeichen, ohne Steuerzeichen |
+| `url` | nur `https:`, ohne Zugangsdaten, höchstens 500 Zeichen |
+| `zahl` | eine endliche Zahl |
+| `auswahl` | eine der `optionen` |
+| `schalter` | wahr oder falsch |
+| `secret` | eine Zeile, höchstens 4000 Zeichen; verschlüsselt gespeichert und nie wieder angezeigt, Agenten bekommen es nicht |
+
+Umgebende Leerzeichen werden entfernt; ein leerer Wert ist keiner. Es gilt der gespeicherte Wert, sonst der `standard`,
+sonst fehlt er. Ein gespeicherter Wert oder `standard`, der nicht zum Typ oder zu den `optionen` passt (etwa `standard: "5"`
+bei `zahl`), zählt nicht; so bleibt ein Modul nach einem Update mit geändertem Feld bedienbar. Fehlende Pflichtwerte halten
+das Modul nicht an, die Oberfläche nennt sie. Ein `schalter` ohne passenden `standard` hat drei Zustände (nicht gesetzt,
+ja, nein); mit `standard` ist er ein Häkchen. Eingetragen werden nur die `einstellungen` der obersten Ebene, nicht die der
+Widgets.
+
+#### Erlaubte Link-Domains aus einer Einstellung: `domains_aus`
+
+Hängt von der Instanz ab, wohin ein Link führen darf (etwa das Ticketsystem des Betreibers), nennt eine Link-Spalte der
+`ansicht` oder ein Eintrag in `auftraege[]` statt `domains` das Feld `domains_aus: <kennung einer Einstellung>`. Ab Cockpit
+2.10; ein Manifest mit dem Feld lehnen ältere Kerne ab: `kern: ">=2.10.0"` angeben.
+
+```yaml
+einstellungen:
+  - { kennung: ticketsystem, label: "Ticketsystem", typ: text, standard: atlassian.net }
+ansicht:
+  spalten:
+    - { name: url, label: "Ticket", format: link, domains_aus: ticketsystem }
+```
+
+- Genau eines von `domains` und `domains_aus`. Die Einstellung steht in `einstellungen` der obersten Ebene und hat den Typ
+  `text`; ein Block ohne Manifest kann `domains_aus` nicht verwenden.
+- Ihr Wert ist eine Liste von Domains, durch Komma getrennt (`jira.firma.example, atlassian.net`), höchstens 20, ohne Schema,
+  Port, Pfad oder `*`; Umlaut-Domains in der ASCII-Form (Punycode, `xn--…`); Groß- und Kleinschreibung ist gleich. Jede Domain erlaubt sich selbst und ihre Subdomains. Ein `standard`
+  muss selbst eine solche Liste sein, sonst wird das Manifest abgelehnt.
+- Ohne gültigen Wert (nichts gespeichert und kein `standard`) bleibt die Adresse Text, und der Knopf eines Auftrags wird nicht
+  angeboten (die Karte nennt den Grund). Ein gespeicherter Wert, der keine Domain-Liste ist (etwa aus der Zeit vor einem Update des Moduls), zählt als nicht
+  gesetzt. Ist die Einstellung Pflicht, nennt die Modulliste sie dann als fehlend.
+- Eine Änderung wirkt sofort auf die Seiten. Ein schon gestellter Auftrag behält die Domains, die beim Klick galten.
+- **Vor dem ersten Update auf eine Version mit `domains_aus` die Datenbank sichern:** Danach führt das ältere Cockpit-Image
+  allein nicht mehr zurück ([Rückweg](installation.md#9-rückweg)).
 
 ### `rechte[]`
 
@@ -135,8 +177,13 @@ jeder, der das Modul sieht. Die Ansicht als Rolle zeigt genau die Modulrechte de
 | `kennung` | ja | `^[a-z0-9][a-z0-9_.-]{0,62}$`, je Liste eindeutig | Kennung des Agenten |
 | `name` | ja | 1 bis 40 Zeichen | Anzeigename |
 | `zweck` | ja | 1 bis 200 Zeichen | Wofür das Modul den Agenten braucht |
-| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON |
+| `vorlagen` | nein | bis zu 20 relative Pfade im Paket, je höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Vorlagedateien, z. B. n8n-JSON (siehe unten) |
 | `datenbank` | nein | Wahrheitswert; `true` bei höchstens einem Agenten je Modul (ab Cockpit 2.8) | Der Agent bekommt die Datenbankrolle `<schema>_agent`. Ein Manifest mit dem Feld lehnen ältere Kerne ab: `kern: ">=2.8.0"` angeben |
+
+**Vorlagen (ab Cockpit 2.10).** Der Installer legt die genannten Dateien ab, und die Seite „Modul einrichten“ bietet sie beim Agenten
+zum Herunterladen an, unverändert. Jede muss im Paket liegen (Groß- und Kleinschreibung zählt), höchstens 1 MB groß und
+Text in UTF-8 ohne U+0000 sein; sonst lehnt der Installer das Paket ab. Endet der Name auf `.n8n.json`, warnt die Seite vor
+falschen Zugängen nach dem Import in n8n. Schreiben Sie keine Zugangsdaten in eine Vorlage.
 
 ### `ereignisse[]`
 
@@ -167,6 +214,11 @@ Ab Cockpit 2.8 kann der Installer ein deklaratives Modul aus einem **öffentlich
 wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besitzer>/<repo>.git`) und eine Version; ohne
 Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
 `Stefan39`, alle anderen als fremd.
+
+**Neue Versionen** findet der Installer an den Tags des Repos, aus dem das installierte Paket kam (Cockpit 2.10, COPI-261): Es zählt
+nur `v<version>` mit einer SemVer-Version wie im Manifest (höchstens 100 Zeichen), die echt neuer ist als die installierte;
+`v1`, `vorlage-1` oder eine Build-Angabe (`+…`) zählen nicht. Vorabversionen (`v2.0.0-rc.1`) zählen nur, wenn selbst eine
+Vorabversion installiert ist. Gemeldet wird `kern.modul-update`; installiert wird nichts von selbst.
 
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
@@ -285,7 +337,7 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
 | Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
-| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung` (alle `sicherheit`); `update-verfuegbar` (`info`); `freigabe-offen` (`achtung`) |
+| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
 
 Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
 Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).
@@ -342,7 +394,8 @@ Abschnitt „Manifest statt Block".
 - **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
 - **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene
   Rollen, Einstellungsseite). Dasselbe gilt für Menüeinträge, Widgets, Agenten-Vorlagen und Ereignisse: 1.9 hält sie
-  bereit, die Oberfläche dazu folgt in den nächsten Etappen.
+  nur bereit, die Oberfläche dazu kam mit den 2.x-Versionen (seit 2.10 trägt man Einstellungen unter Verwaltung →
+  Module → Einrichten ein und lädt dort die Agenten-Vorlagen herunter).
 - **`migrationen`** und **`quelle`** werden in 1.9 geprüft und gespeichert, aber nicht ausgewertet: Fachmigrationen
   laufen weiter über den `fach`-Teil des Blocks (Handbuch „Fachmigrationen"), die Update-Prüfung über die Quelle kommt
-  später.
+  später (seit 2.x: Der Installer sucht nach neuen Versionen installierter Pakete, Handbuch „Updates“).

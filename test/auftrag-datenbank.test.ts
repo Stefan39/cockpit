@@ -7,7 +7,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
@@ -361,6 +361,69 @@ describe.skipIf(!datenbankUrl)('Aufträge zwischen Modulen (echte Datenbank)', (
 
       expect((await senden(BEAUFTRAGEN, werte)).status).toBe(404);
       expect(await zeilen()).toEqual([]);
+    });
+  });
+
+  describe('Domains aus einer Einstellung ohne Wert (COPI-261)', () => {
+    const OHNE_DOMAINS = 'Nicht möglich, solange beim Modul unter „Einrichten“ keine erlaubten Domains eingetragen sind.';
+
+    async function eintragen(wert: string | null): Promise<void> {
+      await pool.query(`INSERT INTO cockpit.modul_einstellung (modul_kennung, einstellung, wert, gesetzt_von) VALUES ('wissen', 'ticketsystem', $1::jsonb, $2)`, [
+        wert === null ? null : JSON.stringify(wert),
+        BEA.id,
+      ]);
+    }
+
+    beforeEach(async () => {
+      const daten = { ...wissenManifest({ domains: undefined, domains_aus: 'ticketsystem' }), einstellungen: [{ kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text' }] };
+      await einspielen(pool, JSON.parse(JSON.stringify(daten)) as Record<string, unknown>);
+    });
+
+    afterEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul_einstellung');
+    });
+
+    it('zeigt die Karte ohne Knopf und sagt, warum', async () => {
+      const html = await seite();
+
+      expect(html).toContain('id="auftrag-ticket"');
+      expect(html).toContain(OHNE_DOMAINS);
+      expect(felder(html, BEAUFTRAGEN)).toBeUndefined();
+    });
+
+    it('zeigt ohne das Recht des Auftrags weder Karte noch Grund', async () => {
+      const daten = { ...wissenManifest({ domains: undefined, domains_aus: 'ticketsystem', recht: 'ideen_entscheiden' }), einstellungen: [{ kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text' }], rechte: [{ kennung: 'ideen_entscheiden', name: 'Ideen entscheiden', beschreibung: 'Darf über Ideen entscheiden' }] };
+      await einspielen(pool, JSON.parse(JSON.stringify(daten)) as Record<string, unknown>);
+
+      const html = await seite();
+
+      expect(html).not.toContain('id="auftrag-ticket"');
+      expect(html).not.toContain(OHNE_DOMAINS);
+    });
+
+    it('weist ein vorher geholtes Formular mit eigenem Hinweis ab und speichert nichts', async () => {
+      await eintragen('tickets.example.org');
+      const formular = await formularVon(BEAUFTRAGEN);
+      await eintragen(null);
+
+      const antwort = await senden(BEAUFTRAGEN, formular);
+
+      expect(antwort).toEqual({ status: 303, ort: `${DETAIL}?hinweis=auftrag-ohne-domains` });
+      expect(await seite(String(antwort.ort))).toContain(`<p>${OHNE_DOMAINS}`);
+      expect(await zeilen()).toEqual([]);
+    });
+
+    it.each([
+      ['die Zeile nicht zu wenn passt', '/module/wissen/idee-2'],
+      ['der Titel fehlt', '/module/wissen/idee-3'],
+    ])('zeigt keine Karte, wenn auch %s', async (_name, url) => {
+      expect(await seite(url)).not.toContain('id="auftrag-ticket"');
+    });
+
+    it('zeigt keine Karte, wenn auch das Zielmodul fehlt', async () => {
+      await deaktivieren(pool, 'tickets');
+
+      expect(await seite()).not.toContain('id="auftrag-ticket"');
     });
   });
 

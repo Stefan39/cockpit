@@ -7,7 +7,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
-import { modulBlockPruefen } from '../src/module/block.js';
+import { domainsEinsetzen, modulBlockPruefen } from '../src/module/block.js';
 import { filterWerteLesen } from '../src/module/liste-detail.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
@@ -354,7 +354,7 @@ describe.skipIf(!datenbankUrl)('Filter in Modullisten (echte Datenbank)', () => 
       throw new Error(geprueft.grund);
     }
 
-    const gelesen = await filterWerteLesen(viewZugangErstellen({ kern: pool }), { kennung: 'filter', block: geprueft.block, viewSchema: 'cockpit', installiert: false });
+    const gelesen = await filterWerteLesen(viewZugangErstellen({ kern: pool }), { kennung: 'filter', block: domainsEinsetzen(geprueft.block, []), viewSchema: 'cockpit', installiert: false });
 
     const werte = gelesen.ok ? gelesen.wert : {};
     expect(werte.kanal).toHaveLength(100);

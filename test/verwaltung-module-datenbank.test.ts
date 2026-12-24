@@ -238,7 +238,7 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
 
       const seite = (await get(pruefseite(id))).body;
 
-      for (const text of ['Lagerliste', '1.0.0', 'Beispiel GmbH', 'Apache-2.0', 'e'.repeat(40), QUELLE, 'fremde Quelle', 'Darf Bestände buchen.', `${SCHEMA}_agent`, 'Adresse des Lagers', 'Lagerhelfer', 'v_modul_lager', 'Migrationen im Paket', `sql/${SCHEMA}/0001_anfang.sql`, 'Sicherung']) {
+      for (const text of ['Lagerliste', '1.0.0', 'Beispiel GmbH', 'Apache-2.0', 'e'.repeat(40), QUELLE, 'fremde Quelle', 'Darf Bestände buchen.', `${SCHEMA}_agent`, 'Adresse des Lagers', 'Lagerhelfer', 'v_modul_lager', 'Die Werte tragen Sie nach der Installation unter „Einrichten“ ein.', 'Migrationen im Paket', `sql/${SCHEMA}/0001_anfang.sql`, 'Sicherung']) {
         expect(seite, text).toContain(text);
       }
       expect(seite).not.toContain('http-equiv="refresh"');
@@ -516,12 +516,12 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
         expect(seite).toContain('Direkt installieren');
         expect(seite).toContain('Verwaltung → Updates');
         // Der Betriebs-Admin darf den Modus nicht ändern: kein Link, sondern der Betreuer.
-        expect(seite).not.toContain('href="/verwaltung/system/updates"');
+        expect(seite).not.toContain('href="/verwaltung/system/updates/module"');
         expect(seite).toContain('Betreuer');
       }
       expect(nachher).toContain('ziehen Sie diesen Antrag zurück');
       rolle = 'betreuer';
-      expect((await get(pruefseite(id))).body).toContain('href="/verwaltung/system/updates"');
+      expect((await get(pruefseite(id))).body).toContain('href="/verwaltung/system/updates/module"');
     });
 
     it('verspricht nicht, dass Module voneinander nichts lesen, und warnt bei fremder Quelle davor', async () => {
@@ -627,6 +627,55 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     });
   });
 
+  describe('eine kaputte Modulzeile', () => {
+    const KAPUTT = 'kaputt';
+    const SATZ = 'Das Manifest dieses Moduls ist ungültig.';
+    const UNVERGLEICHBAR = 'lässt sich nicht mit diesem Paket vergleichen';
+    const block = { 'fremder-inhalt': 1 };
+
+    async function zeile(kennung: string): Promise<void> {
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit) VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', true, now())`,
+        [kennung, JSON.stringify(block), 'e'.repeat(64)],
+      );
+    }
+
+    afterEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [KAPUTT]);
+    });
+
+    it('lässt die Modulseite stehen, nennt das kaputte Modul einmal und die übrigen', async () => {
+      await modulInstalliert(pool, manifestBeispiel(), '0.9.0');
+      await zeile(KAPUTT);
+
+      const seite = await get(MODULE);
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).toContain('Lagerliste');
+      expect(seite.body.match(new RegExp(SATZ, 'g'))).toHaveLength(1);
+      expect(seite.body.match(new RegExp(`>${KAPUTT}<`, 'g'))).toHaveLength(1);
+      expect(seite.body).not.toContain('fremder-inhalt');
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['ein anderes Modul', () => zeile(KAPUTT)],
+      ['das geprüfte Modul selbst', () => modulInstalliert(pool, { ...manifestBeispiel(), ansicht: block } as never, '0.9.0')],
+    ])('lässt prüfen und installieren, wenn %s kaputt ist', async (fall, vorbereiten) => {
+      await vorbereiten();
+      const id = await pruefungGeprueft(pool, { versionVorher: fall === 'ein anderes Modul' ? null : '0.9.0' });
+
+      const seite = await get(pruefseite(id));
+      const antwort = await installieren(id);
+
+      expect(seite.statusCode).toBe(200);
+      expect(seite.body).not.toContain('fremder-inhalt');
+      expect(seite.body.includes(UNVERGLEICHBAR)).toBe(fall !== 'ein anderes Modul');
+      expect(seite.body.includes(SATZ)).toBe(fall !== 'ein anderes Modul');
+      expect(antwort.statusCode).toBe(303);
+      expect(await antraege()).toMatchObject([{ pruefung_id: id }]);
+    });
+  });
+
   describe('Zurückziehen und Updates-Seite', () => {
     async function beantragt(): Promise<{ pruefung: number; antrag: string }> {
       const pruefung = await pruefungGeprueft(pool);
@@ -663,11 +712,11 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       expect(await antraege()).toMatchObject([{ status: 'beantragt' }]);
     });
 
-    it.each<Rolle>(['betreuer', 'betriebs_admin'])('zeigt dem %s die offene Installation mit Name, Version und Quelle unter Updates', async (r) => {
+    it.each<Rolle>(['betreuer', 'betriebs_admin'])('zeigt dem %s die offene Installation mit Name, Version und Quelle unter Updates, Reiter Module', async (r) => {
       await beantragt();
       rolle = r;
 
-      const seite = (await get('/verwaltung/system/updates')).body;
+      const seite = (await get('/verwaltung/system/updates/module')).body;
 
       for (const text of ['Lagerliste', '1.0.0', QUELLE, 'wartet auf Freigabe', `href="${MODULE}"`]) {
         expect(seite, text).toContain(text);
@@ -675,11 +724,16 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     });
 
     it('bietet an der Karte eines Moduls kein Update an, solange seine Installation läuft', async () => {
-      await modulInstalliert(pool, manifestBeispiel());
+      // Ein von Hand eingespieltes Modul, das gerade als Paket übernommen wird: seine Karte bleibt die alte.
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft)
+         VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', true, now(), $4)`,
+        [KENNUNG, JSON.stringify(manifestBeispiel().ansicht), 'f'.repeat(64), `agent-blueprints@8d41e07:module/${KENNUNG}.cockpit.yaml`],
+      );
       await beantragt();
       rolle = 'betreuer';
 
-      const seite = (await get('/verwaltung/system/updates')).body;
+      const seite = (await get('/verwaltung/system/updates/module')).body;
 
       expect(seite).toContain('Für dieses Modul ist eine Installation offen');
       expect(seite).not.toContain('action="/einstellungen/modul-update"');

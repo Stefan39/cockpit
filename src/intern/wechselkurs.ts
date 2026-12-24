@@ -43,6 +43,7 @@ export function registriereWechselkursRoute(router: InternerRouter, abhaengigkei
     methode: 'POST',
     url: '/wechselkurs',
     scope: 'verbrauch_schreiben',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const zugang = request.internerZugang;
       if (zugang === null) {

@@ -25,6 +25,9 @@
       <% if (b.fenster) { %>
       <p class="hilfe">Wartungsfenster: <%= b.fenster %></p>
       <% } %>
+      <% if (b.pakete) { %>
+      <p class="hilfe"><%= b.pakete %></p>
+      <% } %>
       <% if (b.herkunft) { %>
       <p class="hilfe" id="freigabe-<%= b.bereich %>-hilfe">Zuletzt geändert <%= b.herkunft %>.</p>
       <% } %>

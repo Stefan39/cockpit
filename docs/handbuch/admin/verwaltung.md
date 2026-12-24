@@ -17,7 +17,7 @@ Die Seite **Verwaltung** (`/verwaltung`) bündelt, was Sie an der Instanz einste
 | Dashboards | `/verwaltung/system/dashboards` | Betreuer, Betriebs-Admin ([Dashboards der Rollen](dashboards.md)) |
 | Rollen | `/verwaltung/system/rollen` | Betreuer, Betriebs-Admin ([Eigene Rollen](rollen.md#eigene-rollen)) |
 | Module | `/verwaltung/system/module` | Betreuer, Betriebs-Admin ([Module hinzufügen](module.md#module-hinzufügen-copi-261)); wer System sieht, ohne installieren zu dürfen, kommt von hier auf `/module` ([Module](module.md)) |
-| Updates | `/verwaltung/system/updates` | wer System sieht; beantragen darf nur der Betreuer ([Updates](updates.md)) |
+| Updates | `/verwaltung/system/updates` | wer System sieht oder Module installieren darf; je Reiter eigene Rechte ([Updates](updates.md)) |
 
 **Betrieb und Daten** erscheint, wenn Sie „Benutzer sehen“ oder „Betreuer-Zugriff freigeben“ haben:
 

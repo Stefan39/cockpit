@@ -74,6 +74,8 @@ import { commitPasst, herkunftCommit, herkunftUnterModule, modulVersionsWache, V
 import { navigationFuerZugang } from '../navigation.js';
 import type { Wartungsfenster } from '../../status/wartungsfenster.js';
 import { EINSTELLUNGEN_PFAD, UPDATES_PFAD, updatesSenden, type AntragsRueckmeldung } from './einstellungen.js';
+import { UPDATES_MODULE_PFAD } from './updates-leiste.js';
+import { moduleReiterSenden } from './updates-reiter.js';
 import { MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
 
 export const UPDATE_PFAD = `${EINSTELLUNGEN_PFAD}/update`;
@@ -98,6 +100,7 @@ const FEHLER = {
   nummer: 'Unbekannte Antragsnummer.',
   keinRecht: 'Diese Aktion ist für dieses Konto nicht erlaubt.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag unter Verwaltung → Updates neu stellen.',
+  modulBestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte den Antrag unter Verwaltung → Updates, Reiter „Module“, neu stellen.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte später noch einmal versuchen.',
   // COPI-115: mit Beispiel und dem häufigsten Fehler (die ganze Herkunftszeile eingefügt).
   commitForm: 'Bitte nur den Commit angeben, z. B. 8d41e07 (7–40 Zeichen 0–9, a–f) – nicht die ganze Herkunft.',
@@ -121,7 +124,8 @@ function erwarteterModus(formular: { readonly modus?: unknown }): AntragModus {
 
 /** Wohin es nach einem gestellten Antrag geht: der Hinweis sagt, ob er schon freigegeben ist. */
 function nachDemAntrag(modus: AntragModus, modul?: string): string {
-  return `${UPDATES_PFAD}?antrag=${modus === 'direkt' ? 'freigegeben' : 'gestellt'}${modul === undefined ? '' : `&modul=${modul}`}`;
+  const stand = modus === 'direkt' ? 'freigegeben' : 'gestellt';
+  return modul === undefined ? `${UPDATES_PFAD}?antrag=${stand}` : `${UPDATES_MODULE_PFAD}?antrag=${stand}&modul=${modul}`;
 }
 
 /** Ob das Formular vom Knopf „Update installieren" kommt: dann gilt das Ziel der Wache, nicht ein getipptes. */
@@ -191,7 +195,9 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
   }
 
   function updatesAnzeigen(reply: FastifyReply, zugang: Zugang, rueckmeldung: AntragsRueckmeldung, status: number): Promise<void> {
-    return updatesSenden(app, reply, zugang, { pool, jetzt, ...(wartungsfenster ? { wartungsfenster } : {}) }, rueckmeldung, status);
+    // Eine Meldung zu einem Modul gehört in den Reiter „Module" (COPI-261).
+    const senden = rueckmeldung.modul !== undefined || rueckmeldung.bereich === 'module' ? moduleReiterSenden : updatesSenden;
+    return senden(app, reply, zugang, { pool, jetzt, ...(wartungsfenster ? { wartungsfenster } : {}) }, rueckmeldung, status);
   }
 
   /** Die Bestätigungsseite des Cockpit-Antrags; mit `gemeldet` kommt sie vom Knopf und trägt die Quelle weiter. */
@@ -270,9 +276,12 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
 
   /** Beim Zurückziehen zählt die Art des Antrags: eine Modul-Installation (COPI-261) hat ihr eigenes Recht. */
   async function rechtZumZurueckziehen(body: unknown): Promise<Recht> {
+    return (await antragZum(body))?.art === INSTALLATION_ART ? 'module_installieren' : 'update_beantragen';
+  }
+
+  async function antragZum(body: unknown) {
     const nummer = (body as ZurueckziehenFormular | undefined)?.id;
-    const antrag = typeof nummer === 'string' && NUMMER.test(nummer) ? await eingriffLesen(pool, Number(nummer), jetzt()) : undefined;
-    return antrag?.art === INSTALLATION_ART ? 'module_installieren' : 'update_beantragen';
+    return typeof nummer === 'string' && NUMMER.test(nummer) ? eingriffLesen(pool, Number(nummer), jetzt()) : undefined;
   }
 
   const zumZurueckziehen = async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> =>
@@ -305,7 +314,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const wert = request.body?.modul;
     const stand = typeof wert === 'string' && istModulKennung(wert) ? await modulStandLesen(pool, wert) : undefined;
     if (stand === undefined) {
-      await updatesAnzeigen(reply, zugang, { fehler: FEHLER.modulUnbekannt }, 400);
+      await updatesAnzeigen(reply, zugang, { fehler: FEHLER.modulUnbekannt, bereich: 'module' }, 400);
       return undefined;
     }
     const commit = herkunftCommit(stand.herkunft);
@@ -330,7 +339,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const daten = { kontoId: konto, modul: stand.kennung, ziel: antrag.ziel, herkunftVorher: herkunft };
     const html = await app.render('modul-update-bestaetigen.eta', {
       titel: 'Modul-Update beantragen',
-      nav: navigationFuerZugang('verwaltung', zugang, UPDATES_PFAD),
+      nav: navigationFuerZugang('verwaltung', zugang, UPDATES_MODULE_PFAD),
       modul: { kennung: stand.kennung, name: stand.menuename, version: stand.version },
       vorher: herkunft,
       ziel: antrag.ziel,
@@ -437,14 +446,15 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
       if (recht === 'module_installieren') {
         return reply.redirect(`${MODULE_VERWALTUNG_PFAD}?antrag=nicht-zurueckgezogen`, 303);
       }
-      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck }, 409);
+      const bereich = (await antragZum(request.body))?.art === 'modul' ? { bereich: 'module' as const } : {};
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck, ...bereich }, 409);
     }
     request.log.info({ eingriff: id }, 'Update-Antrag zurückgezogen');
     if (recht === 'module_installieren') {
       return reply.redirect(`${MODULE_VERWALTUNG_PFAD}?antrag=zurueckgezogen`, 303);
     }
-    const modul = zurueckgezogen.modul === undefined ? '' : `&modul=${zurueckgezogen.modul}`;
-    return reply.redirect(`${UPDATES_PFAD}?antrag=zurueckgezogen${modul}`, 303);
+    const { modul } = zurueckgezogen;
+    return reply.redirect(modul === undefined ? `${UPDATES_PFAD}?antrag=zurueckgezogen` : `${UPDATES_MODULE_PFAD}?antrag=zurueckgezogen&modul=${modul}`, 303);
   });
 
   app.post<{ Body: ModulFormular | undefined }>(MODUL_UPDATE_PFAD, { preHandler: nurMitUpdateRecht }, async (request, reply) => {
@@ -490,7 +500,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     const daten = { kontoId: konto, modul: kennung, ziel, herkunftVorher: modul.herkunft };
     if (!modulBestaetigungPruefen(schluessel, formular, daten, jetzt())) {
       request.log.warn('Modul-Update-Antrag: Bestätigung ungültig oder abgelaufen');
-      return verweigern(reply, zugang, FEHLER.bestaetigung);
+      return updatesAnzeigen(reply, zugang, { fehler: FEHLER.modulBestaetigung, modul: kennung }, 403);
     }
     const gemeldet = ausWache(formular) ? await gemeldetesZielLesen(pool, modulVersionsWache(kennung), 'modul') : undefined;
     if (ausWache(formular)) {

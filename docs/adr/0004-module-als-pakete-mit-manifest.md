@@ -90,3 +90,12 @@ oder Passkey Pflicht.
 - **Ein Installer zur Zeit:** Die Sperre ist `LOCK TABLE cockpit.installer_sperre`, keine Advisory-Sperre, denn die kann
   jede Datenbankrolle belegen.
 
+## Nachtrag 24.12.2026 (COPI-261, Etappe 4b: Update-Prüfung und gebundene Token)
+
+- **Die Update-Prüfung macht der Installer.** Er fragt alle 6 Stunden (nach einem Fehlschlag nach einer Stunde, auf
+  „Jetzt prüfen“ sofort) die Tags der Quelle auf GitHub ab, ohne Token und ohne Angaben zur Instanz, und schreibt den Stand
+  nach `cockpit.modul_quelle_stand`. Das Cockpit holt nichts aus dem Netz.
+- **Installiert wird nie von selbst.** „Update prüfen“ legt eine gewöhnliche Prüfung an; Quelle und Version kommen aus dem
+  Stand der Suche, nicht aus dem Formular.
+- **Gebundene Token:** Ein Agent eines Moduls bekommt einen Zugang, der an Modul und Agent gebunden ist; die letzte Nutzung
+  zeigt, ob er verbunden ist.

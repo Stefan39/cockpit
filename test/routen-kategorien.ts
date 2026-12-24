@@ -175,11 +175,21 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/module/pruefung/:id': 'geschuetzt',
   'POST /verwaltung/system/module/pruefung/:id/installieren': 'geschuetzt',
   'POST /verwaltung/system/module/pruefung/:id/zurueckziehen': 'geschuetzt',
+  'GET /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
+  'POST /verwaltung/system/module/:kennung/einrichten': 'geschuetzt',
+  'GET /verwaltung/system/module/:kennung/vorlage/:nummer': 'geschuetzt',
+  'POST /verwaltung/system/module/:kennung/agent/:agent/token': 'geschuetzt',
+  'POST /verwaltung/system/module/:kennung/agent/:agent/token/:id/widerrufen': 'geschuetzt',
   // Verwaltung (COPI-259): die Rechte je Seite prüft der Handler (neutrale 404).
   'GET /verwaltung': 'geschuetzt',
   'GET /verwaltung/system/erscheinungsbild': 'geschuetzt',
   'POST /verwaltung/system/erscheinungsbild/darstellung': 'geschuetzt',
   'GET /verwaltung/system/updates': 'geschuetzt',
+  'GET /verwaltung/system/updates/module': 'geschuetzt',
+  'GET /verwaltung/system/updates/agenten': 'geschuetzt',
+  // Updates, Reiter Module (COPI-261): Recht und Herkunft prüft der Handler.
+  'POST /verwaltung/system/updates/module/suchen': 'geschuetzt',
+  'POST /verwaltung/system/updates/module/:kennung/pruefen': 'geschuetzt',
   'GET /verwaltung/betrieb/betreuung': 'geschuetzt',
   'GET /verwaltung/system/betreuung': 'geschuetzt',
   'POST /verwaltung/system/betreuung/einladen': 'geschuetzt',
@@ -306,6 +316,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'POST /intern/agenten/ereignis': 'maschinell',
   'GET /intern/zustand': 'maschinell',
   'GET /intern/chat/verbrauch': 'maschinell',
+  'GET /intern/modul/einstellungen': 'maschinell',
   'GET /intern/vorgaenge/sperre': 'maschinell',
   'GET /intern/vorgaenge/freigabe': 'maschinell',
   'GET /intern/vorgaenge/entscheidungen': 'maschinell',
@@ -379,6 +390,11 @@ export const UNBEKANNTE_PFADE: readonly { readonly pfad: string; readonly katego
   { pfad: '/pipeline/unbekannt', kategorie: 'signiert' },
 ];
 
+/** Das Muster ohne Bedingung an einem Platzhalter (`:id(^\\d+$)` → `:id`): so steht eine Route in der Tabelle und im Handbuch. */
+export function ohneBedingung(muster: string): string {
+  return muster.replace(/(:\w+)\(\^[^)]*\$\)/g, '$1');
+}
+
 /** Aus einem Fastify-Muster einen Pfad machen, den man anfragen kann. */
 export function beispielPfad(muster: string): string {
   return muster
@@ -389,7 +405,11 @@ export function beispielPfad(muster: string): string {
     .replace(':kennung', 'beispiel-kennung')
     .replace(':schluessel', 'kern.meldungen-letzte')
     .replace(':wid', 'beispiel-wid')
+    // Die Prüfungen der Module: nur Nummern (sonst gäbe es die Route nicht).
+    .replace('/module/pruefung/:id', '/module/pruefung/7')
     .replace(':id', 'beispiel-id')
+    .replace(':nummer', '1')
+    .replace(':agent', 'beispiel-agent')
     .replace('*', 'beispiel');
 }
 

@@ -58,6 +58,8 @@ describe('PROTOKOLL_ARTEN', () => {
         'auftrag_erledigt',
         'modul_pruefung_angefragt',
         'modul_installation_beantragt',
+        'modul_einstellung_geaendert',
+        'modul_pruefung_angefordert',
         'modul_installiert',
         'modul_installation_fehlgeschlagen',
         'zweiter_faktor_hinzugefuegt',

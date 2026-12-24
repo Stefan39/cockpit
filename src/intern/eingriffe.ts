@@ -171,6 +171,7 @@ export function registriereEingriffRouten(router: InternerRouter, abhaengigkeite
     methode: 'GET',
     url: '/eingriffe',
     scope: 'eingriff_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const filter = FILTER_SCHEMA.safeParse(request.query);
       if (!filter.success) {
@@ -185,6 +186,7 @@ export function registriereEingriffRouten(router: InternerRouter, abhaengigkeite
     methode: 'GET',
     url: '/eingriffe/:id',
     scope: 'eingriff_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const nummer = NUMMER_SCHEMA.safeParse(request.params);
       if (!nummer.success) {
@@ -199,6 +201,7 @@ export function registriereEingriffRouten(router: InternerRouter, abhaengigkeite
     methode: 'POST',
     url: '/eingriffe/:id/status',
     scope: 'eingriff_verwalten',
+    modulBezug: 'keiner',
     bodyLimit: UEBERGANG_RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const zugang = request.internerZugang;

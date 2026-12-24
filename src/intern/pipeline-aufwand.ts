@@ -59,6 +59,7 @@ export function registrierePipelineAufwandRouten(router: InternerRouter, abhaeng
     methode: 'POST',
     url: '/pipeline/aufwand',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const mehrere = typeof request.body === 'object' && request.body !== null && 'eintraege' in request.body;
       // Ein Schema je Form (nicht `z.union`): so nennt der Fehler das Feld im Eintrag, nicht den Rumpf.
@@ -89,6 +90,7 @@ export function registrierePipelineAufwandRouten(router: InternerRouter, abhaeng
     methode: 'POST',
     url: '/pipeline/merkmal',
     scope: 'pipeline_verwalten',
+    modulBezug: 'keiner',
     handler: async (request, reply) => {
       const eingabe = abfrageLesen(MERKMAL, request.body, reply);
       if (eingabe === undefined) {

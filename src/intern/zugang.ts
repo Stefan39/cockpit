@@ -9,7 +9,13 @@
  *     auch ein Pfad, den es nicht gibt (eigener „nicht gefunden"-Handler): ohne Token 401, egal ob es
  *     die Route gibt. Sonst ließe sich an 401 gegen 404 ablesen, welche Routen es gibt.
  *   * Routen entstehen nur über `InternerRouter.route` und **müssen** ein Recht nennen (`scope`, oder
- *     `null` für „jedes gültige Token"). Eine Route ohne Angabe gibt es nicht.
+ *     `null` für „jedes gültige Token") und ihren Modulbezug (`modulBezug`). Eine Route ohne Angabe gibt es nicht.
+ *
+ * **Gebundene Token** (COPI-261, `modul-bindung.ts`) gelten nur für ein Modul: nennt die Anfrage ein anderes oder kennt die Route
+ * keines, ist die Antwort `403 falsches_modul`, bevor der Handler läuft. Geprüft wird nach dem Rumpf, denn dort steht das Modul bei
+ * `POST /intern/ereignis`.
+ *
+ * **Letzte Nutzung:** nach bestandener Prüfung, höchstens einmal je Minute und Zugang. Scheitert das Schreiben, läuft die Anfrage weiter.
  *
  * **Antworten** sind knapp und verraten nichts: fehlendes, kaputtes, unbekanntes und widerrufenes Token
  * bekommen dieselbe 401, Byte für Byte. Das Token wird nur aus der `Authorization`-Kopfzeile gelesen
@@ -20,7 +26,7 @@
  * (wer die Prüfung besteht, bekommt seine Reservierung zurück), je Zugang höchstens 300 Anfragen in der
  * Minute. Beides im Arbeitsspeicher; die Begründung steht dort.
  *
- * **Protokoll:** ein widerrufener Zugang und ein fehlendes Recht sind ein Zeichen für ein
+ * **Protokoll:** ein widerrufener Zugang, ein fehlendes Recht und ein falsches Modul sind ein Zeichen für ein
  * durchgesickertes Token oder einen Fehler im Agenten und kommen ins Protokoll — je Zugang und Grund
  * höchstens einmal je Stunde. Ein fehlendes oder unbekanntes Token nicht: das Protokoll lässt sich nicht
  * bereinigen (COPI-23), und dieser Endpunkt ist offen erreichbar.
@@ -44,18 +50,20 @@ import type { ChatEreignisse } from '../chat/ereignisse.js';
 import { registriereAuftragRouten } from './auftraege.js';
 import { registriereChatAntwortRoute } from './chat.js';
 import { registriereEingriffRouten } from './eingriffe.js';
+import { registriereEinstellungenRoute } from './einstellungen.js';
 import { registriereEreignisRoute } from './ereignis.js';
 import { registriereKiVerbrauchRoute } from './ki-verbrauch.js';
 import { registrierePipelineRouten } from './pipeline.js';
 import { registrierePipelineAufwandRouten } from './pipeline-aufwand.js';
 import { registrierePipelineVerbrauchRouten } from './pipeline-verbrauch.js';
+import { bindungErlaubt, type ModulBezug, type TokenBindung } from './modul-bindung.js';
 import { registriereVerbrauchRoute } from './verbrauch.js';
 import { registriereVorgangRoute } from './vorgaenge.js';
 import { registriereWechselkursRoute } from './wechselkurs.js';
 import { registriereZustandRoute } from './zustand.js';
 import type { ViewZugang } from '../module/view-zugang.js';
 import { FensterZaehler } from './ratenbegrenzung.js';
-import { apiTokenSuchen, zugangKennung, type ApiTokenZeile } from './token-speicher.js';
+import { apiTokenSuchen, nutzungVermerken, zugangKennung, type ApiTokenZeile } from './token-speicher.js';
 import { tokenAusKopf, type ApiScope } from './token.js';
 
 /** Gescheiterte Versuche je Client-IP im Fenster, bevor die Adresse gebremst wird. */
@@ -72,6 +80,9 @@ export interface InternerZugang {
   readonly id: number;
   readonly name: string;
   readonly scopes: readonly ApiScope[];
+  /** Gesetzt, wenn das Token nur für ein Modul gilt. */
+  readonly bindung?: TokenBindung;
+  readonly zuletztBenutztAm: Date | undefined;
 }
 
 declare module 'fastify' {
@@ -90,6 +101,11 @@ export interface InterneRoute {
    * damit sich eine Route nicht aus Versehen ohne Rechteprüfung einschleicht.
    */
   readonly scope: ApiScope | null;
+  /**
+   * Welches Modul eine Anfrage meint. Pflicht, damit sich die Bindung eines Tokens an einer neuen Route nicht vergessen lässt; fehlt die
+   * Angabe trotzdem, lehnt der Router gebundene Token ab.
+   */
+  readonly modulBezug: ModulBezug;
   /** Größter erlaubter Rumpf in Byte; ohne Angabe gilt die Grenze der Anwendung. */
   readonly bodyLimit?: number;
   readonly handler: RouteHandlerMethod;
@@ -196,7 +212,7 @@ export function registriereInternApi(
   async function ablehnungNotieren(
     request: FastifyRequest,
     zugang: Pick<ApiTokenZeile, 'id'>,
-    grund: 'widerrufen' | 'scope',
+    grund: 'widerrufen' | 'scope' | 'falsches_modul',
     scope?: ApiScope,
   ): Promise<void> {
     const schluessel = `${String(zugang.id)}:${grund}:${scope ?? ''}`;
@@ -255,7 +271,8 @@ export function registriereInternApi(
 
     // Jede Antwort der Agenten-API ist `no-store` — auch die künftiger Routen, ohne dass sie daran denken müssen.
     void reply.header('cache-control', 'no-store');
-    request.internerZugang = { id: zugang.id, name: zugang.name, scopes: zugang.scopes };
+    const { id, name, scopes, bindung, zuletztBenutztAm } = zugang;
+    request.internerZugang = { id, name, scopes, zuletztBenutztAm, ...(bindung === undefined ? {} : { bindung }) };
     return undefined;
   }
 
@@ -272,6 +289,24 @@ export function registriereInternApi(
       }
       await ablehnungNotieren(request, zugang, 'scope', erforderlich);
       return antworten(reply, 403, 'nicht_erlaubt');
+    };
+  }
+
+  /** Der letzte Haken vor dem Handler: das Modul muss passen, dann gilt das Token als benutzt. */
+  function bindungPruefen(bezug: ModulBezug) {
+    return async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> => {
+      const zugang = request.internerZugang;
+      if (zugang === null) {
+        return nichtAngemeldet(reply);
+      }
+      if (zugang.bindung !== undefined && !bindungErlaubt(zugang.bindung, bezug, request)) {
+        await ablehnungNotieren(request, zugang, 'falsches_modul');
+        return antworten(reply, 403, 'falsches_modul');
+      }
+      await nutzungVermerken(pool, zugang, jetzt()).catch((fehler: unknown) => {
+        request.log.warn({ code: fehlerCode(fehler) }, 'Agenten-API: letzte Nutzung nicht geschrieben');
+      });
+      return undefined;
     };
   }
 
@@ -297,6 +332,7 @@ export function registriereInternApi(
             method: route.methode,
             url: route.url,
             ...(route.scope === null ? {} : { onRequest: [rechtPruefen(route.scope)] }),
+            preHandler: [bindungPruefen(route.modulBezug)],
             ...(route.bodyLimit === undefined ? {} : { bodyLimit: route.bodyLimit }),
             handler: route.handler,
           });
@@ -309,6 +345,7 @@ export function registriereInternApi(
         methode: 'GET',
         url: '/ping',
         scope: null,
+        modulBezug: 'egal',
         handler: (request) => {
           const zugang = request.internerZugang;
           return { status: 'ok', name: zugang?.name, scopes: zugang?.scopes };
@@ -324,6 +361,7 @@ export function registriereInternApi(
       registriereVorgangRoute(router, abhaengigkeiten);
       registriereAuftragRouten(router, abhaengigkeiten);
       registriereEreignisRoute(router, abhaengigkeiten);
+      registriereEinstellungenRoute(router, abhaengigkeiten);
       registriereKiVerbrauchRoute(router, abhaengigkeiten);
       registriereWechselkursRoute(router, abhaengigkeiten);
       registrierePipelineRouten(router, abhaengigkeiten);

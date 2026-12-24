@@ -1,7 +1,8 @@
 <%/*
   Betreuer-Zugriff (COPI-134, Betriebs-Admin ändert, Betreuer sieht nur), Abschnitt von Verwaltung → Betrieb und Daten →
   Betreuung: `betreuerZugriff` mit `aendern`, `hinweis`, `stufen` und `module` (je Fachmodul `kennung`, `name`, `stufe`, `text`,
-  `herkunft`). Technische Module fehlen hier.
+  `herkunft`, `agentenZugaenge` (gültige Token seiner Agenten), `einrichten` (Pfad der Seite, wenn der Zugang sie öffnen darf)).
+  Technische Module fehlen hier.
 */%>
 <% if (it.betreuerZugriff) { %>
 <% const bz = it.betreuerZugriff %>
@@ -26,6 +27,12 @@
     </div>
     <% if (modul.herkunft) { %>
     <p class="bereich-satz">Zuletzt geändert <%= modul.herkunft %>.</p>
+    <% } %>
+    <% if (modul.agentenZugaenge > 0) { %>
+    <p class="bereich-satz"><%= modul.agentenZugaenge === 1
+      ? 'Für dieses Modul gilt ein Zugang eines Agenten. Eine niedrigere Freigabe sperrt ihn nicht; widerrufen Sie ihn bei Bedarf unter'
+      : `Für dieses Modul gelten ${modul.agentenZugaenge} Zugänge von Agenten. Eine niedrigere Freigabe sperrt sie nicht; widerrufen Sie sie bei Bedarf unter` %>
+      <% if (modul.einrichten) { %><a href="<%= modul.einrichten %>">„Einrichten“</a><% } else { %>„Einrichten“<% } %>.</p>
     <% } %>
     <% if (bz.aendern) { %>
     <form method="post" action="/einstellungen/betreuer-zugriff" class="formular">

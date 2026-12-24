@@ -38,6 +38,7 @@ import { FORMULAR_KOPF, kontenLoeschen, kontoEinrichten } from './hilfen.js';
 import {
   AUTH_PFADE,
   beispielPfad,
+  ohneBedingung,
   KATEGORIEN,
   ROUTEN,
   UNBEKANNTE_PFADE,
@@ -82,7 +83,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
   /** Der Haken, der jede Route beobachtet und ihren Handler durch eine Marke ersetzt. */
   function routenSammler(route: RouteOptions): void {
     for (const methode of [route.method].flat()) {
-      gesammelt.push({ methode, muster: route.url });
+      gesammelt.push({ methode, muster: ohneBedingung(route.url) });
     }
     // Vorn, vor allen Haken der Route selbst: wer hier ankommt, hat das Tor passiert.
     route.preHandler = [
@@ -221,6 +222,15 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
       expect(veraltet, 'Diese Einträge in ROUTEN gibt es nicht mehr').toEqual([]);
     });
 
+    it('registriert jede Methode mit Muster genau so oft, wie die Tabelle sie nennt: zwei Routen, die sich nur in der Bedingung unterscheiden, fallen auf', () => {
+      const doppelt = gesammelt
+        .filter((route) => route.methode !== 'HEAD')
+        .map((route) => `${route.methode} ${route.muster}`)
+        .filter((schluessel, stelle, alle) => alle.indexOf(schluessel) !== stelle);
+
+      expect(doppelt).toEqual([]);
+    });
+
     it('registriert HEAD nur als Ergänzung eines GET: keine Route, die nur HEAD kennt', () => {
       const heads = gesammelt.filter((route) => route.methode === 'HEAD').map((route) => route.muster);
       const gets = new Set(gesammelt.filter((route) => route.methode === 'GET').map((route) => route.muster));
@@ -254,6 +264,7 @@ describe.skipIf(!datenbankUrl)('Routen und Tor (echte Datenbank)', () => {
         'GET /intern/chat/verbrauch',
         'GET /intern/eingriffe',
         'GET /intern/eingriffe/:id',
+        'GET /intern/modul/einstellungen',
         'GET /intern/ping',
         'GET /intern/pipeline/freigaben',
         'GET /intern/pipeline/jobs',

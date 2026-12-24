@@ -64,6 +64,7 @@ export function registriereChatAntwortRoute(
     methode: 'POST',
     url: '/chat/antwort',
     scope: 'chat_antworten',
+    modulBezug: 'keiner',
     bodyLimit: ANTWORT_RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const geprueft = ANTWORT_SCHEMA.safeParse(request.body);
@@ -91,6 +92,7 @@ export function registriereChatAntwortRoute(
     methode: 'POST',
     url: '/chat/agenten',
     scope: 'chat_antworten',
+    modulBezug: 'keiner',
     bodyLimit: ANTWORT_RUMPF_HOECHSTENS,
     handler: async (request, reply) => {
       const geprueft = AGENTEN_SCHEMA.safeParse(request.body);

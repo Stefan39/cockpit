@@ -22,7 +22,7 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `migrieren [--status \| --zurueck --bestaetigt]` | Schema anlegen und nachziehen (siehe „Schema und Migrationen"); **mit `docker compose run --rm`**, nicht `exec`, weil das Cockpit ohne Schema nicht startet |
 | `entsperren --konto <adresse>` | Zugang bei **verlorenem zweitem Faktor** wiederherstellen (siehe „Zweiter Faktor verloren"); der Link kommt auf stdout |
 | `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe „Agenten-API"); das Token kommt einmalig auf stdout |
-| `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand — nie ein Token |
+| `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand, bei einem [gebundenen Token](sicherheit.md#agenten-token-aus-der-verwaltung-copi-261) auch sein Modul — nie ein Token |
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |

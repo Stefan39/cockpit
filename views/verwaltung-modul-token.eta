@@ -1,0 +1,18 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Ein neues Agenten-Token (COPI-261), genau einmal: die Seite ist `no-store`, in der Datenbank steht nur der Hash.
+  Angaben: `token`, `name` (Modul), `kennung` (Modul), `agent` (Name des Agenten), `zurueck`. Namen sind Fremdtext.
+*/%>
+<div class="seite-schmal umbrechen">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, unterzeile: it.name, zurueck: { href: it.zurueck, ziel: 'Modul einrichten' } }) %>
+<section class="bereich" aria-labelledby="token-titel">
+  <h2 id="token-titel" class="bereich-name">Token für <%= it.agent %></h2>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Das Token wird nur jetzt angezeigt. Tragen Sie es gleich beim Agenten ein oder legen Sie es in Ihren Passwort-Tresor.' }) %>
+  <p><code id="agent-token"><%= it.token %></code></p>
+  <p class="bereich-satz">Der Agent schickt es in der Kopfzeile <code>Authorization: Bearer …</code> und nennt das Modul <code><%= it.kennung %></code>. Für andere Module gilt es nicht.</p>
+  <div class="knopf-reihe">
+    <button type="button" class="knopf knopf-sekundaer knopf-mit-symbol" data-kopieren="agent-token" hidden><%~ include('partials/symbol', { name: 'kopieren' }) %><span data-kopieren-text>Token kopieren</span></button>
+    <a href="<%= it.zurueck %>" class="knopf knopf-primaer">Notiert – zurück</a>
+  </div>
+</section>
+</div>

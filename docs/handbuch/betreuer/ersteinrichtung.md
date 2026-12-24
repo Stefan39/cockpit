@@ -187,7 +187,41 @@ Eine Installation wartet bei „Rückfrage“, bis ein Agent sie freigibt, der `
 
 Läuft schon ein zweiter Installer auf derselben Datenbank, wartet dieser still und meldet sich nicht; es arbeitet immer nur einer. Ist GitHub nicht erreichbar, endet eine Prüfung als abgelehnt mit „später erneut versuchen“; eine schon bestätigte Installation versucht er bis zu 30 Minuten lang weiter und gibt sie dann als „abgebrochen, bitte neu beantragen“ zurück.
 
+### 6. Agenten der Module einrichten
+
+Nach der Installation eines Moduls zeigt **Verwaltung → Module → Einrichten** je Agent Vorlagen, Token und Stand
+([Agenten einrichten](../admin/module.md#agenten-einrichten-copi-261)). Auf dem Server ist nur noch etwas zu tun, wenn der Agent in die
+Datenbank schreibt: Das Passwort seiner Rolle setzt `agent-zugang <kennung>` im Container des Installers
+([Befehle](befehle.md)). Bei einem Fachmodul brauchen Sie für das Token die Freigabe „Lesen und entscheiden“ des Betriebs-Admins.
+
+### 7. Neue Versionen der Module
+
+Der Installer fragt je Modul, das als Paket installiert und eingeschaltet ist, alle 6 Stunden bei GitHub nach den Tags des Repos, aus
+dem es kam: eine Anfrage an `api.github.com`, ohne Token und ohne Angaben zur Instanz. Module aus Agent-Blueprints und von Hand
+eingespielte Module fragt er nie ab. Scheitert die Anfrage, bleiben die zuletzt gefundene Version und der Zeitpunkt der letzten
+gelungenen Prüfung stehen, und er versucht es nach einer Stunde wieder. Ein offener Antrag und eine offene Prüfung gehen immer vor.
+
+Eine neue Version meldet das Cockpit innerhalb einer Minute als „Modul-Update verfügbar“, je Modul und Version einmal, an Konten mit
+dem Recht, Module zu installieren. Installiert wird sie nicht von selbst.
+
+Den Stand und den Grund eines Fehlers zeigt `SELECT * FROM cockpit.modul_quelle_stand;`:
+
+| `fehler` | Bedeutung |
+| --- | --- |
+| `GitHub ist nicht erreichbar …` | Netz oder GitHub gestört; der nächste Versuch folgt |
+| `GitHub begrenzt gerade die Zahl der Anfragen. …` | ohne Anmeldung sind 60 Anfragen je Stunde und Adresse erlaubt |
+| `Das Repo … wurde nicht gefunden oder nicht öffentlich.` | das Repo wurde gelöscht oder auf privat gestellt |
+| `Die Antwort von GitHub ist zu groß.` | mehr als 1 MB, das Repo hat zu viele Tags mit `v` |
+
 ### Update und Rückweg
+
+**Vor einem Rückweg auf eine Version vor 2.10** widerrufen Sie die Token, die `api-token-auflisten` mit „nur Modul …“ zeigt: Das ältere
+Image kennt die Bindung nicht, und sie gälten dort für alle Module.
+
+**Module mit `domains_aus`** machen den Rückweg auf 2.9.0 zu: Ist eines aktiv, antwortet das ältere Image auf den meisten
+Modulseiten mit einem Fehler, sein Installer ruht, und 2.10 installiert keine ältere Paketversion. Zurück geht es nur mit der
+Datenbanksicherung von vor dem Modul-Update, sonst nach vorn mit einer Korrektur. Legen Sie unmittelbar vor dem ersten
+solchen Modul-Update eine [Sicherung](sicherung.md) an ([Rückweg](../../installation.md#9-rückweg)).
 
 Der Installer läuft immer mit demselben Image wie das Cockpit: bei jedem Update und jedem Rückweg beide auf denselben Digest, und der Installer wird vorher angehalten (`docker compose stop cockpit-installer`, in Coolify `docker stop <installer-container>`), weil ein laufender Schritt nicht unterbrochen wird ([Update](../../installation.md#8-update-solange-es-cockpit-update-noch-nicht-gibt)). Er prüft das selbst: Ist die Datenbank neuer als sein Image oder meldet das Cockpit eine andere Version, nimmt er keine Arbeit an, meldet sich nicht mehr und schreibt `"msg":"Installer angehalten: …"` mit dem Grund ins Log. Sobald beide wieder passen, arbeitet er weiter.
 

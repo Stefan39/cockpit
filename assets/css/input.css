@@ -1925,15 +1925,18 @@
     @apply text-xs text-ink-3;
   }
 
-  .agent-reiter {
+  .agent-reiter,
+  .seiten-reiter {
     @apply -mx-5 flex gap-0.5 overflow-x-auto border-b border-line px-5 [scrollbar-width:none] lg:mx-0 lg:px-0;
   }
 
-  .agent-reiter a {
+  .agent-reiter a,
+  .seiten-reiter a {
     @apply inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink lg:px-3.5 lg:py-[11px];
   }
 
-  .agent-reiter a[aria-current='page'] {
+  .agent-reiter a[aria-current='page'],
+  .seiten-reiter a[aria-current='page'] {
     @apply border-accent text-accent;
   }
 

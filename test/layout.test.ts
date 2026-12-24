@@ -458,9 +458,14 @@ const ZEITPLAN_OHNE_TAKTE = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), ze
 /** Kein Inventar gemeldet. */
 const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan: { stand: undefined, gruppen: [] } };
 
+/** Die Reiter der Updates (COPI-261). */
+const UPDATES_REITER = [
+  { text: 'System', href: '/verwaltung/system/updates', aktuell: true, punkt: false },
+  { text: 'Module', href: '/verwaltung/system/updates/module', aktuell: false, punkt: true },
+];
+
 /** Verwaltung → Updates (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
 const UPDATES_BETREUER = {
-  installationen: [],
   titel: 'Updates',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betreuer',
@@ -619,9 +624,9 @@ const BETREUUNG = {
       { wert: 'entscheiden', text: 'Entscheiden' },
     ],
     module: [
-      { kennung: 'lager', name: 'Lager', stufe: 'aus', text: 'Aus', herkunft: undefined },
-      { kennung: 'buero', name: 'Büro', stufe: 'lesen', text: 'Lesen', herkunft: 'von Anna, heute 18:10' },
-      { kennung: 'werkstatt', name: 'Werkstatt', stufe: 'entscheiden', text: 'Entscheiden', herkunft: 'per Server-Kommando, heute 09:00' },
+      { kennung: 'lager', name: 'Lager', stufe: 'aus', text: 'Aus', herkunft: undefined, agentenZugaenge: 0, einrichten: undefined },
+      { kennung: 'buero', name: 'Büro', stufe: 'lesen', text: 'Lesen', herkunft: 'von Anna, heute 18:10', agentenZugaenge: 1, einrichten: '/verwaltung/system/module/buero/einrichten' },
+      { kennung: 'werkstatt', name: 'Werkstatt', stufe: 'entscheiden', text: 'Entscheiden', herkunft: 'per Server-Kommando, heute 09:00', agentenZugaenge: 2, einrichten: undefined },
     ],
   },
 };
@@ -822,7 +827,31 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     gueltigStunden: 3,
   },
   'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
-  'verwaltung-system-updates.eta': UPDATES_BETREUER,
+  'verwaltung-system-updates.eta': { ...UPDATES_BETREUER, reiter: UPDATES_REITER, installer: { version: '2.9.0', gemeldet: 'vor 5 Minuten', warnung: 'Der Installer läuft mit Version 2.9.0, das Cockpit mit 2.10.0.' } },
+  'verwaltung-system-updates-module.eta': {
+    titel: 'Updates',
+    nav: navBeispiel('verwaltung'),
+    reiter: UPDATES_REITER,
+    sucheHinweis: 'Die Suche ist vorgemerkt.',
+    ungueltig: ['kaputt'],
+    kaputt: new Set(['lager']),
+    pakete: {
+      installer: 'verbunden',
+      karten: [{ kennung: 'lager', name: 'Lagerliste', installiert: '0.9.0', quelle: 'github.com/beispiel/modul', neueste: '1.0.0', geprueft: 'vor 2 Stunden', fehler: 'Status 409', hinweise: ['Neue Hauptversion: Sie kann Gewohntes ändern.'], pruefen: true }],
+      installationen: [{ name: 'Lagerliste', version: '1.0.0', quelle: 'https://github.com/beispiel/modul', stand: 'wartet auf Freigabe', pruefungId: 3 }],
+    },
+    module: UPDATES_BETREUER.versionen.module,
+    antrag: { moeglich: true },
+    freigabe: { modi: [{ wert: 'rueckfrage', text: 'Rückfrage in Slack' }], bereiche: [{ bereich: 'module', name: 'Module', modus: 'rueckfrage' }] },
+  },
+  'verwaltung-system-updates-agenten.eta': {
+    titel: 'Updates',
+    nav: navBeispiel('verwaltung'),
+    reiter: UPDATES_REITER,
+    inventar: { stand: 'gemeldet vor 5 Minuten', karten: [{ rolle: 'Betrieb', kennung: 'admin-agent', version: '4.2.0' }] },
+    module: [{ name: 'Lagerliste', agenten: [{ name: 'Lagerhelfer', verbindung: { text: 'Kein Token', ok: false } }] }],
+    ungueltig: ['kaputt'],
+  },
   'verwaltung-system-module.eta': {
     titel: 'Module',
     nav: navBeispiel('verwaltung'),
@@ -830,6 +859,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     installer: 'verbunden',
     installerText: 'Der Installer ist verbunden.',
     hinweis: 'Antrag zurückgezogen.',
+    ungueltig: ['kaputt'],
     module: [{ name: 'Lagerliste', version: '1.0.0', herkunft: 'https://github.com/beispiel/modul', art: 'fremde Quelle', href: '/module/lager' }],
     antraege: [{ name: 'Lagerliste', version: '1.1.0', quelle: 'https://github.com/beispiel/modul', stand: 'fehlgeschlagen', grund: 'kaputt', pruefungId: 3 }],
   },
@@ -848,6 +878,48 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     pruefung: { id: 3, status: 'geprueft', quelle: 'https://github.com/beispiel/modul', version: '1.0.0', commit: 'e'.repeat(40), fremd: true },
     paket: { name: 'Lagerliste', version: '1.0.0', herausgeber: 'Beispiel', lizenz: 'Apache-2.0', versionVorher: '0.9.0', rechte: [{ text: 'Buchen', neu: true }], einstellungen: [], agenten: [], views: ['v_modul_lager'], migrationen: [] },
     bestaetigen: { modus: 'rueckfrage', bis: '1790000000000', token: 'A'.repeat(43) },
+  },
+  'verwaltung-modul-einrichten.eta': {
+    titel: 'Modul einrichten',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/module/lager/einrichten',
+    fassung: '0.1',
+    name: 'Lagerliste',
+    fehlt: ['Adresse'],
+    neuAnmelden: 'Das geht nur mit frischer Anmeldung.',
+    kennung: 'lager',
+    basis: '/verwaltung/system/module/lager',
+    liste: {
+      erzeugen: true,
+      agenten: [
+        {
+          kennung: 'helfer',
+          name: 'Lagerhelfer',
+          zweck: 'Trägt Bestände ein.',
+          verbindung: { text: 'Noch nicht gemeldet', ok: false },
+          datenbankrolle: 'lager_agent',
+          vorlagen: [{ nummer: 1, pfad: 'n8n/ablauf.n8n.json', da: true, n8n: true }, { nummer: 2, pfad: 'prompt.md', da: false, n8n: false }],
+          token: [{ id: 7, agent: 'helfer', name: 'helfer', erzeugt: 'vor 2 Tagen', benutzt: 'nie' }],
+          bisher: 7,
+        },
+      ],
+      ohneAgent: [{ id: 5, agent: 'frueher', name: 'frueher', erzeugt: 'vor 2 Tagen', benutzt: 'nie' }],
+    },
+    felder: [
+      { kennung: 'adresse', label: 'Adresse', typ: 'url', pflicht: true, wert: '', hilfe: 'Noch nicht gesetzt.', fehler: 'erwartet: eine Adresse' },
+      { kennung: 'farbe', label: 'Farbe', typ: 'auswahl', wahl: [{ wert: 'rot', text: 'rot' }], leer: 'Standard des Moduls verwenden', wert: 'rot', hilfe: 'Standard des Moduls.' },
+      { kennung: 'leise', label: 'Leise', typ: 'schalter', an: true, hilfe: 'Gesetzt.', zuruecknehmen: { name: 'standard', text: 'Auf den Standard zurücksetzen', an: false } },
+      { kennung: 'schluessel', label: 'Schlüssel', typ: 'secret', hilfe: 'Gesetzt.', zuruecknehmen: { name: 'entfernen', text: 'Gespeicherten Wert entfernen', an: true } },
+    ],
+  },
+  'verwaltung-modul-token.eta': {
+    titel: 'Neues Token',
+    nav: navBeispiel('verwaltung'),
+    name: 'Lagerliste',
+    kennung: 'lager',
+    agent: 'Lagerhelfer',
+    token: `cpk_${'A'.repeat(43)}`,
+    zurueck: '/verwaltung/system/module/lager/einrichten',
   },
   'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
   'erststart.eta': {
@@ -1582,15 +1654,15 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         expect(html).toContain('Bestimmten Stand wählen');
       });
 
-      it('nennt bei einem installierten Modul Verwaltung → Module, verlinkt nur mit dem Recht dazu', async () => {
+      it('nennt bei einem installierten Modul Verwaltung → Updates, Reiter Module, verlinkt nur mit dem Recht dazu', async () => {
         const modul = { ...UPDATES_BETREUER.versionen.module[0], antrag: { art: 'installiert' }, letzterAntrag: undefined };
         const ohne = await app.render('partials/modul-version', { modul, antrag: { moeglich: true } });
         const mit = await app.render('partials/modul-version', { modul, antrag: { moeglich: true, modulSeite: true } });
 
-        expect(ohne).toContain('unter Verwaltung → Module.');
+        expect(ohne).toContain('unter Verwaltung → Updates, Reiter Module.');
         expect(ohne).not.toContain('<a ');
         expect(ohne).not.toContain('Versions-Wache');
-        expect(mit).toContain('<a href="/verwaltung/system/module">Verwaltung → Module</a>');
+        expect(mit).toContain('<a href="/verwaltung/system/updates/module">Verwaltung → Updates, Reiter Module</a>');
       });
 
       it('verweist bei einer Herkunft außerhalb von module/ auf die Server-Konsole: kein Knopf, kein Feld', async () => {
@@ -1698,8 +1770,10 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'update-hinweis.eta',
         'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
+        'verwaltung-modul-einrichten.eta',
         'verwaltung-modul-hinzufuegen.eta',
         'verwaltung-modul-pruefung.eta',
+        'verwaltung-modul-token.eta',
         'verwaltung-navigation.eta',
         'verwaltung-system-betreuung.eta',
         'verwaltung-system-betriebs-admins.eta',
@@ -1708,6 +1782,8 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'verwaltung-system-module.eta',
         'verwaltung-system-rolle.eta',
         'verwaltung-system-rollen.eta',
+        'verwaltung-system-updates-agenten.eta',
+        'verwaltung-system-updates-module.eta',
         'verwaltung-system-updates.eta',
         'verwaltung.eta',
         'zeitplan.eta',

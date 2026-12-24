@@ -16,8 +16,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Zugang } from '../../auth/berechtigung.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { zeitText } from '../../chat/ansicht.js';
-import { AUFTRAG_NUMMER, auftragAnlegen, auftragAusZeile, auftragMoeglich, auftragZurueckziehen, type LebenderAuftrag } from '../../module/auftrag.js';
-import { beauftragenErlaubt, type ModulAuftrag } from '../../module/block.js';
+import { AUFTRAG_NUMMER, auftragAnlegen, auftragAusZeile, auftragMoeglich, auftragZurueckziehen, zielBietet, type LebenderAuftrag } from '../../module/auftrag.js';
+import { beauftragenErlaubt, type AufgeloesterAuftrag } from '../../module/block.js';
 import { modulZeileLesen, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt } from '../../module/sichtbarkeit.js';
@@ -29,11 +29,15 @@ const AUFTRAG_ZWECK = 'auftrag';
 
 const NICHT_VERFUEGBAR = 'Dieses Modul ist gerade nicht verfügbar. Es wurde nichts beauftragt.';
 
+/** Karte und Hinweis, wenn nur die Domains fehlen (`domains_aus` ohne Wert). */
+const OHNE_DOMAINS = 'Nicht möglich, solange beim Modul unter „Einrichten“ keine erlaubten Domains eingetragen sind.';
+
 /** Hinweise der Detailseite nach einer Aktion (`?hinweis=`), nur diese festen Werte. */
 const AUFTRAG_HINWEISE: Readonly<Record<string, string>> = {
   'auftrag-besteht': 'Diesen Auftrag gibt es schon. Es wurde kein zweiter angelegt; den Stand sehen Sie unten.',
   'auftrag-geaendert': 'Der Stand des Auftrags hat sich inzwischen geändert. Es wurde nichts zurückgezogen; bitte den Stand unten prüfen.',
   'auftrag-nicht-moeglich': 'Dieser Auftrag ist gerade nicht möglich: Der Eintrag hat sich geändert, oder das Zielmodul nimmt ihn nicht an. Es wurde nichts beauftragt.',
+  'auftrag-ohne-domains': `${OHNE_DOMAINS} Es wurde nichts beauftragt.`,
 };
 
 interface Formular {
@@ -42,7 +46,7 @@ interface Formular {
   readonly token: string;
 }
 
-/** Eine Karte der Detailseite (`views/partials/auftrag-karte.eta`): der Knopf oder der Stand des lebenden Auftrags. */
+/** Eine Karte der Detailseite (`views/partials/auftrag-karte.eta`): der Knopf, der Stand des lebenden Auftrags oder nur der Grund, warum es nicht geht. */
 export interface AuftragKarte {
   readonly kennung: string;
   readonly label: string;
@@ -72,7 +76,7 @@ type AuftragAktion = 'beauftragen' | 'auftrag-zurueckziehen';
 type AuftragAnfrage = FastifyRequest<{ Params: { kennung: string; id: string }; Body: Record<string, unknown> | undefined }>;
 
 /** Der Auftrag dieser Kennung im Block; `undefined` ohne den Eingriff oder bei einer unbekannten Kennung. */
-function auftragImBlock(modul: AktivesModul, kennung: unknown): ModulAuftrag | undefined {
+function auftragImBlock(modul: AktivesModul, kennung: unknown): AufgeloesterAuftrag | undefined {
   return beauftragenErlaubt(modul.block) ? modul.block.auftraege?.find((auftrag) => auftrag.kennung === kennung) : undefined;
 }
 
@@ -114,15 +118,18 @@ export function registerModulAuftragRoutes(app: FastifyInstance, jetzt: () => Da
           },
         ];
       }
-      if (konto === undefined || !auftragMoeglich(auftrag, aktive) || auftragAusZeile(auftrag, zeile) === undefined) {
+      if (konto === undefined || !zielBietet(auftrag, aktive) || auftragAusZeile(auftrag, zeile) === undefined) {
         return [];
+      }
+      if (!auftragMoeglich(auftrag, aktive)) {
+        return [{ ...gemeinsam, hinweis: OHNE_DOMAINS, beauftragen: undefined, auftrag: undefined, zurueckziehen: undefined }];
       }
       return [{ ...gemeinsam, beauftragen: formular(konto, modul, id, 'beauftragen', [auftrag.kennung]), auftrag: undefined, zurueckziehen: undefined }];
     });
   };
 
   /** Gemeinsam für beide Aktionen: Zugriff, Auftrag, Herkunft, Recht, Bestätigung. `undefined`: die Antwort ist gesendet. */
-  async function vorbereiten(request: AuftragAnfrage, reply: FastifyReply, aktion: AuftragAktion, inhalt: readonly string[]): Promise<(VorgangAktion & { readonly auftrag: ModulAuftrag }) | undefined> {
+  async function vorbereiten(request: AuftragAnfrage, reply: FastifyReply, aktion: AuftragAktion, inhalt: readonly string[]): Promise<(VorgangAktion & { readonly auftrag: AufgeloesterAuftrag }) | undefined> {
     const body = request.body ?? {};
     const geprueft = await vorgangAktionPruefen(
       request,
@@ -159,9 +166,14 @@ export function registerModulAuftragRoutes(app: FastifyInstance, jetzt: () => Da
       return reply;
     }
     const inhalt = auftragAusZeile(auftrag, gelesen.wert);
-    if (inhalt === undefined || !auftragMoeglich(auftrag, await aktiveModule(db))) {
+    const aktive = await aktiveModule(db);
+    if (inhalt === undefined || !zielBietet(auftrag, aktive)) {
       request.log.warn('Auftrag: an dieser Zeile oder an dieses Modul nicht möglich');
       return reply.redirect(`${detail}?hinweis=auftrag-nicht-moeglich`, 303);
+    }
+    if (!auftragMoeglich(auftrag, aktive)) {
+      request.log.warn('Auftrag: keine erlaubten Domains eingetragen');
+      return reply.redirect(`${detail}?hinweis=auftrag-ohne-domains`, 303);
     }
     const angelegt = await auftragAnlegen(db, { modul: modul.kennung, vorgangId: id }, auftrag, inhalt, konto);
     request.log.info({ gelungen: angelegt }, 'Auftrag angelegt');

@@ -2,10 +2,10 @@
   Wie ein Update-Antrag freigegeben wird (COPI-141), auf beiden Bestätigungsseiten. Angaben: `modus` (`rueckfrage` oder
   `direkt`, der Modus, der für diesen Antrag gälte), `notweg` (der Bereich steht auf `direkt`, aber das Ziel ist getippt:
   dann bleibt es bei der Rückfrage), `rueckfrage` (der Satz der Seite für den Ablauf mit Rückfrage) und optional `direkt` (der
-  Satz für die direkte Freigabe, wenn nicht der Admin-Agent ausführt: COPI-261).
+  Satz für die direkte Freigabe, wenn nicht der Admin-Agent ausführt: COPI-261) und `ort` (wo sich zurückziehen lässt).
 */%>
 <% if (it.modus === 'direkt') { %>
-<%~ include('./hinweis', { art: 'info', text: it.direkt ?? 'Freigabe: direkt. Mit „Freigeben und installieren“ ist das Update freigegeben, ohne Rückfrage in Slack. Ausführen tut es der Admin-Agent; Slack meldet nur das Ergebnis. Bis er beginnt, lässt es sich unter Verwaltung → Updates zurückziehen.' }) %>
+<%~ include('./hinweis', { art: 'info', text: it.direkt ?? 'Freigabe: direkt. Mit „Freigeben und installieren“ ist das Update freigegeben, ohne Rückfrage in Slack. Ausführen tut es der Admin-Agent; Slack meldet nur das Ergebnis. Bis er beginnt, lässt es sich unter ' + (it.ort ?? 'Verwaltung → Updates') + ' zurückziehen.' }) %>
 <% } else { %>
 <%~ include('./hinweis', { art: 'info', text: it.rueckfrage }) %>
 <% if (it.notweg) { %>

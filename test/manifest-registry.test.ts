@@ -155,6 +155,7 @@ describe('Registry-Lesefunktionen', () => {
       'kern.betreuer-neu',
       'kern.faktor-geaendert',
       'kern.admin-vertretung',
+      'kern.agent-token-neu',
     ]);
   });
 

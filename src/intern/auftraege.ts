@@ -13,6 +13,9 @@
  *
  * Das genannte Modul muss aktiv sein; sonst, und bei einem Auftrag an ein anderes Modul, `404`. Ob das **beauftragende** Modul noch
  * aktiv ist, spielt für das Zielmodul keine Rolle: was beauftragt ist, bleibt abholbar.
+ *
+ * Ein gebundenes Token (COPI-261) nennt in `an`, `von` und `modul` nur sein eigenes Modul. Die Nummer eines Auftrags an ein anderes
+ * Modul beantwortet die API wie eine, die es nicht gibt.
  */
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import * as z from 'zod';
@@ -22,6 +25,7 @@ import { freitextZeichenGueltig } from '../module/freitext.js';
 import { aktiveModule } from '../module/modul-speicher.js';
 import { antworten } from './antwort.js';
 import { abfrageLesen } from './eingabe.js';
+import { modulAusAbfrage } from './modul-bindung.js';
 import { zugangKennung } from './token-speicher.js';
 import type { InternAbhaengigkeiten, InternerRouter } from './zugang.js';
 
@@ -65,6 +69,7 @@ export function registriereAuftragRouten(router: InternerRouter, abhaengigkeiten
     methode: 'GET',
     url: '/vorgaenge/auftraege',
     scope: 'vorgang_lesen',
+    modulBezug: modulAusAbfrage('an', 'von'),
     handler: async (request, reply) => {
       const abfrage = abfrageLesen(LISTE_ABFRAGE, request.query, reply);
       if (abfrage === undefined) {
@@ -104,6 +109,7 @@ export function registriereAuftragRouten(router: InternerRouter, abhaengigkeiten
     methode: 'POST',
     url: '/vorgaenge/auftraege/:id/angenommen',
     scope: 'modul_schreiben',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const meldung = await meldungLesen(request, reply);
       if (meldung === undefined) {
@@ -122,6 +128,7 @@ export function registriereAuftragRouten(router: InternerRouter, abhaengigkeiten
     methode: 'POST',
     url: '/vorgaenge/auftraege/:id/erledigt',
     scope: 'modul_schreiben',
+    modulBezug: modulAusAbfrage('modul'),
     handler: async (request, reply) => {
       const rumpf = abfrageLesen(ERGEBNIS_RUMPF, request.body, reply);
       const meldung = rumpf === undefined ? undefined : await meldungLesen(request, reply);

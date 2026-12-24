@@ -13,7 +13,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { tokenHashen } from '../src/auth/einmal-token.js';
 import { cliAusfuehren } from '../src/cli/befehle.js';
-import { apiTokenSuchen } from '../src/intern/token-speicher.js';
+import { apiTokenAnlegen, apiTokenSuchen } from '../src/intern/token-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -173,6 +173,12 @@ describe.skipIf(!datenbankUrl)('Server-Kommando: Zugänge der Agenten-API (echte
         expect(lauf.stdout).not.toContain(tokenHashen(token));
       }
       expect(lauf.stderr).toBe('');
+    });
+
+    it('nennt das Modul eines gebundenen Zugangs', async () => {
+      await apiTokenAnlegen(pool, { name: 'helfer', scopes: ['vorgang_lesen'], bindung: { modul: 'lagerliste', agent: 'helfer' } });
+
+      expect((await laufen('api-token-auflisten')).stdout).toMatch(/helfer .*nur Modul lagerliste {2}gültig/);
     });
   });
 

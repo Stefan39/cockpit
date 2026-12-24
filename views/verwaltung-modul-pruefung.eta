@@ -2,7 +2,7 @@
 <%/*
   Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
   `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
-  `neuPruefen`), `unveraendert`, `umstellbar`,
+  `neuPruefen`), `unveraendert`, `kaputt` (Kennung, wenn das installierte Modul eine kaputte Zeile hat), `umstellbar`,
   `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
   Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
 */%>
@@ -40,7 +40,7 @@
   <% if (it.antrag.rueckfrage) { %>
   <p class="bereich-satz"><%= it.antrag.rueckfrage %></p>
   <% if (it.umstellbar) { %>
-  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <p><a href="/verwaltung/system/updates/module">Freigabemodus für Module ändern</a></p>
   <% } %>
   <% } else if ((it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') && it.installer !== 'verbunden') { %>
   <%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
@@ -59,6 +59,10 @@
   </form>
   <% } %>
 </section>
+<% } %>
+<% if (it.kaputt) { %>
+<%~ include('partials/modul-ungueltig', { kennungen: [it.kaputt] }) %>
+<%~ include('partials/hinweis', { art: 'info', text: 'Das installierte Modul lässt sich nicht mit diesem Paket vergleichen: Neue Rechte sind nicht markiert.' }) %>
 <% } %>
 <section class="bereich" aria-labelledby="paket-titel">
   <h2 id="paket-titel" class="bereich-name"><%= it.paket.name %></h2>
@@ -87,7 +91,7 @@
   </ul>
 </section>
 <% for (const liste of [
-  { id: 'einstellungen', name: 'Einstellungen', zeilen: it.paket.einstellungen, satz: 'Die Werte lassen sich noch nicht in der Oberfläche eintragen.' },
+  { id: 'einstellungen', name: 'Einstellungen', zeilen: it.paket.einstellungen, satz: 'Die Werte tragen Sie nach der Installation unter „Einrichten“ ein.' },
   { id: 'agenten', name: 'Agenten', zeilen: it.paket.agenten },
   { id: 'views', name: 'Views', zeilen: it.paket.views },
   ...(it.unveraendert ? [] : [{ id: 'migrationen', name: 'Migrationen im Paket', zeilen: it.paket.migrationen }]),
@@ -129,7 +133,7 @@
     direkt: 'Freigabe: direkt. Mit „Freigeben und installieren“ ist die Installation freigegeben, der Installer beginnt sofort.',
   }) %>
   <% if (it.bestaetigen.modus === 'rueckfrage' && it.umstellbar) { %>
-  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <p><a href="/verwaltung/system/updates/module">Freigabemodus für Module ändern</a></p>
   <% } %>
   <form method="post" action="/verwaltung/system/module/pruefung/<%= it.pruefung.id %>/installieren" class="formular">
     <input type="hidden" name="modus" value="<%= it.bestaetigen.modus %>" />

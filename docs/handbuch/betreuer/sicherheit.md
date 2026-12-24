@@ -124,6 +124,27 @@ für alle drei behoben. Passwörter stehen nie im Log: Fastify loggt keine Rümp
 Meldungen. Tests prüfen den aufgefangenen Log der echten Anwendung (`test/logging.test.ts`,
 `test/entsperrung-datenbank.test.ts`).
 
+### Agenten-Token aus der Verwaltung (COPI-261)
+
+Auf der Seite „Modul einrichten“ entstehen Token für die Agenten eines Moduls. So sind sie abgesichert:
+
+- **Gebunden an ein Modul.** Das Token liest und meldet nur für dieses Modul (Rechte `vorgang_lesen` und `modul_schreiben`). Jede
+  Anfrage zu einem anderen Modul und jede Route ohne Modul, etwa Befunde oder Update-Anträge, endet mit `403` und steht als
+  `api_zugriff_abgelehnt` im Protokoll. Token vom Server (`api-token-erzeugen`) sind nicht gebunden und arbeiten wie bisher.
+- **Einmal sichtbar.** Gespeichert ist nur der Hash. Das Token steht in genau einer Antwort, die kein Zwischenspeicher behalten darf,
+  und nie in Adresse, Log, Protokoll oder Mail. Laden Sie die Seite neu, entsteht kein zweites.
+- **Erzeugen** verlangt eine höchstens 15 Minuten alte Anmeldung und bei einem Fachmodul für die Betreuung die Freigabe „Lesen und
+  entscheiden“. Jedes neue Token löst das Sicherheitsereignis `kern.agent-token-neu` aus, mit Mail an die Betriebs-Admins; lässt es
+  sich nicht speichern, entsteht kein Token. Es zählt die Freigabe, die beim Schreiben gilt; auch eine Vertretung des Betriebs-Admins
+  braucht sie.
+- **Eine gesenkte Freigabe sperrt keine Token.** Bestehende gelten weiter, bis sie jemand widerruft. Der Betriebs-Admin sieht unter
+  Verwaltung → Betreuung je Modul, wie viele es sind.
+- **Widerrufen** kann jeder mit dem Recht, Module zu installieren, auch ohne Freigabe und frische Anmeldung: Es nimmt nur Zugriff weg,
+  und bei einem durchgesickerten Token zählt die Zeit.
+- **Secrets** aus den Einstellungen bekommt ein Agent über die Agenten-API nie.
+- **Vor einem Rückweg auf eine Version vor 2.10** gebundene Token widerrufen: Das ältere Image kennt die Bindung nicht, und sie gälten
+  dort für alle Module.
+
 ### Installierte Module: wem das Cockpit vertraut (COPI-261)
 
 Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Code und trennt es über Datenbankrollen:

@@ -1,0 +1,13 @@
+<%/*
+  Aktive Module mit kaputter Zeile (COPI-261): Angaben `kennungen`. Der Grund bleibt aus der Seite, er kann Text aus dem Paket sein.
+*/%>
+<% if (it.kennungen.length > 0) { %>
+<ul class="bereiche">
+  <% for (const kennung of it.kennungen) { %>
+  <li class="bereich">
+    <h3 class="bereich-name"><%= kennung %></h3>
+    <p class="bereich-satz wert-rot">Das Manifest dieses Moduls ist ungültig.</p>
+  </li>
+  <% } %>
+</ul>
+<% } %>

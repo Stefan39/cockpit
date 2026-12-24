@@ -59,8 +59,11 @@ zweiten Dienst je Kunde („ein Prozess, ein Container").
 
 **Regeln des Runners.**
 
-- **Nur ein Lauf zugleich.** Ein Advisory-Lock umschließt jeden Lauf: rufen Betreuer und Admin-Agent
-  gleichzeitig `migrieren` auf, wartet der zweite und findet danach ein fertiges Schema vor.
+- **Nur ein Lauf zugleich.** `LOCK TABLE cockpit.migration_sperre` in einer offenen Transaktion auf einer zweiten
+  Verbindung umschließt jeden Lauf: rufen Betreuer und Admin-Agent gleichzeitig `migrieren` auf, wartet der zweite und
+  findet danach ein fertiges Schema vor. Die leere Tabelle legt `migrieren` selbst an; außer dem Eigentümer hat keine Rolle
+  ein Recht an ihr, eine Rolle eines Moduls kann Migrationen also nicht aufhalten. Stirbt die zweite Verbindung, bricht der
+  Lauf ab, ohne die laufende Migration festzuschreiben.
 - **Jede Migration in einer eigenen Transaktion**, samt dem Eintrag in `cockpit.schema_migrations`. Eine
   kaputte Migration hinterlässt nichts Halbes; die vorherigen bleiben angewendet, der Fehler nennt die
   Migration (`Migration 0007_… fehlgeschlagen: …`, Exit 1), und der nächste Aufruf setzt dort fort.

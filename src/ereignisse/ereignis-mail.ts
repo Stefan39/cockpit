@@ -5,6 +5,7 @@
  */
 import { ROLLEN_NAMEN } from '../auth/berechtigung.js';
 import type { Abfrager } from '../auth/protokoll.js';
+import { agentTokenMailBauen } from '../mail/agent-token-mail.js';
 import { anmeldungMailBauen } from '../mail/anmeldung-mail.js';
 import { vertretungAktionMailBauen, vertretungMailBauen } from '../mail/admin-vertretung-mail.js';
 import { betreuerGesperrtMailBauen, betreuerNeuMailBauen } from '../mail/betreuer-neu-mail.js';
@@ -74,6 +75,8 @@ export async function ereignisMailBauen(db: Abfrager, ereignis: GespeichertesEre
     }
     case 'kern.admin-vertretung':
       return vertretungMail(db, ereignis, empfaenger);
+    case 'kern.agent-token-neu':
+      return agentTokenMailBauen(ereignis.ausgeloestAm);
     default:
       return undefined;
   }

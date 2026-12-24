@@ -22,7 +22,7 @@ Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht un
 
 Je Ereignis, das Sie im Cockpit sehen dürfen, wählen Sie zwei Wege: **Mail an mich** und **Push**. **Speichern** übernimmt die Auswahl.
 
-- Es erscheint nur, was Sie sehen dürfen: ein Konto ohne das Recht „Technik sehen“ findet „Update verfügbar“ und „Freigabe offen“ hier nicht. Sicherheitsereignisse stehen nur da, wenn sie Ihr eigenes Konto betreffen können.
+- Es erscheint nur, was Sie sehen dürfen: ein Konto ohne das Recht „Technik sehen“ findet „Update verfügbar“ und „Freigabe offen“ hier nicht. „Modul-Update verfügbar“ steht nur da, wenn Sie Module installieren dürfen. Sicherheitsereignisse stehen nur da, wenn sie Ihr eigenes Konto betreffen können.
 - **Sicherheitsmails sind fest.** Bei „Neue Anmeldung“ und „Faktor geändert“ steht bei „Mail an mich“ **immer**: diese Mail an Ihr Konto lässt sich nicht abschalten. Push dazu können Sie wählen.
 - „Mail an mich“ wirkt nur, wenn die Instanz Mailversand hat; „Push“ nur, wenn Push eingerichtet ist und Sie ein Gerät unter „Benachrichtigungen“ angemeldet haben. Sonst zeigt die Zeile einen Strich.
 - Die Nachricht nennt das Ereignis und führt ins Cockpit, ohne Fachdaten. Verlieren Sie das Recht, ein Ereignis zu sehen, kommt auch nichts mehr dazu an. Eine Admin-Vertretung erweitert Ihre Meldungen nicht: sie zählt für die Auswahl nicht mit, es gilt nur, was Ihr eigenes Konto sehen darf.

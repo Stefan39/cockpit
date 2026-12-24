@@ -1,0 +1,123 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Verwaltung → System → Module → Einrichten (COPI-261). Angaben: `name`, `pfad`, `felder` (`routes/modul-einrichten-ansicht.ts`),
+  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler`, `neuAnmelden` (wofür es eine frische Anmeldung braucht), `basis` und
+  `kennung` des Moduls, `liste` (`module/agenten-pruefliste.ts`, dazu `erzeugen`: ob der Zugang Token erzeugen darf), `fassung` (kommt als `stand` zurück; als `stand` hieße es im Seitenkopf „Stand: …“). Name, Beschriftungen und Möglichkeiten stammen
+  aus dem Paket: maskiert, nie verlinkt. Ein Secret steht nie im Formular.
+*/%>
+<div class="seite-schmal umbrechen">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, unterzeile: it.name, zurueck: { href: '/verwaltung/system/module', ziel: 'Module' } }) %>
+<% if (it.hinweis) { %>
+<%~ include('partials/hinweis', { art: 'ok', text: it.hinweis }) %>
+<% } %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
+<% } %>
+<% if (it.neuAnmelden) { %>
+<%~ include('partials/neu-anmelden', { satz: it.neuAnmelden }) %>
+<% } %>
+<section class="seiten-abschnitt" aria-labelledby="einstellungen-titel">
+  <h2 id="einstellungen-titel">Einstellungen</h2>
+  <% if (it.felder.length === 0) { %>
+  <p class="bereich-satz">Dieses Modul hat keine Einstellungen.</p>
+  <% } else { %>
+  <% if (it.fehlt.length > 0) { %>
+  <%~ include('partials/hinweis', { art: 'info', text: `Es fehlen noch Pflichtangaben: ${it.fehlt.join(', ')}.` }) %>
+  <% } %>
+  <form method="post" action="<%= it.pfad %>" class="formular" novalidate>
+    <input type="hidden" name="stand" value="<%= it.fassung %>" />
+    <% for (const feld of it.felder) { %>
+    <% const id = `einstellung-${feld.kennung}`; %>
+    <% const beschrieben = feld.fehler ? `${id}-hilfe ${id}-fehler` : `${id}-hilfe`; %>
+    <div class="feld">
+      <% if (feld.typ === 'schalter' && !feld.wahl) { %>
+      <input type="hidden" name="da-<%= feld.kennung %>" value="1" />
+      <div class="flex items-center gap-2">
+        <input type="checkbox" id="<%= id %>" name="wert-<%= feld.kennung %>" value="ja" aria-describedby="<%= beschrieben %>"<% if (feld.an) { %> checked<% } %> />
+        <label for="<%= id %>"><%= feld.label %><% if (feld.pflicht) { %> (Pflicht)<% } %></label>
+      </div>
+      <% } else { %>
+      <label for="<%= id %>"><%= feld.label %><% if (feld.pflicht) { %> (Pflicht)<% } %></label>
+      <% if (feld.wahl) { %>
+      <select class="eingabe" id="<%= id %>" name="wert-<%= feld.kennung %>" aria-describedby="<%= beschrieben %>"<% if (feld.fehler) { %> aria-invalid="true"<% } %>>
+        <option value=""><%= feld.leer %></option>
+        <% for (const option of feld.wahl) { %>
+        <option value="<%= option.wert %>"<% if (option.wert === feld.wert) { %> selected<% } %>><%= option.text %></option>
+        <% } %>
+      </select>
+      <% } else if (feld.typ === 'secret') { %>
+      <input class="eingabe" type="password" id="<%= id %>" name="wert-<%= feld.kennung %>" autocomplete="new-password" aria-describedby="<%= beschrieben %>"<% if (feld.fehler) { %> aria-invalid="true"<% } %> />
+      <% } else { %>
+      <input class="eingabe" type="<%= feld.typ === 'url' ? 'url' : 'text' %>" id="<%= id %>" name="wert-<%= feld.kennung %>" value="<%= feld.wert %>" autocomplete="off"<% if (feld.typ === 'zahl') { %> inputmode="decimal"<% } %> aria-describedby="<%= beschrieben %>"<% if (feld.fehler) { %> aria-invalid="true"<% } %> />
+      <% } %>
+      <% } %>
+      <p class="hilfe" id="<%= id %>-hilfe"><%= feld.hilfe %></p>
+      <% if (feld.fehler) { %><p class="feld-fehler" id="<%= id %>-fehler"><%= feld.fehler %></p><% } %>
+      <% if (feld.zuruecknehmen) { %>
+      <% const haken = feld.zuruecknehmen; %>
+      <div class="flex items-center gap-2">
+        <input type="checkbox" id="<%= id %>-<%= haken.name %>" name="<%= haken.name %>-<%= feld.kennung %>" value="ja"<% if (haken.an) { %> checked<% } %> />
+        <label for="<%= id %>-<%= haken.name %>"><%= haken.text %><span class="sr-only">: <%= feld.label %></span></label>
+      </div>
+      <% } %>
+    </div>
+    <% } %>
+    <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Speichern' }) %></div>
+  </form>
+  <% } %>
+</section>
+<section class="seiten-abschnitt" aria-labelledby="agenten-titel">
+  <h2 id="agenten-titel">Agenten</h2>
+  <% if (it.liste.agenten.length === 0) { %>
+  <p class="bereich-satz">Dieses Modul bringt keine Agenten mit.</p>
+  <% } else { %>
+  <p class="bereich-satz">Die Agenten dieses Moduls laufen außerhalb des Cockpits. Richten Sie jeden mit seinen Vorlagen und einem eigenen Token ein.</p>
+  <% if (!it.liste.erzeugen) { %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Token erzeugen kann hier der Betriebs-Admin. Die Betreuung braucht dafür seine Freigabe „Lesen und entscheiden“ für dieses Modul.' }) %>
+  <% } %>
+  <ul class="bereiche">
+    <% for (const agent of it.liste.agenten) { %>
+    <li class="bereich">
+      <div class="bereich-kopf">
+        <h3 class="bereich-name"><%= agent.name %></h3>
+        <span class="plakette plakette-<%= agent.verbindung.ok ? 'gruen' : 'gelb' %>"><%= agent.verbindung.text %></span>
+      </div>
+      <p class="bereich-satz"><%= agent.zweck %></p>
+      <% for (const vorlage of agent.vorlagen) { %>
+      <% if (vorlage.da) { %>
+      <% if (vorlage.n8n) { %>
+      <%~ include('partials/hinweis', { art: 'info', text: 'n8n trägt beim Import oft vorhandene, falsche Zugänge ein, auch ohne Warnzeichen. Prüfen Sie vor dem ersten Lauf an jedem Knoten den Zugang.' }) %>
+      <% } %>
+      <p><a href="<%= it.basis %>/vorlage/<%= vorlage.nummer %>" download>Vorlage herunterladen: <%= vorlage.pfad %></a></p>
+      <% } else if (it.liste.ausPaket) { %>
+      <p class="bereich-satz"><%= vorlage.pfad %>: Diese Vorlage liegt nach dem nächsten Update des Moduls hier.</p>
+      <% } else { %>
+      <p class="bereich-satz"><%= vorlage.pfad %>: Vorlagen gibt es nur bei Modulen aus einem Paket.</p>
+      <% } %>
+      <% } %>
+      <% if (agent.datenbankrolle) { %>
+      <p class="bereich-satz">Dieser Agent schreibt in die Datenbank, als Rolle <code><%= agent.datenbankrolle %></code>. Ein Passwort dafür setzt dieser Befehl auf dem Server, im Container des Installers:</p>
+      <p class="bereich-satz"><code>docker compose exec cockpit-installer node dist/cli/index.js agent-zugang <%= it.kennung %></code></p>
+      <% } %>
+      <% if (agent.token.length > 0) { %>
+      <%~ include('partials/agent-token', { token: agent.token, pfad: it.basis }) %>
+      <% } %>
+      <% if (it.liste.erzeugen) { %>
+      <form method="post" action="<%= it.basis %>/agent/<%= agent.kennung %>/token">
+        <input type="hidden" name="bisher" value="<%= agent.bisher %>" />
+        <%~ include('partials/knopf', { text: agent.token.length > 0 ? 'Weiteres Token erzeugen' : 'Token erzeugen', art: 'sekundaer' }) %>
+      </form>
+      <% } %>
+    </li>
+    <% } %>
+  </ul>
+  <% } %>
+  <% if (it.liste.ohneAgent.length > 0) { %>
+  <div class="bereich">
+    <h3 class="bereich-name">Token ohne Agenten</h3>
+    <p class="bereich-satz">Diese Agenten nennt das Modul nicht mehr. Ihre Token gelten weiter, bis Sie sie widerrufen.</p>
+    <%~ include('partials/agent-token', { token: it.liste.ohneAgent, pfad: it.basis, agentNennen: true }) %>
+  </div>
+  <% } %>
+</section>
+</div>

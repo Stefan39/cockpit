@@ -8,18 +8,20 @@ Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früher
 
 | Seite | Adresse | Recht |
 | --- | --- | --- |
-| Übersicht | `/verwaltung` | mindestens eines von `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben` |
+| Übersicht | `/verwaltung` | mindestens eines von `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben`, `betriebs_admins_betreuen`, `rollen_verwalten`, `module_installieren`, `technik_sehen` |
 | Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | `erscheinungsbild_aendern` |
-| Updates | `/verwaltung/system/updates` | `erscheinungsbild_aendern` oder `update_beantragen`; die Betreuersicht mit Digests und Antrag braucht `technik_sehen` und `update_beantragen` |
+| Updates, Reiter System | `/verwaltung/system/updates` | `erscheinungsbild_aendern` oder `update_beantragen`; die Betreuersicht mit Digests und Antrag braucht `technik_sehen` und `update_beantragen` |
+| Updates, Reiter Module | `/verwaltung/system/updates/module` | `module_installieren` oder `technik_sehen` |
+| Updates, Reiter Agenten | `/verwaltung/system/updates/agenten` | `technik_sehen` |
 | Betreuer-Personen | `/verwaltung/system/betreuung` | die Rolle Betreuer (Einladen nur der Hauptbetreuer, siehe [Weitere Betreuer-Personen](betreuung.md)) |
 | Betreuung | `/verwaltung/betrieb/betreuung` | `betreuer_zugriff_freigeben` (ändert) oder die Rolle Betreuer (sieht den Stand) |
 | Mein Konto | `/konto` | jedes angemeldete Konto |
 
-Ohne das Recht antwortet jede Seite mit der neutralen 404. Die Übersicht zeigt je Bereich nur die Einträge, die das Konto aufrufen darf; ein Link ist keine Zugriffsregel, die Seite prüft selbst.
+Ohne das Recht antwortet jede Seite mit der neutralen 404; ein Reiter der Updates ohne Recht antwortet mit 403, wenn das Konto einen anderen davon sieht. Die Übersicht zeigt je Bereich nur die Einträge, die das Konto aufrufen darf; ein Link ist keine Zugriffsregel, die Seite prüft selbst.
 
 ## Updates
 
-**Verwaltung → Updates** enthält den Abschnitt Versionen mit dem Freigabemodus und dem Update-Antrag; Verhalten und Prüfungen stehen in [Updates](../admin/updates.md). Die schreibenden Pfade bleiben `POST /einstellungen/update`, `/einstellungen/update/bestaetigen`, `/einstellungen/update/zurueckziehen`, `/einstellungen/modul-update`, `/einstellungen/modul-update/bestaetigen` und `/einstellungen/freigabe`. Ihre Weiterleitungen und Fehlerseiten zeigen auf `/verwaltung/system/updates`. Der Hinweis „Update verfügbar“ unten in der Seitenleiste verlinkt dorthin.
+**Verwaltung → Updates** hat die Reiter System, Module und Agenten mit dem Freigabemodus und dem Update-Antrag; Verhalten und Prüfungen stehen in [Updates](../admin/updates.md). Die schreibenden Pfade bleiben `POST /einstellungen/update`, `/einstellungen/update/bestaetigen`, `/einstellungen/update/zurueckziehen`, `/einstellungen/modul-update`, `/einstellungen/modul-update/bestaetigen` und `/einstellungen/freigabe`, dazu `POST /verwaltung/system/updates/module/suchen` und `…/module/<kennung>/pruefen`. Weiterleitungen und Fehlerseiten zu Modulen zeigen auf den Reiter Module, die übrigen auf den Reiter System. Der Hinweis „Update verfügbar“ unten in der Seitenleiste verlinkt dorthin.
 
 ## Betreuung und Erscheinungsbild
 

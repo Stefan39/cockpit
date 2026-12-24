@@ -1,8 +1,8 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Module (COPI-261). Angaben: `installer` (`verbunden`, `fehlt`, `nie`) und `installerText`, `hinweis`, `fehler`,
-  `module` (je `name`, `version`, `herkunft`, `art`, `href`) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
-  `pruefungId`). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
+  `module` (je `name`, `version`, `herkunft`, `art`, `href`, `einrichten`, `fehlt`: Namen der fehlenden Pflichtwerte) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
+  `pruefungId`), `ungueltig` (Kennungen aktiver Module mit kaputter Zeile). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
 */%>
 <div class="seite-schmal umbrechen">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
@@ -41,9 +41,10 @@
 <% } %>
 <section class="seiten-abschnitt" aria-labelledby="installiert-titel">
   <h2 id="installiert-titel">Installierte Module</h2>
-  <% if (it.module.length === 0) { %>
+  <%~ include('partials/modul-ungueltig', { kennungen: it.ungueltig }) %>
+  <% if (it.module.length === 0 && it.ungueltig.length === 0) { %>
   <p class="bereich-satz">Noch kein Modul installiert.</p>
-  <% } else { %>
+  <% } else if (it.module.length > 0) { %>
   <ul class="bereiche">
     <% for (const modul of it.module) { %>
     <li class="bereich">
@@ -54,7 +55,16 @@
         <% if (modul.art) { %>
         <div><dt>Art der Quelle</dt><dd><%= modul.art %></dd></div>
         <% } %>
+        <% if (modul.fehlt && modul.fehlt.length > 0) { %>
+        <div><dt>Es fehlt</dt><dd><%= modul.fehlt.join(', ') %></dd></div>
+        <% } %>
       </dl>
+      <% if (modul.fehlt && modul.fehlt.length > 0) { %>
+      <p><span class="plakette plakette-gelb">Einstellungen fehlen</span></p>
+      <% } %>
+      <% if (modul.einrichten) { %>
+      <p><a href="<%= modul.einrichten %>">Einrichten<span class="sr-only">: <%= modul.name %></span></a></p>
+      <% } %>
     </li>
     <% } %>
   </ul>

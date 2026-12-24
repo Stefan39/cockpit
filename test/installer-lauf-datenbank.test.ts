@@ -201,6 +201,22 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       expect(await antrag(id)).toMatchObject({ status: 'fehlgeschlagen', fehlerGrund: expect.stringMatching(/division by zero/) as string });
     });
 
+    it('sucht für ein installiertes Paket erst danach neue Versionen, in dem Repo, aus dem es kam', async () => {
+      const github = githubNachbauen([paketBauen(s)]);
+      const anfragen: string[] = [];
+      const abh = abhaengigkeiten((eingabe, init) => {
+        anfragen.push(String(eingabe));
+        return String(eingabe).includes('/matching-refs/') ? Promise.resolve(Response.json([{ ref: 'refs/tags/v1.1.0' }])) : github(eingabe, init);
+      });
+      await bestaetigt(abh);
+      expect(await laufSchritt(abh, new Date())).toBe('installiert');
+
+      expect(await laufSchritt(abh, new Date())).toBe('versionen');
+
+      expect(anfragen.at(-1)).toBe('https://api.github.com/repos/beispiel/modul/git/matching-refs/tags/v');
+      expect((await e.pool.query('SELECT neueste_version FROM cockpit.modul_quelle_stand WHERE modul_kennung = $1', [KENNUNG])).rows).toEqual([{ neueste_version: '1.1.0' }]);
+    });
+
     it('versucht es bei einer Störung von GitHub später noch einmal, höchstens 30 Minuten', async () => {
       const github = githubNachbauen([paketBauen(s)]);
       const id = await bestaetigt(abhaengigkeiten(github));
