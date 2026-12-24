@@ -21,7 +21,7 @@ import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import { einstellungenLesen, einstellungenSpeichern, einstellungenStand, type Aenderung } from '../../module/einstellungen-speicher.js';
-import { einstellungenAnsicht, type EinstellungAnsicht } from '../../module/einstellungen.js';
+import { modulEinstellungenAnsicht, type EinstellungAnsicht } from '../../module/einstellungen.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
 import { text } from './formular.js';
 import { fehlendeNamen, feldAnsicht, schrittAus, type Formular, type Schritt } from './modul-einrichten-ansicht.js';
@@ -98,7 +98,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     if (manifest === undefined) {
       return undefined;
     }
-    return { kennung, name: manifest.name, stand, ansicht: einstellungenAnsicht(manifest.einstellungen, await einstellungenLesen(pool, kennung)) };
+    return { kennung, name: manifest.name, stand, ansicht: modulEinstellungenAnsicht(manifest, await einstellungenLesen(pool, kennung)) };
   }
 
   function seite(reply: FastifyReply, zugang: Zugang, lage: Lage, zusatz: { stand?: string | undefined; abweisung?: Abweisung }): Promise<FastifyReply> {

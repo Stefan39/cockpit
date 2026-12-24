@@ -25,7 +25,7 @@ import { installerZustand, type InstallerZustand } from '../../installer/install
 import { pruefungAnfragen, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
 import { quelleLesen } from '../../installer/quelle.js';
 import { einstellungenLesen } from '../../module/einstellungen-speicher.js';
-import { einstellungenAnsicht } from '../../module/einstellungen.js';
+import { modulEinstellungenAnsicht } from '../../module/einstellungen.js';
 import { INSTALLATION_STATUS_TEXT, paketAnsicht, type PruefungSchritte } from '../../module/installation-ansicht.js';
 import { istSemver, type ModulManifest } from '../../module/manifest/schema.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
@@ -418,6 +418,6 @@ async function einrichtenAnsicht(pool: pg.Pool, modul: AktivesModul) {
   if (modul.manifest === undefined) {
     return {};
   }
-  const ansicht = einstellungenAnsicht(modul.manifest.einstellungen, await einstellungenLesen(pool, modul.kennung));
+  const ansicht = modulEinstellungenAnsicht(modul.manifest, await einstellungenLesen(pool, modul.kennung));
   return { einrichten: `${MODULE_VERWALTUNG_PFAD}/${modul.kennung}/einrichten`, fehlt: fehlendeNamen(ansicht) };
 }

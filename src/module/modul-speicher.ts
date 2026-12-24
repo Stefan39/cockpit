@@ -26,7 +26,9 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
-import { blockOhneManifestPruefen, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
+import { blockOhneManifestPruefen, domainsEinsetzen, domainVerweise, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type ModulBlock } from './block.js';
+import { einstellungenJeModul } from './einstellungen-speicher.js';
+import { modulEinstellungenAnsicht } from './einstellungen.js';
 import { fachVersionPruefen } from './fach-migration.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
 import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
@@ -287,14 +289,14 @@ export interface AktivesModul {
 /**
  * Alle aktiven Module ohne die Kennung `kern`, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
  * zwischengespeichert — die Registry lebt in der Datenbank, damit ein Modul-Update ohne Neustart wirkt
- * (ADR); ein Cache widerspräche genau dem.
+ * (ADR); ein Cache widerspräche genau dem. Im Block stehen die Domains eingesetzt (`domains_aus`), im Manifest bleibt die Angabe.
  */
 export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
   const ergebnis = await db.query<{ kennung: string; version: number; block: unknown; manifest: unknown; eingespielt_am: Date; betreuer_zugriff: string | null; paket_version: string | null; view_schema: string | null }>(
     AKTIVE_MODULE_MIT_ZUGRIFF_SQL,
   );
   // Eine Zeile mit der Kennung des Kerns kann nur an `modulEinspielen` vorbei entstehen; sie ist kein Modul (die Registry meldet sie als fehlerhaft).
-  return ergebnis.rows.filter((zeile) => zeile.kennung !== KERN_KENNUNG).map((zeile) => {
+  const module = ergebnis.rows.filter((zeile) => zeile.kennung !== KERN_KENNUNG).map((zeile) => {
     // Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die
     // Zeile an der Registry vorbei geschrieben wurde.
     const geprueft = modulBlockPruefen(zeile.block);
@@ -316,5 +318,22 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
     const manifest = manifestPruefen(zeile.manifest);
     // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
     return manifest.ok ? { ...modul, manifest: manifest.manifest } : modul;
+  });
+  return domainsAusEinstellungen(db, module);
+}
+
+/** Setzt die Domains aus den Einstellungen ein; liest nur, wenn ein Modul `domains_aus` nennt, und dann alle in einer Abfrage. */
+async function domainsAusEinstellungen(db: Abfrager, module: AktivesModul[]): Promise<AktivesModul[]> {
+  const betroffen = new Set(module.filter((modul) => domainVerweise(modul.block).length > 0).map((modul) => modul.kennung));
+  if (betroffen.size === 0) {
+    return module;
+  }
+  const gespeichert = await einstellungenJeModul(db, [...betroffen]);
+  return module.map((modul) => {
+    if (!betroffen.has(modul.kennung)) {
+      return modul;
+    }
+    const ansicht = modul.manifest === undefined ? [] : modulEinstellungenAnsicht(modul.manifest, gespeichert.get(modul.kennung) ?? new Map());
+    return { ...modul, block: domainsEinsetzen(modul.block, ansicht) };
   });
 }

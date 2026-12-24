@@ -14,22 +14,30 @@ export type Aenderung =
   | { readonly einstellung: string; readonly wert: EinstellungWert | null }
   | { readonly einstellung: string; readonly geheimnis: Buffer };
 
-export async function einstellungenLesen(db: Abfrager, modul: string): Promise<ReadonlyMap<string, GespeicherterWert>> {
-  const ergebnis = await db.query<{ einstellung: string; wert: EinstellungWert | null; geheim: boolean }>(
-    `SELECT DISTINCT ON (einstellung) einstellung, wert, geheimnis IS NOT NULL AS geheim
+/** Was je Modul gespeichert ist, in einer Abfrage; ein Modul ohne Werte fehlt. */
+export async function einstellungenJeModul(db: Abfrager, module: readonly string[]): Promise<ReadonlyMap<string, ReadonlyMap<string, GespeicherterWert>>> {
+  const ergebnis = await db.query<{ modul_kennung: string; einstellung: string; wert: EinstellungWert | null; geheim: boolean }>(
+    `SELECT DISTINCT ON (modul_kennung, einstellung) modul_kennung, einstellung, wert, geheimnis IS NOT NULL AS geheim
        FROM cockpit.modul_einstellung
-      WHERE modul_kennung = $1
-      ORDER BY einstellung, id DESC`,
-    [modul],
+      WHERE modul_kennung = ANY($1::text[])
+      ORDER BY modul_kennung, einstellung, id DESC`,
+    [module],
   );
-  return new Map(
-    ergebnis.rows.flatMap(({ einstellung, wert, geheim }): [string, GespeicherterWert][] => {
-      if (geheim) {
-        return [[einstellung, { geheim: true }]];
-      }
-      return wert === null ? [] : [[einstellung, { wert }]];
-    }),
-  );
+  const jeModul = new Map<string, Map<string, GespeicherterWert>>();
+  for (const { modul_kennung, einstellung, wert, geheim } of ergebnis.rows) {
+    const werte = jeModul.get(modul_kennung) ?? new Map<string, GespeicherterWert>();
+    jeModul.set(modul_kennung, werte);
+    if (geheim) {
+      werte.set(einstellung, { geheim: true });
+    } else if (wert !== null) {
+      werte.set(einstellung, { wert });
+    }
+  }
+  return jeModul;
+}
+
+export async function einstellungenLesen(db: Abfrager, modul: string): Promise<ReadonlyMap<string, GespeicherterWert>> {
+  return (await einstellungenJeModul(db, [modul])).get(modul) ?? new Map();
 }
 
 /**

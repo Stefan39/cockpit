@@ -50,7 +50,8 @@ ignoriert werden).
 | `view` | `^v_modul_[a-z0-9_]{1,55}$`, **ohne** Schema-Präfix | Name der View im Schema `cockpit`. Das Präfix `v_modul_` ist Pflicht: es trennt Modul-Views sichtbar von den Tabellen des Cockpits. |
 | `spalten` | mindestens eine; je Spalte `name` (`^[a-z_][a-z0-9_]{0,62}$`), `label` (1–80 Zeichen), `format` optional | Die Felder der Detailseite, in dieser Reihenfolge, mit diesem Label. |
 | `spalten[].format` | `text` (Standard), `zeitpunkt`, `zahl`, `euro`, `langtext`, `link` | `zeitpunkt`: Uhrzeit Europe/Berlin, bei einem anderen Tag mit Datum davor; `zahl`: deutsche Schreibweise (`5.000`, `0,5`); `euro` (seit COPI-137 auch in Liste+Detail, ab Cockpit v0.23.0): Betrag „12.345,60 €“; `langtext` (COPI-103): langer Fremdtext, siehe „Langtext“ unten; `link` (COPI-91): URL als Link, siehe „Link“ unten; `NULL` zeigt sich immer als „—“. |
-| `spalten[].domains` | Pflicht bei `link`, sonst verboten; 1–20 Hosts | Wohin ein Link führen darf (siehe „Link" unten). Ab Cockpit v0.17.0. |
+| `spalten[].domains` | Bei `link` Pflicht (oder `domains_aus`), sonst verboten; 1–20 Hosts | Wohin ein Link führen darf (siehe „Link" unten). Ab Cockpit v0.17.0. |
+| `spalten[].domains_aus` | nur bei `link`, statt `domains`; nur mit Modul-Manifest | Kennung einer Text-Einstellung, aus der die Hosts kommen (`modul-manifest.md`, „`domains_aus`“). Ab Cockpit 2.10. |
 | `spalten[].gekuerzt` | nur bei `langtext`; `{ spalte, hinweis }` | Eine Spalte der View, die „gekürzt“ meldet (`true`), und der Satz (1–160 Zeichen), den die Seite dann unter dem Text zeigt. |
 | `spalten[].formatierung` | nur bei `langtext`; nur `einfach` (COPI-131) | Den Langtext mit einfacher Formatierung zeigen, siehe „Langtext“ unten. Ab Cockpit v0.22.0. |
 | `art` | optional; `fach` (Standard) oder `betrieb` (COPI-134) | `fach`: Fachdaten des Kunden — der Betreuer sieht das Modul nur, wenn der Betriebs-Admin es freigibt (Handbuch „Betreuer-Zugriff auf Fachmodule"). `betrieb`: technisches Modul ohne Fachdaten (Server-Zustand, KI-Verbrauch), das der Betreuer immer sieht. Ab Cockpit v0.23.0. |
@@ -103,7 +104,8 @@ Für lange Fremdtexte, etwa den Text einer Mail, damit ein Kunde ohne Zugang zum
 
 Eine Spalte mit einer URL (etwa die Ausschreibung eines Projekts oder ein Lead im Admin-Bereich eines Lead-Systems) wird auf der
 Detailseite zum Link nach außen — **die einzige Ausnahme** von „Moduldaten nie verlinken" (Entscheidung Stefan,
-06.10.2026). Deshalb ist die Liste der erlaubten Domains Pflicht:
+06.10.2026). Deshalb ist die Liste der erlaubten Domains Pflicht — fest in `domains` oder, nur mit Modul-Manifest, aus einer
+Einstellung mit `domains_aus` (ab Cockpit 2.10, `modul-manifest.md`):
 
 ```yaml
     - { name: url, label: "Ausschreibung", format: link, domains: [portal-a.example.com, portal-b.example.org] }
@@ -503,7 +505,8 @@ an und meldet einen Schlüssel und einen Link; beide stehen dann auf der Details
 | `wenn` | `{ spalte, werte }`, 1–20 Werte, je 1–80 Zeichen | Der Knopf erscheint nur, wenn die Spalte genau einen dieser Werte trägt |
 | `titel` | Name einer Textspalte | Titel des Auftrags, einzeilig, auf 200 Zeichen gekürzt; ohne Titel gibt es keinen Knopf |
 | `beschreibung` | optional; Name einer Spalte im Format `text` oder `langtext` | Beschreibung, auf 10.000 Zeichen gekürzt |
-| `domains` | 1–20 Hosts | Wohin der gemeldete Link führen darf, dieselbe Regel wie bei „Link" (`https`, Host genau oder als Subdomain) |
+| `domains` | 1–20 Hosts, oder stattdessen `domains_aus` | Wohin der gemeldete Link führen darf, dieselbe Regel wie bei „Link" (`https`, Host genau oder als Subdomain) |
+| `domains_aus` | statt `domains`; nur mit Modul-Manifest | Kennung einer Text-Einstellung mit den Hosts (ab Cockpit 2.10, `modul-manifest.md`). Ohne gültigen Wert kein Knopf |
 | `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix aus `rechte[]` | Beauftragen und zurückziehen darf nur, wer dieses Modulrecht hat (dieselben Regeln wie `entscheidung.recht`); ohne das Recht kein Knopf, Absenden `403`. Den Stand sieht jeder, der die Zeile sieht |
 
 `wenn.spalte`, `titel` und `beschreibung` nennen Spalten aus `spalten` oder die Pflichtspalten `titel` und `status`. In der View

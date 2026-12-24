@@ -5,7 +5,8 @@
  * Ein gespeicherter Wert, der nicht mehr zum Manifest passt (Auswahl entfernt, Typ geändert), zählt als nicht gesetzt.
  * Der Grund einer Ablehnung nennt nie den Wert.
  */
-import type { ManifestEinstellung } from './manifest/schema.js';
+import { domainListe, domainVerweise } from './block.js';
+import type { ManifestEinstellung, ModulManifest } from './manifest/schema.js';
 
 export type EinstellungWert = string | number | boolean;
 
@@ -17,6 +18,8 @@ export interface EinstellungAnsicht {
   /** Fehlt bei `herkunft: 'fehlt'` und immer bei einem Secret. */
   readonly wert?: EinstellungWert;
   readonly herkunft: 'gesetzt' | 'standard' | 'fehlt';
+  /** Das Feld ist eine Domain-Liste: ein Link der `ansicht` nennt es in `domains_aus`. */
+  readonly domains?: true;
 }
 
 export type Pruefung = { readonly ok: true; readonly wert: EinstellungWert | undefined } | { readonly ok: false; readonly grund: string };
@@ -122,6 +125,22 @@ function ansichtVon(feld: ManifestEinstellung, gespeichert: GespeicherterWert | 
 /** Je Feld des Manifests, in dessen Reihenfolge, was gilt. */
 export function einstellungenAnsicht(felder: readonly ManifestEinstellung[], gespeichert: ReadonlyMap<string, GespeicherterWert>): EinstellungAnsicht[] {
   return felder.map((feld) => ansichtVon(feld, gespeichert.get(feld.kennung)));
+}
+
+/**
+ * Wie `einstellungenAnsicht`, mit den Regeln der `ansicht`: ein Feld, aus dem die erlaubten Domains kommen (`domains_aus`), ist
+ * als solches markiert, und ein gespeicherter Wert, der keine Domain-Liste ist, zählt als nicht gesetzt.
+ */
+export function modulEinstellungenAnsicht(manifest: Pick<ModulManifest, 'einstellungen' | 'ansicht'>, gespeichert: ReadonlyMap<string, GespeicherterWert>): EinstellungAnsicht[] {
+  const domainFelder = new Set(domainVerweise(manifest.ansicht ?? {}).map((verweis) => verweis.einstellung));
+  return manifest.einstellungen.map((feld) => {
+    const wert = gespeichert.get(feld.kennung);
+    if (!domainFelder.has(feld.kennung)) {
+      return ansichtVon(feld, wert);
+    }
+    const liste = wert !== undefined && 'wert' in wert && domainListe(wert.wert) !== undefined ? wert : undefined;
+    return { ...ansichtVon(feld, liste), domains: true };
+  });
 }
 
 /** Die Kennungen der Pflichtfelder ohne Wert. */

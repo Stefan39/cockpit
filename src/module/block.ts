@@ -86,6 +86,9 @@
  * von „Moduldaten nie verlinken" (Entscheidung Stefan, 06.10.2026), deshalb ist die Liste Pflicht. Das optionale Feld
  * `statuswoerter` ersetzt die Wörter der drei Farben („Achtung" → „Neu"), die Farben selbst bleiben.
  *
+ * **Domains aus einer Einstellung (COPI-261).** Statt `domains` nennen Link-Spalte und Auftrag mit `domains_aus` eine
+ * Text-Einstellung des Manifests; `domainsEinsetzen` macht daraus beim Lesen der aktiven Module wieder `domains`.
+ *
  * **Kennzahlen (COPI-98).** Der zweite umgesetzte Ansichtstyp: Summen über einen Zeitraum statt Zeilen mit Zustand.
  * `spalten` nennt hier die Kennzahlen (numerische Spalten der View, die erste ist der Hauptwert `wert`),
  * `aufteilungen` die Textspalten, nach denen der Hauptwert aufgeteilt wird, `anteile` Teilbeträge des Hauptwerts und
@@ -95,6 +98,7 @@
 import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { ALLE_ROLLEN, ROLLE_BETREUER } from '../auth/berechtigung.js';
+import type { EinstellungAnsicht } from './einstellungen.js';
 
 /** Die fünf Ansichtstypen der ADR. Umgesetzt sind `liste-detail` und `kennzahlen` (siehe Kopf). */
 export const ANSICHTSTYPEN = ['liste-detail', 'verlauf', 'belegung', 'aufgaben', 'kennzahlen'] as const;
@@ -137,6 +141,25 @@ export const BEZEICHNER = /^[a-z_][a-z0-9_]{0,62}$/;
 /** Der Name der View: `v_modul_` und mindestens ein weiteres Zeichen, zusammen höchstens 63 (Postgres-Grenze). */
 const VIEW_NAME = /^v_modul_[a-z0-9_]{1,55}$/;
 
+/** Die erlaubten Hosts eines Links, fest in `domains`. */
+const DOMAINS = z.array(z.string().regex(HOST)).min(1).max(20);
+
+/** Was eine Domain-Liste als Einstellung erwartet (`domains_aus`), auch als Grund einer Ablehnung. */
+export const DOMAIN_LISTE_FORM = 'Domains wie atlassian.net, durch Komma getrennt';
+export const DOMAIN_LISTE_ERWARTET = `erwartet: ${DOMAIN_LISTE_FORM}`;
+
+/** Der Wert einer Einstellung als Domain-Liste; `undefined`, wenn er keine ist. */
+export function domainListe(wert: unknown): string[] | undefined {
+  if (typeof wert !== 'string') {
+    return undefined;
+  }
+  const geprueft = DOMAINS.safeParse(wert.split(',').map((teil) => teil.trim().toLowerCase()));
+  return geprueft.success ? geprueft.data : undefined;
+}
+
+/** Statt `domains` die Kennung einer Text-Einstellung des Manifests, aus der die Hosts kommen (COPI-261). */
+const DOMAINS_AUS = z.string().regex(MODUL_KENNUNG);
+
 const SPALTE_SCHEMA = z.strictObject({
   name: z.string().regex(BEZEICHNER),
   label: z.string().trim().min(1).max(80),
@@ -149,8 +172,9 @@ const SPALTE_SCHEMA = z.strictObject({
   gekuerzt: z.strictObject({ spalte: z.string().regex(BEZEICHNER), hinweis: z.string().trim().min(1).max(160) }).optional(),
   // Nur bei `langtext` (COPI-131): `einfach` zeigt Absätze, Überschriften, Listen, fett und kursiv — maskiert, nie ein Link.
   formatierung: z.literal('einfach').optional(),
-  // Nur bei `link` (COPI-91): die Hosts, auf die verlinkt werden darf — Pflicht, sonst bleibt die URL Text.
-  domains: z.array(z.string().regex(HOST)).min(1).max(20).optional(),
+  // Nur bei `link` (COPI-91): die Hosts, auf die verlinkt werden darf — Pflicht ist eines von beiden, sonst bleibt die URL Text.
+  domains: DOMAINS.optional(),
+  domains_aus: DOMAINS_AUS.optional(),
 });
 
 export type ModulSpalte = z.infer<typeof SPALTE_SCHEMA>;
@@ -303,7 +327,8 @@ const AUFTRAG_SCHEMA = z.strictObject({
   titel: z.string().regex(BEZEICHNER),
   beschreibung: z.string().regex(BEZEICHNER).optional(),
   // Die Hosts, auf die das Ergebnis verlinken darf (wie beim Spaltenformat `link`).
-  domains: z.array(z.string().regex(HOST)).min(1).max(20),
+  domains: DOMAINS.optional(),
+  domains_aus: DOMAINS_AUS.optional(),
 });
 
 export type ModulAuftrag = z.infer<typeof AUFTRAG_SCHEMA>;
@@ -498,12 +523,7 @@ const MODUL_BLOCK_SCHEMA = z
           ctx.addIssue({ code: 'custom', path: ['spalten', stelle, feld], message: 'nur beim Format „langtext" möglich.' });
         }
       }
-      if (spalte.format === 'link' && spalte.domains === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['spalten', stelle, 'domains'], message: 'fehlt: ein Link braucht die Liste der erlaubten Domains.' });
-      }
-      if (spalte.domains !== undefined && spalte.format !== 'link') {
-        ctx.addIssue({ code: 'custom', path: ['spalten', stelle, 'domains'], message: 'nur beim Format „link" möglich.' });
-      }
+      domainsPruefen(spalte, spalte.format === 'link', ['spalten', stelle], ctx);
     });
     for (const feld of ['darstellung', 'anhaenge'] as const) {
       if (block[feld] !== undefined && block.ansicht !== ANSICHT_LISTE_DETAIL) {
@@ -535,6 +555,23 @@ interface BlockFelder {
   readonly quoten?: readonly ModulQuote[] | undefined;
   readonly trichter?: readonly string[] | undefined;
   readonly hinweise?: string | undefined;
+}
+
+/** Ein Link braucht genau eines von `domains` und `domains_aus`, alles andere keines. */
+function domainsPruefen(stelle: DomainAngabe, link: boolean, pfad: (string | number)[], ctx: z.RefinementCtx): void {
+  const genannt = (['domains', 'domains_aus'] as const).filter((feld) => stelle[feld] !== undefined);
+  const melden = (feld: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [...pfad, feld], message });
+  };
+  if (!link) {
+    genannt.forEach((feld) => {
+      melden(feld, 'nur beim Format „link" möglich.');
+    });
+  } else if (genannt.length === 0) {
+    melden('domains', 'fehlt: ein Link braucht die Liste der erlaubten Domains (domains oder domains_aus).');
+  } else if (genannt.length > 1) {
+    melden('domains_aus', 'nur eines von domains und domains_aus, nicht beides.');
+  }
 }
 
 /**
@@ -874,6 +911,7 @@ function auftraegePruefen(block: BlockFelder, ctx: z.RefinementCtx): void {
     }
   };
   (block.auftraege ?? []).forEach((auftrag, stelle, auftraege) => {
+    domainsPruefen(auftrag, true, ['auftraege', stelle], ctx);
     if (auftraege.findIndex((kandidat) => kandidat.kennung === auftrag.kennung) !== stelle) {
       melden([stelle, 'kennung'], `Die Kennung „${auftrag.kennung}" ist mehrfach vergeben.`);
     }
@@ -946,13 +984,48 @@ type BlockMitRechten = {
   readonly auftraege?: readonly ModulAuftrag[] | undefined;
 };
 
+/** Eine Stelle, an der ein Block Hosts nennt: eine Spalte oder ein Auftrag. */
+interface DomainAngabe {
+  readonly domains?: readonly string[] | undefined;
+  readonly domains_aus?: string | undefined;
+}
+
+type BlockMitDomains = { readonly spalten?: readonly DomainAngabe[] | undefined; readonly auftraege?: readonly DomainAngabe[] | undefined };
+
+/** Jede Stelle mit `domains_aus` und die Einstellung, die sie nennt. */
+export function domainVerweise(block: BlockMitDomains): readonly { readonly pfad: readonly (string | number)[]; readonly einstellung: string }[] {
+  return (['spalten', 'auftraege'] as const).flatMap((abschnitt) =>
+    (block[abschnitt] ?? []).flatMap(({ domains_aus: einstellung }, stelle) => (einstellung === undefined ? [] : [{ pfad: [abschnitt, stelle, 'domains_aus'], einstellung }])),
+  );
+}
+
 /**
- * Ein Block ohne Manifest darf kein Recht verlangen (E4): deklariert wird ein Modulrecht nur im Manifest (`rechte`). Liefert den
- * Grund der Ablehnung, sonst `undefined`.
+ * Der Block, wie ihn alle Leser sehen: statt `domains_aus` steht `domains` mit den Hosts, die die Einstellung nennt. Ohne gültigen
+ * Wert ist die Liste leer: die Adresse bleibt Text, und ein Auftrag wird nicht angeboten (`auftragMoeglich`).
  */
-export function blockOhneManifestPruefen(block: BlockMitRechten): string | undefined {
-  const erstes = blockRechte(block)[0];
-  return erstes === undefined ? undefined : `Modul-Block ungültig: ${erstes.pfad.join('.')}: nur mit Modul-Manifest möglich, denn das Recht muss dort unter rechte deklariert sein.`;
+export function domainsEinsetzen(block: ModulBlock, ansicht: readonly EinstellungAnsicht[]): ModulBlock {
+  const einsetzen = <Stelle extends DomainAngabe>(stelle: Stelle): Stelle | Omit<Stelle, 'domains_aus'> => {
+    const { domains_aus: einstellung, ...rest } = stelle;
+    if (einstellung === undefined) {
+      return stelle;
+    }
+    return { ...rest, domains: domainListe(ansicht.find(({ feld }) => feld.kennung === einstellung)?.wert) ?? [] };
+  };
+  return { ...block, spalten: block.spalten.map(einsetzen), ...(block.auftraege === undefined ? {} : { auftraege: block.auftraege.map(einsetzen) }) };
+}
+
+/**
+ * Ein Block ohne Manifest darf kein Recht verlangen (E4) und keine Einstellung nennen: beides deklariert nur das Manifest
+ * (`rechte`, `einstellungen`). Liefert den Grund der Ablehnung, sonst `undefined`.
+ */
+export function blockOhneManifestPruefen(block: BlockMitRechten & BlockMitDomains): string | undefined {
+  const nurMitManifest = (pfad: readonly (string | number)[], was: string): string => `Modul-Block ungültig: ${pfad.join('.')}: nur mit Modul-Manifest möglich, denn ${was}.`;
+  const recht = blockRechte(block)[0];
+  if (recht !== undefined) {
+    return nurMitManifest(recht.pfad, 'das Recht muss dort unter rechte deklariert sein');
+  }
+  const verweis = domainVerweise(block)[0];
+  return verweis === undefined ? undefined : nurMitManifest(verweis.pfad, 'die Einstellung muss dort unter einstellungen deklariert sein');
 }
 
 /** Ob offene Zeilen des Moduls Aufgaben unter „Freigaben" sind (COPI-124): `entscheiden` mit `entscheidung.aufgabe`. */

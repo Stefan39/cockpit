@@ -21,7 +21,7 @@ import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { satisfies as semverErfuellt, valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
 import { RECHTE } from '../../auth/berechtigung.js';
-import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
+import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, DOMAIN_LISTE_ERWARTET, domainListe, domainVerweise, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
@@ -244,6 +244,7 @@ export const MANIFEST_SCHEMA = z
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
     agentenRollePruefen(manifest.agenten, melden);
     eingriffRechtePruefen(manifest, melden);
+    domainEinstellungenPruefen(manifest, melden);
     for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse', 'bietet'] as const) {
       eindeutigPruefen(manifest[liste] ?? [], [liste], melden);
     }
@@ -266,6 +267,22 @@ function eingriffRechtePruefen(manifest: { readonly rechte: readonly ManifestRec
   for (const { pfad, recht } of blockRechte(manifest.ansicht ?? {})) {
     if (!deklariert.has(recht)) {
       melden(['ansicht', ...pfad], `Das Modulrecht „${recht}“ ist nicht in rechte deklariert.`);
+    }
+  }
+}
+
+/** `domains_aus` nennt eine Text-Einstellung des Moduls, deren `standard` (falls vorhanden) selbst eine Domain-Liste ist. */
+function domainEinstellungenPruefen(
+  manifest: { readonly einstellungen: readonly ManifestEinstellung[]; readonly ansicht?: Parameters<typeof domainVerweise>[0] | undefined },
+  melden: Melden,
+): void {
+  for (const { pfad, einstellung } of domainVerweise(manifest.ansicht ?? {})) {
+    const stelle = manifest.einstellungen.findIndex((feld) => feld.kennung === einstellung);
+    const feld = manifest.einstellungen[stelle];
+    if (feld?.typ !== 'text') {
+      melden(['ansicht', ...pfad], `„${einstellung}“ muss eine Einstellung vom Typ „text“ sein, die unter einstellungen deklariert ist.`);
+    } else if (feld.standard !== undefined && domainListe(feld.standard) === undefined) {
+      melden(['einstellungen', stelle, 'standard'], `${DOMAIN_LISTE_ERWARTET}.`);
     }
   }
 }

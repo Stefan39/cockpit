@@ -81,7 +81,8 @@ anderes Modul; dessen Agent erledigt den Rest. Die Karte zeigt den Stand:
   möglich.
 
 Fehlt der Knopf, passt der Eintrag nicht (etwa eine Idee, die noch nicht geplant ist), das andere Modul ist nicht aktiv, oder Ihnen
-fehlt das Recht dafür (`recht` des Auftrags); es gibt Ihnen ein Betriebs-Admin über eine eigene Rolle. War jemand schneller, sagt es
+fehlt das Recht dafür (`recht` des Auftrags), oder beim Modul ist noch nicht eingetragen, wohin Links führen dürfen
+(„Einrichten“); das Recht gibt Ihnen ein Betriebs-Admin über eine eigene Rolle. War jemand schneller, sagt es
 die Seite, und es entsteht kein zweiter Auftrag.
 
 ![Mobilansicht eines erledigten Auftrags: Marke „Erledigt“, darunter der Link REIN-14 und von wem und wann beauftragt wurde](../bilder/modul-auftrag-erledigt-mobil.png)

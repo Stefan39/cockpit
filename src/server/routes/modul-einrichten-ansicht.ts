@@ -5,6 +5,7 @@
  * Zurücksetzen; ohne Standard ist er eine Auswahl, denn „nicht gesetzt“ ist dann nicht „nein“. Ein Secret trägt
  * `entfernen-<kennung>` und steht nie in der Ansicht.
  */
+import { DOMAIN_LISTE_ERWARTET, DOMAIN_LISTE_FORM, domainListe } from '../../module/block.js';
 import { einstellungWertPruefen, fehlendePflicht, standardWert, type EinstellungAnsicht, type EinstellungWert } from '../../module/einstellungen.js';
 
 export type Formular = Readonly<Record<string, unknown>>;
@@ -50,7 +51,7 @@ function hakenSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formul
   return geprueft.wert === gilt ? NICHTS : { art: 'setzen', wert: geprueft.wert };
 }
 
-function wertSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formular: Formular): Schritt {
+function wertSchritt({ feld, wert: gilt, herkunft, domains }: EinstellungAnsicht, formular: Formular): Schritt {
   const eingabe = formular[`wert-${feld.kennung}`];
   if (eingabe === undefined) {
     return NICHTS;
@@ -61,6 +62,9 @@ function wertSchritt({ feld, wert: gilt, herkunft }: EinstellungAnsicht, formula
   }
   if (geprueft.wert === undefined) {
     return herkunft === 'gesetzt' ? ZURUECK : NICHTS;
+  }
+  if (domains === true && domainListe(geprueft.wert) === undefined) {
+    return { art: 'fehler', grund: DOMAIN_LISTE_ERWARTET };
   }
   return geprueft.wert === gilt ? NICHTS : { art: 'setzen', wert: geprueft.wert };
 }
@@ -157,7 +161,7 @@ export function feldAnsicht(ansicht: EinstellungAnsicht, formular?: Formular, fe
     label: feld.label,
     typ: feld.typ,
     pflicht: feld.pflicht === true,
-    hilfe: [standText(ansicht), FORMAT_TEXT[feld.typ]].filter((satz) => satz !== undefined).join(' '),
+    hilfe: [standText(ansicht), ansicht.domains === true ? `${DOMAIN_LISTE_FORM}.` : FORMAT_TEXT[feld.typ]].filter((satz) => satz !== undefined).join(' '),
     fehler,
     ...auswahlAnsicht(feld),
     ...hakenAnsicht(ansicht, formular),

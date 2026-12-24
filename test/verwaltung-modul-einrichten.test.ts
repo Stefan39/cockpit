@@ -19,6 +19,7 @@ const HOST = 'cockpit.example';
 const EIGENE_HERKUNFT = { host: HOST, origin: `https://${HOST}` };
 const KONTO = 'module-einrichten-konto';
 const SEITE = `/verwaltung/system/module/${KENNUNG}/einrichten`;
+const DOMAIN_FELD = { kennung: 'ticketsystem', label: 'Ticketsystem', typ: 'text', standard: 'atlassian.net' };
 const KLARTEXT = 'streng-geheimer-wert-4711';
 
 const FELDER = [
@@ -87,6 +88,14 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       },
     );
     await app.ready();
+  }
+
+  /** Ein Modul, dessen Link-Spalte die Einstellung `ticketsystem` nennt. */
+  async function mitDomainSpalte(): Promise<void> {
+    await installationenAbraeumen(pool);
+    const { ansicht } = manifestBeispiel();
+    const spalte = { name: 'url', label: 'Adresse', format: 'link', domains_aus: 'ticketsystem' };
+    await modulInstalliert(pool, manifestBeispiel({ einstellungen: [DOMAIN_FELD], ansicht: { ...ansicht, spalten: [...(ansicht?.spalten ?? []), spalte] } }));
   }
 
   async function installiert(einstellungen: object[] = FELDER): Promise<void> {
@@ -183,6 +192,24 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       expect((await get(pruefung)).statusCode).toBe(404);
       expect((await post({}, `${pruefung}/installieren`)).statusCode).toBe(404);
       expect((await post({}, `${pruefung}/zurueckziehen`)).statusCode).toBe(404);
+    });
+
+    it.each(['https://firma.example', 'firma.example/x', '*.firma.example', 'firma .example'])('weist „%s“ als Domain-Liste ab (COPI-261)', async (wert) => {
+      await mitDomainSpalte();
+
+      const antwort = await post({ stand: await stand(), 'wert-ticketsystem': wert });
+
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.body).toContain('erwartet: Domains wie atlassian.net, durch Komma getrennt');
+      expect(await zeilen()).toBe(0);
+    });
+
+    it('speichert eine Domain-Liste und sagt, was erwartet wird', async () => {
+      await mitDomainSpalte();
+
+      expect((await get()).body).toContain('Domains wie atlassian.net, durch Komma getrennt.');
+      expect((await post({ stand: await stand(), 'wert-ticketsystem': 'jira.firma.example, atlassian.net' })).statusCode).toBe(303);
+      expect(await gespeichert()).toEqual({ ticketsystem: { wert: 'jira.firma.example, atlassian.net' } });
     });
 
     it('sagt bei einem Modul ohne Einstellungen, dass es keine hat', async () => {
