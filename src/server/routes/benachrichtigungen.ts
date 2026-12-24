@@ -11,6 +11,7 @@ import { type ZugangLesen } from '../../auth/berechtigung.js';
 import { standText } from '../../chat/ansicht.js';
 import { aktiveModule } from '../../module/modul-speicher.js';
 import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import {
   benachrichtigungenAnsicht,
   benachrichtigungenLesen,
@@ -25,6 +26,7 @@ import { nichtGefunden } from './neutral.js';
 
 export interface BenachrichtigungenAbhaengigkeiten {
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
 }
@@ -41,7 +43,7 @@ function texteAus(abfrage: Readonly<Record<string, unknown>>): Record<string, st
 const optionen = <T extends string>(texte: Readonly<Record<T, string>>): { wert: T; text: string }[] => (Object.entries(texte) as [T, string][]).map(([wert, text]) => ({ wert, text }));
 
 export function registriereBenachrichtigungenRoute(app: FastifyInstance, abhaengigkeiten: BenachrichtigungenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt } = abhaengigkeiten;
 
   app.get<{ Querystring: Record<string, unknown> }>('/benachrichtigungen', async (request, reply) => {
     const zugang = await zugangLesen(request);
@@ -51,7 +53,7 @@ export function registriereBenachrichtigungenRoute(app: FastifyInstance, abhaeng
     const jetztZeit = jetzt();
     const filter = benachrichtigungFilterAus(texteAus(request.query), jetztZeit);
     const module = await aktiveModule(pool);
-    const liste = await benachrichtigungenLesen(pool, zugang, filter, jetztZeit, { module, log: request.log, registry: () => registryJeAnfrage(request, pool) });
+    const liste = await benachrichtigungenLesen(pool, views, zugang, filter, jetztZeit, { module, log: request.log, registry: () => registryJeAnfrage(request, pool) });
     const html = await app.render('benachrichtigungen.eta', {
       titel: 'Benachrichtigungen',
       nav: navigationFuerZugang('benachrichtigungen', zugang, request.url),

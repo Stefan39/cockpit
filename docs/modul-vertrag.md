@@ -217,7 +217,8 @@ stehen — `status` erscheint auf der Detailseite immer (fehlt er in `spalten`, 
 
 ### Regeln für die View
 
-- **Im Schema `cockpit`**, und es muss wirklich eine View sein (keine Tabelle, keine Materialized View).
+- **Im Schema `cockpit`** (bei einem installierten Modul im Schema des Moduls, siehe unten), und es muss wirklich eine View sein
+  (keine Tabelle, keine Materialized View).
 - **Kein `text_intern` für Kundenrollen.** Ist irgendeine andere Rolle als `betreuer` freigegeben, darf die View die
   Spalte `text_intern` nicht verwenden — Rohbefunde des Admin-Agenten gehen nie an den Kunden (ADR). Kundensichtbar
   ist nur `text_kunde` bei `kundensichtbar = true`.
@@ -237,6 +238,28 @@ stehen — `status` erscheint auf der Detailseite immer (fehlt er in `spalten`, 
 Die View wird **nicht nur beim Einspielen** geprüft, sondern **vor jedem Lesen erneut**: eine View, die nachträglich per
 `CREATE OR REPLACE VIEW` gegen den Vertrag verändert wurde, zeigt keine Daten mehr, sondern den neutralen Hinweis. Der
 Grund steht im Log des Cockpits (`docker compose logs cockpit`), nie auf der Seite.
+
+### Welche Rolle die View liest (COPI-261)
+
+Eine Funktion in einer View läuft mit den Rechten der Rolle, die die View **liest**, nicht mit denen ihres Eigentümers.
+Deshalb liest das Cockpit nicht jede View mit derselben Rolle:
+
+| Modul | Schema der Views | Gelesen mit |
+| --- | --- | --- |
+| mit `modul-einspielen` eingespielt (`cockpit.modul.view_schema` leer) | `cockpit` | Rolle des Cockpits (`DATABASE_URL`), wie bisher |
+| als Paket installiert (`view_schema` gesetzt) | Schema des Moduls | nur Leserolle (`COCKPIT_LESER_URL`) |
+
+Für ein installiertes Modul heißt das:
+
+- Die Leserolle braucht `USAGE` auf dem Schema des Moduls und `SELECT` auf seinen Views. Im Schema `cockpit` darf sie
+  nichts lesen: greift eine View oder ihre Funktion dorthin, zeigt die Seite „Dieses Modul ist gerade nicht verfügbar."
+- Ohne `COCKPIT_LESER_URL` oder ohne Verbindung der Leserolle zeigen alle Seiten des Moduls denselben Hinweis.
+- `modul-einspielen` lehnt die Kennung eines installierten Moduls ab, ebenso `fach` mit dessen Schema.
+
+Für alle Module gilt: Das Cockpit verbindet eine Modul-View nie mit eigenen Tabellen. Posteingang, Benachrichtigungen und
+offene Freigaben lesen erst die View, dann den eigenen Stand (gelesen, freigegeben, übernommen). In diesen Abgleich
+gehen höchstens die **5.000** jüngsten neuen Zeilen bzw. ungesendeten Entwürfe eines Moduls; darüber steht eine Warnung im
+Log, und die Zahl der ungelesenen Zeilen endet dort.
 
 Ein durchgespieltes Beispiel: [`docs/beispiele/v_modul_server_zustand.sql`](beispiele/v_modul_server_zustand.sql)
 und [`docs/beispiele/server-zustand.cockpit.yaml`](beispiele/server-zustand.cockpit.yaml).

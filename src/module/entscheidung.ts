@@ -16,10 +16,11 @@
 import pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
-import { ENTSCHEIDUNG_OFFEN, type EntscheidungOption, type ModulBlock } from './block.js';
+import { ENTSCHEIDUNG_OFFEN, type EntscheidungOption } from './block.js';
 import { freitextZeichenGueltig } from './freitext.js';
 import { modulLesen, type Meldung, type ModulLeseErgebnis } from './liste-detail.js';
 import { modulViewPruefen } from './registry.js';
+import type { LesbaresModul, ViewZugang } from './view-zugang.js';
 import { kontoAnzeigename } from './vorgang-sperre.js';
 
 const { escapeIdentifier } = pg;
@@ -187,15 +188,15 @@ export interface EntscheidungEntwurf {
 }
 
 /** Der Entwurf einer Zeile; `undefined` im Wert ohne Entwurf, ohne Zeile oder ohne `entwurf` im Block. */
-export function entscheidungEntwurfLesen(pool: pg.Pool, kennung: string, block: ModulBlock, id: string, log?: Meldung): Promise<ModulLeseErgebnis<EntscheidungEntwurf | undefined>> {
-  const entwurf = block.entscheidung?.entwurf;
+export function entscheidungEntwurfLesen(views: ViewZugang, modul: LesbaresModul, id: string, log?: Meldung): Promise<ModulLeseErgebnis<EntscheidungEntwurf | undefined>> {
+  const entwurf = modul.block.entscheidung?.entwurf;
   if (entwurf === undefined) {
     return Promise.resolve({ ok: true, wert: undefined });
   }
-  return modulLesen(pool, kennung, () => modulViewPruefen(pool, block), log, 'Entwurf konnte nicht gelesen werden', async (client) => {
+  return modulLesen(views, modul, modulViewPruefen, log, 'Entwurf konnte nicht gelesen werden', async (client) => {
     const fassung = entwurf.fassung === undefined ? 'NULL::integer' : `v.${escapeIdentifier(entwurf.fassung)}`;
     const ergebnis = await client.query<{ text: string | null; fassung: number | null }>(
-      `SELECT v.${escapeIdentifier(entwurf.spalte)} AS text, ${fassung} AS fassung FROM cockpit.${escapeIdentifier(block.view)} v WHERE v.id = $1 LIMIT 1`,
+      `SELECT v.${escapeIdentifier(entwurf.spalte)} AS text, ${fassung} AS fassung FROM ${views.relation(modul, modul.block.view)} v WHERE v.id = $1 LIMIT 1`,
       [id],
     );
     const zeile = ergebnis.rows[0];

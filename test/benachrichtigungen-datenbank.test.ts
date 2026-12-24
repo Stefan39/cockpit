@@ -18,6 +18,7 @@ import { standSetzen } from '../src/posteingang/posteingang-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, chatLeeren, kontenLoeschen } from './hilfen.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const START = new Date('2026-12-01T08:00:00.000Z');
@@ -128,7 +129,7 @@ describe.skipIf(!testDatenbankUrl)('Benachrichtigungen (echte Datenbank)', () =>
   }
 
   async function lesen(rolle: Rolle, anfrage: Record<string, string> = {}, jetzt = minuten(60)): Promise<readonly Benachrichtigung[]> {
-    return benachrichtigungenLesen(pool, zugang(rolle), benachrichtigungFilterAus(anfrage, jetzt), jetzt);
+    return benachrichtigungenLesen(pool, viewZugangErstellen({ kern: pool }), zugang(rolle), benachrichtigungFilterAus(anfrage, jetzt), jetzt);
   }
 
   async function gemischtAnlegen(): Promise<void> {
@@ -232,7 +233,7 @@ describe.skipIf(!testDatenbankUrl)('Benachrichtigungen (echte Datenbank)', () =>
     await mail('m1', 'Anfrage', minuten(20));
     const ohne: Zugang = { angemeldet: true, rolle: 'betriebs_admin', zweiterFaktorAktiv: false, benutzerId: KONTO };
 
-    expect(await benachrichtigungenLesen(pool, ohne, benachrichtigungFilterAus({}, minuten(60)), minuten(60))).toEqual([]);
+    expect(await benachrichtigungenLesen(pool, viewZugangErstellen({ kern: pool }), ohne, benachrichtigungFilterAus({}, minuten(60)), minuten(60))).toEqual([]);
     expect((await pool.query('SELECT 1 FROM cockpit.posteingang_stand')).rowCount).toBe(0);
   });
 

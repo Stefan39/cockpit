@@ -39,7 +39,9 @@ import {
 import { ereignisseLesen as gemeldeteEreignisseLesen } from '../../agenten/ereignis-speicher.js';
 import { AGENT_TAGE, agentenNachrichtenLesen, agentNachrichtenZaehlen, agentVerbrauchLesen, uebernahmenLesen } from '../../agenten/detail-speicher.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import type { Meldung } from '../../module/liste-detail.js';
 import { modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { modulQuelle, postfachAnsicht, postfachDetailPfad, postfachPfad, type PostfachZeileAnsicht } from '../../posteingang/posteingang.js';
 import { postfachLesen, standSichern, type PostfachZeile } from '../../posteingang/posteingang-speicher.js';
 import { agentenMitEntferntenLesen, type AgentMitStand } from '../../status/agenten-speicher.js';
@@ -50,6 +52,7 @@ import { nichtGefunden } from './neutral.js';
 
 export interface AgentDetailAbhaengigkeiten {
   readonly pool?: pg.Pool;
+  readonly views?: ViewZugang;
   readonly zugangLesen?: ZugangLesen;
   readonly jetzt: () => Date;
 }
@@ -72,10 +75,10 @@ async function agentZu(pool: pg.Pool, schluessel: string): Promise<AgentMitStand
 }
 
 export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: AgentDetailAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt } = abhaengigkeiten;
 
   /** Die Zeilen der Postfächer des Agenten, mit „ungelesen" für dieses Konto. */
-  async function postfaecherLesen(db: pg.Pool, module: readonly AktivesModul[], benutzerId: string | undefined, zeitpunkt: Date, log: Parameters<typeof postfachLesen>[6]): Promise<Postfach[]> {
+  async function postfaecherLesen(db: pg.Pool, viewZugang: ViewZugang, module: readonly AktivesModul[], benutzerId: string | undefined, zeitpunkt: Date, log: Meldung): Promise<Postfach[]> {
     return Promise.all(
       module
         .filter((modul) => modul.block.posteingang !== undefined)
@@ -85,7 +88,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
             return { modul, zeilen: [], verfuegbar: false };
           }
           const bis = await standSichern(db, benutzerId, modulQuelle(modul.kennung), zeitpunkt);
-          const gelesen = await postfachLesen(db, modul.kennung, modul.block, posteingang, benutzerId, bis, log);
+          const gelesen = await postfachLesen(db, viewZugang, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
           return { modul, zeilen: gelesen.ok ? gelesen.wert : [], verfuegbar: gelesen.ok };
         }),
     );
@@ -174,7 +177,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
   app.get<{ Params: { schluessel: string }; Querystring: { bereich?: unknown; kanal?: unknown; art?: unknown; stufe?: unknown } }>('/agenten/:schluessel', async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
     const agent = pool ? await agentZu(pool, request.params.schluessel) : undefined;
-    if (pool === undefined || agent === undefined) {
+    if (pool === undefined || views === undefined || agent === undefined) {
       return nichtGefunden(app, reply);
     }
     const kennung = agent.kennung;
@@ -184,7 +187,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
     const module = (await aktiveModule(pool)).filter((modul) => modul.block.agent === kennung && modulZugriffErlaubt(zugang, modul));
     const ungelesen = module.reduce((summe, modul) => summe + (zugang?.posteingang?.postfaecher[modul.kennung] ?? 0), 0);
     const braucht = (bereiche: readonly Bereich[]): boolean => bereiche.includes(bereich);
-    const postfaecher = braucht(['steckbrief', 'mails', 'protokoll']) ? await postfaecherLesen(pool, module, zugang?.benutzerId, zeitpunkt, request.log) : [];
+    const postfaecher = braucht(['steckbrief', 'mails', 'protokoll']) ? await postfaecherLesen(pool, views, module, zugang?.benutzerId, zeitpunkt, request.log) : [];
     const art = protokollArtAus(request.query.art);
     const stufe = art === 'ereignis' ? stufeAus(request.query.stufe) : undefined;
     const ereignisse = braucht(['steckbrief', 'protokoll']) ? await ereignisseLesen(pool, zugang, kennung, module, postfaecher, zeitpunkt) : [];

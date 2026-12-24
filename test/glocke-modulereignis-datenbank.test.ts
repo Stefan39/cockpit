@@ -26,6 +26,7 @@ import { QUELLE_MELDUNGEN } from '../src/posteingang/posteingang.js';
 import { standSetzen } from '../src/posteingang/posteingang-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, ereignisseAbraeumen, kanaeleAbraeumen, kontenLoeschen, wissenModulEinspielen } from './hilfen.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const VIEW = 'v_modul_test_glocke_ereignis';
@@ -61,14 +62,14 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
 
   /** Die Titel der Modul-Ereignisse unter den Meldungen der Glocke. */
   async function glocke(person: Person): Promise<string[]> {
-    const teile = await posteingangTeileLesen(pool, await zugangVon(person), new Date());
+    const teile = await posteingangTeileLesen(pool, viewZugangErstellen({ kern: pool }), await zugangVon(person), new Date());
     return (teile?.meldung?.eintraege ?? []).filter((eintrag) => eintrag.href.startsWith('/module/')).map((eintrag) => eintrag.titel);
   }
 
   /** Die Titel der Modul-Ereignisse auf der Übersicht. */
   async function uebersicht(person: Person): Promise<string[]> {
     const jetzt = new Date();
-    const liste = await benachrichtigungenLesen(pool, await zugangVon(person), benachrichtigungFilterAus({}, jetzt), jetzt);
+    const liste = await benachrichtigungenLesen(pool, viewZugangErstellen({ kern: pool }), await zugangVon(person), benachrichtigungFilterAus({}, jetzt), jetzt);
     return liste.filter((eintrag) => eintrag.art === 'meldung' && eintrag.modul === 'wissen').map((eintrag) => eintrag.titel);
   }
 

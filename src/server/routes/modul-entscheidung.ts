@@ -34,9 +34,10 @@ import {
   type VerlaufEintrag,
 } from '../../module/entscheidung.js';
 import type { Meldung } from '../../module/liste-detail.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { modulZeileVorhanden } from '../../module/liste-detail.js';
 import type { AktivesModul } from '../../module/modul-speicher.js';
-import { detailPfad, modulHinweisSenden, type VorgangAktionPruefen } from './modul-ziel.js';
+import { aktionViews, detailPfad, modulHinweisSenden, type VorgangAktionPruefen } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 
 /** Der Zweck der signierten Bestätigung: getrennt von Sperre, Freigabe und Download. */
@@ -129,8 +130,8 @@ export interface EntscheidungRouten {
 }
 
 /** Ob die Zeile gerade einen Entwurf hat (COPI-125); `undefined`, wenn die View nicht lesbar ist. */
-async function entwurfVorhanden(db: Parameters<typeof entscheidungEntwurfLesen>[0], modul: AktivesModul, id: string, log: Meldung): Promise<boolean | undefined> {
-  const gelesen = await entscheidungEntwurfLesen(db, modul.kennung, modul.block, id, log);
+async function entwurfVorhanden(views: ViewZugang, modul: AktivesModul, id: string, log: Meldung): Promise<boolean | undefined> {
+  const gelesen = await entscheidungEntwurfLesen(views, modul, id, log);
   return gelesen.ok ? gelesen.wert !== undefined : undefined;
 }
 
@@ -273,13 +274,13 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
     if (geprueft === undefined) {
       return undefined;
     }
-    const { zugang, modul, db, konto, id, detail } = geprueft;
+    const { zugang, modul, konto, id, detail } = geprueft;
     if (!bestaetigungPruefen(schluessel, felder, ENTSCHEIDUNG_ZWECK, [konto, modul.kennung, id, aktion, ...inhalt], jetzt())) {
       request.log.warn({ aktion }, 'Entscheidung: Bestätigung ungültig oder abgelaufen');
       await reply.redirect(`${detail}?hinweis=abgelaufen`, 303);
       return undefined;
     }
-    const vorhanden = await modulZeileVorhanden(db, modul.kennung, modul.block, id, request.log);
+    const vorhanden = await modulZeileVorhanden(aktionViews(geprueft), modul, id, request.log);
     if (!vorhanden.ok) {
       await modulHinweisSenden(app, reply, zugang, 503, NICHT_VERFUEGBAR, detail);
       return undefined;
@@ -305,7 +306,7 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
       const { modul, db, konto, id, detail } = geprueft;
       const optionen = modul.block.entscheidung?.optionen ?? [];
       // Ob die Zeile einen Entwurf hat (COPI-125), nur wenn eine Option danach fragt; nicht lesbar: nichts entscheiden.
-      const entwurfDa = optionen.some((option) => option.entwurf !== undefined) ? await entwurfVorhanden(db, modul, id, request.log) : false;
+      const entwurfDa = optionen.some((option) => option.entwurf !== undefined) ? await entwurfVorhanden(aktionViews(geprueft), modul, id, request.log) : false;
       if (entwurfDa === undefined) {
         return modulHinweisSenden(app, reply, geprueft.zugang, 503, NICHT_VERFUEGBAR, detail);
       }

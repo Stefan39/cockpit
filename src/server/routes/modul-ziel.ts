@@ -10,6 +10,7 @@ import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, istModulKennung } from '../../module/block.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { viewZugangErstellen, type ViewZugang } from '../../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { nichtGefunden } from './neutral.js';
@@ -18,6 +19,7 @@ export interface ModulZiel {
   readonly zugang: Zugang | undefined;
   readonly modul: AktivesModul;
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
 }
 
 export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: string } }>, reply: FastifyReply) => Promise<ModulZiel | undefined>;
@@ -26,17 +28,17 @@ export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: stri
  * Das Modul aus der Adresse, wenn dieser Zugang es sehen darf — sonst `undefined`, und die neutrale 404 ist schon
  * gesendet. Eine ungültige Kennung, eine unbekannte oder inaktive und eine ohne Zugriff enden gleich.
  */
-export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, zugangLesen: ZugangLesen | undefined): ModulZielFinder {
+export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined): ModulZielFinder {
   return async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
     const { kennung } = request.params;
     const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === kennung) : undefined;
-    if (pool === undefined || modul === undefined || !modulZugriffErlaubt(zugang, modul)) {
+    if (pool === undefined || views === undefined || modul === undefined || !modulZugriffErlaubt(zugang, modul)) {
       request.log.warn('Module: Zugriff ohne Berechtigung abgewiesen');
       await nichtGefunden(app, reply);
       return undefined;
     }
-    return { zugang, modul, pool };
+    return { zugang, modul, pool, views };
   };
 }
 
@@ -64,9 +66,16 @@ export interface VorgangAktion {
   readonly zugang: Zugang | undefined;
   readonly modul: AktivesModul;
   readonly db: pg.Pool;
+  /** Der Weg zur View des Moduls (COPI-261); über `aktionViews` lesen. Optional (Paket-API wie 2.0). */
+  readonly views?: ViewZugang;
   readonly konto: string;
   readonly id: string;
   readonly detail: string;
+}
+
+/** Der `ViewZugang` einer Aktion; ohne Angabe einer ohne Leserolle: Bestandsmodule wie bisher, installierte nicht lesbar. */
+export function aktionViews(aktion: Pick<VorgangAktion, 'db' | 'views'>): ViewZugang {
+  return aktion.views ?? viewZugangErstellen({ kern: aktion.db });
 }
 
 export type VorgangAktionPruefen = (
@@ -90,7 +99,7 @@ export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielF
     if (ziel === undefined) {
       return undefined;
     }
-    const { zugang, modul, pool: db } = ziel;
+    const { zugang, modul, pool: db, views } = ziel;
     const { id } = request.params;
     const konto = zugang?.benutzerId;
     if (konto === undefined || modul.block.ansicht === ANSICHT_KENNZAHLEN || id.length === 0 || id.length > VORGANG_ID_HOECHSTENS || !erlaubt(modul)) {
@@ -102,7 +111,7 @@ export function vorgangAktionPruefer(app: FastifyInstance, modulZiel: ModulZielF
     if (!(await herkunftPruefen(app, request, reply, zugang, bezeichnung, detail)) || !(await eingriffPruefen(app, request, reply, ziel, recht?.(modul), bezeichnung, detail))) {
       return undefined;
     }
-    return { zugang, modul, db, konto, id, detail };
+    return { zugang, modul, db, views, konto, id, detail };
   };
 }
 

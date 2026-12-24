@@ -122,7 +122,7 @@ describe('Kern-Menü (E9)', () => {
       throw new Error(block.grund);
     }
     const manifest = manifestAusBlock(block.block);
-    const modul: RegistriertesModul = { kennung: 'tech', version: 1, ausBestand: true, betreuerZugriff: 'aus', block: block.block, manifest: { ...manifest, gruppe: { kennung: 'betrieb', name: 'Betrieb' } } };
+    const modul: RegistriertesModul = { kennung: 'tech', version: 1, ausBestand: true, betreuerZugriff: 'aus', viewSchema: 'cockpit', block: block.block, manifest: { ...manifest, gruppe: { kennung: 'betrieb', name: 'Betrieb' } } };
     const gruppen = navGruppenBilden(menueEintraege({ module: [modul], fehlerhafte: [] }, zugang('betreuer')), [], NAV_EINSTELLUNGEN_LEER);
     expect(gruppen.map((g) => g.kennung)).toEqual(['betrieb']);
     expect(gruppen[0]?.eintraege.map((e) => e.modul)).toContain('tech');

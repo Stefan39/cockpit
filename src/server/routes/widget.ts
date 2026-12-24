@@ -19,11 +19,13 @@ import { dashboardsFuerKonto, type DashboardWidget } from '../../dashboard/dashb
 import { widgetDatenLesen, type WidgetDaten } from '../../dashboard/widgets.js';
 import { widgetKatalog, type WidgetEintrag } from '../../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { nichtGefunden } from './neutral.js';
 
 export interface WidgetAbhaengigkeiten {
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
 }
@@ -48,7 +50,7 @@ async function widgetAusAnfrage(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEi
 }
 
 export function registriereWidgetRoute(app: FastifyInstance, abhaengigkeiten: WidgetAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt } = abhaengigkeiten;
 
   app.get<{ Params: { schluessel: string }; Querystring: Record<string, unknown> }>('/widget/:schluessel', async (request, reply) => {
     const zugang = await zugangLesen(request);
@@ -62,7 +64,7 @@ export function registriereWidgetRoute(app: FastifyInstance, abhaengigkeiten: Wi
     }
     let daten: WidgetDaten;
     try {
-      daten = await widgetDatenLesen(pool, zugang, eintrag, widget, jetzt());
+      daten = await widgetDatenLesen(pool, views, zugang, eintrag, widget, jetzt());
     } catch (fehler) {
       daten = { ok: false, grund: fehler instanceof Error ? fehler.message : 'unbekannt' };
     }

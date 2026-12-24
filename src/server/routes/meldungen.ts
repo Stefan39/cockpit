@@ -4,6 +4,7 @@ import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../../status/meldungen-speicher.js';
 import { filterAus, filterChips, meldungenAnsicht } from '../../status/meldungen.js';
 import { standText } from '../../chat/ansicht.js';
+import type { ViewZugang } from '../../module/view-zugang.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { mitFrischemPosteingang } from '../../posteingang/lesen.js';
@@ -13,6 +14,7 @@ import { standSetzen } from '../../posteingang/posteingang-speicher.js';
 export interface MeldungenAbhaengigkeiten {
   /** Ohne Datenbank zeigt die Seite den Leerzustand (Tests und Entwicklung ohne Datenbank). */
   readonly pool?: pg.Pool;
+  readonly views?: ViewZugang;
   /** Ohne Zugangsleser (keine Anmeldung eingerichtet) gilt die Kundensicht. */
   readonly zugangLesen?: ZugangLesen;
   readonly jetzt: () => Date;
@@ -33,7 +35,7 @@ const MELDUNGEN_JE_SEITE = 50;
  * nur noch neuere.
  */
 export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: MeldungenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, views, zugangLesen, jetzt } = abhaengigkeiten;
 
   app.get<{ Querystring: { art?: unknown; q?: unknown } }>('/meldungen', async (request, reply) => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
@@ -42,10 +44,10 @@ export function registerMeldungenRoute(app: FastifyInstance, abhaengigkeiten: Me
     const abfrage = { art: filter.art, suche: filter.suche, anzahl: MELDUNGEN_JE_SEITE };
     const zeilen = pool ? await (betreuer ? betreuerMeldungenLesen : kundenMeldungenLesen)(pool, abfrage) : [];
     let navZugang = zugang;
-    if (pool && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined && zugang.vorschau === undefined) {
+    if (pool && views && zugang?.posteingang !== undefined && zugang.benutzerId !== undefined && zugang.vorschau === undefined) {
       try {
         await standSetzen(pool, zugang.benutzerId, QUELLE_MELDUNGEN, jetzt());
-        navZugang = await mitFrischemPosteingang(pool, zugang, jetzt(), request.log, () => registryJeAnfrage(request, pool));
+        navZugang = await mitFrischemPosteingang(pool, views, zugang, jetzt(), request.log, () => registryJeAnfrage(request, pool));
       } catch (fehler) {
         request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Posteingang: Meldungen nicht als gelesen markiert');
       }

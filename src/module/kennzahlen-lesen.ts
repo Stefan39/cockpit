@@ -10,10 +10,11 @@
  * Die Hinweis-View wird getrennt gelesen: scheitert sie, erscheinen die Zahlen trotzdem.
  */
 import pg from 'pg';
-import { kennzahlenSpalten, type ModulBlock } from './block.js';
+import { kennzahlenSpalten } from './block.js';
 import type { Spanne } from './kennzahlen-zeitraum.js';
 import { modulLesen, type Meldung, type ModulLeseErgebnis } from './liste-detail.js';
 import { hinweiseViewPruefen, kennzahlenViewPruefen } from './registry.js';
+import type { LesbaresModul, ViewZugang } from './view-zugang.js';
 
 const { escapeIdentifier } = pg;
 
@@ -100,30 +101,30 @@ function bedingung(spanne: Spanne, filter: KennzahlenFilter | undefined): { read
   };
 }
 
-async function summeLesen(client: pg.PoolClient, view: string, spanne: Spanne, filter: KennzahlenFilter | undefined): Promise<number | null> {
+async function summeLesen(client: pg.PoolClient, relation: string, spanne: Spanne, filter: KennzahlenFilter | undefined): Promise<number | null> {
   const wo = bedingung(spanne, filter);
-  const ergebnis = await client.query<{ wert: unknown }>(`SELECT sum(wert)::float8 AS wert FROM cockpit.${view} WHERE ${wo.sql}`, wo.werte);
+  const ergebnis = await client.query<{ wert: unknown }>(`SELECT sum(wert)::float8 AS wert FROM ${relation} WHERE ${wo.sql}`, wo.werte);
   return zahl(ergebnis.rows[0]?.wert);
 }
 
 /** Die Summen aller numerischen Spalten über die ganze Spanne in einer Abfrage; ohne Zeilen überall `null`. */
 async function summenLesen(
   client: pg.PoolClient,
-  view: string,
+  relation: string,
   zahlen: readonly string[],
   spanne: Spanne,
   filter: KennzahlenFilter | undefined,
 ): Promise<Record<string, number | null>> {
   const wo = bedingung(spanne, filter);
   const summen = zahlen.map((name, nummer) => `sum(${escapeIdentifier(name)})::float8 AS s${String(nummer)}`).join(', ');
-  const ergebnis = await client.query<Record<string, unknown>>(`SELECT ${summen} FROM cockpit.${view} WHERE ${wo.sql}`, wo.werte);
+  const ergebnis = await client.query<Record<string, unknown>>(`SELECT ${summen} FROM ${relation} WHERE ${wo.sql}`, wo.werte);
   const zeile = ergebnis.rows[0] ?? {};
   return Object.fromEntries(zahlen.map((name, nummer) => [name, zahl(zeile[`s${String(nummer)}`])]));
 }
 
 async function tageLesen(
   client: pg.PoolClient,
-  view: string,
+  relation: string,
   zahlen: readonly string[],
   spanne: Spanne,
   filter: KennzahlenFilter | undefined,
@@ -131,7 +132,7 @@ async function tageLesen(
   const wo = bedingung(spanne, filter);
   const summen = zahlen.map((name, nummer) => `sum(${escapeIdentifier(name)})::float8 AS s${String(nummer)}`).join(', ');
   const ergebnis = await client.query<Record<string, unknown>>(
-    `SELECT to_char(tag, 'YYYY-MM-DD') AS tag, ${summen} FROM cockpit.${view} WHERE ${wo.sql} GROUP BY tag ORDER BY tag`,
+    `SELECT to_char(tag, 'YYYY-MM-DD') AS tag, ${summen} FROM ${relation} WHERE ${wo.sql} GROUP BY tag ORDER BY tag`,
     wo.werte,
   );
   return ergebnis.rows.map((zeile) => ({
@@ -140,11 +141,11 @@ async function tageLesen(
   }));
 }
 
-async function gruppenLesen(client: pg.PoolClient, view: string, spalte: string, spanne: Spanne, filter: KennzahlenFilter | undefined): Promise<Gruppe[]> {
+async function gruppenLesen(client: pg.PoolClient, relation: string, spalte: string, spanne: Spanne, filter: KennzahlenFilter | undefined): Promise<Gruppe[]> {
   const wo = bedingung(spanne, filter);
   const name = escapeIdentifier(spalte);
   const ergebnis = await client.query<{ schluessel: string | null; wert: unknown }>(
-    `SELECT ${name} AS schluessel, coalesce(sum(wert), 0)::float8 AS wert FROM cockpit.${view} WHERE ${wo.sql}
+    `SELECT ${name} AS schluessel, coalesce(sum(wert), 0)::float8 AS wert FROM ${relation} WHERE ${wo.sql}
       GROUP BY ${name} ORDER BY 2 DESC, 1 NULLS LAST LIMIT ${String(GRUPPEN_HOECHSTENS)}`,
     wo.werte,
   );
@@ -158,7 +159,7 @@ async function gruppenLesen(client: pg.PoolClient, view: string, spalte: string,
  */
 async function tabelleLesen(
   client: pg.PoolClient,
-  view: string,
+  relation: string,
   spalte: string,
   zahlen: readonly string[],
   spanne: Spanne,
@@ -168,7 +169,7 @@ async function tabelleLesen(
   const name = escapeIdentifier(spalte);
   const summen = zahlen.map((zahlName, nummer) => `sum(${escapeIdentifier(zahlName)})::float8 AS s${String(nummer)}`).join(', ');
   const ergebnis = await client.query<Record<string, unknown>>(
-    `SELECT ${name} AS schluessel, ${summen}, count(*) OVER () AS anzahl FROM cockpit.${view} WHERE ${wo.sql}
+    `SELECT ${name} AS schluessel, ${summen}, count(*) OVER () AS anzahl FROM ${relation} WHERE ${wo.sql}
       GROUP BY ${name} ORDER BY coalesce(sum(wert), 0) DESC, 1 NULLS LAST LIMIT ${String(TABELLE_ZEILEN)}`,
     wo.werte,
   );
@@ -186,15 +187,15 @@ async function tabelleLesen(
  * gefilterten Aufteilung ihr `darunter` an die Stelle (ohne `darunter` entfällt sie: sie hätte nur noch eine Zeile).
  */
 export async function kennzahlenLesen(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   auswahl: { readonly spanne: Spanne; readonly vergleich: Spanne; readonly filter?: KennzahlenFilter | undefined },
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<KennzahlenDaten>> {
-  const view = escapeIdentifier(block.view);
+  const { block } = modul;
+  const relation = views.relation(modul, block.view);
   const { spanne, vergleich, filter } = auswahl;
-  return modulLesen(pool, kennung, () => kennzahlenViewPruefen(pool, block), log, 'Kennzahlen konnten nicht gelesen werden', async (client) => {
+  return modulLesen(views, modul, kennzahlenViewPruefen, log, 'Kennzahlen konnten nicht gelesen werden', async (client) => {
     const aufteilungen: AufteilungDaten[] = [];
     const spaltenZahlen = block.spalten.map((spalte) => spalte.name);
     for (const aufteilung of block.aufteilungen ?? []) {
@@ -207,32 +208,32 @@ export async function kennzahlenLesen(
           spalte: gelesen.name,
           label: gelesen.label,
           verlinkt: aufteilung.filter === true && !gefiltert,
-          gruppen: alsTabelle ? [] : await gruppenLesen(client, view, gelesen.name, spanne, filter),
-          ...(alsTabelle ? { tabelle: await tabelleLesen(client, view, gelesen.name, spaltenZahlen, spanne, filter) } : {}),
+          gruppen: alsTabelle ? [] : await gruppenLesen(client, relation, gelesen.name, spanne, filter),
+          ...(alsTabelle ? { tabelle: await tabelleLesen(client, relation, gelesen.name, spaltenZahlen, spanne, filter) } : {}),
         });
       }
     }
     const zahlen = kennzahlenSpalten(block).zahlen;
-    const vergleichSummen = await summenLesen(client, view, zahlen, vergleich, filter);
+    const vergleichSummen = await summenLesen(client, relation, zahlen, vergleich, filter);
     return {
-      tage: await tageLesen(client, view, zahlen, spanne, filter),
+      tage: await tageLesen(client, relation, zahlen, spanne, filter),
       vergleich: vergleichSummen.wert ?? null,
       vergleichSummen,
-      ungefiltert: filter === undefined ? null : await summeLesen(client, view, spanne, undefined),
+      ungefiltert: filter === undefined ? null : await summeLesen(client, relation, spanne, undefined),
       aufteilungen,
     };
   });
 }
 
 /** Die Warnzeilen der Hinweis-View; ohne `hinweise` im Block eine leere Liste. */
-export async function hinweiseLesen(pool: pg.Pool, kennung: string, block: ModulBlock, log?: Meldung): Promise<ModulLeseErgebnis<readonly Hinweis[]>> {
-  const hinweise = block.hinweise;
+export async function hinweiseLesen(views: ViewZugang, modul: LesbaresModul, log?: Meldung): Promise<ModulLeseErgebnis<readonly Hinweis[]>> {
+  const hinweise = modul.block.hinweise;
   if (hinweise === undefined) {
     return { ok: true, wert: [] };
   }
-  return modulLesen(pool, kennung, () => hinweiseViewPruefen(pool, block), log, 'Hinweise konnten nicht gelesen werden', async (client) => {
+  return modulLesen(views, modul, hinweiseViewPruefen, log, 'Hinweise konnten nicht gelesen werden', async (client) => {
     const ergebnis = await client.query<{ titel: string | null; text: string | null }>(
-      `SELECT titel, text FROM cockpit.${escapeIdentifier(hinweise)} LIMIT ${String(HINWEISE_HOECHSTENS)}`,
+      `SELECT titel, text FROM ${views.relation(modul, hinweise)} LIMIT ${String(HINWEISE_HOECHSTENS)}`,
     );
     return ergebnis.rows.map((zeile) => ({ titel: zeile.titel ?? '', text: zeile.text ?? '' }));
   });
@@ -246,16 +247,15 @@ export interface KartenDaten {
 }
 
 export async function kennzahlenKarteLesen(
-  pool: pg.Pool,
-  kennung: string,
-  block: ModulBlock,
+  views: ViewZugang,
+  modul: LesbaresModul,
   spannen: { readonly monat: Spanne; readonly vormonat: Spanne; readonly verlauf: Spanne },
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<KartenDaten>> {
-  const view = escapeIdentifier(block.view);
-  return modulLesen(pool, kennung, () => kennzahlenViewPruefen(pool, block), log, 'Kennzahlen-Karte konnte nicht gelesen werden', async (client) => ({
-    tage: await tageLesen(client, view, ['wert'], spannen.verlauf, undefined),
-    monat: await summeLesen(client, view, spannen.monat, undefined),
-    vormonat: await summeLesen(client, view, spannen.vormonat, undefined),
+  const relation = views.relation(modul, modul.block.view);
+  return modulLesen(views, modul, kennzahlenViewPruefen, log, 'Kennzahlen-Karte konnte nicht gelesen werden', async (client) => ({
+    tage: await tageLesen(client, relation, ['wert'], spannen.verlauf, undefined),
+    monat: await summeLesen(client, relation, spannen.monat, undefined),
+    vormonat: await summeLesen(client, relation, spannen.vormonat, undefined),
   }));
 }

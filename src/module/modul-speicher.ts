@@ -31,6 +31,7 @@ import { fachVersionPruefen } from './fach-migration.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
 import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './manifest/schema.js';
 import { katalogPruefen } from './registry.js';
+import { BESTAND_SCHEMA } from './view-zugang.js';
 
 export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
 
@@ -110,11 +111,16 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
     // sitzungslokal, da hier kein eigener Client über die Funktion hinaus lebt).
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cockpit.modul:${block.kennung}`]);
 
-    const bisherAktiv = await client.query<{ version: number; pruefsumme: string; herkunft: string | null }>(
-      `SELECT version::int AS version, pruefsumme, herkunft FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`,
+    const bisherAktiv = await client.query<{ version: number; pruefsumme: string; herkunft: string | null; view_schema: string | null }>(
+      `SELECT version::int AS version, pruefsumme, herkunft, view_schema FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`,
       [block.kennung],
     );
     const aktiv = bisherAktiv.rows[0];
+    const installiert = await installiertesModulBetroffen(client, block, aktiv?.view_schema ?? undefined);
+    if (installiert !== undefined) {
+      await client.query('ROLLBACK');
+      return { ok: false, grund: installiert };
+    }
     // Gleicher Block aus einem neuen Commit ist eine neue Version (COPI-106): die View kann sich geändert haben, also
     // läuft die Katalogprüfung erneut, und die Registry nennt die neue Herkunft, an der ein Modul-Update erledigt ist.
     const herkunftNeu = eingabe.herkunft !== undefined && eingabe.herkunft !== aktiv?.herkunft;
@@ -171,6 +177,21 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
   } finally {
     client.release();
   }
+}
+
+/**
+ * Warum dieser Weg ein installiertes Modul nicht anfassen darf (COPI-261): er liest `_migration` und die Views mit der Rolle des Cockpits,
+ * Objekte eines installierten Moduls liest aber nur die Leserolle (`view-zugang.ts`).
+ */
+async function installiertesModulBetroffen(client: pg.PoolClient, block: ModulBlock, viewSchema: string | undefined): Promise<string | undefined> {
+  if (viewSchema !== undefined && viewSchema !== BESTAND_SCHEMA) {
+    return `Das Modul ${block.kennung} ist als Paket installiert und lässt sich nur als Paket ändern.`;
+  }
+  if (block.fach === undefined) {
+    return undefined;
+  }
+  const belegt = await client.query('SELECT 1 FROM cockpit.modul WHERE view_schema = $1 AND view_schema <> $2 LIMIT 1', [block.fach.schema, BESTAND_SCHEMA]);
+  return (belegt.rowCount ?? 0) > 0 ? `Das Schema „${block.fach.schema}" gehört zu einem installierten Modul.` : undefined;
 }
 
 /**
@@ -234,7 +255,7 @@ export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
       block: geprueft.block,
       eingespieltAm: zeile.eingespielt_am,
       betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
-      viewSchema: zeile.view_schema ?? 'cockpit',
+      viewSchema: zeile.view_schema ?? BESTAND_SCHEMA,
       ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
     };
     if (zeile.manifest === null) {

@@ -11,8 +11,8 @@
  *   - `modul`: die View aus dem Manifest, `SELECT titel, wert, einheit, hinweis, stand … LIMIT 6` in einer lesenden
  *     Transaktion mit kurzem Timeout (E7). View- und Spaltennamen sind vom Manifest-Schema geprüft und werden trotzdem als
  *     Bezeichner gequotet. Mit `konto` (COPI-260) zählen nur Zeilen, deren Spalte ohne Groß-/Kleinschreibung der E-Mail des
- *     angemeldeten Kontos gleicht, gefiltert vor dem Limit; die E-Mail verlässt die Datenbank dabei nicht. Ohne Konto, bei
- *     gelöschtem Konto oder leerer Spalte bleibt das Widget leer. Mit `verweis` führt eine Zeile auf die Detailseite des Moduls.
+ *     angemeldeten Kontos gleicht, gefiltert vor dem Limit. Die E-Mail liest eine eigene Abfrage des Kerns, die View bekommt sie
+ *     nur als Parameter (COPI-261). Ohne Konto, bei gelöschtem Konto oder leerer Spalte bleibt das Widget leer. Mit `verweis` führt eine Zeile auf die Detailseite des Moduls.
  *
  * Rechte prüft hier niemand: dass der Schlüssel im Widget-Katalog des Zugangs steht, prüft die Route vorher.
  * Ein Leser darf werfen; die Route zeigt dann den Fehlerzustand.
@@ -21,10 +21,11 @@ import pg from 'pg';
 import { hatRecht, type Zugang } from '../auth/berechtigung.js';
 import { standText } from '../chat/ansicht.js';
 import { berlinerTag } from '../chat/tageslimit.js';
-import { leseTransaktion } from '../module/liste-detail.js';
+import { LESER_FEHLT, leseTransaktion } from '../module/liste-detail.js';
 import type { WidgetEintrag } from '../module/manifest/registry.js';
 import { dashboardAnsicht, type Dashboard as ModulAnsicht } from '../module/uebersicht-karten.js';
 import { dashboardModuleLesen, kennzahlenKartenLesen } from '../module/uebersicht-lesen.js';
+import { istBestand, type ViewZugang } from '../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../module/vorgang-sperre.js';
 import { offeneFreigaben } from '../pipeline/freigaben.js';
 import { pipelineSpalte } from '../posteingang/zu-tun.js';
@@ -113,8 +114,8 @@ async function kiVerbrauch(pool: pg.Pool, jetzt: Date): Promise<WidgetDaten> {
 }
 
 /** Die Karten aller sichtbaren Bestandsmodule als Ansicht, für die Widgets „Zustand" und „Woche"; Fachmodule nur mit Freigabe. */
-async function modulAnsicht(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<{ ansicht: ModulAnsicht; hatKarten: boolean }> {
-  const ansicht = dashboardAnsicht(await dashboardModuleLesen(pool, zugang, jetzt), jetzt);
+async function modulAnsicht(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetzt: Date): Promise<{ ansicht: ModulAnsicht; hatKarten: boolean }> {
+  const ansicht = dashboardAnsicht(await dashboardModuleLesen(pool, views, zugang, jetzt), jetzt);
   return { ansicht, hatKarten: ansicht.abschnitte.some((abschnitt) => abschnitt.karten.length > 0) };
 }
 
@@ -123,10 +124,10 @@ async function modulAnsicht(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise
  * Betreuer mit Rohbefund, sonst in der Kundensicht (dieselbe Trennung wie `meldungen-letzte`). Melden keine Module, steht
  * die Statuskarte der Wachen an der Stelle der Statuszeile.
  */
-async function zustandLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<WidgetDaten> {
+async function zustandLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetzt: Date): Promise<WidgetDaten> {
   const sicht = hatRecht(zugang, 'rohbefunde_sehen') ? 'betreuer' : 'kunde';
   const wachen = sicht === 'betreuer' ? betreuerUebersicht(await betreuerWachenLesen(pool), jetzt) : kundenUebersicht(await kundenWachenLesen(pool), jetzt);
-  const { ansicht, hatKarten } = await modulAnsicht(pool, zugang, jetzt);
+  const { ansicht, hatKarten } = await modulAnsicht(pool, views, zugang, jetzt);
   return ok('widget-zustand', {
     zustand: hatKarten ? ansicht.zustand : undefined,
     verfuegbarkeit: hatKarten ? ansicht.kennzahlen : undefined,
@@ -137,12 +138,12 @@ async function zustandLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise
 }
 
 /** Woche (Punkt 48): der Verlauf der letzten sieben Tage über alle Karten der sichtbaren Module; ohne Karten ein Hinweis. */
-async function wocheLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date): Promise<WidgetDaten> {
-  const { ansicht, hatKarten } = await modulAnsicht(pool, zugang, jetzt);
+async function wocheLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetzt: Date): Promise<WidgetDaten> {
+  const { ansicht, hatKarten } = await modulAnsicht(pool, views, zugang, jetzt);
   return ok('widget-woche', { woche: hatKarten ? ansicht.woche : undefined, eigenerKopf: true });
 }
 
-type KernLeser = (pool: pg.Pool, zugang: Zugang, jetzt: Date) => Promise<WidgetDaten>;
+type KernLeser = (pool: pg.Pool, zugang: Zugang, jetzt: Date, views: ViewZugang) => Promise<WidgetDaten>;
 
 const KERN_LESER: Readonly<Record<string, KernLeser>> = {
   'freigaben-offen': async (pool, _zugang, jetzt) => {
@@ -159,14 +160,14 @@ const KERN_LESER: Readonly<Record<string, KernLeser>> = {
     const sicht = hatRecht(zugang, 'technik_sehen') ? 'betreuer' : 'kunde';
     return ok('widget-agenten-status', { agenten: agentenAnsicht(await agentenLesen(pool), sicht, jetzt), sicht, href: '/agenten' });
   },
-  zustand: (pool, zugang, jetzt) => zustandLesen(pool, zugang, jetzt),
-  woche: (pool, zugang, jetzt) => wocheLesen(pool, zugang, jetzt),
+  zustand: (pool, zugang, jetzt, views) => zustandLesen(pool, views, zugang, jetzt),
+  woche: (pool, zugang, jetzt, views) => wocheLesen(pool, views, zugang, jetzt),
   'server-zustand': async (pool, _zugang, jetzt) => ok('widget-server-zustand', { uebersicht: betreuerUebersicht(await betreuerWachenLesen(pool), jetzt), href: '/meldungen' }),
 };
 
 /** Die Übersicht eines Bestandsmoduls: Karten bzw. Team-Liste (Liste+Detail) oder die Kennzahlen-Karte. */
-async function bestandLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintrag, jetzt: Date): Promise<WidgetDaten> {
-  const module = await dashboardModuleLesen(pool, zugang, jetzt, undefined, eintrag.modul);
+async function bestandLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, eintrag: WidgetEintrag, jetzt: Date): Promise<WidgetDaten> {
+  const module = await dashboardModuleLesen(pool, views, zugang, jetzt, undefined, eintrag.modul);
   if (module.length > 0) {
     const ansicht = dashboardAnsicht(module, jetzt);
     const abschnitt = ansicht.abschnitte[0];
@@ -176,7 +177,7 @@ async function bestandLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintra
     }
     return abschnitt === undefined ? ok('team-liste', { liste, eigenerKopf: true }) : ok('dashboard-bereich', { abschnitt, eigenerKopf: true });
   }
-  const karte = (await kennzahlenKartenLesen(pool, zugang, jetzt, undefined, eintrag.modul))[0];
+  const karte = (await kennzahlenKartenLesen(pool, views, zugang, jetzt, undefined, eintrag.modul))[0];
   return karte === undefined ? { ok: false, grund: `Das Modul ${eintrag.modul} meldet keine Übersicht.` } : ok('kennzahlen-karte', { karte, stand: standText(jetzt), eigenerKopf: true });
 }
 
@@ -188,26 +189,41 @@ function zeilenVerweis(modul: string, id: unknown): { href?: string } {
   return typeof id === 'string' && !['', '.', '..'].includes(id) && id.length <= VORGANG_ID_HOECHSTENS ? { href: detailPfad(modul, id) } : {};
 }
 
-/** Die Abfrage eines Manifest-Widgets; mit `konto` vor dem Limit auf das Konto `$1` begrenzt (ohne Konto trifft nichts). */
-function modulSql(view: string, { konto, verweis }: WidgetEintrag): string {
+/** Die Abfrage eines Manifest-Widgets; mit `konto` vor dem Limit auf die kleingeschriebene E-Mail `$1` begrenzt. */
+function modulSql(relation: string, { konto, verweis }: WidgetEintrag): string {
   const spalte = verweis === undefined ? '' : `, ${escapeIdentifier(verweis)}::text AS verweis_id`;
-  const bedingung =
-    konto === undefined
-      ? ''
-      : ` WHERE lower(${escapeIdentifier(konto)}::text) = (SELECT lower(email) FROM cockpit."user" WHERE id = $1 AND geloescht_am IS NULL)`;
-  return `SELECT titel, wert, einheit, hinweis, stand${spalte} FROM cockpit.${escapeIdentifier(view)}${bedingung} LIMIT ${String(MODUL_WIDGET_ZEILEN)}`;
+  const bedingung = konto === undefined ? '' : ` WHERE lower(${escapeIdentifier(konto)}::text) = $1`;
+  return `SELECT titel, wert, einheit, hinweis, stand${spalte} FROM ${relation}${bedingung} LIMIT ${String(MODUL_WIDGET_ZEILEN)}`;
+}
+
+/** Die kleingeschriebene E-Mail eines lebenden Kontos; `undefined`, wenn es keines ist. */
+async function kontoEmail(pool: pg.Pool, benutzerId: string | undefined): Promise<string | undefined> {
+  if (benutzerId === undefined) {
+    return undefined;
+  }
+  const ergebnis = await pool.query<{ email: string }>('SELECT lower(email) AS email FROM cockpit."user" WHERE id = $1 AND geloescht_am IS NULL', [benutzerId]);
+  return ergebnis.rows[0]?.email;
 }
 
 /** Ein Manifest-Widget: höchstens `MODUL_WIDGET_ZEILEN` Zeilen aus der View des Manifests (siehe Kopf). */
-async function modulLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintrag): Promise<WidgetDaten> {
-  if (eintrag.view === undefined) {
+async function modulLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, eintrag: WidgetEintrag): Promise<WidgetDaten> {
+  const { view, viewSchema } = eintrag;
+  if (view === undefined || viewSchema === undefined) {
     return { ok: false, grund: `Das Widget ${eintrag.schluessel} nennt keine View.` };
   }
-  const sql = modulSql(eintrag.view, eintrag);
-  const werte = eintrag.konto === undefined ? [] : [zugang.benutzerId ?? null];
-  const zeilen = await leseTransaktion(pool, (client) => client.query<Record<string, unknown>>(sql, werte), '2s');
+  const leser = views.pool({ viewSchema });
+  if (leser === undefined) {
+    return { ok: false, grund: `Die View des Moduls ${eintrag.modul} ist nicht lesbar: ${LESER_FEHLT}.` };
+  }
+  const sql = modulSql(views.relation({ viewSchema }, view), eintrag);
+  const email = eintrag.konto === undefined ? undefined : await kontoEmail(pool, zugang.benutzerId);
+  // Ohne E-Mail (kein oder gelöschtes Konto) gehört dem Zugang keine Zeile.
+  const zeilen =
+    eintrag.konto !== undefined && email === undefined
+      ? []
+      : await leseTransaktion(leser, async (client) => (await client.query<Record<string, unknown>>(sql, email === undefined ? [] : [email])).rows, '2s', !istBestand({ viewSchema }));
   return ok('widget-modul', {
-    zeilen: zeilen.rows.map((zeile): KennzahlZeile => ({
+    zeilen: zeilen.map((zeile): KennzahlZeile => ({
       titel: text(zeile.titel),
       wert: text(zeile.wert),
       einheit: text(zeile.einheit),
@@ -220,16 +236,16 @@ async function modulLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintrag)
 }
 
 /** Die Daten eines Widgets aus dem Katalog des Zugangs (siehe Kopf). `widget` trägt Größe und Einstellungen. */
-export async function widgetDatenLesen(pool: pg.Pool, zugang: Zugang, eintrag: WidgetEintrag, widget: DashboardWidget, jetzt: Date): Promise<WidgetDaten> {
+export async function widgetDatenLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, eintrag: WidgetEintrag, widget: DashboardWidget, jetzt: Date): Promise<WidgetDaten> {
   if (widget.schluessel !== eintrag.schluessel) {
     return { ok: false, grund: 'Widget und Katalogeintrag passen nicht zusammen.' };
   }
   if (eintrag.quelle === 'bestand') {
-    return bestandLesen(pool, zugang, eintrag, jetzt);
+    return bestandLesen(pool, views, zugang, eintrag, jetzt);
   }
   if (eintrag.quelle === 'modul') {
-    return modulLesen(pool, zugang, eintrag);
+    return modulLesen(pool, views, zugang, eintrag);
   }
   const leser = KERN_LESER[eintrag.schluessel.slice(eintrag.schluessel.indexOf('.') + 1)];
-  return leser === undefined ? { ok: false, grund: `Für ${eintrag.schluessel} gibt es keinen Leser.` } : leser(pool, zugang, jetzt);
+  return leser === undefined ? { ok: false, grund: `Für ${eintrag.schluessel} gibt es keinen Leser.` } : leser(pool, zugang, jetzt, views);
 }

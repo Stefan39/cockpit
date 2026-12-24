@@ -11,6 +11,7 @@ import { modulBlockPruefen } from '../src/module/block.js';
 import { filterWerteLesen } from '../src/module/liste-detail.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
+import { viewZugangErstellen } from '../src/module/view-zugang.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -353,7 +354,7 @@ describe.skipIf(!datenbankUrl)('Filter in Modullisten (echte Datenbank)', () => 
       throw new Error(geprueft.grund);
     }
 
-    const gelesen = await filterWerteLesen(pool, 'filter', geprueft.block);
+    const gelesen = await filterWerteLesen(viewZugangErstellen({ kern: pool }), { kennung: 'filter', block: geprueft.block, viewSchema: 'cockpit' });
 
     const werte = gelesen.ok ? gelesen.wert : {};
     expect(werte.kanal).toHaveLength(100);

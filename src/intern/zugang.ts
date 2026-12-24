@@ -53,6 +53,7 @@ import { registriereVerbrauchRoute } from './verbrauch.js';
 import { registriereVorgangRoute } from './vorgaenge.js';
 import { registriereWechselkursRoute } from './wechselkurs.js';
 import { registriereZustandRoute } from './zustand.js';
+import type { ViewZugang } from '../module/view-zugang.js';
 import { FensterZaehler } from './ratenbegrenzung.js';
 import { apiTokenSuchen, zugangKennung, type ApiTokenZeile } from './token-speicher.js';
 import { tokenAusKopf, type ApiScope } from './token.js';
@@ -103,6 +104,7 @@ export type InterneRoutenErgaenzer = (router: InternerRouter) => void;
 
 export interface InternAbhaengigkeiten {
   readonly pool: pg.Pool;
+  readonly views: ViewZugang;
   readonly jetzt: () => Date;
   /** Neue Nachrichten im Chat (COPI-55): die Antwort des Koordinators geht dorthin. */
   readonly chatEreignisse: ChatEreignisse;

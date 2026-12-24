@@ -25,6 +25,7 @@ import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speic
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt } from '../module/sichtbarkeit.js';
+import { viewZugangErstellen, type ViewZugang } from '../module/view-zugang.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { NAME_OHNE_ANZEIGENAME } from '../status/uebersicht.js';
 import { benachrichtigungenLesen, benachrichtigungFilterAus, herkunftText } from './benachrichtigungen.js';
@@ -68,11 +69,11 @@ async function chatTeil(pool: pg.Pool, benutzerId: string): Promise<PosteingangT
   };
 }
 
-async function postfachTeil(pool: pg.Pool, benutzerId: string, postfaecher: readonly Postfach[], jetzt: Date, log: Meldung | undefined): Promise<PosteingangTeil> {
+async function postfachTeil(pool: pg.Pool, views: ViewZugang, benutzerId: string, postfaecher: readonly Postfach[], jetzt: Date, log: Meldung | undefined): Promise<PosteingangTeil> {
   const teile = await Promise.all(
     postfaecher.map(async ({ modul, posteingang }) => {
       const bis = await standSichern(pool, benutzerId, modulQuelle(modul.kennung), jetzt);
-      const gelesen = await postfachUngelesenLesen(pool, modul.kennung, modul.block, posteingang, benutzerId, bis, log);
+      const gelesen = await postfachUngelesenLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
       if (!gelesen.ok) {
         return { kennung: modul.kennung, anzahl: 0, eintraege: [] };
       }
@@ -108,12 +109,12 @@ export function empfaengerName(empfaenger: string): string {
  * Offene Freigaben (COPI-90) in Modulen mit `antwort_freigeben`, in denen der Zugang handeln darf — Aufgaben, kein
  * Lesestand. Ein Betreuer mit nur lesendem Zugriff (COPI-134) bekommt keine Aufgabe, die er nicht erledigen kann.
  */
-async function freigabeTeil(pool: pg.Pool, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangTeil> {
+async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangTeil> {
   const teile = await Promise.all(
     module
       .filter((modul) => freigabeErlaubt(modul.block) && modulHandelnErlaubt(zugang, modul))
       .map(async (modul) => {
-        const gelesen = await offeneFreigabenLesen(pool, modul.kennung, modul.block, POSTEINGANG_HOECHSTENS, log);
+        const gelesen = await offeneFreigabenLesen(pool, views, modul, POSTEINGANG_HOECHSTENS, log);
         if (!gelesen.ok) {
           return [];
         }
@@ -128,7 +129,7 @@ async function freigabeTeil(pool: pg.Pool, module: readonly AktivesModul[], zuga
         }));
       }),
   );
-  const eintraege = [...teile.flat(), ...(await aufgabenLesen(pool, module, zugang, jetzt, log))];
+  const eintraege = [...teile.flat(), ...(await aufgabenLesen(views, module, zugang, jetzt, log))];
   return { anzahl: eintraege.length, eintraege };
 }
 
@@ -138,12 +139,12 @@ async function freigabeTeil(pool: pg.Pool, module: readonly AktivesModul[], zuga
  * Kurztext der Übersicht, wenn der Block einen nennt. Verlangt die Entscheidung ein Modulrecht (COPI-260), nur für Konten mit
  * diesem Recht (`modulEingriffErlaubt`): eine Aufgabe, die man nicht erledigen darf, ist keine.
  */
-async function aufgabenLesen(pool: pg.Pool, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
+async function aufgabenLesen(views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
   const teile = await Promise.all(
     module
       .filter((modul) => entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))
       .map(async (modul) => {
-        const gelesen = await modulListeLesen(pool, modul.kennung, modul.block, log);
+        const gelesen = await modulListeLesen(views, modul, log);
         if (!gelesen.ok) {
           return [];
         }
@@ -217,13 +218,14 @@ async function quelleLesen(name: PosteingangQuelle, lesen: () => Promise<Postein
  */
 export async function posteingangLesen(
   pool: pg.Pool,
+  views: ViewZugang,
   zugang: Zugang,
   jetzt: Date,
   log?: Meldung,
   module?: readonly AktivesModul[],
   registry?: RegistryQuelle,
 ): Promise<PosteingangAnsicht | undefined> {
-  const teile = await posteingangTeileLesen(pool, zugang, jetzt, log, module, registry);
+  const teile = await posteingangTeileLesen(pool, views, zugang, jetzt, log, module, registry);
   if (teile === undefined) {
     return undefined;
   }
@@ -234,12 +236,12 @@ export async function posteingangLesen(
  * Der Posteingang samt den jüngsten gelesenen Einträgen (COPI-259, Punkt 30): nur für das Panel, das die Glocke beim
  * Öffnen nachlädt (`GET /posteingang?gelesene=1`). Die Seiten und der Takt lesen sie nicht.
  */
-export async function posteingangMitGelesenenLesen(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung, registry: RegistryQuelle = registryEinmal(pool)): Promise<PosteingangAnsicht | undefined> {
-  const ansicht = await posteingangLesen(pool, zugang, jetzt, log, undefined, registry);
+export async function posteingangMitGelesenenLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetzt: Date, log?: Meldung, registry: RegistryQuelle = registryEinmal(pool)): Promise<PosteingangAnsicht | undefined> {
+  const ansicht = await posteingangLesen(pool, views, zugang, jetzt, log, undefined, registry);
   if (ansicht === undefined) {
     return undefined;
   }
-  return { ...ansicht, gelesene: await gelesenAuffuellen(pool, zugang, jetzt, POSTEINGANG_HOECHSTENS - ansicht.eintraege.length, log, registry) };
+  return { ...ansicht, gelesene: await gelesenAuffuellen(pool, views, zugang, jetzt, POSTEINGANG_HOECHSTENS - ansicht.eintraege.length, log, registry) };
 }
 
 const GELESEN_QUELLE = { agent: 'chat', modul: 'postfach', kern: 'meldung' } as const;
@@ -248,14 +250,14 @@ const GELESEN_QUELLE = { agent: 'chat', modul: 'postfach', kern: 'meldung' } as 
  * Die jüngsten gelesenen Einträge für den Rest der Liste der Glocke (COPI-259): unter dem Ungelesenen, ohne Ungelesenes
  * die letzten Einträge. Eine Randnotiz wie die Quellen: scheitert das Lesen, bleibt die Liste ohne sie (Grund im Log).
  */
-async function gelesenAuffuellen(pool: pg.Pool, zugang: Zugang, jetzt: Date, platz: number, log: Meldung | undefined, registry: RegistryQuelle): Promise<PosteingangEintragAnsicht[]> {
+async function gelesenAuffuellen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetzt: Date, platz: number, log: Meldung | undefined, registry: RegistryQuelle): Promise<PosteingangEintragAnsicht[]> {
   if (platz <= 0) {
     return [];
   }
   try {
     const alle = await aktiveModule(pool);
     const filter = benachrichtigungFilterAus({ status: 'gelesen' }, jetzt);
-    const liste = await benachrichtigungenLesen(pool, zugang, filter, jetzt, { hoechstens: platz, module: alle, registry, ...(log ? { log } : {}) });
+    const liste = await benachrichtigungenLesen(pool, views, zugang, filter, jetzt, { hoechstens: platz, module: alle, registry, ...(log ? { log } : {}) });
     return liste.map((eintrag) => ({
       quelle: GELESEN_QUELLE[eintrag.quelle],
       herkunft: herkunftText(eintrag, alle),
@@ -275,6 +277,7 @@ async function gelesenAuffuellen(pool: pg.Pool, zugang: Zugang, jetzt: Date, pla
 /** Die Teile des Posteingangs je Quelle, roh (mit Zeitpunkten) — für die Ansicht und für den Push (COPI-116). */
 export async function posteingangTeileLesen(
   pool: pg.Pool,
+  views: ViewZugang,
   zugang: Zugang,
   jetzt: Date,
   log?: Meldung,
@@ -287,9 +290,9 @@ export async function posteingangTeileLesen(
   }
   const alle = async (): Promise<readonly AktivesModul[]> => module ?? (await aktiveModule(pool));
   const [freigabe, chat, postfach, meldung] = await Promise.all([
-    quelleLesen('freigabe', async () => freigabeTeil(pool, await alle(), zugang, jetzt, log), log),
+    quelleLesen('freigabe', async () => freigabeTeil(pool, views, await alle(), zugang, jetzt, log), log),
     hatRecht(zugang, 'chat_nutzen') ? quelleLesen('chat', () => chatTeil(pool, benutzerId), log) : undefined,
-    quelleLesen('postfach', async () => postfachTeil(pool, benutzerId, sichtbarePostfaecher(await alle(), zugang), jetzt, log), log),
+    quelleLesen('postfach', async () => postfachTeil(pool, views, benutzerId, sichtbarePostfaecher(await alle(), zugang), jetzt, log), log),
     quelleLesen('meldung', () => meldungTeil(pool, zugang, benutzerId, jetzt, registry), log),
   ]);
   return { ...(freigabe ? { freigabe } : {}), ...(chat ? { chat } : {}), ...(postfach ? { postfach } : {}), ...(meldung ? { meldung } : {}) };
@@ -300,11 +303,11 @@ export async function posteingangTeileLesen(
  * Postfachs, Meldungen): der beim Lesen des Zugangs ermittelte Stand zählte sonst mit, was die Seite gerade zeigt. Ein
  * Zugang ohne Posteingang (etwa in Tests mit eigenem Zugangsleser) bleibt, wie er ist.
  */
-export async function mitFrischemPosteingang(pool: pg.Pool, zugang: Zugang, jetzt: Date, log?: Meldung, registry?: RegistryQuelle): Promise<Zugang> {
+export async function mitFrischemPosteingang(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetzt: Date, log?: Meldung, registry?: RegistryQuelle): Promise<Zugang> {
   if (zugang.posteingang === undefined) {
     return zugang;
   }
-  const posteingang = await posteingangLesen(pool, zugang, jetzt, log, undefined, registry);
+  const posteingang = await posteingangLesen(pool, views, zugang, jetzt, log, undefined, registry);
   return posteingang === undefined ? zugang : { ...zugang, posteingang };
 }
 
@@ -318,15 +321,15 @@ export function ereignisstrom(request: FastifyRequest): boolean {
   return request.url.split('?')[0]?.endsWith('/ereignisse') === true;
 }
 
-/** Wie `zugangLesen`, aber mit `posteingang` ergänzt (siehe Kopf). */
-export function zugangLesenMitPosteingang(basis: ZugangLesen, pool: pg.Pool, jetzt: () => Date): ZugangLesen {
+/** Wie `zugangLesen`, aber mit `posteingang` ergänzt (siehe Kopf). Ohne `views` fehlen darin nur installierte Module. */
+export function zugangLesenMitPosteingang(basis: ZugangLesen, pool: pg.Pool, jetzt: () => Date, views: ViewZugang = viewZugangErstellen({ kern: pool })): ZugangLesen {
   return async (request: FastifyRequest): Promise<Zugang> => {
     const zugang = await basis(request);
     if (!seitenAnfrage(request)) {
       return zugang;
     }
     // Die Registry der Anfrage (`registryJeAnfrage`): Navigation und Glocke derselben Seite lesen sie nur einmal.
-    const posteingang = await posteingangLesen(pool, zugang, jetzt(), request.log, undefined, () => registryJeAnfrage(request, pool));
+    const posteingang = await posteingangLesen(pool, views, zugang, jetzt(), request.log, undefined, () => registryJeAnfrage(request, pool));
     return posteingang === undefined ? zugang : { ...zugang, posteingang };
   };
 }
