@@ -54,6 +54,7 @@ export const RECHTE_NAMEN: Readonly<Record<Recht, string>> = {
   betreuer_zugriff_freigeben: 'Betreuer-Zugriff auf Fachmodule freigeben',
   rollen_verwalten: 'Eigene Rollen verwalten',
   betriebs_admins_betreuen: 'Betriebs-Admins betreuen',
+  module_installieren: 'Module installieren',
 };
 
 export function istKernRecht(wert: string): wert is Recht {

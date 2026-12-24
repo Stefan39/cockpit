@@ -14,8 +14,18 @@ export async function installerMelden(db: Abfrager, version: string): Promise<vo
   );
 }
 
-export async function installerStand(db: Abfrager, jetzt: Date): Promise<InstallerStand> {
+/** Wie `InstallerStand`, unterscheidet aber, ob sich je ein Installer gemeldet hat: ohne ihn läuft die Instanz wie bisher. */
+export type InstallerZustand = InstallerStand | 'nie';
+
+export async function installerZustand(db: Abfrager, jetzt: Date): Promise<InstallerZustand> {
   const ergebnis = await db.query<{ gemeldet_am: Date }>('SELECT gemeldet_am FROM cockpit.installer');
   const gemeldet = ergebnis.rows[0]?.gemeldet_am;
-  return gemeldet !== undefined && jetzt.getTime() - gemeldet.getTime() < FEHLT_AB_MS ? 'verbunden' : 'fehlt';
+  if (gemeldet === undefined) {
+    return 'nie';
+  }
+  return jetzt.getTime() - gemeldet.getTime() < FEHLT_AB_MS ? 'verbunden' : 'fehlt';
+}
+
+export async function installerStand(db: Abfrager, jetzt: Date): Promise<InstallerStand> {
+  return (await installerZustand(db, jetzt)) === 'verbunden' ? 'verbunden' : 'fehlt';
 }

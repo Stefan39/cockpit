@@ -7,7 +7,8 @@
  *      Bestätigungsseite mit beiden Digests (von … auf …): ein Schritt gegen Fehlklicks.
  *   2. `POST /einstellungen/update/bestaetigen` — das Formular der Bestätigungsseite. Erst das schreibt die Zeile
  *      `cockpit.eingriff` (`beantragt`) samt Protokolleintrag und kehrt zu Verwaltung → Updates zurück.
- *   3. `POST /einstellungen/update/zurueckziehen` — zieht einen Antrag zurück, der noch auf die Freigabe wartet.
+ *   3. `POST /einstellungen/update/zurueckziehen` — zieht einen Antrag zurück, der noch auf die Freigabe wartet. Ist es eine
+ *      Modul-Installation (COPI-261), gilt ihr Recht `module_installieren` statt `update_beantragen`.
  *
  * **Das ist alles.** Die Freigabe geschieht außerhalb des Cockpits (Stefans Meldekanal), die Ausführung übernimmt
  * der Admin-Agent. Das Cockpit bekommt dafür weder Docker-Socket noch SSH noch GHCR-Zugriff und benachrichtigt auch
@@ -44,11 +45,13 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, type Recht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { instanzLesen } from '../../status/instanz-speicher.js';
 import { gemeldetesZielLesen } from '../../status/versionen-speicher.js';
 import { istModulKennung } from '../../module/block.js';
+import { INSTALLATION_ART } from '../../status/eingriff.js';
+import { eingriffLesen } from '../../status/eingriff-speicher.js';
 import { antragModus, freigabeModusLesen, istAntragModus, type AntragModus, type FreigabeBereich } from '../../status/freigabe-modus.js';
 import {
   modulStandLesen,
@@ -71,6 +74,7 @@ import { commitPasst, herkunftCommit, herkunftUnterModule, modulVersionsWache, V
 import { navigationFuerZugang } from '../navigation.js';
 import type { Wartungsfenster } from '../../status/wartungsfenster.js';
 import { EINSTELLUNGEN_PFAD, UPDATES_PFAD, updatesSenden, type AntragsRueckmeldung } from './einstellungen.js';
+import { MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
 
 export const UPDATE_PFAD = `${EINSTELLUNGEN_PFAD}/update`;
 export const UPDATE_BESTAETIGEN_PFAD = `${UPDATE_PFAD}/bestaetigen`;
@@ -155,8 +159,8 @@ interface ZurueckziehenFormular {
 }
 
 /** Das Konto, das beantragen darf, oder `undefined`. */
-function antragsteller(zugang: Zugang): string | undefined {
-  return hatRecht(zugang, 'update_beantragen') ? zugang.benutzerId : undefined;
+function antragsteller(zugang: Zugang, recht: Recht = 'update_beantragen'): string | undefined {
+  return hatRecht(zugang, recht) ? zugang.benutzerId : undefined;
 }
 
 export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkeiten: UpdateAntragAbhaengigkeiten): void {
@@ -252,20 +256,32 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
   }
 
   /** Die eine Zugangsprüfung dieses Bereichs (siehe Kopf). Gibt die Antwort zurück, damit Fastify abbricht. */
-  async function nurBetreuer(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+  async function nurBetreuer(request: FastifyRequest, reply: FastifyReply, recht: Recht = 'update_beantragen'): Promise<FastifyReply | undefined> {
     const zugang = await zugangLesen(request);
     const { origin, referer, host } = request.headers;
-    if (antragsteller(zugang) !== undefined && herkunftBelegt(origin, referer, host)) {
+    if (antragsteller(zugang, recht) !== undefined && herkunftBelegt(origin, referer, host)) {
       return undefined;
     }
     request.log.warn('Update-Antrag: Anfrage abgewiesen (Recht oder Herkunft)');
     return verweigern(reply, zugang, FEHLER.keinRecht);
   }
 
+  const nurMitUpdateRecht = (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> => nurBetreuer(request, reply);
+
+  /** Beim Zurückziehen zählt die Art des Antrags: eine Modul-Installation (COPI-261) hat ihr eigenes Recht. */
+  async function rechtZumZurueckziehen(body: unknown): Promise<Recht> {
+    const nummer = (body as ZurueckziehenFormular | undefined)?.id;
+    const antrag = typeof nummer === 'string' && NUMMER.test(nummer) ? await eingriffLesen(pool, Number(nummer), jetzt()) : undefined;
+    return antrag?.art === INSTALLATION_ART ? 'module_installieren' : 'update_beantragen';
+  }
+
+  const zumZurueckziehen = async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> =>
+    nurBetreuer(request, reply, await rechtZumZurueckziehen(request.body));
+
   /** Die zweite Prüfung im Handler: dasselbe Recht, frisch gelesen, und das Konto dazu. */
-  async function betreuerKonto(request: FastifyRequest, reply: FastifyReply): Promise<{ zugang: Zugang; konto: string } | undefined> {
+  async function betreuerKonto(request: FastifyRequest, reply: FastifyReply, recht: Recht = 'update_beantragen'): Promise<{ zugang: Zugang; konto: string } | undefined> {
     const zugang = await zugangLesen(request);
-    const konto = antragsteller(zugang);
+    const konto = antragsteller(zugang, recht);
     if (konto === undefined) {
       await verweigern(reply, zugang, FEHLER.keinRecht);
       return undefined;
@@ -326,7 +342,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     return reply.code(antrag.hinweis === undefined ? 200 : 409).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   }
 
-  app.post<{ Body: BeantragenFormular | undefined }>(UPDATE_PFAD, { preHandler: nurBetreuer }, async (request, reply) => {
+  app.post<{ Body: BeantragenFormular | undefined }>(UPDATE_PFAD, { preHandler: nurMitUpdateRecht }, async (request, reply) => {
     const betreuer = await betreuerKonto(request, reply);
     if (betreuer === undefined) {
       return reply;
@@ -357,7 +373,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     return bestaetigungSenden(reply, zugang, konto, { ziel, vorher, gemeldet });
   });
 
-  app.post<{ Body: BestaetigenFormular | undefined }>(UPDATE_BESTAETIGEN_PFAD, { preHandler: nurBetreuer }, async (request, reply) => {
+  app.post<{ Body: BestaetigenFormular | undefined }>(UPDATE_BESTAETIGEN_PFAD, { preHandler: nurMitUpdateRecht }, async (request, reply) => {
     const betreuer = await betreuerKonto(request, reply);
     if (betreuer === undefined) {
       return reply;
@@ -398,8 +414,9 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     );
   });
 
-  app.post<{ Body: ZurueckziehenFormular | undefined }>(UPDATE_ZURUECKZIEHEN_PFAD, { preHandler: nurBetreuer }, async (request, reply) => {
-    const betreuer = await betreuerKonto(request, reply);
+  app.post<{ Body: ZurueckziehenFormular | undefined }>(UPDATE_ZURUECKZIEHEN_PFAD, { preHandler: zumZurueckziehen }, async (request, reply) => {
+    const recht = await rechtZumZurueckziehen(request.body);
+    const betreuer = await betreuerKonto(request, reply, recht);
     if (betreuer === undefined) {
       return reply;
     }
@@ -419,11 +436,14 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
       return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck }, 409);
     }
     request.log.info({ eingriff: id }, 'Update-Antrag zurückgezogen');
+    if (recht === 'module_installieren') {
+      return reply.redirect(`${MODULE_VERWALTUNG_PFAD}?antrag=zurueckgezogen`, 303);
+    }
     const modul = zurueckgezogen.modul === undefined ? '' : `&modul=${zurueckgezogen.modul}`;
     return reply.redirect(`${UPDATES_PFAD}?antrag=zurueckgezogen${modul}`, 303);
   });
 
-  app.post<{ Body: ModulFormular | undefined }>(MODUL_UPDATE_PFAD, { preHandler: nurBetreuer }, async (request, reply) => {
+  app.post<{ Body: ModulFormular | undefined }>(MODUL_UPDATE_PFAD, { preHandler: nurMitUpdateRecht }, async (request, reply) => {
     const modul = await antragsModul(request, reply);
     if (modul === undefined) {
       return reply;
@@ -450,7 +470,7 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
     return modulBestaetigungSenden(reply, modul, { ziel, gemeldet });
   });
 
-  app.post<{ Body: ModulFormular | undefined }>(MODUL_UPDATE_BESTAETIGEN_PFAD, { preHandler: nurBetreuer }, async (request, reply) => {
+  app.post<{ Body: ModulFormular | undefined }>(MODUL_UPDATE_BESTAETIGEN_PFAD, { preHandler: nurMitUpdateRecht }, async (request, reply) => {
     const modul = await antragsModul(request, reply);
     if (modul === undefined) {
       return reply;

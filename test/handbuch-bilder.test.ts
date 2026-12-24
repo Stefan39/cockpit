@@ -41,14 +41,14 @@ describe('Handbuch-Bilder', () => {
     expect(AUFNAHMEN.find((aufnahme) => aufnahme.datei === 'navigation-schublade-offen.png')).toMatchObject({ geraet: 'mobil', vorher: 'schublade-offen' });
   });
 
-  it('kennt drei Gerätegrößen', () => {
-    expect(GERAETE).toEqual({ desktop: { width: 1440, height: 900 }, 'desktop-hoch': { width: 1440, height: 1424 }, mobil: { width: 390, height: 844 } });
+  it('kennt vier Gerätegrößen', () => {
+    expect(GERAETE).toEqual({ desktop: { width: 1440, height: 900 }, 'desktop-hoch': { width: 1440, height: 1424 }, 'desktop-lang': { width: 1440, height: 1800 }, mobil: { width: 390, height: 844 } });
   });
 
   it('nennt zu jedem Platzhalter im Pfad, was dort eingesetzt wird', () => {
     for (const aufnahme of AUFNAHMEN) {
       expect(aufnahme.pfad.includes(':kennung'), aufnahme.datei).toBe(aufnahme.modul !== undefined);
-      expect(aufnahme.pfad.includes(':id'), aufnahme.datei).toBe(aufnahme.dashboardTitel !== undefined);
+      expect(aufnahme.pfad.includes(':id'), aufnahme.datei).toBe(aufnahme.dashboardTitel !== undefined || aufnahme.pruefungQuelle !== undefined);
       expect(aufnahme.pfad.includes(':zeile'), aufnahme.datei).toBe(aufnahme.zeile !== undefined);
     }
   });

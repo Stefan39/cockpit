@@ -21,6 +21,7 @@ import { VERTRETUNG_HINWEISE } from '../../auth/admin-vertretung-ansicht.js';
 import { festerHinweis, SPERREN_HINWEISE } from '../../auth/betreuer-personen-ansicht.js';
 import { betreuungSenden, darfBetreuung, darfUpdatesSehen, erscheinungsbildSenden, symbolHinweis, updatesHinweise, updatesSenden, zugriffHinweis, type EinstellungenAbhaengigkeiten } from './einstellungen.js';
 import { nichtGefunden } from './neutral.js';
+import { darfModuleInstallieren, MODULE_VERWALTUNG_PFAD } from './verwaltung-module.js';
 
 export const VERWALTUNG_PFAD = '/verwaltung';
 
@@ -49,7 +50,7 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/dashboards', 'Dashboards', 'haus', aenderer),
     ...eintrag('/verwaltung/system/kanaele', 'Kanäle', 'glocke', aenderer),
     ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
-    ...eintrag('/module', 'Module', 'module', darfUpdatesSehen(zugang)),
+    ...eintrag(MODULE_VERWALTUNG_PFAD, 'Module', 'module', darfModuleInstallieren(zugang)),
     ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/betreuung', 'Betreuer-Personen', 'schloss', zugang !== undefined && zugang.rolle === ROLLE_BETREUER && hatRecht(zugang, 'betriebs_admins_betreuen')),
     ...eintrag('/verwaltung/system/betriebs-admins', 'Betriebs-Admins', 'personen', zugang !== undefined && hatRecht(zugang, 'betriebs_admins_betreuen')),

@@ -11,6 +11,49 @@ Modul-View (Pflichtspalten `titel` als Zeilentext, `status` als Punkt + Wort, `a
 Vertragsdoku des `cockpit:`-Blocks — Felder, Pflichtspalten, Regeln für die View, Einspielen und Rückweg — steht in
 [`docs/modul-vertrag.md`](../../modul-vertrag.md) (COPI-79); hier steht nur, was die drei Seiten selbst tun.
 
+### Module hinzufügen (COPI-261)
+
+Unter **Verwaltung → Module** sehen Sie die installierten Module mit Version und Herkunft und fügen neue hinzu. Den Eintrag
+sieht, wer Module installieren darf: der Betriebs-Admin und der Betreuer. Eigene Rollen können dieses Recht nicht bekommen.
+
+Dafür muss auf dem Server der **Installer** laufen (Betreuer-Handbuch,
+[Ersteinrichtung](../betreuer/ersteinrichtung.md#installer-einrichten-freiwillig)). Die Seite sagt, woran Sie sind:
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „Der Installer ist verbunden.“ | Sie können Module hinzufügen. |
+| „Der Installer meldet sich nicht.“ | Er läuft nicht oder noch mit einer älteren Version. Fragen Sie Ihren Betreuer. |
+| „… der Installer nicht eingerichtet …“ | Diese Instanz nutzt ihn nicht. Alles andere arbeitet wie bisher. |
+
+![Verwaltung → Module](../bilder/admin-module-desktop.png)
+
+So fügen Sie ein Modul hinzu:
+
+1. **Modul hinzufügen** wählen, die Adresse des öffentlichen Repos auf github.com und die Version eingeben, **Paket prüfen**.
+2. Warten. Die Seite lädt sich selbst neu und zeigt dann Name, Version, Herausgeber, Lizenz, Commit, Quelle, die Rechte
+   (bei einem Update sind neue markiert), Einstellungen, Agenten, Views und die Migrationen im Paket. Name, Herausgeber und
+   Lizenz sind Angaben des Pakets; das Cockpit prüft sie nicht.
+3. Eine **Sicherung** der Datenbank anlegen.
+4. **Installation beantragen.** Die Anmeldung darf dafür höchstens 15 Minuten alt sein. Steht der Freigabemodus für Module
+   auf „Direkt installieren“, heißt der Knopf „Freigeben und installieren“ und der Installer beginnt sofort.
+
+![Ein geprüftes Modul vor dem Installieren](../bilder/admin-modul-pruefung-desktop.png)
+
+**Fremde Quellen** (alles außerhalb von `github.com/Stefan39/`) installiert nur ein Betriebs-Admin, und nur mit dem Häkchen
+„Ich vertraue dieser Quelle“: Die Datenbank-Skripte des Moduls laufen auf Ihrer Instanz. Auf der Betreiber-Instanz darf das
+auch der Betreuer.
+
+Danach zeigt dieselbe Seite den Stand: wartet auf Freigabe, freigegeben, wird installiert, installiert (mit dem Weg zum
+Modul) oder fehlgeschlagen mit dem Grund. Solange der Antrag auf die Freigabe wartet (oder direkt freigegeben ist und noch
+nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen offenen Antrag. Gilt die Rückfrage, installiert
+der Installer erst, wenn der Antrag außerhalb des Cockpits freigegeben ist.
+
+Bestätigt wird immer die **neueste Prüfung** eines Moduls, und jede nur einmal. Nach einem Fehlschlag oder dem Zurückziehen
+lassen Sie das Paket neu prüfen.
+
+**Einstellungen** eines Pakets lassen sich noch nicht in der Oberfläche eintragen. Ein Modul, das eingespielt wurde, ohne
+Quelle im Manifest, lässt sich nicht durch ein Paket ersetzen.
+
 ### Demo-Modul „Eingang" (COPI-88)
 
 Das erste Fachmodul im Pilot, hier als neutrales Demo: die Nachrichten an einen Assistenten, je eingegangener Nachricht

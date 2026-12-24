@@ -359,10 +359,10 @@ describe('Rechte als Menge (COPI-259, F1/F2)', () => {
     expect(betreuer.has('benutzer_sehen')).toBe(false);
   });
 
-  it('NICHT_BUENDELBAR ist alles außerhalb der Rechte des Betriebs-Admins, dazu rohbefunde_sehen und betreuer_zugriff_freigeben (N1)', () => {
+  it('NICHT_BUENDELBAR ist alles außerhalb der Rechte des Betriebs-Admins, dazu rohbefunde_sehen, betreuer_zugriff_freigeben (N1) und module_installieren (COPI-261)', () => {
     expect(NICHT_BUENDELBAR).toContain('rohbefunde_sehen');
     expect(NICHT_BUENDELBAR).toContain('betreuer_zugriff_freigeben');
-    const erwartet = [...RECHTE.filter((recht) => !RECHTE_JE_ROLLE.betriebs_admin.includes(recht)), 'betreuer_zugriff_freigeben'];
+    const erwartet = [...RECHTE.filter((recht) => !RECHTE_JE_ROLLE.betriebs_admin.includes(recht)), 'betreuer_zugriff_freigeben', 'module_installieren'];
     expect([...NICHT_BUENDELBAR].sort()).toEqual(erwartet.sort());
     expect(rechteBerechnen({ rolle: 'betrieb_mitarbeiter', zweiterFaktorAktiv: true, betreiberInstanz: false, zusatz: ['betreuer_zugriff_freigeben'] }).has('betreuer_zugriff_freigeben')).toBe(false);
   });

@@ -120,8 +120,39 @@ export async function modulUpdateBeantragen(pool: pg.Pool, antrag: ModulUpdateAn
   });
 }
 
+export interface ModulInstallation {
+  readonly modul: string;
+  readonly pruefung: number;
+  readonly kontoId: string;
+  /** Der Modus, den die Prüfseite angekündigt hat. */
+  readonly erwartet: AntragModus;
+}
+
+/**
+ * Beantragt die Installation eines geprüften Pakets (COPI-261), wie ein Modul-Antrag; höchstens ein offener je Modul. Ohne
+ * Rückfrage nur im Freigabemodus `direkt`: `automatisch` gilt nie für eine Installation (ADR 0004).
+ */
+export async function modulInstallationBeantragen(pool: pg.Pool, antrag: ModulInstallation): Promise<AntragErgebnis> {
+  return antragAnlegen(pool, {
+    bereich: 'module',
+    sql: `INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, beantragt_von, freigabe_modus, automatisch)
+          VALUES ('modul-installieren', $1, $2, $3, $4, $5)
+          RETURNING id::int AS id`,
+    werte: [antrag.modul, antrag.pruefung, antrag.kontoId],
+    kontoId: antrag.kontoId,
+    freigabe: { erwartet: antrag.erwartet, direktMoeglich: true },
+    nurEingestelltDirekt: true,
+    protokoll: 'modul_installation_beantragt',
+    zielVersion: null,
+    automatisch: undefined,
+  });
+}
+
 interface Anlage {
   readonly bereich: FreigabeBereich;
+  /** `automatisch` zählt als Rückfrage. */
+  readonly nurEingestelltDirekt?: boolean;
+  readonly protokoll?: 'modul_installation_beantragt';
   /** Das INSERT; Modus und `automatisch` sind seine letzten Werte. */
   readonly sql: string;
   readonly werte: readonly unknown[];
@@ -140,7 +171,7 @@ async function antragAnlegen(pool: pg.Pool, anlage: Anlage): Promise<AntragErgeb
       // Gesperrt wie beim Umschalten: der Modus, der hier gilt, gilt auch beim Schreiben.
       await freigabeModusSperren(client, bereich);
       const eingestellt = await freigabeModusLesen(client, bereich);
-      const modus = antragModus(eingestellt, freigabe.direktMoeglich);
+      const modus = antragModus(eingestellt, freigabe.direktMoeglich && (anlage.nurEingestelltDirekt !== true || eingestellt === 'direkt'));
       if (modus !== freigabe.erwartet || (automatisch !== undefined && eingestellt !== 'automatisch')) {
         return { ok: false, grund: 'modus', modus };
       }
@@ -153,7 +184,7 @@ async function antragAnlegen(pool: pg.Pool, anlage: Anlage): Promise<AntragErgeb
         return undefined;
       }
       await protokollSchreiben(client, {
-        art: 'update_beantragt',
+        art: anlage.protokoll ?? 'update_beantragt',
         akteur: kontoId,
         einzelheiten: automatisch === undefined ? { eingriff_id: id } : { eingriff_id: id, weg },
       });

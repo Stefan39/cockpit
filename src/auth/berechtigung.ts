@@ -225,6 +225,10 @@ export const OHNE_ZUGANG: Zugang = {
  * `betriebs_admins_betreuen` (COPI-259, F1): die Seite Verwaltung › System › Betriebs-Admins — Betriebs-Admins einsehen und
  * ihren Zugang wiederherstellen. Nur der Betreuer: er verliert die Benutzerverwaltung des Kunden, behält aber diesen
  * Notweg, damit sich kein Betrieb aussperrt.
+ *
+ * `module_installieren` (COPI-261): Modul-Pakete prüfen lassen und ihre Installation beantragen oder zurückziehen. Betriebs-Admin,
+ * der Betreuer per Konstruktion. Eine fremde Quelle installiert nur ein Betriebs-Admin (`fremdeQuelleErlaubt`,
+ * `routes/verwaltung-module.ts`). Nie in eigenen Rollen: ein Paket bringt Datenbank-Skripte mit.
  */
 export const RECHTE = [
   'einladen',
@@ -239,6 +243,7 @@ export const RECHTE = [
   'betreuer_zugriff_freigeben',
   'rollen_verwalten',
   'betriebs_admins_betreuen',
+  'module_installieren',
 ] as const;
 
 export type Recht = (typeof RECHTE)[number];
@@ -258,6 +263,7 @@ export const RECHTE_JE_ROLLE: Readonly<Record<VergebbareRolle, readonly Recht[]>
     'erscheinungsbild_aendern',
     'betreuer_zugriff_freigeben',
     'rollen_verwalten',
+    'module_installieren',
   ],
   betrieb_mitarbeiter: ['chat_nutzen'],
 };
@@ -272,10 +278,11 @@ const NIE_FUER_BETREUER: readonly Recht[] = ['betreuer_zugriff_freigeben', 'benu
 /**
  * Was ein eigenes Rollen-Bündel an Kernrechten enthalten darf: höchstens die Rechte des Betriebs-Admins, nie `rohbefunde_sehen`
  * (Rohbefunde gehen nur über den Koordinator an Kunden) und nie `betreuer_zugriff_freigeben` (die Freigabe nach COPI-134 bleibt
- * bei den Betriebs-Admins, N1). Die Grenze gilt für jeden Handelnden, auch für die Betreuung auf der
+ * bei den Betriebs-Admins, N1) und nie `module_installieren`. Die Grenze gilt für jeden Handelnden, auch für die Betreuung auf der
  * Betreiber-Instanz und in einer Admin-Vertretung: ein Bündel gibt nie mehr, als ein Betriebs-Admin haben kann (Review I1).
  */
-const BUENDELBAR: readonly Recht[] = RECHTE_JE_ROLLE.betriebs_admin.filter((recht) => recht !== 'rohbefunde_sehen' && recht !== 'betreuer_zugriff_freigeben');
+const NUR_GRUNDROLLE: readonly Recht[] = ['rohbefunde_sehen', 'betreuer_zugriff_freigeben', 'module_installieren'];
+const BUENDELBAR: readonly Recht[] = RECHTE_JE_ROLLE.betriebs_admin.filter((recht) => !NUR_GRUNDROLLE.includes(recht));
 
 /** Rechte, die kein eigenes Rollen-Bündel enthalten darf; enthält eine Rolle sie doch, wirken sie nicht (`rechteBerechnen`). */
 export const NICHT_BUENDELBAR: readonly Recht[] = RECHTE.filter((recht) => !BUENDELBAR.includes(recht));

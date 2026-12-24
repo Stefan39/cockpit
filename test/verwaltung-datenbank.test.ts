@@ -89,7 +89,7 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
     it('verlinkt im Bereich System Erscheinungsbild, Navigation, Dashboards, Module und Updates', async () => {
       const html = (await get('/verwaltung')).body;
 
-      for (const href of [ERSCHEINUNGSBILD, '/verwaltung/system/navigation', '/verwaltung/system/dashboards', '/module', UPDATES]) {
+      for (const href of [ERSCHEINUNGSBILD, '/verwaltung/system/navigation', '/verwaltung/system/dashboards', '/verwaltung/system/module', UPDATES]) {
         expect(html, href).toContain(`href="${href}"`);
       }
       expect(html).toMatch(/href="\/verwaltung\/system\/dashboards"[^]*?>Dashboards</);

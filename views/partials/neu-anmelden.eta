@@ -1,0 +1,10 @@
+<%/*
+  Wenn eine Aktion eine frische Anmeldung braucht (COPI-46) und die Sitzung älter ist. Angaben: `satz`, was nur dann geht.
+*/%>
+<section class="bereich" aria-labelledby="neu-anmelden-titel">
+  <h2 id="neu-anmelden-titel" class="bereich-name">Bitte neu anmelden</h2>
+  <p class="bereich-satz"><%= it.satz %></p>
+  <form method="post" action="/abmelden">
+    <%~ include('./knopf', { text: 'Abmelden und neu anmelden', art: 'akzent' }) %>
+  </form>
+</section>

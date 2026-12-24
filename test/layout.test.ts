@@ -460,6 +460,7 @@ const ZEITPLAN_LEER = { titel: 'Zeitplan', nav: navBeispiel('betrieb'), zeitplan
 
 /** Verwaltung → Updates (COPI-39), Betreuersicht: Version, Digests, Marke, eine ausbleibende Versions-Wache. */
 const UPDATES_BETREUER = {
+  installationen: [],
   titel: 'Updates',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betreuer',
@@ -543,6 +544,7 @@ const UPDATES_BETREUER = {
 
 /** Verwaltung → Updates, Kundensicht: ein Satz je Bereich. */
 const UPDATES_KUNDE = {
+  installationen: [],
   titel: 'Updates',
   nav: navBeispiel('verwaltung'),
   ansicht: 'Betriebs-Admin',
@@ -821,6 +823,32 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   },
   'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
   'verwaltung-system-updates.eta': UPDATES_BETREUER,
+  'verwaltung-system-module.eta': {
+    titel: 'Module',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/module',
+    installer: 'verbunden',
+    installerText: 'Der Installer ist verbunden.',
+    hinweis: 'Antrag zurückgezogen.',
+    module: [{ name: 'Lagerliste', version: '1.0.0', herkunft: 'https://github.com/beispiel/modul', art: 'fremde Quelle', href: '/module/lager' }],
+    antraege: [{ name: 'Lagerliste', version: '1.1.0', quelle: 'https://github.com/beispiel/modul', stand: 'fehlgeschlagen', grund: 'kaputt', pruefungId: 3 }],
+  },
+  'verwaltung-modul-hinzufuegen.eta': {
+    titel: 'Modul hinzufügen',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/module/hinzufuegen',
+    installer: 'verbunden',
+    fehler: 'Bitte geben Sie die Version an.',
+  },
+  'verwaltung-modul-pruefung.eta': {
+    titel: 'Modul prüfen',
+    nav: navBeispiel('verwaltung'),
+    pfad: '/verwaltung/system/module/pruefung/3',
+    installer: 'verbunden',
+    pruefung: { id: 3, status: 'geprueft', quelle: 'https://github.com/beispiel/modul', version: '1.0.0', commit: 'e'.repeat(40), fremd: true },
+    paket: { name: 'Lagerliste', version: '1.0.0', herausgeber: 'Beispiel', lizenz: 'Apache-2.0', versionVorher: '0.9.0', rechte: [{ text: 'Buchen', neu: true }], einstellungen: [], agenten: [], views: ['v_modul_lager'], migrationen: [] },
+    bestaetigen: { modus: 'rueckfrage', bis: '1790000000000', token: 'A'.repeat(43) },
+  },
   'verwaltung-navigation.eta': VERWALTUNG_NAVIGATION,
   'erststart.eta': {
     titel: 'Cockpit einrichten',
@@ -1659,11 +1687,14 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'update-hinweis.eta',
         'verwaltung-betrieb-betreuung.eta',
         'verwaltung-dashboards.eta',
+        'verwaltung-modul-hinzufuegen.eta',
+        'verwaltung-modul-pruefung.eta',
         'verwaltung-navigation.eta',
         'verwaltung-system-betreuung.eta',
         'verwaltung-system-betriebs-admins.eta',
         'verwaltung-system-erscheinungsbild.eta',
         'verwaltung-system-kanaele.eta',
+        'verwaltung-system-module.eta',
         'verwaltung-system-rolle.eta',
         'verwaltung-system-rollen.eta',
         'verwaltung-system-updates.eta',

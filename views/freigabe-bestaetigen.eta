@@ -15,6 +15,9 @@
   <% } else { %>
   <p class="bereich-satz">Updates für „<%= it.name %>“ künftig direkt installieren?</p>
   <%~ include('partials/hinweis', { art: 'info', text: 'Dann ist die Bestätigung eines Antrags hier im Cockpit zugleich die Freigabe. Es gibt keine Rückfrage in Slack mehr; der Admin-Agent spielt das Update ein und meldet nur das Ergebnis. Ein von Hand gewählter Stand wird weiter in Slack bestätigt. Laufende Anträge behalten ihren Weg, und ein direkt freigegebener lässt sich zurückziehen, bis der Agent beginnt.' }) %>
+  <% if (it.bereich === 'module') { %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Das gilt auch für neue Module unter Verwaltung → Module: die Bestätigung dort gibt die Installation frei, und der Installer beginnt sofort.' }) %>
+  <% } %>
   <% } %>
   <form method="post" action="/einstellungen/freigabe" class="knopf-reihe">
     <input type="hidden" name="bereich" value="<%= it.bereich %>" />
