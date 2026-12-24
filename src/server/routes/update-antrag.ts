@@ -433,6 +433,10 @@ export function registriereUpdateAntragRouten(app: FastifyInstance, abhaengigkei
       return gescheitert(request, reply, zugang, fehler);
     }
     if (zurueckgezogen === undefined) {
+      // Die Meldung einer Installation gehört auf die Modulseite: den Antrags-Bereich unter Updates sieht nicht jeder.
+      if (recht === 'module_installieren') {
+        return reply.redirect(`${MODULE_VERWALTUNG_PFAD}?antrag=nicht-zurueckgezogen`, 303);
+      }
       return updatesAnzeigen(reply, zugang, { fehler: FEHLER.nichtZurueck }, 409);
     }
     request.log.info({ eingriff: id }, 'Update-Antrag zurückgezogen');

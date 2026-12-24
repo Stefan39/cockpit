@@ -1,6 +1,6 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
-  Verwaltung → System → Module (COPI-261). Angaben: `installer` (`verbunden`, `fehlt`, `nie`) und `installerText`, `hinweis`,
+  Verwaltung → System → Module (COPI-261). Angaben: `installer` (`verbunden`, `fehlt`, `nie`) und `installerText`, `hinweis`, `fehler`,
   `module` (je `name`, `version`, `herkunft`, `art`, `href`) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
   `pruefungId`). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
 */%>
@@ -8,6 +8,9 @@
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
 <% if (it.hinweis) { %>
 <%~ include('partials/hinweis', { art: 'ok', text: it.hinweis }) %>
+<% } %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
 <% } %>
 <% if (it.installer === 'verbunden') { %>
 <p class="bereich-satz"><%= it.installerText %></p>

@@ -6,11 +6,12 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { Writable } from 'node:stream';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
+import { rechteBerechnen, type Recht, type Rolle, type Zugang } from '../src/auth/berechtigung.js';
 import { installerMelden } from '../src/installer/installer-speicher.js';
 import { pruefungAbschliessen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { freigabeModusSetzen } from '../src/status/freigabe-modus.js';
+import { modulInstallationBeantragen } from '../src/status/update-antrag-speicher.js';
 import { FORMULAR_KOPF, formular, protokollMarke, protokollSeit } from './hilfen.js';
 import {
   EIGENE_QUELLE,
@@ -39,6 +40,7 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
   let rolle: Rolle;
   let betreiber: boolean;
   let angemeldetVorMs: number;
+  let zusatz: Recht[];
 
   const get = (url: string): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url });
   const post = (url: string, felder: Record<string, string> = {}, kopf: Record<string, string> = EIGENE_HERKUNFT): Promise<LightMyRequestResponse> =>
@@ -85,8 +87,9 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     rolle = 'betriebs_admin';
     betreiber = false;
     angemeldetVorMs = 0;
+    zusatz = [];
     const zugang = (): Promise<Zugang> =>
-      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, betreiberInstanz: betreiber, angemeldetSeit: new Date(Date.now() - angemeldetVorMs) });
+      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, betreiberInstanz: betreiber, ...(zusatz.length > 0 ? { rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: betreiber, zusatz }) } : {}), angemeldetSeit: new Date(Date.now() - angemeldetVorMs) });
     app = buildApp(
       { nodeEnv: 'test' },
       {
@@ -449,6 +452,158 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       expect(fertig).toContain('Antrag: installiert');
       expect(fertig).toContain(`href="/module/${KENNUNG}"`);
       expect(fertig).not.toContain('http-equiv="refresh"');
+    });
+  });
+
+  describe('Nach der Abnahme', () => {
+    const direkt = (): Promise<unknown> => freigabeModusSetzen(pool, { bereich: 'module', modus: 'direkt', konto: KONTO });
+    const NEU_PRUEFEN = `action="${HINZUFUEGEN}"`;
+    const WARTEN = 'wartet der Antrag, bis';
+
+    it('lädt nach einem gescheiterten Zurückziehen die Prüfseite, nicht die Adresse des POSTs', async () => {
+      await direkt();
+      const id = await pruefungGeprueft(pool);
+      await installieren(id);
+      await pool.query(`UPDATE cockpit.eingriff SET status = 'laeuft'`);
+
+      const antwort = await post(`${pruefseite(id)}/zurueckziehen`);
+
+      expect(antwort.statusCode).toBe(409);
+      expect(antwort.body).toContain(`<meta http-equiv="refresh" content="5; url=${pruefseite(id)}"`);
+      expect(antwort.body).toContain('wird installiert');
+    });
+
+    it('sagt beim Zurückziehen, dass es nicht geklappt hat, wenn die Datenbank scheitert', async () => {
+      const id = await pruefungGeprueft(pool);
+      await installieren(id);
+      await pool.query(`CREATE FUNCTION public.oberflaeche_kaputt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'kaputt'; END $$`);
+      await pool.query('CREATE TRIGGER oberflaeche_kaputt BEFORE UPDATE ON cockpit.eingriff FOR EACH ROW EXECUTE FUNCTION public.oberflaeche_kaputt()');
+      try {
+        const antwort = await post(`${pruefseite(id)}/zurueckziehen`);
+
+        expect(antwort.statusCode).toBe(500);
+        expect(antwort.body).toContain('Das hat nicht geklappt');
+      } finally {
+        await pool.query('DROP TRIGGER oberflaeche_kaputt ON cockpit.eingriff');
+        await pool.query('DROP FUNCTION public.oberflaeche_kaputt()');
+      }
+    });
+
+    it('schickt ein gescheitertes Zurückziehen über den Weg der Updates auf die Modulseite', async () => {
+      await direkt();
+      const id = await pruefungGeprueft(pool);
+      await installieren(id);
+      await pool.query(`UPDATE cockpit.eingriff SET status = 'laeuft'`);
+      const antrag = (await pool.query<{ id: string }>('SELECT id::text FROM cockpit.eingriff')).rows[0]?.id ?? '';
+
+      const antwort = await post('/einstellungen/update/zurueckziehen', { id: antrag });
+
+      expect(antwort.statusCode).toBe(303);
+      expect(antwort.headers.location).toBe(`${MODULE}?antrag=nicht-zurueckgezogen`);
+      expect((await get(String(antwort.headers.location))).body).toContain('lässt sich nicht mehr zurückziehen');
+    });
+
+    it('sagt vor und nach dem Beantragen, wer bei Rückfrage freigibt und was ohne einen solchen Agenten nötig ist', async () => {
+      const id = await pruefungGeprueft(pool);
+
+      const vorher = (await get(pruefseite(id))).body;
+      await installieren(id);
+      const nachher = (await get(pruefseite(id))).body;
+
+      for (const seite of [vorher, nachher]) {
+        expect(seite).toContain('ein Agent');
+        expect(seite).toContain(WARTEN);
+        expect(seite).toContain('Direkt installieren');
+        expect(seite).toContain('Verwaltung → Updates');
+        // Der Betriebs-Admin darf den Modus nicht ändern: kein Link, sondern der Betreuer.
+        expect(seite).not.toContain('href="/verwaltung/system/updates"');
+        expect(seite).toContain('Betreuer');
+      }
+      expect(nachher).toContain('ziehen Sie diesen Antrag zurück');
+      rolle = 'betreuer';
+      expect((await get(pruefseite(id))).body).toContain('href="/verwaltung/system/updates"');
+    });
+
+    it('verspricht nicht, dass Module voneinander nichts lesen, und warnt bei fremder Quelle davor', async () => {
+      const fremd = (await get(pruefseite(await pruefungGeprueft(pool)))).body;
+
+      expect(fremd).not.toContain('oder anderer Module');
+      expect(fremd).toContain('die eigenen Daten des Cockpits kann es nicht lesen');
+      expect(fremd).toContain('was andere installierte Module anzeigen');
+    });
+
+    it.each([
+      ['eine neuere Prüfung', async (): Promise<number> => {
+        const alt = await pruefungGeprueft(pool);
+        await pruefungGeprueft(pool);
+        return alt;
+      }],
+      ['eine schon benutzte Prüfung', async (): Promise<number> => {
+        const id = await pruefungGeprueft(pool);
+        await installieren(id);
+        await post(`${pruefseite(id)}/zurueckziehen`);
+        return id;
+      }],
+    ])('weist auch beim Schreiben ab: %s', async (_name, vorbereiten) => {
+      const pruefung = await vorbereiten();
+      const vorher = await antraege();
+
+      const ergebnis = await modulInstallationBeantragen(pool, { modul: KENNUNG, pruefung, kontoId: KONTO, erwartet: 'rueckfrage' });
+
+      expect(ergebnis).toEqual({ ok: false, grund: 'gesperrt' });
+      expect(await antraege()).toEqual(vorher);
+    });
+
+    it('bietet keine Installation an, solange ein Modul-Update offen ist', async () => {
+      const id = await pruefungGeprueft(pool);
+      await pool.query(`INSERT INTO cockpit.eingriff (art, modul_kennung, ziel_commit, herkunft_vorher, beantragt_von) VALUES ('modul', $1, 'c0ffee1', 'h', $2)`, [KENNUNG, KONTO]);
+
+      const seite = (await get(pruefseite(id))).body;
+
+      expect(felderAus(seite)).toEqual({});
+      expect(seite).toContain('schon eine Installation oder ein Update offen');
+    });
+
+    it.each(['fehlgeschlagen', 'zurueckgezogen'])('bietet nach einem Antrag mit Stand %s an, neu zu prüfen', async (stand) => {
+      const id = await pruefungGeprueft(pool);
+      await installieren(id);
+      expect((await get(pruefseite(id))).body).not.toContain(NEU_PRUEFEN);
+      if (stand === 'zurueckgezogen') {
+        await post(`${pruefseite(id)}/zurueckziehen`);
+      } else {
+        await pool.query(`UPDATE cockpit.eingriff SET status = 'freigegeben'`);
+        await pool.query(`UPDATE cockpit.eingriff SET status = 'laeuft'`);
+        await pool.query(`UPDATE cockpit.eingriff SET status = 'fehlgeschlagen', fehler_grund = 'kaputt'`);
+      }
+
+      const seite = (await get(pruefseite(id))).body;
+
+      expect(seite).toContain(NEU_PRUEFEN);
+      expect(seite).toContain(`name="quelle" value="${QUELLE}"`);
+      expect(seite).toContain('name="version" value="1.0.0"');
+    });
+
+    it('sagt bei unverändertem Paket, dass diese Version schon installiert ist', async () => {
+      await modulInstalliert(pool, manifestBeispiel(), '1.0.0', INHALT_SUMME);
+      const id = await pruefungGeprueft(pool, { versionVorher: '1.0.0' });
+
+      const seite = (await get(pruefseite(id))).body;
+
+      expect(seite).toContain('Diese Version ist schon installiert');
+      expect(seite).toContain('Views und Rechte');
+      expect(seite).not.toContain('Update von Version');
+      expect(seite).not.toContain('Migrationen im Paket');
+      expect(felderAus(seite)).toHaveProperty('token');
+    });
+
+    it('lässt im Menü den Weg zu /module für Konten ohne das Recht zum Installieren', async () => {
+      rolle = 'betrieb_mitarbeiter';
+      zusatz = ['erscheinungsbild_aendern'];
+
+      const seite = (await get('/verwaltung')).body;
+
+      expect(seite).toContain('<a href="/module"');
+      expect(seite).not.toContain(`href="${MODULE}"`);
     });
   });
 

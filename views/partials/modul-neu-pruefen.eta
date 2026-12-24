@@ -1,0 +1,9 @@
+<%/*
+  Dasselbe Paket noch einmal prüfen lassen (COPI-261): jede Prüfung trägt nur einen Antrag. Angaben: `pruefung` (`quelle`,
+  `version`).
+*/%>
+<form method="post" action="/verwaltung/system/module/hinzufuegen">
+  <input type="hidden" name="quelle" value="<%= it.pruefung.quelle %>" />
+  <input type="hidden" name="version" value="<%= it.pruefung.version %>" />
+  <%~ include('./knopf', { text: 'Neu prüfen', art: 'sekundaer' }) %>
+</form>

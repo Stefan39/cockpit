@@ -121,6 +121,8 @@ Eine Zeile mit `"msg":"Installer arbeitet"` heißt: Rechte geprüft, Sperre erha
 | der Rolle fehlt `CREATEROLE` oder `CREATE` | Schritt 2 und 3 wiederholen |
 | Rolle ist Superuser | in `COCKPIT_INSTALLER_URL` die Rolle aus Schritt 2 eintragen, nie den Superuser |
 
+Eine Installation wartet bei „Rückfrage“, bis ein Agent sie freigibt, der `?art=modul-installieren` abholt: Gibt es auf der Instanz keinen solchen Agenten, stellen Sie den Freigabemodus für Module unter Verwaltung → Updates auf „Direkt installieren“.
+
 Läuft schon ein zweiter Installer auf derselben Datenbank, wartet dieser still und meldet sich nicht; es arbeitet immer nur einer. Ist GitHub nicht erreichbar, endet eine Prüfung als abgelehnt mit „später erneut versuchen“; eine schon bestätigte Installation versucht er bis zu 30 Minuten lang weiter und gibt sie dann als „abgebrochen, bitte neu beantragen“ zurück.
 
 ### Update und Rückweg

@@ -29,8 +29,8 @@ import { istSemver, type ModulManifest } from '../../module/manifest/schema.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
 import { modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { antragModus, freigabeModusLesen, istAntragModus, type AntragModus } from '../../status/freigabe-modus.js';
-import { herkunftJeModul, installationenLesen, installationZurPruefung, istOffen, neuerePruefung, type Installation } from '../../status/modul-installation-speicher.js';
-import { modulInstallationBeantragen, updateZurueckziehen } from '../../status/update-antrag-speicher.js';
+import { aktiveInhaltSumme, herkunftJeModul, installationenLesen, installationZurPruefung, istOffen, neuerePruefung, type Installation } from '../../status/modul-installation-speicher.js';
+import { modulInstallationBeantragen, offenerAntragVorhanden, updateZurueckziehen } from '../../status/update-antrag-speicher.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { text } from './formular.js';
 import { nichtGefunden } from './neutral.js';
@@ -61,6 +61,21 @@ const INSTALLER_TEXT: Readonly<Record<InstallerZustand, string>> = {
   fehlt: 'Der Installer meldet sich nicht. Er läuft nicht oder noch mit einer älteren Version. Bitte wenden Sie sich an Ihren Betreuer; die Einrichtung steht im Betreuer-Handbuch unter „Ersteinrichtung“, Abschnitt „Installer einrichten“.',
   nie: 'Auf dieser Instanz ist der Installer nicht eingerichtet, deshalb lassen sich hier keine Module hinzufügen; die Einrichtung steht im Betreuer-Handbuch unter „Ersteinrichtung“, Abschnitt „Installer einrichten“.',
 };
+
+/** Wer bei Rückfrage freigibt (COPI-261): ohne einen Agenten, der Installationen kennt, wartet ein Antrag ohne Ende. */
+function rueckfrageText(darfUmstellen: boolean, beantragt: boolean): string {
+  return [
+    'Freigabe mit Rückfrage: Installiert wird erst, wenn ein Agent den Antrag freigibt, der Modul-Installationen abholt und bei Ihnen zurückfragt.',
+    'Haben Sie keinen solchen Agenten, wartet der Antrag, bis ihn jemand zurückzieht. Dann muss der Freigabemodus für Module auf „Direkt installieren“ stehen: Verwaltung → Updates, „Freigabe von Updates“, Module.',
+    ...(darfUmstellen ? [] : ['Umstellen kann das Ihr Betreuer.']),
+    beantragt ? 'Nach dem Umstellen ziehen Sie diesen Antrag zurück und prüfen das Paket neu: für ihn gilt weiter die Rückfrage.' : 'Bis zur Freigabe lässt sich der Antrag zurückziehen.',
+  ].join(' ');
+}
+
+/** Den Freigabemodus stellt um, wer den Abschnitt unter Verwaltung → Updates sieht (`routes/freigabe-modus.ts`). */
+function darfModusUmstellen(zugang: Zugang): boolean {
+  return hatRecht(zugang, 'update_beantragen') && hatRecht(zugang, 'technik_sehen');
+}
 
 const FEHLER = {
   recht: 'Diese Seite ist für dieses Konto nicht erlaubt.',
@@ -128,6 +143,12 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     return senden(reply, zugang, 'benutzer-hinweis.eta', { titel: status === 403 ? 'Nicht erlaubt' : 'Nicht gespeichert', text: meldung, zurueck: MODULE_VERWALTUNG_PFAD }, status);
   }
 
+  /** Ein Fehler der Datenbank beim Schreiben: nach außen ein fester Satz, in den Log nur die Meldung. */
+  function gescheitert(request: FastifyRequest, reply: FastifyReply, zugang: Zugang, fehler: unknown): Promise<FastifyReply> {
+    request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Modul-Installation: Schreiben fehlgeschlagen');
+    return hinweisSeite(reply, zugang, 500, FEHLER.gescheitert);
+  }
+
   /** Recht auf jeder Route, beim Schreiben auch die Herkunft. */
   async function nurMitRecht(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
     const zugang = await zugangLesen(request);
@@ -164,7 +185,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     if (neuer !== undefined) {
       return { status: 409, text: FEHLER.neuer, neuer };
     }
-    if ((await installationenLesen(pool)).some((eine) => eine.kennung === manifest.kennung && istOffen(eine))) {
+    if (await offenerAntragVorhanden(pool, manifest.kennung)) {
       return { status: 409, text: FEHLER.offen };
     }
     if (installer !== 'verbunden') {
@@ -175,7 +196,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
 
   const inhalt = (zugang: Zugang, pruefung: PruefungDaten): string[] => [zugang.benutzerId ?? '', String(pruefung.id), pruefung.commit ?? '', pruefung.inhaltSumme ?? ''];
 
-  function antragAnsicht(zugang: Zugang, { antrag, modul }: Lage) {
+  function antragAnsicht(zugang: Zugang, { antrag, modul, installer }: Lage) {
     if (antrag === undefined) {
       return undefined;
     }
@@ -184,19 +205,20 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       text: INSTALLATION_STATUS_TEXT[antrag.status],
       grund: antrag.grund,
       zurueckziehbar: antrag.status === 'beantragt' || (antrag.status === 'freigegeben' && antrag.freigabeModus === 'direkt'),
+      rueckfrage: antrag.status === 'beantragt' ? rueckfrageText(darfModusUmstellen(zugang), true) : undefined,
+      neuPruefen: (antrag.status === 'fehlgeschlagen' || antrag.status === 'zurueckgezogen') && installer === 'verbunden',
       modul: antrag.status === 'erledigt' && modul !== undefined && modulZugriffErlaubt(zugang, modul) ? `/module/${modul.kennung}` : undefined,
     };
   }
 
   /** Die Seite lädt sich nur, solange der Installer etwas tut und sich meldet. */
-  function neuLaden({ pruefung, installer, antrag }: Lage): number | undefined {
-    if (installer !== 'verbunden') {
+  function neuLaden({ pruefung, installer, antrag }: Lage): string | undefined {
+    const laeuft = antrag?.status === 'freigegeben' || antrag?.status === 'laeuft';
+    if (installer !== 'verbunden' || (pruefung.status !== 'offen' && !laeuft)) {
       return undefined;
     }
-    if (pruefung.status === 'offen') {
-      return NEU_LADEN_PRUEFUNG;
-    }
-    return antrag?.status === 'freigegeben' || antrag?.status === 'laeuft' ? NEU_LADEN_ANTRAG : undefined;
+    // Mit Adresse: nach einem POST lüde die Seite sonst dessen Adresse, und die gibt es nur für POST.
+    return `${String(pruefung.status === 'offen' ? NEU_LADEN_PRUEFUNG : NEU_LADEN_ANTRAG)}; url=${PRUEFUNG_PFAD}/${String(pruefung.id)}`;
   }
 
   /** `automatisch` zählt als Rückfrage (ADR 0004). */
@@ -211,6 +233,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     const bestaetigen = antrag === undefined && pruefung.status === 'geprueft' && gesperrt === undefined;
     // Nach der Installation ist die aktive Version die geprüfte: dann gibt es nichts zu vergleichen.
     const bisher = antrag?.status === 'erledigt' ? undefined : modul?.manifest;
+    const unveraendert = antrag === undefined && manifest !== undefined && (await aktiveInhaltSumme(pool, manifest.kennung)) === pruefung.inhaltSumme;
     return senden(
       reply,
       zugang,
@@ -222,18 +245,26 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
         installer,
         installerText: INSTALLER_TEXT[installer],
         paket: manifest === undefined ? undefined : paketAnsicht(manifest, (pruefung.schritte ?? {}) as PruefungSchritte, bisher),
+        unveraendert,
+        umstellbar: darfModusUmstellen(zugang),
         antrag: antragAnsicht(zugang, lage),
         sperre: gesperrt,
         fehler: zusatz.fehler,
         bestaetigen: bestaetigen
           ? {
               modus: await angekuendigterModus(),
+              rueckfrage: rueckfrageText(darfModusUmstellen(zugang), false),
               ...bestaetigungAusstellen(schluessel, ZWECK, inhalt(zugang, pruefung), jetzt()),
             }
           : undefined,
       },
       zusatz.status,
     );
+  }
+
+  /** Nach einem POST: die Seite zum Stand, der jetzt gilt, nicht zu dem vor dem Versuch. */
+  async function nachVersuch(reply: FastifyReply, zugang: Zugang, lage: Lage, zusatz: Zusatz): Promise<FastifyReply> {
+    return pruefSeite(reply, zugang, (await lageLesen(String(lage.pruefung.id))) ?? lage, zusatz);
   }
 
   async function hinzufuegenSeite(reply: FastifyReply, zugang: Zugang, status = 200, eingabe: { quelle?: string; version?: string; fehler?: string } = {}): Promise<FastifyReply> {
@@ -261,6 +292,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       installer,
       installerText: INSTALLER_TEXT[installer],
       hinweis: request.query.antrag === 'zurueckgezogen' ? 'Antrag zurückgezogen.' : undefined,
+      fehler: request.query.antrag === 'nicht-zurueckgezogen' ? FEHLER.nichtZurueck : undefined,
       module: module.map((modul) => installiertAnsicht(zugang, modul, herkunft.get(modul.kennung))),
       antraege: antraege
         .filter((antrag) => istOffen(antrag) || antrag.status === 'fehlgeschlagen')
@@ -314,21 +346,22 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     const formular = request.body ?? {};
     if (!bestaetigungPruefen(schluessel, { bis: formular['bis'], token: formular['token'] }, ZWECK, inhalt(zugang, pruefung), jetzt())) {
       request.log.warn('Modul-Installation: Bestätigung ungültig oder abgelaufen');
-      return pruefSeite(reply, zugang, lage, { status: 403, fehler: FEHLER.bestaetigung });
+      return nachVersuch(reply, zugang, lage, { status: 403, fehler: FEHLER.bestaetigung });
     }
     if (pruefung.fremd !== false && formular['vertraut'] !== 'ja') {
-      return pruefSeite(reply, zugang, lage, { status: 400, fehler: FEHLER.haekchen });
+      return nachVersuch(reply, zugang, lage, { status: 400, fehler: FEHLER.haekchen });
     }
     const erwartet: AntragModus = istAntragModus(formular['modus']) ? formular['modus'] : 'rueckfrage';
     let ergebnis;
     try {
       ergebnis = await modulInstallationBeantragen(pool, { modul: manifest.kennung, pruefung: pruefung.id, kontoId: konto, erwartet });
     } catch (fehler) {
-      request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Modul-Installation: Schreiben fehlgeschlagen');
-      return hinweisSeite(reply, zugang, 500, FEHLER.gescheitert);
+      return gescheitert(request, reply, zugang, fehler);
     }
     if (!ergebnis.ok) {
-      return pruefSeite(reply, zugang, lage, { status: 409, fehler: ergebnis.grund === 'modus' ? FEHLER.modus : FEHLER.offen });
+      // `gesperrt`: seit dem Lesen neuer geprüft oder benutzt; die Seite nennt dann selbst den Grund.
+      const fehler = { modus: FEHLER.modus, offen: FEHLER.offen, gesperrt: undefined }[ergebnis.grund];
+      return nachVersuch(reply, zugang, lage, { status: 409, ...(fehler === undefined ? {} : { fehler }) });
     }
     request.log.info({ eingriff: ergebnis.id, modul: manifest.kennung, modus: ergebnis.modus }, 'Modul-Installation beantragt');
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(pruefung.id)}`, 303);
@@ -340,8 +373,14 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       return reply;
     }
     const { zugang, konto, lage } = ziel;
-    if (lage.antrag === undefined || (await updateZurueckziehen(pool, lage.antrag.id, konto)) === undefined) {
-      return pruefSeite(reply, zugang, lage, { status: 409, fehler: FEHLER.nichtZurueck });
+    let zurueckgezogen: unknown;
+    try {
+      zurueckgezogen = lage.antrag === undefined ? undefined : await updateZurueckziehen(pool, lage.antrag.id, konto);
+    } catch (fehler) {
+      return gescheitert(request, reply, zugang, fehler);
+    }
+    if (lage.antrag === undefined || zurueckgezogen === undefined) {
+      return nachVersuch(reply, zugang, lage, { status: 409, fehler: FEHLER.nichtZurueck });
     }
     request.log.info({ eingriff: lage.antrag.id }, 'Modul-Installation zurückgezogen');
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(lage.pruefung.id)}`, 303);

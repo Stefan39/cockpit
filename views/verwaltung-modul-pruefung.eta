@@ -1,8 +1,9 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
-  `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`),
-  `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `bis`, `token`). Alles aus dem Paket ist
+  `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
+  `neuPruefen`), `unveraendert`, `umstellbar`,
+  `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
   Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
 */%>
 <div class="seite-schmal umbrechen">
@@ -26,7 +27,9 @@
   <div><dt>Quelle</dt><dd><%= it.pruefung.quelle %></dd></div>
   <div><dt>Version</dt><dd><%= it.pruefung.version %></dd></div>
 </dl>
-<p><a href="/verwaltung/system/module/hinzufuegen" class="knopf knopf-sekundaer">Neu prüfen</a></p>
+<% if (it.installer === 'verbunden') { %>
+<%~ include('partials/modul-neu-pruefen', { pruefung: it.pruefung }) %>
+<% } %>
 <% } else if (it.paket) { %>
 <% if (it.antrag) { %>
 <section class="bereich" aria-labelledby="stand-titel">
@@ -34,8 +37,11 @@
   <% if (it.antrag.grund) { %>
   <%~ include('partials/hinweis', { art: 'fehler', text: it.antrag.grund }) %>
   <% } %>
-  <% if (it.antrag.status === 'beantragt') { %>
-  <p class="bereich-satz">Installiert wird erst nach der Freigabe außerhalb des Cockpits.</p>
+  <% if (it.antrag.rueckfrage) { %>
+  <p class="bereich-satz"><%= it.antrag.rueckfrage %></p>
+  <% if (it.umstellbar) { %>
+  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <% } %>
   <% } else if ((it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') && it.installer !== 'verbunden') { %>
   <%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
   <% } else if (it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') { %>
@@ -43,6 +49,9 @@
   <% } %>
   <% if (it.antrag.modul) { %>
   <p><a href="<%= it.antrag.modul %>" class="knopf knopf-primaer">Modul öffnen</a></p>
+  <% } %>
+  <% if (it.antrag.neuPruefen) { %>
+  <%~ include('partials/modul-neu-pruefen', { pruefung: it.pruefung }) %>
   <% } %>
   <% if (it.antrag.zurueckziehbar) { %>
   <form method="post" action="/verwaltung/system/module/pruefung/<%= it.pruefung.id %>/zurueckziehen">
@@ -53,7 +62,9 @@
 <% } %>
 <section class="bereich" aria-labelledby="paket-titel">
   <h2 id="paket-titel" class="bereich-name"><%= it.paket.name %></h2>
-  <% if (it.paket.versionVorher) { %>
+  <% if (it.unveraendert) { %>
+  <p class="bereich-satz">Diese Version ist schon installiert. Installieren Sie sie noch einmal, stellt der Installer ihre Views und Rechte wieder her.</p>
+  <% } else if (it.paket.versionVorher) { %>
   <p class="bereich-satz">Update von Version <%= it.paket.versionVorher %>.</p>
   <% } %>
   <dl class="werte">
@@ -77,7 +88,7 @@
   { id: 'einstellungen', name: 'Einstellungen', zeilen: it.paket.einstellungen, satz: 'Die Werte lassen sich noch nicht in der Oberfläche eintragen.' },
   { id: 'agenten', name: 'Agenten', zeilen: it.paket.agenten },
   { id: 'views', name: 'Views', zeilen: it.paket.views },
-  { id: 'migrationen', name: 'Migrationen im Paket', zeilen: it.paket.migrationen },
+  ...(it.unveraendert ? [] : [{ id: 'migrationen', name: 'Migrationen im Paket', zeilen: it.paket.migrationen }]),
 ]) { %>
 <section class="bereich" aria-labelledby="<%= liste.id %>-titel">
   <h2 id="<%= liste.id %>-titel" class="bereich-name"><%= liste.name %></h2>
@@ -108,13 +119,16 @@
   <h2 id="installieren-titel" class="bereich-name">Installieren</h2>
   <p class="bereich-satz">Legen Sie vorher eine Sicherung der Datenbank an.</p>
   <% if (it.pruefung.fremd) { %>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.' }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen. Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.' }) %>
   <% } %>
   <%~ include('partials/freigabe-ankuendigung', {
     modus: it.bestaetigen.modus,
-    rueckfrage: 'Der Antrag wird außerhalb des Cockpits freigegeben, erst danach installiert der Installer das Modul. Bis zur Freigabe lässt er sich zurückziehen.',
+    rueckfrage: it.bestaetigen.rueckfrage,
     direkt: 'Freigabe: direkt. Mit „Freigeben und installieren“ ist die Installation freigegeben, der Installer beginnt sofort.',
   }) %>
+  <% if (it.bestaetigen.modus === 'rueckfrage' && it.umstellbar) { %>
+  <p><a href="/verwaltung/system/updates">Freigabemodus für Module ändern</a></p>
+  <% } %>
   <form method="post" action="/verwaltung/system/module/pruefung/<%= it.pruefung.id %>/installieren" class="formular">
     <input type="hidden" name="modus" value="<%= it.bestaetigen.modus %>" />
     <input type="hidden" name="bis" value="<%= it.bestaetigen.bis %>" />

@@ -77,3 +77,9 @@ export async function herkunftJeModul(db: Abfrager): Promise<ReadonlyMap<string,
   const ergebnis = await db.query<{ kennung: string; herkunft: string }>('SELECT kennung, herkunft FROM cockpit.modul WHERE aktiv AND herkunft IS NOT NULL');
   return new Map(ergebnis.rows.map((zeile) => [zeile.kennung, zeile.herkunft]));
 }
+
+/** Die Inhaltssumme der aktiven Version, wenn sie als Paket installiert ist. */
+export async function aktiveInhaltSumme(db: Abfrager, kennung: string): Promise<string | undefined> {
+  const ergebnis = await db.query<{ inhalt_summe: string | null }>('SELECT inhalt_summe FROM cockpit.modul WHERE kennung = $1 AND aktiv', [kennung]);
+  return ergebnis.rows[0]?.inhalt_summe ?? undefined;
+}

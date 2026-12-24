@@ -50,7 +50,8 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
     ...eintrag('/verwaltung/system/dashboards', 'Dashboards', 'haus', aenderer),
     ...eintrag('/verwaltung/system/kanaele', 'Kanäle', 'glocke', aenderer),
     ...eintrag('/verwaltung/system/rollen', 'Rollen', 'person', zugang !== undefined && hatRecht(zugang, 'rollen_verwalten')),
-    ...eintrag(MODULE_VERWALTUNG_PFAD, 'Module', 'module', darfModuleInstallieren(zugang)),
+    // Ohne das Recht zum Installieren bleibt der Weg zur Modulübersicht, wie bisher für alle, die „System“ sehen.
+    ...eintrag(darfModuleInstallieren(zugang) ? MODULE_VERWALTUNG_PFAD : '/module', 'Module', 'module', darfModuleInstallieren(zugang) || darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/updates', 'Updates', 'update', darfUpdatesSehen(zugang)),
     ...eintrag('/verwaltung/system/betreuung', 'Betreuer-Personen', 'schloss', zugang !== undefined && zugang.rolle === ROLLE_BETREUER && hatRecht(zugang, 'betriebs_admins_betreuen')),
     ...eintrag('/verwaltung/system/betriebs-admins', 'Betriebs-Admins', 'personen', zugang !== undefined && hatRecht(zugang, 'betriebs_admins_betreuen')),

@@ -131,17 +131,23 @@ export interface ModulInstallation {
 /**
  * Beantragt die Installation eines geprüften Pakets (COPI-261), wie ein Modul-Antrag; höchstens ein offener je Modul. Ohne
  * Rückfrage nur im Freigabemodus `direkt`: `automatisch` gilt nie für eine Installation (ADR 0004).
+ *
+ * `gesperrt`: Es gibt eine neuere Prüfung desselben Moduls, oder diese wurde schon benutzt. Beides steht in der
+ * `INSERT`-Anweisung, gilt also beim Schreiben und nicht nur beim Anzeigen.
  */
 export async function modulInstallationBeantragen(pool: pg.Pool, antrag: ModulInstallation): Promise<AntragErgebnis> {
   return antragAnlegen(pool, {
     bereich: 'module',
     sql: `INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, beantragt_von, freigabe_modus, automatisch)
-          VALUES ('modul-installieren', $1, $2, $3, $4, $5)
+          SELECT 'modul-installieren', $1::text, $2::bigint, $3, $4, $5::boolean
+           WHERE NOT EXISTS (SELECT 1 FROM cockpit.eingriff WHERE pruefung_id = $2::bigint)
+             AND NOT EXISTS (SELECT 1 FROM cockpit.modul_pruefung WHERE id > $2::bigint AND status = 'geprueft' AND manifest->>'kennung' = $1::text)
           RETURNING id::int AS id`,
     werte: [antrag.modul, antrag.pruefung, antrag.kontoId],
     kontoId: antrag.kontoId,
     freigabe: { erwartet: antrag.erwartet, direktMoeglich: true },
     nurEingestelltDirekt: true,
+    ohneZeile: { ok: false, grund: 'gesperrt' },
     protokoll: 'modul_installation_beantragt',
     zielVersion: null,
     automatisch: undefined,
@@ -152,6 +158,8 @@ interface Anlage {
   readonly bereich: FreigabeBereich;
   /** `automatisch` zählt als Rückfrage. */
   readonly nurEingestelltDirekt?: boolean;
+  /** Was gilt, wenn die Anweisung wegen ihrer eigenen Bedingungen nichts schreibt. */
+  readonly ohneZeile?: AntragErgebnis;
   readonly protokoll?: 'modul_installation_beantragt';
   /** Das INSERT; Modus und `automatisch` sind seine letzten Werte. */
   readonly sql: string;
@@ -181,7 +189,7 @@ async function antragAnlegen(pool: pg.Pool, anlage: Anlage): Promise<AntragErgeb
       const zeile = await client.query<{ id: number }>(anlage.sql, [...anlage.werte, modus, automatisch !== undefined]);
       const id = zeile.rows[0]?.id;
       if (id === undefined) {
-        return undefined;
+        return anlage.ohneZeile;
       }
       await protokollSchreiben(client, {
         art: anlage.protokoll ?? 'update_beantragt',

@@ -33,7 +33,7 @@ function rechteSaetze(manifest: ModulManifest, agentenrolle: string | null | und
   const schema = block?.fach?.schema;
   const agent = manifest.agenten.find((eintrag) => eintrag.datenbank === true);
   return [
-    ...(schema === undefined ? [] : [`Eigener Datenbankbereich „${schema}“: das Modul schreibt nur dort und liest keine Daten des Cockpits oder anderer Module.`]),
+    ...(schema === undefined ? [] : [`Eigener Datenbankbereich „${schema}“: das Modul schreibt nur in diesem Bereich, die eigenen Daten des Cockpits kann es nicht lesen.`]),
     ...(agent === undefined || !agentenrolle ? [] : [`Der Agent „${agent.name}“ arbeitet mit der eigenen Datenbankrolle ${agentenrolle} in diesem Bereich.`]),
     ...(block === undefined ? [] : [`Sichtbar für: ${block.rollen.map((rolle) => ROLLEN_NAMEN[rolle]).join(', ')}`]),
     ...manifest.rechte.map((recht) => `Modulrecht „${recht.name}“: ${recht.beschreibung}`),
