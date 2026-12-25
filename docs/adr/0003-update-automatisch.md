@@ -52,3 +52,11 @@ Ein dritter Modus `automatisch`, getrennt für **Cockpit** und **Module**, Stand
 „Automatisch installieren“ gilt **nicht für Module aus Paketen**. Der Planer ist unverändert: Er liest nur die
 Versions-Wache und nimmt nur Module mit Herkunft unter `module/`. Ein Paket führt Datenbank-Skripte eines Herausgebers aus;
 das bestätigt ein Mensch. Die Oberfläche sagt das im Modus „automatisch“ (Reiter Module und Bestätigungsseite).
+
+## Nachtrag 25.12.2026 (COPI-261: Hauptversionen des Kerns nie automatisch)
+
+„Automatisch installieren“ gilt beim Cockpit-Image **nicht für eine höhere Hauptversion**. Der Planer vergleicht die
+gemeldete Ziel-Version mit der Version, die das laufende Cockpit beim Start gemeldet hat; ist die Hauptversion höher oder
+eine der beiden nicht lesbar, stellt er keinen Antrag. Eine Hauptversion kann Gewohntes brechen, und die Datenbank geht
+nach einer Migration nie zurück: Das entscheidet ein Mensch. „Direkt installieren“ und „Rückfrage“ bleiben unberührt; die
+Karte sagt, dass die Automatik diese Version auslässt.

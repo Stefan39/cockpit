@@ -1,5 +1,5 @@
 /**
- * Die neun Ereignisse des Kerns (COPI-259, F4; drei davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
+ * Die zehn Ereignisse des Kerns (COPI-259, F4; vier davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
  * Katalog selbst (Name, Schwere) steht im Kern-Manifest (`module/manifest/kern.ts`); hier steht, was daraus folgt.
  *
  * Module lösen ihre eigenen Ereignisse über `POST /intern/ereignis` aus (COPI-260, `intern/ereignis.ts`), nie eines des Kerns.
@@ -7,7 +7,7 @@
 import { KERN_MANIFEST } from '../module/manifest/kern.js';
 import type { EreignisArt } from '../module/manifest/registry.js';
 
-export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'modul-update' | 'modul-code-gestoert' | 'freigabe-offen';
+export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'update-fehlgeschlagen' | 'modul-update' | 'modul-code-gestoert' | 'freigabe-offen';
 
 export type KernSchluessel = `kern.${KernEreignis}`;
 
@@ -69,9 +69,18 @@ export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern
  * wohin sie führen. Die Abfrage dazu (`modulGlockenEreignisseLesen`) nennt die Schlüssel wörtlich, wie ihr Teilindex.
  */
 export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = {
+  'kern.update-fehlgeschlagen': '/verwaltung/system/updates',
   'kern.modul-update': '/verwaltung/system/updates/module',
   'kern.modul-code-gestoert': '/verwaltung/system/module',
 };
+
+/**
+ * Wohin ein Ereignis aus `GLOCKE_RECHT_ZIELE` in der Glocke führt. Ein gescheitertes Modul-Update steht mit seinem Grund nicht
+ * beim Cockpit, sondern im Reiter Module.
+ */
+export function glockenRechtZiel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  return schluessel === 'kern.update-fehlgeschlagen' && daten.art === 'modul' ? GLOCKE_RECHT_ZIELE['kern.modul-update'] : GLOCKE_RECHT_ZIELE[schluessel];
+}
 
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {

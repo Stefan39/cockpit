@@ -114,3 +114,11 @@ oder Passkey Pflicht.
 - **Freigabe heißt volles Vertrauen.** Dass ein Modul „weder `cockpit.*` noch fremde Modulschemata“ sieht, gilt für seine Datenbankrolle
   `<schema>_code`, nicht für den Prozess: Modulcode läuft ohne Sandbox im Cockpit und könnte dort alles lesen, was das Cockpit lesen kann.
 - **Updates des Kerns** bleiben bei `cockpit-update`; der Installer tauscht kein Image.
+
+## Nachtrag 25.12.2026 (COPI-261: Updates des Kerns auf Servern mit Docker Compose)
+
+Die Tabelle oben sagt „Updates und Installationen führt der offene Installer aus“. Für das Image des Kerns gilt das nicht: Es tauscht
+der Admin-Agent mit `cockpit-update` oder, auf Servern mit Docker Compose, das Skript `docker/cockpit-aktualisieren.sh`, je Instanz nur
+einer von beiden ([Nachtrag zu ADR 0002](0002-freigabe-direkt.md)). Das Skript läuft auf dem Server, nicht in einem Container: Weder Cockpit noch Installer
+bekommen den Docker-Socket. Es hält den Installer vor der Migration an und startet ihn danach mit demselben Image. Scheitert ein Update nach der
+Migration, läuft das alte Cockpit auf der neueren Datenbank weiter, und der Installer ruht bis zum nächsten gelungenen Update.

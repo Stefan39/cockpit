@@ -180,9 +180,9 @@ jobs:
           {
             echo "**Image:** \`${BILD}@${DIGEST}\` (amd64 und arm64)"
             echo
-            echo "Dieser Digest gehört in \`docker/compose.fragment.yaml\` der Kundeninstanz — zweimal: in die"
-            echo "\`image:\`-Zeile und nach \`COCKPIT_IMAGE_DIGEST\`. Nie das bewegliche Tag eintragen."
-            echo "Vorgehen: \`docs/installation.md\`."
+            echo "Mit Docker Compose steht dieser Digest einmal in der \`.env\` neben der Compose-Datei, als"
+            echo "\`COCKPIT_IMAGE_DIGEST\`; in Coolify an allen Stellen der Compose-Datei. Nie das bewegliche Tag eintragen."
+            echo "Vorgehen: \`docs/installation.md\`, Abschnitt 8."
           } > notizen.md
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
             --notes-file notizen.md --generate-notes

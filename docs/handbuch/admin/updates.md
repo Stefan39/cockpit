@@ -72,7 +72,8 @@ und Mitarbeiter sehen weder Feld noch Knopf, und ein „Jetzt aktualisieren" gib
 
 **Die Freigabe geschieht außerhalb des Cockpits** (Stefans Meldekanal), die Ausführung übernimmt der Admin-Agent mit
 seinem eng gefassten Werkzeug. Das Cockpit bekommt dafür weder Docker-Socket noch SSH noch GHCR-Zugriff und
-benachrichtigt niemanden: der Agent holt offene Anträge über die Agenten-API ab und meldet ihren Stand (Ablauf im
+benachrichtigt niemanden. Auf Servern mit Docker Compose ohne Agenten führt stattdessen ein Skript die freigegebenen Anträge aus
+([Update](../../installation.md#8-update), COPI-261); die Freigabe erteilt es nicht. Der Agent holt offene Anträge über die Agenten-API ab und meldet ihren Stand (Ablauf im
 Vertrag, [`docs/agenten-api.md`](../../agenten-api.md#der-ablauf-eines-updates-cockpit-update)).
 
 Getestet in `test/update-antrag.test.ts` (Digest-Form und Bestätigung), `test/herkunft.test.ts`,
@@ -168,6 +169,8 @@ weiterhin nur vom Admin-Agenten; Slack meldet nur das Ergebnis.
   das den Bereich auf „automatisch" gestellt hat (nur solange es ein aktiver Betreuer ist).
 - **Wann:** das Cockpit-Image nur **dienstags 07:00–09:00** (Europe/Berlin, das Wartungsfenster aus dem Vertrag), nur mit
   Ziel-Version und bekanntem laufendem Digest; Module jederzeit, nur mit Herkunft unter `module/`.
+- **Keine neue Hauptversion:** Ist die Hauptversion des gemeldeten Cockpit-Ziels höher als die laufende (etwa 3.0.0 bei
+  2.x), stellt das Cockpit keinen Antrag (COPI-261). Die Karte sagt das; installiert wird sie von Hand.
 - **Schleifenschutz:** höchstens ein automatischer Antrag je Cockpit bzw. Modul und Kalendertag. Kein neuer für ein Ziel,
   auf das ein Antrag `fehlgeschlagen` ist (gleich ob von Hand oder automatisch) oder dessen automatischer Antrag
   zurückgezogen wurde — bis die Wache ein anderes Ziel meldet. Ein hängender Antrag ist offen und verhindert jeden neuen;
@@ -213,18 +216,27 @@ Der **Freigabemodus für Module** gilt auch für Pakete: Bei „Direkt installie
 Ein neues Paket-Update meldet außerdem die Glocke mit Modul und Version; der Eintrag führt auf diesen Reiter. Ein Punkt an
 „Verwaltung“ und am Reiter Module zeigt, dass ein Update bereitsteht.
 
+### Gescheiterte Updates
+
+Steht ein Antrag (Cockpit-Image oder Modul) auf `fehlgeschlagen`, meldet das Cockpit das innerhalb einer Minute einmal als
+Ereignis **Update fehlgeschlagen** (Störung): in der Glocke bei allen, die die Technik sehen, und über Regeln und
+persönliche Wege. Das gilt, gleich wer den Fehlschlag meldet, Admin-Agent oder Server-Kommando `kern-update`. Der Grund
+steht nur beim Antrag, dorthin führt auch der Eintrag in der Glocke: beim Cockpit-Image im Reiter **System** unter
+Verwaltung → Updates, beim Modul im Reiter **Module** an der Karte des Moduls.
+
 ### Selbstmeldung beim Start
 
 Beim Start schreibt das Cockpit **Version und Digest** nach `cockpit.instanz` — eine Zeile, jeder Start ersetzt sie —,
 **bevor** es lauscht: wer auf `/gesund` antwortet, hat sich gemeldet.
 
-**Erfolgsbeleg (COPI-41).** In derselben Transaktion belegt die Meldung ein Update: steht ein Eingriff `cockpit-image`
+**Erfolgsbeleg (COPI-41).** **Nimmt das Cockpit Anfragen an** (seit COPI-261 erst nach dem Lauschen, kurz nach der Meldung),
+belegt es ein Update: steht ein Eingriff `cockpit-image`
 in `laeuft`, dessen Ziel-Digest der gemeldete Digest ist und dessen Ziel-Version die gemeldete Version ohne den Commit
 (`1.5.0+89abcde` → `1.5.0`), setzt das Cockpit ihn auf `erledigt` und schreibt `update_erledigt` (Akteur `system`); im
 Log steht „Update belegt". Erfolg heißt „ein Cockpit mit dem Ziel hat sich gemeldet", nicht „der Befehl lief durch" —
 und das sagt nur das Cockpit selbst, nie ein Agent. Ein anderer Digest, das alte Image mit dem neuen Digest aus der
 Umgebung, ein fehlender Digest, eine Vorabversion derselben Nummer oder eine Zeile, die nicht `laeuft` ist: nichts wird
-belegt, und die Zeile hängt nach 15 Minuten. Meldung, Beleg und Eintrag gelten zusammen oder gar nicht.
+belegt, und die Zeile hängt nach 15 Minuten. Beleg und Eintrag gelten zusammen oder gar nicht; die Meldung steht schon vorher.
 
 - **Version** = Build-Argument `COCKPIT_VERSION` (SemVer) + `+` + die ersten 7 Zeichen von `COCKPIT_COMMIT`, etwa
   `1.4.0+0123456`. Ohne Build-Argumente `<package.json>+lokal`. Eine kaputte Beschriftung hält den Start nicht auf

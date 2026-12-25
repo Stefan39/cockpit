@@ -389,6 +389,9 @@ Beim Image und beim Modul-Update kennt der Agent **genau drei Übergänge**:
 | `{"status":"laeuft"}` | `freigegeben` | unmittelbar **bevor** das Image gezogen bzw. die View eingespielt wird |
 | `{"status":"fehlgeschlagen","grund":"…"}` | `laeuft` | das Update ist gescheitert (oder hängt, und der Agent hat es geprüft); `grund` freiwillig, Klartext, 1–300 Zeichen, steht unter Verwaltung → Updates |
 
+Jedes `fehlgeschlagen` bei `cockpit-image` und `modul` meldet das Cockpit außerdem als Ereignis
+`kern.update-fehlgeschlagen` (COPI-261), je Antrag einmal; der Agent muss dafür nichts tun.
+
 `erledigt` gibt es für den Agenten nicht (`400`, `felder: ["status"]`), ebenso wenig `beantragt` und `zurueckgezogen`.
 
 | Status | `fehler` | Wann |
@@ -470,12 +473,13 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 4. **Im Wartungsfenster** (Vorgabe: Di 07:00–09:00): **zuerst `laeuft` melden**, dann, falls eingerichtet, `cockpit-installer`
    anhalten (`docker compose stop cockpit-installer`: ein laufender Schritt prüft den Stand erst danach wieder) und den
    Dienst `cockpit` und `cockpit-installer` mit dem Digest aus dem Eingriff ziehen und starten (beide `image:`-Zeilen **und**
-   `COCKPIT_IMAGE_DIGEST` in der Compose-Datei auf denselben Digest setzen; nie ein Tag). Beide teilen sich das Schema:
+   `COCKPIT_IMAGE_DIGEST` auf denselben Digest setzen, mit Docker Compose einmal in der `.env`; nie ein Tag). Beide teilen sich das Schema:
    Ein Installer auf anderem Stand hält an. Andere Dienste bleiben unberührt. Andersherum startet das neue Cockpit, während der Eingriff noch `freigegeben` ist, und
    bestätigt nichts.
 5. **Erfolg** stellt das Cockpit selbst fest: meldet sich beim Start ein Cockpit mit genau diesem Digest **und** dieser
-   Version, setzt es den laufenden Eingriff auf `erledigt`. Der Agent liest das nach (`GET /intern/eingriffe/:id`) und
-   meldet Stefan den Ausgang.
+   Version und nimmt es Anfragen an, setzt es den laufenden Eingriff auf `erledigt` — erst nach dem Lauschen (COPI-261),
+   also möglicherweise kurz nach der ersten Antwort auf `/gesund`. Der Agent liest das nach (`GET /intern/eingriffe/:id`,
+   mit etwas Geduld) und meldet Stefan den Ausgang.
 6. **Fehlschlag:** startet das neue Cockpit nicht oder meldet es sich mit anderem Digest oder anderer Version, bleibt der
    Eingriff in `laeuft` und **hängt** nach 15 Minuten (`haengt: true`). Der Agent prüft, meldet `fehlgeschlagen`, stellt
    auf `digest_vorher` zurück (derselbe Befehl, anderer Digest, wieder für beide Dienste) und meldet Stefan — **über seinen eigenen Meldekanal**, denn
@@ -1047,7 +1051,7 @@ Das Cockpit führt ein Protokoll, das sich nicht ändern lässt. Aus der Agenten
 
 | Ereignis | Akteur |
 | --- | --- |
-| `update_freigegeben`, `update_gestartet`, `update_fehlgeschlagen` | `api_token_<nr>` |
+| `update_freigegeben`, `update_gestartet`, `update_fehlgeschlagen` | `api_token_<nr>`; `konsole` beim Server-Kommando `kern-update` (COPI-261) |
 | `update_erledigt` (der Erfolgsbeleg beim Start) | `system` |
 | `api_zugriff_abgelehnt` (widerrufener Zugang, fehlendes Recht oder falsches Modul; je Zugang und Grund höchstens einmal je Stunde) | `api_token_<nr>` |
 | `erfassung_uebernommen` (nur mit `erfassung_id`, COPI-260) | `api_token_<nr>` |

@@ -4,10 +4,10 @@
 
 Der Kern speichert jedes Ereignis, das er auslöst, und stellt es zu: Sicherheitsereignisse per Mail (fest), dazu über die
 **Regeln** der Instanz an Kanäle (Mail, Slack, Telegram) und über die **persönlichen Wege** der Konten per Mail oder Push. Der
-Kern löst seine neun Ereignisse selbst aus; Module lösen die Ereignisse ihres Manifests über die Agenten-API aus
+Kern löst seine zehn Ereignisse selbst aus; Module lösen die Ereignisse ihres Manifests über die Agenten-API aus
 (`POST /intern/ereignis`, seit Cockpit 2.1, Abschnitt „Modul-Ereignisse" unten). Die Seiten dazu: [Kanäle und Regeln](../admin/kanaele.md), [Mein Konto](../benutzer/mein-konto.md).
 
-## Die neun Ereignisse des Kerns
+## Die zehn Ereignisse des Kerns
 
 | Schlüssel | Schwere | Ausgelöst von | Mail an |
 | --- | --- | --- | --- |
@@ -17,11 +17,12 @@ Kern löst seine neun Ereignisse selbst aus; Module lösen die Ereignisse ihres 
 | `kern.admin-vertretung` | sicherheit | Vertretung erteilt oder beendet (`aktion`), Aktionen der Vertretung (`einladung`, `zuruecksetzen`, `email`), Zugang eines Betriebs-Admins wiederhergestellt (`wiederherstellung`) | erteilt und beendet: die Person und alle Betriebs-Admins; sonst alle Betriebs-Admins |
 | `kern.agent-token-neu` | sicherheit | neues Token für die Agenten-API | alle Betriebs-Admins |
 | `kern.update-verfuegbar` | info | Befund der Versions-Wache mit neuem Cockpit-Ziel, nur beim Wechsel des Ziels | niemand (nur Regeln und Wege) |
+| `kern.update-fehlgeschlagen` | stoerung | ein Antrag der Art `cockpit-image` oder `modul` steht auf `fehlgeschlagen`, gemeldet über die Agenten-API oder `kern-update`; je Antrag einmal (`status/update-fehlschlag-melden.ts`, Minutentakt), nicht für Installationen und nicht für Fehlschläge älter als sieben Tage. Daten: `eingriff` (Nummer), `art`, nie der Grund | niemand (Glocke, Regeln und Wege) |
 | `kern.modul-update` | achtung | neue Version eines Moduls aus einem Paket, je Modul und Version einmal (`status/modul-update-melden.ts`, Minutentakt; gefunden hat sie der Installer). Daten: `modul`, `version`, `installiert` als Kennung: Punkte als `_`, höchstens 40 Zeichen | niemand (Glocke, Regeln und Wege) |
 | `kern.modul-code-gestoert` | stoerung | der Code eines installierten Moduls ist nicht geladen oder abgeschaltet, je Modul und Grund einmal, bis er wieder geladen war; ein Neustart mit demselben Grund meldet nichts. Das Abschalten nach Abstürzen meldet es je Stand (`stand.json`) einmal, auch wenn der Code dazwischen lud (`status/modul-code-melden.ts`, Minutentakt). Scheitert eine neue Version schon bei ihrer Installation, meldet es nichts: Der Grund steht am Antrag. Daten: `modul` als Kennung, `meldung` (Nummer in `cockpit.modul_code_meldung`), nie der Grund | niemand (Glocke, Regeln und Wege) |
 | `kern.freigabe-offen` | achtung | Meldung des Runners, die die Zahl offener Freigaben der Pipeline erhöht | niemand (nur Regeln und Wege) |
 
-`update-verfuegbar` und `freigabe-offen` verlangen das Recht `technik_sehen`, `modul-update` und `modul-code-gestoert` das Recht `module_installieren` (`recht` in der Ereignisart): ein Konto ohne das Recht sieht sie unter „Mein Konto" nicht und bekommt sie auf keinem persönlichen Weg.
+`update-verfuegbar`, `update-fehlgeschlagen` und `freigabe-offen` verlangen das Recht `technik_sehen`, `modul-update` und `modul-code-gestoert` das Recht `module_installieren` (`recht` in der Ereignisart): ein Konto ohne das Recht sieht sie unter „Mein Konto" nicht und bekommt sie auf keinem persönlichen Weg.
 
 „Neue Person in der Betreuung" geht nur an die Betriebs-Admins: die Person hat die Einladung eben selbst eingelöst. Ohne
 Mailversand (kein SMTP) werden Sicherheitsereignisse nur gespeichert. In der Glocke stehen dann wie sonst nur die des eigenen

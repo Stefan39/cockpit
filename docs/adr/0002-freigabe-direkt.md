@@ -51,3 +51,16 @@ Zwei Modi, getrennt für **Cockpit** und **Module** (nicht je Modul):
   gemeint.
 - **Modus zur Ausführung lesen statt beim Antrag** — dann änderte ein Umschalten nachträglich, wie ein schon gestellter
   Antrag freigegeben wird.
+
+## Nachtrag 25.12.2026 (COPI-261: ein Skript darf freigegebene Anträge ausführen)
+
+- **Ausführen darf auch `docker/cockpit-aktualisieren.sh`**, auf Servern mit Docker Compose, als root aus cron. Es holt den ältesten
+  freigegebenen Antrag auf ein Cockpit-Image mit dem Server-Kommando `kern-update` und setzt ihn auf `laeuft` oder `fehlgeschlagen`.
+  `erledigt` setzt weiterhin nur das neue Cockpit selbst.
+- **Freigeben kann es nicht.** Im Modus `rueckfrage` muss weiterhin jemand außerhalb des Cockpits freigeben. Auf einem Server ohne Agenten passt
+  `direkt`: Dort ist die Bestätigung des Betreuers die Freigabe.
+- **Skript und Admin-Agent bedienen nie dieselbe Instanz.**
+- **Kein Container bekommt den Docker-Socket.** Das Skript läuft auf dem Server und fragt das Cockpit, nicht umgekehrt. Dessen Antwort
+  gilt als fremd: Es übernimmt nur Nummer, Version und Digest in fester Form, das Image-Repo steht im Skript. Wer das Cockpit übernimmt, kann
+  höchstens eine höhere, veröffentlichte Version auslösen, fünfmal am Tag, oder ein Update verhindern.
+- **Nur vorwärts.** Eine kleinere Version spielt ein Mensch von Hand ein.

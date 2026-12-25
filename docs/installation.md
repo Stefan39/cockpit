@@ -4,8 +4,8 @@ Diese Anleitung reicht aus, um das Cockpit ohne Blick in den Code auf einem Kund
 aktualisieren und im Notfall zurückzunehmen. Sie gehört zu Phase 3 des Playbooks „neuen Kundenserver aufsetzen“;
 dort steht, wie der Server bis dahin entsteht.
 
-Alles hier macht ein Mensch am Server (später das Werkzeug `cockpit-update` des Admin-Agenten). **Das Cockpit
-selbst kann nichts davon**: Es hat weder Docker-Socket noch SSH noch Zugang zu GHCR, und es aktualisiert sich
+Alles hier macht ein Mensch am Server; freigegebene Updates kann danach ein Skript oder der Admin-Agent ausführen
+([Schritt 8](#8-update)). **Das Cockpit selbst kann nichts davon**: Es hat weder Docker-Socket noch SSH noch Zugang zu GHCR, und es aktualisiert sich
 nicht selbst (Architektur-Vorschlag Abschnitt 4 und 13.1). Ein Update ist dort ein Antrag, keine Handlung.
 
 Laufen die Agenten schon als Coolify-Service (mit Traefik statt eigenem Caddy), steht der Compose-Entwurf in
@@ -64,6 +64,7 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 
 | Variable | Wert |
 | --- | --- |
+| `COCKPIT_IMAGE_DIGEST` | `sha256:…` aus dem GitHub-Release, ohne Anführungszeichen und genau einmal. Welches Image läuft, steht nur hier: Beide `image:`-Zeilen und die Selbstmeldung lesen diesen Wert ([ADR 0001](adr/0001-digest-aus-der-umgebung.md)) |
 | `COCKPIT_DATABASE_URL` | `postgres://cockpit:<passwort>@<postgres-dienst>:5432/<datenbank>` |
 | `COCKPIT_AUTH_SECRET` | `openssl rand -base64 32`, je Instanz eigen. Ein Wechsel entwertet alle Sitzungen |
 | `COCKPIT_SMTP_HOST`, `COCKPIT_SMTP_PORT` | mailcow der Instanz; `587` spricht STARTTLS, `465` TLS von Anfang an |
@@ -124,10 +125,9 @@ er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das 
 ## 4. Dienst und Routing einsetzen
 
 1. Den Block aus [`docker/compose.fragment.yaml`](../docker/compose.fragment.yaml) in `/opt/<kuerzel>/compose.yaml`
-   übernehmen und die Platzhalter ersetzen: `<KUERZEL>`, `<INSTANZNAME>` und **`<DIGEST>` an allen drei Stellen** — in
-   den `image:`-Zeilen von `cockpit` und `cockpit-installer` und bei `COCKPIT_IMAGE_DIGEST`. Alle müssen übereinstimmen: Daran hängt, dass sich
-   ein Update später bestätigen lässt ([`docs/adr/0001-digest-aus-der-umgebung.md`](adr/0001-digest-aus-der-umgebung.md)).
-   Nie ein bewegliches Tag eintragen. Der Abschnitt `volumes:` am Ende der Vorlage gehört auf die oberste Ebene der Datei; gibt es
+   übernehmen und die Platzhalter `<KUERZEL>` und `<INSTANZNAME>` ersetzen. Die `image:`-Zeilen bleiben, wie sie sind: Der Digest
+   steht als `COCKPIT_IMAGE_DIGEST` in der `.env` (Schritt 3). Nie ein bewegliches Tag und nie einen Digest fest in die Compose-Datei
+   eintragen. Der Abschnitt `volumes:` am Ende der Vorlage gehört auf die oberste Ebene der Datei; gibt es
    ihn dort schon, kommt nur die Zeile `cockpit-module:` dazu.
 2. Den Site-Block aus [`docker/Caddyfile.fragment`](../docker/Caddyfile.fragment) in die Caddy-Konfiguration des
    Servers übernehmen. `COCKPIT_DOMAIN` muss in **Caddys** Umgebung stehen, sonst löst `{$COCKPIT_DOMAIN}` nicht
@@ -183,8 +183,8 @@ Nach dem zweiten Faktor öffnet sich der [Ersteinrichtungs-Assistent](handbuch/b
 | Verwaltung → Updates als Betreuer | zeigt Version und laufenden Digest, beide wie im Release |
 
 Die letzte Zeile ist die Selbstmeldung: Beim Start schreibt das Cockpit Version (aus dem Image) und Digest (aus
-der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt eine der Stellen
-in der Compose-Datei nicht. Version und Digest gehören ins Kundenregister.
+der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt der Digest in der `.env`
+nicht, oder eine Stelle der Compose-Datei liest ihn nicht von dort. Version und Digest gehören ins Kundenregister.
 
 ### Chat, Koordinator und Push (E4)
 
@@ -214,55 +214,238 @@ Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt [`koordina
 
 Den Nachweis auf echten Geräten für die erste Instanz führt FEWOTEST-69.
 
-## 8. Update, solange es `cockpit-update` noch nicht gibt
+## 8. Update
 
-Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann:
+Ein Update beginnt im Cockpit: Der Betreuer drückt unter Verwaltung → Updates auf „Update installieren“, das ist ein **Antrag**. Ist er
+freigegeben, führt ihn jemand außerhalb des Cockpits aus. Dafür gibt es drei Wege, **je Instanz genau einen**:
 
-1. Der Betreuer stellt den Antrag im Cockpit (Verwaltung → Updates, „Update beantragen“, mit dem neuen Ziel-Digest).
-2. Stefan gibt außerhalb des Cockpits frei.
-3. Am Server: die Datenbank [sichern](handbuch/betreuer/sicherung.md#sichern), den neuen Digest an **allen** Stellen eintragen (beide `image:`-Zeilen und `COCKPIT_IMAGE_DIGEST`), dann
+| Wer führt aus | Für wen |
+| --- | --- |
+| [`docker/cockpit-aktualisieren.sh`](../docker/cockpit-aktualisieren.sh), ein Skript auf dem Server | Server mit Docker Compose ohne Admin-Agenten |
+| Admin-Agent mit `cockpit-update` ([Agenten-API](agenten-api.md#der-ablauf-eines-updates-cockpit-update)) | Instanzen, die ein Agent betreut, auch in Coolify |
+| ein Mensch, [von Hand](#von-hand) | immer möglich |
 
-   **Mit Installer zuerst** `docker compose stop cockpit-installer`: Er vergleicht den Stand nur zwischen zwei Schritten,
-   eine laufende Installation unterbricht das nicht und träfe auf die neue Datenbank.
+**Skript und Agent nie für dieselbe Instanz:** Beide nähmen denselben Antrag. Das Skript kennt nur Docker Compose, nicht Coolify.
+
+**Wer gibt frei?** Im Modus „Rückfrage“ (Standard) wartet ein Antrag, bis ihn jemand außerhalb des Cockpits über die Agenten-API
+freigibt; das Skript kann das nicht und tut bis dahin nichts. Ohne Agenten passt deshalb **„Direkt installieren“**
+(Verwaltung → Updates, [ADR 0002](adr/0002-freigabe-direkt.md)): Dort ist die Bestätigung im Cockpit die Freigabe. Den Knopf gibt es
+nur, wenn eine [Versions-Wache](agenten-api.md#die-versions-wache) das Ziel meldet. Ein von Hand gewählter Stand („Bestimmten Stand
+wählen“) bleibt immer bei der Rückfrage; ohne Agenten spielen Sie ihn von Hand ein.
+
+### Was das Skript tut
+
+cron startet es alle zwei Minuten als root. Liegt ein freigegebener Antrag vor, prüft es Form und Version, meldet „läuft“, prüft den freien
+Platz, sichert die Datenbank, lädt das Image, hält den Installer an, trägt den Digest in die `.env` ein, migriert und startet das
+Cockpit. Erfolg heißt: Das neue Cockpit nimmt Anfragen an und setzt den Antrag selbst auf „erledigt“. Kommt das drei Minuten lang nicht,
+meldet das Skript den Fehlschlag, trägt den alten Digest wieder ein und startet das alte Image. Andere Dienste in derselben
+Compose-Datei fasst es nicht an.
+
+- **Nur vorwärts:** Eine kleinere oder gleiche Version lehnt es ab. Zurück geht es [von Hand](#9-rückweg).
+- **Die Datenbank geht nie zurück.** Hat die Migration sie schon geändert, läuft das alte Cockpit darauf weiter, der Installer ruht bis
+  zum nächsten gelungenen Update.
+- **Höchstens fünf Updates am Tag**, damit ein gekapertes Konto den Server nicht mit Sicherungen füllt. Weitere Anträge warten.
+- **Das Cockpit bekommt nichts dazu**, auch keinen Docker-Socket. Das Skript holt den Antrag ab und nimmt aus ihm nur Nummer, Version
+  und Digest. Das Image-Repo steht fest im Skript.
+
+### Einrichten
+
+Voraussetzungen: Debian oder Ubuntu, das Compose-Plugin, ein laufendes Cockpit, das `kern-update` kennt, und eine Compose-Datei, die den
+Digest aus der `.env` liest. Fehlt eines davon, zuerst [bestehende Server umstellen](#einmalig-bestehende-server-umstellen).
+
+1. **Die Sicherung.** Ein Skript ohne Argumente, das nur dann mit 0 endet, wenn die Sicherung vollständig ist, und alte Sicherungen
+   entfernt. Als `/usr/local/sbin/cockpit-sichern`, mit den Namen Ihrer Instanz:
+
+   ```sh
+   #!/bin/sh
+   set -eu
+   umask 077
+   ZIEL=/var/backups/cockpit
+   BEHALTEN=10
+   TAGE=14
+   NEU=$ZIEL/$(date +%Y-%m-%d-%H%M%S)
+   mkdir -p "$ZIEL"
+   # Nie zwei zugleich, etwa die nächtliche Sicherung und die vor einem Update.
+   exec 8>"$ZIEL/sperre"
+   flock -w 600 8 || { echo 'Es läuft schon eine Sicherung.' >&2; exit 1; }
+   # Ohne die zweite Zeile räumt sh bei einem Abbruch von außen nicht auf.
+   trap 'rm -f "$NEU".*.teil' EXIT
+   trap 'exit 1' INT TERM HUP
+   rm -f "$ZIEL"/*.teil
+   # Platz für das Doppelte der letzten Sicherung und 500 MB.
+   LETZTE=$(find "$ZIEL" -name '*.dump' | sort | tail -n 1)
+   NOETIG=512000
+   [ -z "$LETZTE" ] || NOETIG=$((NOETIG + 2 * $(du -k "$LETZTE" | cut -f 1)))
+   FREI=$(df -Pk "$ZIEL" | awk 'NR == 2 { print $4 }')
+   [ "$FREI" -ge "$NOETIG" ] || { echo "Zu wenig Platz in $ZIEL: $FREI KB frei, $NOETIG KB nötig." >&2; exit 1; }
+   cd /opt/<kuerzel>
+   docker compose exec -T <postgres-dienst> pg_dumpall -U postgres --roles-only >"$NEU.sql.teil"
+   docker compose exec -T <postgres-dienst> pg_dump -U postgres --format=custom --lock-wait-timeout=5min <datenbank> >"$NEU.dump.teil"
+   docker compose exec -T <postgres-dienst> pg_restore --list <"$NEU.dump.teil" >/dev/null
+   mv "$NEU.sql.teil" "$NEU.sql"
+   mv "$NEU.dump.teil" "$NEU.dump"
+   # Erst jetzt gehen alte: Eine gescheiterte Sicherung löscht nie eine gute. Es bleiben die letzten zehn und dazu von den letzten
+   # 14 Tagen mit einer Sicherung je die neueste, damit viele Updates an einem Tag die älteren nicht verdrängen.
+   for ENDUNG in sql dump; do
+     find "$ZIEL" -name "*.$ENDUNG" | sort -r | awk -F / -v behalten="$BEHALTEN" -v tage="$TAGE" '
+       { tag = substr($NF, 1, 10); neu = (tag != letzter); letzter = tag; n += neu }
+       NR > behalten && !(neu && n <= tage)' | xargs -r rm -f --
+   done
+   ```
+
+   Dass die Sicherung vollständig ist, belegt der Exit-Code von `pg_dump`, an dem `set -e` das Skript sonst beendet. `pg_restore --list`
+   liest nur das Inhaltsverzeichnis: Es erkennt eine leere oder fremde Datei, keine beschädigten Daten. Ob sie sich
+   zurückspielen lässt, zeigt erst ein [Versuch auf einem Testserver](handbuch/betreuer/sicherung.md#zurückspielen). Im Ordner bleiben die letzten
+   zehn Sicherungen und von den letzten 14 Tagen mit einer Sicherung je die neueste, zusammen höchstens 24; legen Sie dort nichts anderes
+   ab. **Kopieren Sie die Sicherungen täglich auf einen anderen Rechner:** Diese hier liegen auf demselben Server, gehen mit ihm verloren,
+   und nach spätestens 14 Tagen mit Updates ist auch die älteste ersetzt.
+
+2. **Skript und Konfiguration**, beide aus dem Repo beim Tag Ihrer Version:
+
+   ```bash
+   sudo install -o root -g root -m 755 cockpit-aktualisieren.sh /usr/local/sbin/cockpit-aktualisieren
+   sudo install -o root -g root -m 600 cockpit-aktualisieren.conf.beispiel /etc/cockpit-aktualisieren.conf
+   sudo chown root:root /usr/local/sbin/cockpit-sichern && sudo chmod 755 /usr/local/sbin/cockpit-sichern
+   sudo nano /etc/cockpit-aktualisieren.conf
+   ```
+
+   Läuft der Installer, gehört `INSTALLER_DIENST=cockpit-installer` hinein, sonst bleibt der Wert leer.
+
+3. **Prüfen**, solange kein Antrag offen ist:
+
+   ```bash
+   sudo /usr/local/sbin/cockpit-sichern && sudo ls -l /var/backups/cockpit
+   sudo /usr/local/sbin/cockpit-aktualisieren
+   ```
+
+   Das Skript gibt nichts aus, wenn alles stimmt; sonst nennt es den Grund. Geprüft sind dann Konfiguration, `.env`, Compose-Datei, dass das
+   laufende Cockpit daraus stammt und dass es antwortet. Die Sicherung prüft nur der erste Befehl.
+
+4. **cron**, als `/etc/cron.d/cockpit-aktualisieren`:
+
+   ```
+   */2 * * * * root /usr/local/sbin/cockpit-aktualisieren 2>&1 | logger -t cockpit-aktualisieren
+   ```
+
+   Das Log zeigt `journalctl -t cockpit-aktualisieren`.
+
+5. Im Cockpit unter Verwaltung → Updates „Direkt installieren“ wählen, wenn niemand außerhalb freigibt.
+
+Das Skript aktualisiert sich nicht selbst. Nennt ein Release eine Änderung daran, wiederholen Sie Schritt 2 ohne die Konfiguration.
+
+### Wenn ein Update nicht durchläuft
+
+Bricht ein Lauf ab, etwa durch einen Neustart des Servers, bringt der nächste ihn zu Ende. Den Grund eines Fehlschlags nennen
+Verwaltung → Updates und das Log.
+
+| Meldung im Log | Was Sie tun |
+| --- | --- |
+| „… ist gescheitert (…). Der laufende Stand ist unverändert.“ | Ursache beheben (Platz, Sicherung, Netz), neu beantragen |
+| „… ist gescheitert (…). Der alte Stand ist wieder eingetragen und gestartet.“ | Das neue Cockpit lief nicht, oder die Migration scheiterte. Kam das Cockpit bis zum Start, nennt das Log den Pfad zu dessen Ausgabe, lesbar nur für root |
+| „Das alte Cockpit läuft wieder, antwortet aber … nicht“ | Der Rückweg ist eingetragen, das Cockpit trotzdem gestört: `docker compose logs cockpit` lesen |
+| „… gibt es in der Datenbank nicht …“ | Den Antrag kennt nur das Cockpit oder ein älterer Stand der Datenbank, etwa nach einer Rücksicherung. Das Skript hat seine Schrittdatei gelöscht und den alten Stand gelassen oder wiederhergestellt. Kommt die Meldung ohne Rücksicherung alle zwei Minuten, nennt das laufende Cockpit einen erfundenen Antrag: Instanz auf einen fremden Zugriff prüfen |
+| „… steht auf „erledigt“, obwohl der neue Digest nicht in der .env steht …“ | Jemand hat während des Updates eingegriffen. Laufende Version unter Verwaltung → Updates prüfen |
+| „… steht wieder auf …“ | Die Datenbank kam aus einer Sicherung. Der alte Stand läuft; ein wieder freigegebener Antrag beginnt von vorn |
+| „Der Status ist nicht lesbar …“, „Der Fehlschlag ließ sich nicht melden …“ | Meist antwortet die Datenbank nicht. Läuft sie wieder, macht das Skript selbst weiter |
+| „Der alte Stand ließ sich nicht starten …“ | Es versucht es weiter. Bleibt es dabei: `docker compose up -d --no-deps cockpit` und die Meldung lesen |
+| „… der Installer startet nicht …“ | Das Update ist erledigt. `docker compose up -d --no-deps cockpit-installer` und die Meldung lesen |
+| „Zu wenig freier Arbeitsspeicher“, „Antrag … wartet …“ | Es ist nichts geändert, der Antrag bleibt freigegeben. Das Skript beginnt, sobald 400 MB frei sind |
+| „Die Compose-Datei nimmt den Digest nicht überall aus der .env …“, „… braucht genau eine Zeile COCKPIT_IMAGE_DIGEST …“ | Compose-Datei, `.env` und Konfiguration vergleichen; vorher arbeitet das Skript nicht |
+| „Das laufende Cockpit wurde mit anderen Compose-Dateien gestartet …“ | `COMPOSE_ORDNER` und `COMPOSE_DATEI` prüfen, oder das Cockpit nur mit dieser Datei neu starten |
+| „Das laufende Cockpit stammt nicht aus dem Digest der .env …“ | Jemand hat die `.env` geändert, aber nicht gestartet: Digest prüfen, dann `docker compose up -d --no-deps cockpit` |
+| „In der .env steht inzwischen ein anderer Digest …“ | Jemand hat während des Updates eingegriffen: prüfen, ob Cockpit und Installer laufen |
+| „… schritt ist beschädigt …“ | Digest in der `.env` und Status des Antrags prüfen, dann `/var/lib/cockpit-aktualisieren/schritt` löschen |
+
+Steht ein Antrag auf „läuft“ und gibt es keine Schrittdatei `/var/lib/cockpit-aktualisieren/schritt`, führt ihn das Skript nicht mehr zu
+Ende, etwa weil jemand die Datei gelöscht oder den Antrag von Hand gestartet hat. Prüfen Sie zuerst, welche Version läuft, und schließen
+Sie ihn dann ab: `docker compose exec cockpit node dist/cli/index.js kern-update fehlgeschlagen <nummer> start`. Exit-Code 3 heißt, er
+steht nicht mehr auf „läuft“, 4, dass es ihn nicht gibt; in beiden Fällen ist nichts zu tun. Gibt es die Datei, warten Sie den nächsten
+Lauf ab.
+
+### Von Hand
+
+Reihenfolge, damit das Cockpit den Erfolg selbst bestätigen kann. Ist das Skript eingerichtet, schalten Sie es vorher ab
+(`sudo mv /etc/cron.d/cockpit-aktualisieren /root/`) und danach wieder an.
+
+1. Der Betreuer stellt den Antrag im Cockpit, freigegeben wird er wie oben.
+2. Am Server die Datenbank [sichern](handbuch/betreuer/sicherung.md#sichern). **Ist der Installer eingerichtet, ihn zuerst anhalten:** Er
+   vergleicht den Stand nur zwischen zwei Schritten, eine laufende Installation unterbricht das nicht und träfe auf die neue Datenbank.
+
+   ```bash
+   docker compose stop cockpit-installer
+   ```
+
+3. Den neuen Digest als `COCKPIT_IMAGE_DIGEST` in die `.env` eintragen, dann:
 
    ```bash
    docker compose pull cockpit
-   docker compose run --rm cockpit node dist/cli/index.js migrieren
-   docker compose up -d cockpit
+   docker compose run --rm --no-deps cockpit node dist/cli/index.js migrieren
+   docker compose exec cockpit node dist/cli/index.js kern-update start <nummer>
+   docker compose up -d --no-deps cockpit
    ```
 
-   **Ist der Installer eingerichtet**, bekommt er immer dasselbe Image, denn beide teilen sich das Schema:
+   Die dritte Zeile setzt den freigegebenen Antrag auf „läuft“, noch im alten Cockpit; nur dann bestätigt ihn das neue. Ohne Antrag
+   und bei einem Cockpit, das `kern-update` noch nicht kennt, entfällt sie.
+
+4. **Ist der Installer eingerichtet**, bekommt er immer dasselbe Image, denn beide teilen sich das Schema:
 
    ```bash
-   docker compose pull cockpit-installer
-   docker compose up -d cockpit-installer
+   docker compose up -d --no-deps cockpit-installer
    ```
 
    Bleibt er auf dem alten Stand, hält er an und schreibt `Installer angehalten` ins Log.
+5. Prüfen, dass Verwaltung → Updates die neue Version und den neuen Digest zeigen. „Verfügbar“ zeigt bis zum nächsten Lauf der
+   [Versions-Wache](agenten-api.md#die-versions-wache) (`version-cockpit`) den Befund von vor dem Update; ein Agent kann sie sofort anstoßen.
 
-   **In Coolify** gibt es diese Befehle nicht: den Installer auf dem Server mit `docker stop <installer-container>` anhalten, den
-   Digest in der Compose-Datei des Service an allen Stellen ändern und neu ausrollen („Redeploy“). `cockpit-migrieren` läuft dabei
-   von selbst vor den beiden anderen Diensten.
+**In Coolify** gibt es diese Befehle nicht: den Installer auf dem Server mit `docker stop <installer-container>` anhalten, den
+Digest in der Compose-Datei des Service an allen Stellen ändern und neu ausrollen („Redeploy“). `cockpit-migrieren` läuft dabei
+von selbst vor den beiden anderen Diensten.
 
-4. Die Versions-Wache des Admin-Agenten einmal anstoßen (`version-cockpit`, siehe
-   [Agenten-API](agenten-api.md#die-versions-wache)). Ohne diesen Schritt zeigt „Verfügbar" bis zum nächsten
-   Tageslauf den Befund von vor dem Update.
-5. Prüfen, dass Verwaltung → Updates die neue Version und den neuen Digest zeigen und „Verfügbar" den Stand als aktuell
-   meldet.
+### Einmalig: bestehende Server umstellen
 
-Solange der Admin-Agent die Statuskette nicht bedient, bleibt der Antrag im Cockpit offen stehen: Erst der Agent
-schaltet ihn über `freigegeben` und `laeuft` weiter, und erst dann kann die Selbstmeldung ihn auf `erledigt`
-setzen. Das Update selbst läuft trotzdem durch — der offene Antrag ist sichtbar und gewollt, keine Störung.
+`kern-update` gibt es erst ab der Version, die auch das Skript mitbringt. **Das Update auf diese Version geht deshalb noch von
+Hand**, ohne die Zeile mit `kern-update start`. Bis dahin stand der Digest außerdem fest in der Compose-Datei, an drei Stellen. Beides in
+einem Zug:
+
+1. `compose.yaml` und `.env` kopieren (Rückweg).
+2. In der `.env` eine Zeile mit dem Digest ergänzen, der **jetzt** läuft: `COCKPIT_IMAGE_DIGEST=sha256:…`
+3. In der `compose.yaml` alle drei Stellen auf diese Variable umstellen:
+
+   ```yaml
+     cockpit:
+       image: ghcr.io/stefan39/cockpit@${COCKPIT_IMAGE_DIGEST}
+       environment:
+         COCKPIT_IMAGE_DIGEST: "${COCKPIT_IMAGE_DIGEST}"
+     cockpit-installer:
+       image: ghcr.io/stefan39/cockpit@${COCKPIT_IMAGE_DIGEST}
+   ```
+
+4. Prüfen, dass sich nichts geändert hat: `docker compose config --images | grep stefan39/cockpit` nennt den alten Digest, und
+   `docker compose up -d --no-deps --dry-run cockpit` will keinen Container neu anlegen („Running“, nicht „Recreate“).
+5. Das Update [von Hand](#von-hand) ausführen, dann das Skript [einrichten](#einrichten). Ab dann genügt der Knopf im Cockpit.
 
 ## 9. Rückweg
 
-Der Regelweg ist **das ältere Image auf der neueren Datenbank**: den vorherigen Digest wieder an allen Stellen
-eintragen (mit Installer zuerst `docker compose stop cockpit-installer`), `docker compose pull cockpit`, `docker compose up -d cockpit`; mit Installer ebenso
-`docker compose pull cockpit-installer` und `docker compose up -d cockpit-installer`. `migrieren` entfällt. Die meisten
-Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Der Installer
+Scheitert ein Update, nimmt das Skript es selbst zurück. **Von Hand** gehen Sie zurück, wenn das neue Cockpit läuft, Sie es aber nicht
+behalten wollen: Eine kleinere Version spielt das Skript nie ein.
+
+Der Regelweg ist **das ältere Image auf der neueren Datenbank**, ohne `migrieren`. Den vorherigen Digest nennt der letzte Antrag unter
+Verwaltung → Updates. Mit Installer zuerst `docker compose stop cockpit-installer`, dann den vorherigen Digest als `COCKPIT_IMAGE_DIGEST`
+in die `.env` eintragen und:
+
+```bash
+docker compose pull cockpit
+docker compose up -d --no-deps cockpit
+docker compose up -d --no-deps cockpit-installer   # nur mit Installer
+```
+
+**Steht der Freigabemodus auf „Automatisch installieren“, stellen Sie ihn vorher um**, sonst beantragt das Cockpit dieselbe Version im
+nächsten Wartungsfenster wieder. Steht gerade ein Antrag auf „läuft“, warten Sie erst das Skript ab. Eingerichtet bleiben darf es: Es arbeitet mit dem Digest weiter, der in
+der `.env` steht. In Coolify den Digest an allen Stellen der Compose-Datei zurücksetzen und neu ausrollen.
+
+Die meisten Migrationen sind additiv; ein Cockpit, das weniger Migrationen kennt, startet mit einer Warnung im Log. Der Installer
 dagegen arbeitet nicht auf einer Datenbank, die neuer ist als sein Image: Bis zum nächsten neueren Image ruht er und
-schreibt das ins Log. Den Weg
-zurück muss man nicht suchen: Der vorherige Digest steht im Antrag.
+schreibt das ins Log. Führt der Weg auf eine Version ohne `kern-update`, geht auch das nächste Update wieder von Hand.
 
 **Ausnahme: Module mit `domains_aus`** (ab 2.10). Ist ein solches Modul aktiv, führt der Weg auf 2.9.0 nicht über das
 ältere Image allein: 2.9.0 kennt das Feld nicht und antwortet auf den meisten Modulseiten mit einem Fehler, sein Installer
@@ -280,4 +463,5 @@ Warnungen stehen im Handbuch unter „Rückwärts: wann, von wem, womit“.
 - Kein Zugriff des Cockpits auf Docker, SSH oder GHCR. Es fragt auch nie selbst nach neuen Versionen: Was
   verfügbar ist, meldet eine Wache des Admin-Agenten.
 - Kein automatisches Migrieren beim Start. Ein Image-Update würde sonst die Datenbank ohne Freigabe verändern.
+- Kein Docker-Socket in irgendeinem Container: Das Update-Skript läuft auf dem Server selbst.
 - Kein bewegliches Tag in der Compose-Datei. Was läuft, ist genau ein Digest.

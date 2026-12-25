@@ -1,7 +1,7 @@
 /**
  * Renovate lässt die Compose-Vorlage der Kundeninstanz in Ruhe (COPI-51).
  *
- * Dort steht der Platzhalter `<DIGEST>`. Welchen Digest eine Instanz fährt, entscheidet ein Update-Antrag samt
+ * Dort steht statt eines Digests `${COCKPIT_IMAGE_DIGEST}`. Welchen Digest eine Instanz fährt, entscheidet ein Update-Antrag samt
  * Freigabe, nie ein Bot (ADR 13.1). Renovate meldete dafür „Could not determine new digest“ — die Regel schaltet
  * die Datei ab. Dieser Test hält sie fest, samt dem Pfad: Zieht die Vorlage um, fällt es hier auf und nicht erst
  * an einer Warnung im Dashboard.

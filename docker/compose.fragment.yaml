@@ -2,10 +2,12 @@
 # n8n/PostgreSQL/Caddy (Architektur-Vorschlag Abschnitt 3). Einzige Wahrheit
 # für den Dienstblock; wird beim Server-Setup eingefügt, nicht dupliziert.
 #
-# Ersetzen: <KUERZEL>, <DIGEST> (SemVer+Digest aus GHCR, nie ein bewegliches
-# Tag; steht dreimal: in beiden image-Zeilen und in COCKPIT_IMAGE_DIGEST), <INSTANZNAME> (etwa
-# den Namen des Betriebs). Die Werte in ${…} kommen aus der `.env` neben der
-# Compose-Datei; Schritt für Schritt steht das in `docs/installation.md`.
+# Ersetzen: <KUERZEL>, <INSTANZNAME> (etwa den Namen des Betriebs). Die Werte in ${…} kommen aus der
+# `.env` neben der Compose-Datei; Schritt für Schritt steht das in `docs/installation.md`.
+#
+# Welches Image läuft, steht nur in der `.env`: `COCKPIT_IMAGE_DIGEST=sha256:…` aus dem Release, nie ein
+# bewegliches Tag. Beide image-Zeilen und die Selbstmeldung lesen diesen einen Wert; dort ändert ihn auch
+# `docker/cockpit-aktualisieren.sh`. Hier nie einen Digest fest eintragen: Er bliebe beim Update stehen.
 #
 # BETTER_AUTH_SECRET: Signiergeheimnis für Sitzungen (mind. 32 Zeichen,
 # `openssl rand -base64 32`). Je Kundeninstanz eigenständig erzeugen, nie ins
@@ -20,12 +22,12 @@
 #   docker compose up -d cockpit
 #   docker compose up -d cockpit-installer      (nur wenn eingerichtet: immer dasselbe Image wie `cockpit`)
 #
-# Ausführung durch den Betreuer bzw. das Werkzeug `cockpit-update`, nach der Freigabe des Updates;
+# Ausführung durch den Betreuer, `docker/cockpit-aktualisieren.sh` oder das Werkzeug `cockpit-update`, nach der Freigabe des Updates;
 # das Cockpit migriert nicht von selbst. Rückwärts: Handbuch, „Schema und Migrationen".
 
 services:
   cockpit:
-    image: ghcr.io/stefan39/cockpit@<DIGEST>
+    image: ghcr.io/stefan39/cockpit@${COCKPIT_IMAGE_DIGEST}
     restart: unless-stopped
     # Länger als die 10 Sekunden, nach denen der Aufseher ein Cockpit beendet, das nicht von selbst endet.
     stop_grace_period: 20s
@@ -45,10 +47,10 @@ services:
       SMTP_USER: "${COCKPIT_SMTP_USER}"
       SMTP_PASS: "${COCKPIT_SMTP_PASS}"
       SMTP_FROM: "${COCKPIT_SMTP_FROM}"
-      # Selbstmeldung (COPI-39): derselbe Platzhalter wie in der image-Zeile, beim Ersetzen beide zugleich. Ein
+      # Selbstmeldung (COPI-39): derselbe Wert wie in der image-Zeile. Ein
       # Image kann seinen eigenen Digest nicht enthalten; das Cockpit meldet ihn beim Start nach cockpit.instanz,
       # und daran hängt die Bestätigung eines Updates. Version und Commit trägt das Image selbst.
-      COCKPIT_IMAGE_DIGEST: "<DIGEST>"
+      COCKPIT_IMAGE_DIGEST: "${COCKPIT_IMAGE_DIGEST}"
       # Name der Instanz (COPI-43): steht unter der Wortmarke und mobil über dem Seitentitel, wie im Prototyp.
       COCKPIT_INSTANZ_NAME: "<INSTANZNAME>"
       # Der Koordinator-Agent in n8n (COPI-54): Webhook und gemeinsames Geheimnis gehören zusammen — beide oder keins,
@@ -85,7 +87,7 @@ services:
   # Dasselbe Image und derselbe Digest wie `cockpit`. Kein Port, kein Docker-Socket, als einziges Volume
   # das der Module; er bekommt weder Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
   cockpit-installer:
-    image: ghcr.io/stefan39/cockpit@<DIGEST>
+    image: ghcr.io/stefan39/cockpit@${COCKPIT_IMAGE_DIGEST}
     profiles: ["installer"]
     command: ["node", "dist/installer/index.js"]
     restart: unless-stopped

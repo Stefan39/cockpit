@@ -21,7 +21,8 @@ docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
 
 - **`rollen.sql`** enthält die Rollen des ganzen Servers mit den Prüfwerten ihrer Passwörter. Rollen stehen in keinem Dump; ohne sie
   lässt sich ein Dump mit installierten Modulen auf einem neuen Server nicht zurückspielen.
-- Die dritte Zeile ist die Probe: Sie listet den Inhalt des Dumps. Meldet eine der Zeilen einen Fehler, gibt es keine Sicherung.
+- Meldet eine der Zeilen einen Fehler, gibt es keine Sicherung. Dass der Dump vollständig ist, belegt der Exit-Code von `pg_dump` (0);
+  die dritte Zeile liest nur sein Inhaltsverzeichnis. Dass er sich zurückspielen lässt, zeigt erst ein Versuch auf einem Testserver.
 - Beide Dateien gehören zusammen, sind vertraulich und liegen außerhalb des Servers. Notieren Sie dazu den Digest des laufenden
   Images. Die `.env` sichern Sie getrennt, denn ohne `BETTER_AUTH_SECRET` und `COCKPIT_SCHLUESSEL` sind Teile der Daten wertlos.
 - Der Installer darf dabei laufen. Steht gerade eine Installation auf „wird installiert“, warten Sie ihr Ende ab.
@@ -31,7 +32,11 @@ docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
 Die Reihenfolge ist: anhalten, Rollen, Datenbank, Image. **Zurück geht die ganze Datenbank**, auch was andere Dienste seit der
 Sicherung darin geschrieben haben.
 
-1. Alles anhalten, was diese Datenbank benutzt, den Installer zuerst:
+1. **Führt [`cockpit-aktualisieren.sh`](../../installation.md#8-update) die Updates aus, es zuerst abschalten**, sonst startet es mitten im
+   Zurückspielen einen Dienst: `sudo mv /etc/cron.d/cockpit-aktualisieren /root/`. Warten Sie, bis auch ein laufender Durchgang zu Ende
+   ist: `sudo flock /var/lib/cockpit-aktualisieren/sperre true` kehrt dann zurück.
+
+   Dann alles anhalten, was diese Datenbank benutzt, den Installer zuerst:
 
    ```bash
    docker compose stop cockpit-installer
@@ -62,10 +67,15 @@ Sicherung darin geschrieben haben.
    docker compose exec -T <postgres-dienst> pg_restore -U postgres --create --exit-on-error -d template1 < cockpit.dump
    ```
 
-5. Das Image eintragen, das zur Sicherung gehört (an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
+5. Das Image eintragen, das zur Sicherung gehört (`COCKPIT_IMAGE_DIGEST` in der `.env`, in Coolify an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
    Dienste und zuletzt `cockpit-installer`.
 6. Prüfen: anmelden, ein installiertes Modul öffnen, im Log des Installers `Installer arbeitet` suchen. Erst wenn alles stimmt,
    entfernen Sie `<datenbank>_vorher`.
-7. Bei [Modulen mit eigenem Code](ersteinrichtung.md#störung-bei-einem-modul-mit-code) unter Verwaltung → Module nachsehen. Das Volume
+7. **Das Update-Skript erst jetzt wieder einschalten.** Liegt noch eine Schrittdatei `/var/lib/cockpit-aktualisieren/schritt`, gehört sie zu
+   einem Update vor dem Zurückspielen: Der nächste Lauf kann es zurücknehmen und den Digest aus ihrer Zeile `alt=` in die `.env` eintragen.
+   Ist das nicht das Image aus Schritt 5, oder läuft schon alles, wie es soll, löschen Sie die Datei. Steht unter Verwaltung → Updates
+   wieder ein freigegebener Antrag, führt das Skript ihn nach dem Einschalten aus. Dann:
+   `sudo mv /root/cockpit-aktualisieren /etc/cron.d/`.
+8. Bei [Modulen mit eigenem Code](ersteinrichtung.md#störung-bei-einem-modul-mit-code) unter Verwaltung → Module nachsehen. Das Volume
    `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
    das Modul noch einmal.

@@ -25,7 +25,7 @@ assets/js/                                       Browser-Skripte ohne Build: Pas
 db/migrations/                                  Numerierte .up.sql/.down.sql-Paare
 config/cockpit.default.yaml                     Default-Konfiguration, ENV überschreibt
 dev                                              `./dev up|down|status|test|coverage|reset` — Dev-Stack lokal steuern (COPI-33)
-docker/                                          Dockerfile, compose.dev.yaml, compose.fragment.yaml, Caddyfile.fragment
+docker/                                          Dockerfile, compose.dev.yaml, compose.fragment.yaml, Caddyfile.fragment, cockpit-aktualisieren.sh (Updates auf Servern mit Docker Compose)
 docs/agenten-api.md                              Der Vertrag der Agenten-API für agent-blueprints (Werkzeuge cockpit-api, cockpit-update; COPI-42)
 docs/koordinator-api.md                          Der Vertrag für agent-koordinator: Webhook, Signatur, Antwort, Zustand, Verbrauch (COPI-61)
 docs/installation.md                             Der Weg auf eine Kundeninstanz: Image, Datenbank, Start, Prüfungen, Update von Hand, Rückweg (COPI-49)

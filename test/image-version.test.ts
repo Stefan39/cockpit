@@ -102,12 +102,14 @@ describe('CI (Gate 6)', () => {
 describe('Compose-Fragment der Instanz', () => {
   const fragment = lesen('docker/compose.fragment.yaml');
 
-  it('setzt COCKPIT_IMAGE_DIGEST mit genau dem Platzhalter der image-Zeile: beide stimmen immer überein', () => {
-    const imageZeile = /^\s+image: ghcr\.io\/stefan39\/cockpit@(\S+)$/m.exec(fragment)?.[1];
-    const digestZeile = /^\s+COCKPIT_IMAGE_DIGEST: "([^"]+)"$/m.exec(fragment)?.[1];
+  it('liest den Digest an allen drei Stellen aus der .env: beide image-Zeilen und die Selbstmeldung stimmen immer überein', () => {
+    const imageZeilen = [...fragment.matchAll(/^\s+image: ghcr\.io\/stefan39\/cockpit@(\S+)$/gm)].map((treffer) => treffer[1]);
+    const digestZeilen = [...fragment.matchAll(/^\s+COCKPIT_IMAGE_DIGEST: "([^"]+)"$/gm)].map((treffer) => treffer[1]);
 
-    expect(imageZeile).toBe('<DIGEST>');
-    expect(digestZeile).toBe(imageZeile);
+    expect(imageZeilen).toEqual(['${COCKPIT_IMAGE_DIGEST}', '${COCKPIT_IMAGE_DIGEST}']);
+    expect(digestZeilen).toEqual(['${COCKPIT_IMAGE_DIGEST}']);
+    // Ein vergessener Platzhalter oder ein fester Digest bliebe beim Update stehen; `cockpit-aktualisieren.sh` arbeitet dann nicht.
+    expect(fragment).not.toMatch(/<DIGEST>|sha256:[0-9a-f]/);
   });
 
   it('setzt weder Version noch Commit: die trägt das Image selbst', () => {

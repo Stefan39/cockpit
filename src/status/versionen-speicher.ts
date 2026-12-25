@@ -12,6 +12,7 @@ import { instanzLesen } from './instanz-speicher.js';
 import type { Wartungsfenster } from './wartungsfenster.js';
 import { automatikSperre } from './update-antrag-speicher.js';
 import {
+  automatikVersionErlaubt,
   ANTRAG_STATUS,
   modulVersionsWache,
   VERSIONS_WACHE,
@@ -198,6 +199,9 @@ export async function betreuerVersionenLesen(pool: pg.Pool, jetzt: Date = new Da
   ]);
   const automatisch = new Set((['cockpit', 'module'] as const).filter((bereich) => modi[bereich].modus === 'automatisch'));
   const wache = wachen.get(VERSIONS_WACHE);
+  const stand = await automatikStand(pool, automatisch, { bereich: 'cockpit', modul: undefined, wache }, jetzt, fenster);
+  const gemeldet = wache?.letzter?.update?.version;
+  const hauptversion = stand !== undefined && gemeldet !== undefined && !automatikVersionErlaubt(instanz?.version, gemeldet);
   return {
     instanz,
     antrag: imageAntrag(antrag),
@@ -208,7 +212,7 @@ export async function betreuerVersionenLesen(pool: pg.Pool, jetzt: Date = new Da
         automatik: await automatikStand(pool, automatisch, { bereich: 'module', modul: modul.kennung, wache: modul.wache }, jetzt, fenster),
       })),
     ),
-    automatik: await automatikStand(pool, automatisch, { bereich: 'cockpit', modul: undefined, wache }, jetzt, fenster),
+    automatik: hauptversion ? 'hauptversion' : stand,
   };
 }
 

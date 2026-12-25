@@ -9,7 +9,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { EingriffStatus } from '../src/status/eingriff.js';
-import { instanzLesen, instanzMelden } from '../src/status/instanz-speicher.js';
+import { instanzLesen, instanzMelden, updateBelegen, type InstanzMeldung } from '../src/status/instanz-speicher.js';
 import { eingriffIn, protokollMarke, protokollSchreibenScheitern, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -76,6 +76,20 @@ describe.skipIf(!testDatenbankUrl)('Selbstmeldung in cockpit.instanz (echte Date
       return eingriffIn(pool, status, { ziel: DIGEST_NEU, vorher: DIGEST_ALT, zielVersion: '1.5.0' });
     }
 
+    /** Wie beim Start: erst melden (vor dem Lauschen), dann belegen (danach). */
+    async function starten(meldung: InstanzMeldung): Promise<number | undefined> {
+      await instanzMelden(pool, meldung, T0);
+      return updateBelegen(pool, meldung);
+    }
+
+    it('belegt beim bloßen Melden noch nichts: erledigt wird erst, wenn das Cockpit Anfragen annimmt', async () => {
+      const id = await update('laeuft');
+
+      await instanzMelden(pool, { version: '1.5.0+89abcde', digest: DIGEST_NEU }, T0);
+
+      expect(await statusVon(id)).toBe('laeuft');
+    });
+
     async function statusVon(id: number): Promise<string | undefined> {
       const zeile = await pool.query<{ status: string }>('SELECT status FROM cockpit.eingriff WHERE id = $1', [id]);
       return zeile.rows[0]?.status;
@@ -85,9 +99,9 @@ describe.skipIf(!testDatenbankUrl)('Selbstmeldung in cockpit.instanz (echte Date
       const id = await update('laeuft');
       const marke = await protokollMarke(pool);
 
-      const ergebnis = await instanzMelden(pool, { version: '1.5.0+89abcde', digest: DIGEST_NEU }, T0);
+      const ergebnis = await starten({ version: '1.5.0+89abcde', digest: DIGEST_NEU });
 
-      expect(ergebnis).toEqual({ erledigt: id });
+      expect(ergebnis).toBe(id);
       expect(await statusVon(id)).toBe('erledigt');
       expect(await protokollSeit(pool, marke)).toEqual([
         { art: 'update_erledigt', akteur: 'system', ziel: null, einzelheiten: { eingriff_id: id } },
@@ -103,9 +117,9 @@ describe.skipIf(!testDatenbankUrl)('Selbstmeldung in cockpit.instanz (echte Date
       const id = await update('laeuft');
       const marke = await protokollMarke(pool);
 
-      const ergebnis = await instanzMelden(pool, meldung, T0);
+      const ergebnis = await starten(meldung);
 
-      expect(ergebnis).toEqual({ erledigt: undefined });
+      expect(ergebnis).toBeUndefined();
       expect(await statusVon(id)).toBe('laeuft');
       expect(await protokollSeit(pool, marke)).toEqual([]);
       // Die Meldung selbst gilt trotzdem: sie sagt, was jetzt läuft.
@@ -117,35 +131,35 @@ describe.skipIf(!testDatenbankUrl)('Selbstmeldung in cockpit.instanz (echte Date
       async (status) => {
         const id = await update(status);
 
-        const ergebnis = await instanzMelden(pool, { version: '1.5.0+89abcde', digest: DIGEST_NEU }, T0);
+        const ergebnis = await starten({ version: '1.5.0+89abcde', digest: DIGEST_NEU });
 
-        expect(ergebnis).toEqual({ erledigt: undefined });
+        expect(ergebnis).toBeUndefined();
         expect(await statusVon(id)).toBe(status);
       },
     );
 
     it('belegt ein Update nur einmal: ein weiterer Start schreibt keinen zweiten Eintrag', async () => {
       await update('laeuft');
-      await instanzMelden(pool, { version: '1.5.0+89abcde', digest: DIGEST_NEU }, T0);
+      await starten({ version: '1.5.0+89abcde', digest: DIGEST_NEU });
       const marke = await protokollMarke(pool);
 
-      const ergebnis = await instanzMelden(pool, { version: '1.5.0+89abcde', digest: DIGEST_NEU }, T0);
+      const ergebnis = await starten({ version: '1.5.0+89abcde', digest: DIGEST_NEU });
 
-      expect(ergebnis).toEqual({ erledigt: undefined });
+      expect(ergebnis).toBeUndefined();
       expect(await protokollSeit(pool, marke)).toEqual([]);
     });
 
-    it('nimmt alles zurück, wenn der Protokolleintrag scheitert: keine Meldung, kein Beleg', async () => {
+    it('nimmt den Beleg zurück, wenn der Protokolleintrag scheitert; die Meldung gilt', async () => {
       const id = await update('laeuft');
       const entfernen = await protokollSchreibenScheitern(pool, 'update_erledigt');
       try {
-        await expect(instanzMelden(pool, { version: '1.5.0+89abcde', digest: DIGEST_NEU }, T0)).rejects.toThrow();
+        await expect(starten({ version: '1.5.0+89abcde', digest: DIGEST_NEU })).rejects.toThrow();
       } finally {
         await entfernen();
       }
 
       expect(await statusVon(id)).toBe('laeuft');
-      expect(await instanzLesen(pool)).toEqual({ version: '1.4.0+0123456', digest: DIGEST_ALT, gestartetAm: T0 });
+      expect((await instanzLesen(pool))?.version).toBe('1.5.0+89abcde');
     });
   });
 });

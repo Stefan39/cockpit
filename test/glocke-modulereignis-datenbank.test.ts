@@ -270,6 +270,27 @@ describe.skipIf(!testDatenbankUrl)('Modul-Ereignisse in der Glocke (echte Datenb
     expect(await kernEintraege(MIA)).toEqual({ glocke: [], uebersicht: [] });
   });
 
+  it('ein gescheitertes Update steht in der Glocke bei Konten mit dem Recht, die Technik zu sehen', async () => {
+    const katalog = ereignisArten(await registryLesen(pool));
+    await ereignisAusloesen(pool, { schluessel: 'kern.update-fehlgeschlagen', daten: { eingriff: 7, art: 'cockpit-image' } }, katalog, { mail: false });
+    const glocke = async (person: Person): Promise<unknown[]> => {
+      const teile = await posteingangTeileLesen(pool, viewZugangErstellen({ kern: pool }), await zugangVon(person), new Date());
+      return (teile?.meldung?.eintraege ?? []).map(({ titel, href }) => ({ titel, href }));
+    };
+
+    expect(await glocke(BEN)).toEqual([{ titel: 'Update fehlgeschlagen', href: '/verwaltung/system/updates' }]);
+    expect(await glocke(MIA)).toEqual([]);
+  });
+
+  it('ein gescheitertes Modul-Update führt auf den Reiter Module, wo der Antrag mit seinem Grund steht', async () => {
+    const katalog = ereignisArten(await registryLesen(pool));
+    await ereignisAusloesen(pool, { schluessel: 'kern.update-fehlgeschlagen', daten: { eingriff: 8, art: 'modul' } }, katalog, { mail: false });
+
+    const teile = await posteingangTeileLesen(pool, viewZugangErstellen({ kern: pool }), await zugangVon(BEN), new Date());
+
+    expect((teile?.meldung?.eintraege ?? []).map(({ titel, href }) => ({ titel, href }))).toEqual([{ titel: 'Update fehlgeschlagen', href: '/verwaltung/system/updates/module' }]);
+  });
+
   it('maskiert den Titel auf der Übersicht und im Posteingang der Seite', async () => {
     await ausloesen('idee-neu', { titel: HTML_TITEL });
 

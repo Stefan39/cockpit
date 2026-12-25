@@ -34,7 +34,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { cliAusfuehren } from '../src/cli/befehle.js';
 import { buildApp } from '../src/server/app.js';
-import { instanzMelden } from '../src/status/instanz-speicher.js';
+import { instanzMelden, updateBelegen } from '../src/status/instanz-speicher.js';
 import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -239,9 +239,11 @@ describe.skipIf(!datenbankUrl)('E3-Abnahme: Zustandsbild ohne Doppelprüfung (ec
     // Der Agent kann erledigt nicht setzen.
     expect((await agent('POST', `/eingriffe/${String(antragNr)}/status`, { status: 'erledigt' })).statusCode).toBe(400);
 
-    const ergebnis = await instanzMelden(pool, { version: '1.5.0+89abcde', digest: ZIEL }, new Date());
+    const meldung = { version: '1.5.0+89abcde', digest: ZIEL };
+    await instanzMelden(pool, meldung, new Date());
+    const erledigt = await updateBelegen(pool, meldung);
 
-    expect(ergebnis).toEqual({ erledigt: antragNr });
+    expect(erledigt).toBe(antragNr);
     expect((await agent('GET', `/eingriffe/${String(antragNr)}`)).json()).toMatchObject({ eingriff: { status: 'erledigt' } });
     const betreuer = (await seite('betreuer', '/verwaltung/system/updates')).body;
     expect(betreuer).toContain('<dd>1.5.0+89abcde</dd>');

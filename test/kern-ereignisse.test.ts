@@ -16,8 +16,8 @@ function ereignis(schluessel: string, daten: GespeichertesEreignis['daten'], bet
 }
 
 describe('Kern-Ereignisse', () => {
-  it('kennt genau die neun Ereignisse des Kerns mit ihrer Schwere', () => {
-    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.modul-update', 'kern.modul-code-gestoert', 'kern.freigabe-offen']);
+  it('kennt genau die zehn Ereignisse des Kerns mit ihrer Schwere', () => {
+    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.update-fehlgeschlagen', 'kern.modul-update', 'kern.modul-code-gestoert', 'kern.freigabe-offen']);
     expect(KERN_KATALOG.filter((art) => art.schwere === 'sicherheit')).toHaveLength(5);
     expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-update')).toMatchObject({ schwere: 'achtung', recht: 'module_installieren' });
   });
@@ -33,6 +33,12 @@ describe('Kern-Ereignisse', () => {
   it('nennt bei gestörtem Modulcode die Kennung des Moduls, Schwere Störung', () => {
     expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-code-gestoert')).toMatchObject({ schwere: 'stoerung', recht: 'module_installieren' });
     expect(ereignisTitel('kern.modul-code-gestoert', { modul: 'lager', meldung: 7 }, 'Modul mit Code gestört')).toBe('Modul mit Code gestört: lager');
+  });
+
+  it('führt beim gescheiterten Update nur den Namen, Schwere Störung, für alle mit `technik_sehen`', () => {
+    expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.update-fehlgeschlagen')).toMatchObject({ schwere: 'stoerung', recht: 'technik_sehen' });
+    expect(glockenTitel('kern.update-fehlgeschlagen', { eingriff: 7, art: 'cockpit-image' })).toBe('Update fehlgeschlagen');
+    expect(mailEmpfaenger('kern.update-fehlgeschlagen', {})).toEqual({ betrifft: false, admins: false });
   });
 
   it('schickt die Mail an das betroffene Konto, bei Betreuung und Vertretung auch an die Betriebs-Admins', () => {

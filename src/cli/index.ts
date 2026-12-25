@@ -13,6 +13,7 @@ import pg from 'pg';
 import { mailversandAusEnv } from '../mail/versand.js';
 import { basisUrl, loadEnv } from '../server/env.js';
 import { befehlLesen, cliAusfuehren, EXIT_BEDIENUNG } from './befehle.js';
+import { poolEinstellungen } from './kern-update.js';
 
 const env = loadEnv();
 const argumente = process.argv.slice(2);
@@ -28,7 +29,7 @@ if (brauchtDatenbank && !env.databaseUrl) {
 
 // Ein Pool verbindet erst bei der ersten Abfrage; ohne Befehl mit Datenbank
 // bleibt er ungenutzt.
-const pool = new pg.Pool(env.databaseUrl ? { connectionString: env.databaseUrl } : {});
+const pool = new pg.Pool(poolEinstellungen('befehl' in gelesen ? gelesen.befehl : undefined, env.databaseUrl));
 try {
   process.exitCode = await cliAusfuehren(argumente, {
     pool,
