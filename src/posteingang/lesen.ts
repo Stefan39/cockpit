@@ -25,7 +25,7 @@ import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speic
 import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
 import { geltendeEntscheidungen } from '../module/entscheidung.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
-import { modulEingriffErlaubt, modulHandelnErlaubt } from '../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuht } from '../module/sichtbarkeit.js';
 import { viewZugangErstellen, type ViewZugang } from '../module/view-zugang.js';
 import { betreuerMeldungenLesen, kundenMeldungenLesen } from '../status/meldungen-speicher.js';
 import { NAME_OHNE_ANZEIGENAME } from '../status/uebersicht.js';
@@ -113,7 +113,7 @@ export function empfaengerName(empfaenger: string): string {
 async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangTeil> {
   const teile = await Promise.all(
     module
-      .filter((modul) => freigabeErlaubt(modul.block) && modulHandelnErlaubt(zugang, modul))
+      .filter((modul) => freigabeErlaubt(modul.block) && modulHandelnErlaubt(zugang, modul) && !modulRuht(modul, jetzt))
       .map(async (modul) => {
         const gelesen = await offeneFreigabenLesen(pool, views, modul, POSTEINGANG_HOECHSTENS, log);
         if (!gelesen.ok) {
@@ -146,7 +146,7 @@ async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly A
 async function aufgabenLesen(pool: pg.Pool, views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
   const teile = await Promise.all(
     module
-      .filter((modul) => entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))
+      .filter((modul) => entscheidungAlsAufgabe(modul.block) && !modulRuht(modul, jetzt) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))
       .map(async (modul) => {
         const gelesen = await modulListeLesen(views, modul, log);
         if (!gelesen.ok) {

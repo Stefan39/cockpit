@@ -16,8 +16,8 @@ function ereignis(schluessel: string, daten: GespeichertesEreignis['daten'], bet
 }
 
 describe('Kern-Ereignisse', () => {
-  it('kennt genau die zehn Ereignisse des Kerns mit ihrer Schwere', () => {
-    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.update-fehlgeschlagen', 'kern.modul-update', 'kern.modul-code-gestoert', 'kern.freigabe-offen']);
+  it('kennt genau die elf Ereignisse des Kerns mit ihrer Schwere', () => {
+    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.update-fehlgeschlagen', 'kern.modul-update', 'kern.modul-code-gestoert', 'kern.modul-miete', 'kern.freigabe-offen']);
     expect(KERN_KATALOG.filter((art) => art.schwere === 'sicherheit')).toHaveLength(5);
     expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-update')).toMatchObject({ schwere: 'achtung', recht: 'module_installieren' });
   });

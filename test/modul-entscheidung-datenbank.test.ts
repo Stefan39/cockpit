@@ -17,7 +17,7 @@ import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { fachMigrationenEinspielen } from '../scripts/dev/fach-migrationen.js';
-import { formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf } from './hilfen.js';
+import { formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf, modulVermieten } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -147,6 +147,33 @@ describe.skipIf(!datenbankUrl)('Entscheiden (echte Datenbank)', () => {
       await expect(
         pool.query(`INSERT INTO cockpit.entscheidung (modul_kennung, vorgang_id, wert, entschieden_von) VALUES ('auswahl', '1', 'offen', $1)`, [BEN.id]),
       ).rejects.toMatchObject({ constraint: 'entscheidung_wert_form' });
+    });
+  });
+
+  describe('zur Miete und ruhend (COPI-261)', () => {
+    it('sperrt Knöpfe und alte Formulare, lässt Liste, Detail und die Abfrage des Agenten offen', async () => {
+      const werte = await felder('entscheiden', 'interessant');
+      await modulVermieten(pool, 'auswahl', 20);
+
+      const antwort = await app.inject({ method: 'POST', url: `${detail()}/entscheiden`, headers: { ...FORMULAR_KOPF, ...HERKUNFT }, payload: formular(werte) });
+      expect(antwort.statusCode).toBe(403);
+      expect(antwort.body).toContain('Die Mietzeit dieses Moduls ist am ');
+      expect(await geltend()).toEqual([]);
+
+      const karte = await seite();
+      expect(karte.status).toBe(200);
+      expect(karte.html).toContain('Beispiel-Vorschlag');
+      expect(karte.html).toContain('Ihre Daten bleiben erhalten und lesbar.');
+      expect(karte.html).not.toContain(`action="${detail()}/`);
+      expect((await seite('/module/auswahl')).html).toContain('Beispiel-Vorschlag');
+      expect((await abfragen()).status).toBe(200);
+    });
+
+    it('zeigt vor dem Ende den Hinweis und lässt alles offen', async () => {
+      await modulVermieten(pool, 'auswahl', -30);
+
+      expect((await seite()).html).toContain('Miete endet am ');
+      expect(await senden('entscheiden', await felder('entscheiden', 'interessant'))).toEqual({ status: 303, ort: detail() });
     });
   });
 

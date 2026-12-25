@@ -9,7 +9,7 @@ import type pg from 'pg';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, istModulKennung } from '../../module/block.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
-import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuhtText, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { viewZugangErstellen, type ViewZugang } from '../../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -66,6 +66,21 @@ export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyRep
     zurueck,
   });
   return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+}
+
+/**
+ * Ruht das Modul (COPI-261), ist die Hinweisseite gesendet (`403`) und das Ergebnis `true`. Erst nach Sitzung und Sichtbarkeit,
+ * vor dem Recht der Route: wer das Modul nicht sehen darf, erfährt nichts von der Miete.
+ */
+export async function ruhtBeantwortet(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, { zugang, modul }: Pick<ModulZiel, 'zugang' | 'modul'>): Promise<boolean> {
+  const text = modulRuhtText(modul);
+  if (text === undefined) {
+    return false;
+  }
+  request.log.info({ modul: modul.kennung }, 'Modul ruht: nichts ausgeführt');
+  const html = await app.render('benutzer-hinweis.eta', { titel: 'Modul ruht', nav: navigationFuerZugang('modul', zugang), text, zurueck: `/module/${encodeURIComponent(modul.kennung)}` });
+  await reply.code(403).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+  return true;
 }
 
 /** Was eine Aktion an einem Vorgang nach den gemeinsamen Prüfungen in der Hand hat. */
@@ -147,6 +162,9 @@ export async function eingriffPruefen(
   zurueck: string,
 ): Promise<boolean> {
   const { zugang, modul } = ziel;
+  if (await ruhtBeantwortet(app, request, reply, ziel)) {
+    return false;
+  }
   if (!modulHandelnErlaubt(zugang, modul)) {
     request.log.warn(`${bezeichnung}: nur lesender Betreuer-Zugriff`);
     await modulHinweisSenden(app, reply, zugang, 403, NUR_LESEN_FEHLER, zurueck);

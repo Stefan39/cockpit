@@ -1,5 +1,5 @@
 /**
- * Die Rücknahme von 0089 (Lizenzen, COPI-261): Beide Tabellen verschwinden, der Teilindex der Glocke steht wieder wie in 0088.
+ * Die Rücknahme von 0089 (Lizenzen, COPI-261): Ihre Tabellen verschwinden, der Teilindex der Glocke steht wieder wie in 0088.
  * Die Sperre gegen DELETE prüft `nie-loeschen-datenbank.test.ts`.
  *
  * Läuft nur mit `TEST_DATABASE_URL`, auf einer eigenen, wegwerfbaren Datenbank.
@@ -42,7 +42,7 @@ describe.skipIf(!testDatenbankUrl)('Migration 0089', { timeout: LEERE_DATENBANK_
       }
     }
 
-    expect((await pool.query(`SELECT to_regclass('cockpit.modul_lizenz') AS a, to_regclass('cockpit.lizenz_pruefung') AS b`)).rows[0]).toEqual({ a: null, b: null });
+    expect((await pool.query(`SELECT to_regclass('cockpit.modul_lizenz') AS a, to_regclass('cockpit.lizenz_pruefung') AS b, to_regclass('cockpit.modul_lizenz_meldung') AS c`)).rows[0]).toEqual({ a: null, b: null, c: null });
     expect(await index()).toContain('kern.update-fehlgeschlagen');
     expect(await index()).not.toContain('kern.modul-miete');
   });

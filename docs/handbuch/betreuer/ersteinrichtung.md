@@ -210,6 +210,11 @@ auf `module.example.com` über HTTPS. Unter **Verwaltung → Module → Hinzufü
 `https://module.example.com/<besitzer>/<repo>` und die Version ein. Auf einer Instanz ohne private Module ändert sich ohne die beiden
 Werte nichts.
 
+**Kauf und Miete.** Ein Mietende tragen Sie nicht in der Instanz ein, sondern in der Lizenzdatei (`bis`: letzter bezahlter Tag, nie ein
+Datum vor heute). Ein gemietetes Modul ruht ab dem 15. Tag danach oder nach 60 Tagen ohne gelesene Datei; was dann gesperrt ist,
+steht unter [Wann ein Modul ruht](../../modul-manifest.md#lizenzdatei). Fällt Ihr Server aus oder wird er zurückgespielt, haben Sie
+damit 60 Tage, bevor ein gemietetes Modul ruht.
+
 **Lassen Sie beide Werte stehen, solange private Module installiert sind**, auch nach dem Ende einer Kauflizenz. Ohne die Adresse
 lädt das Cockpit deren Code nicht mehr. Entfernen Sie nur den Schlüssel, startet der Installer nicht. **Der Servername lässt sich
 später nicht wechseln:** Installierte Module hängen an ihm.

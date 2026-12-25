@@ -1,5 +1,5 @@
 /**
- * Die zehn Ereignisse des Kerns (COPI-259, F4; vier davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
+ * Die elf Ereignisse des Kerns (COPI-259, F4; fünf davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
  * Katalog selbst (Name, Schwere) steht im Kern-Manifest (`module/manifest/kern.ts`); hier steht, was daraus folgt.
  *
  * Module lösen ihre eigenen Ereignisse über `POST /intern/ereignis` aus (COPI-260, `intern/ereignis.ts`), nie eines des Kerns.
@@ -7,7 +7,7 @@
 import { KERN_MANIFEST } from '../module/manifest/kern.js';
 import type { EreignisArt } from '../module/manifest/registry.js';
 
-export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'update-fehlgeschlagen' | 'modul-update' | 'modul-code-gestoert' | 'freigabe-offen';
+export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'update-fehlgeschlagen' | 'modul-update' | 'modul-code-gestoert' | 'modul-miete' | 'freigabe-offen';
 
 export type KernSchluessel = `kern.${KernEreignis}`;
 
@@ -72,6 +72,7 @@ export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = {
   'kern.update-fehlgeschlagen': '/verwaltung/system/updates',
   'kern.modul-update': '/verwaltung/system/updates/module',
   'kern.modul-code-gestoert': '/verwaltung/system/module',
+  'kern.modul-miete': '/verwaltung/system/module',
 };
 
 /**
@@ -98,7 +99,18 @@ function modulVersion({ modul, version }: Readonly<Record<string, string | numbe
   return typeof modul !== 'string' || teile === null ? undefined : `${modul} ${teile.slice(1, 4).join('.')}${teile[4] === undefined ? '' : ' (Vorabversion)'}`;
 }
 
+/** Stufe einer Miete (`module/lizenz-melden.ts`) als Wort im Titel. */
+const MIETE_STAND: Readonly<Record<string, string>> = { endet: 'endet', bald: 'ruht bald', ruht: 'ruht' };
+
+function modulMiete({ modul, stand }: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  const wort = MIETE_STAND[String(stand)];
+  return typeof modul !== 'string' || wort === undefined ? undefined : `${modul} ${wort}`;
+}
+
 function titelZusatz(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  if (schluessel === 'kern.modul-miete') {
+    return modulMiete(daten);
+  }
   if (schluessel === 'kern.modul-update') {
     return modulVersion(daten);
   }
@@ -107,7 +119,7 @@ function titelZusatz(schluessel: string, daten: Readonly<Record<string, string |
 
 /**
  * Der Titel eines Ereignisses (Glocke, Push, Kanal): der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten;
- * nur ein Modul-Update nennt zusätzlich Kennung und Version, gestörter Modulcode die Kennung.
+ * nur ein Modul-Update nennt zusätzlich Kennung und Version, gestörter Modulcode die Kennung, eine Miete Kennung und Stufe.
  */
 export function ereignisTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, name: string): string {
   const zusatz = titelZusatz(schluessel, daten);

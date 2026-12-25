@@ -266,6 +266,19 @@ Die Datei wird streng geprüft: nur `module`, je Modul-Kennung `art` (`kauf` ode
 - Eine Störung (401, 403, 404, Netzfehler, kaputte Datei) oder ein nicht mehr genanntes Modul ist nie ein Lizenzende: Der letzte
   Stand bleibt, nur sein Zeitpunkt rückt nicht vor. Die Störung steht unter Verwaltung → Module.
 
+**Wann ein Modul ruht.** Nur ein Modul zur Miete: ab dem 15. Tag nach `bis`, oder wenn die Datei 60 Tage lang nicht gelesen wurde
+(ohne Eintrag zählt die Installation). Kalendertage nach Europe/Berlin; treffen beide Gründe zu, gilt der frühere. Gekaufte Module,
+Module von GitHub und Bestandsmodule ruhen nie.
+
+| Ruht | Bleibt |
+| --- | --- |
+| Seiten und Formulare des Modulcodes (`/module/<kennung>/seiten/…`) | Liste, Detail, Anhänge, Menü, Rechte |
+| Übernehmen, Zurückgeben, Freigeben, Entscheiden, Beauftragen aus dem Modul, Erfassen, Verwerfen | Agenten-API: die Agenten liefern und lesen weiter |
+| Widgets des Moduls, Aufgaben in den Nachrichten | die Daten, unverändert |
+
+Geprüft wird bei jeder Anfrage nach Sitzung und Sichtbarkeit und vor dem Recht; eine Verlängerung wirkt ohne Neustart. Eigene
+Prüfungen dafür braucht ein Modul nicht.
+
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
 sql/<schema>/0001_name.sql         Migrationen (oder im Ordner aus `migrationen`)
@@ -477,7 +490,7 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
 | Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
-| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `modul-code-gestoert` (`stoerung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
+| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `modul-code-gestoert` (`stoerung`, Recht `module_installieren`); `modul-miete` (`achtung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
 
 Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
 Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).

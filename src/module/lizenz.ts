@@ -62,14 +62,32 @@ function gelesen({ gelesenAm }: Pick<ModulLizenz, 'gelesenAm'>, jetzt: Date): Da
   return gelesenAm !== undefined && gelesenAm.getTime() <= jetzt.getTime() + UHR_TOLERANZ_MS ? gelesenAm : undefined;
 }
 
+/** Die Tage, ab denen eine Miete ruht: je Grund einer. */
+function mieteTage(lizenz: ModulLizenz, jetzt: Date): { readonly seit: number; readonly ohneVerbindung: number; readonly mietende: number } {
+  const seit = berlinNummer(gelesen(lizenz, jetzt) ?? lizenz.installiertAm);
+  return {
+    seit,
+    ohneVerbindung: seit + OHNE_VERBINDUNG_TAGE + 1,
+    mietende: lizenz.bis === undefined ? Number.POSITIVE_INFINITY : tagNummer(lizenz.bis) + NACHFRIST_TAGE + 1,
+  };
+}
+
+/** Ab welchem Tag eine Miete ruht oder ruhte (`JJJJ-MM-TT`) und wie viele Tage es bis dahin sind; Kauf ruht nie. */
+export function ruhtAm(lizenz: ModulLizenz, jetzt: Date): { readonly tag: string; readonly inTagen: number } | undefined {
+  if (lizenz.art === 'kauf') {
+    return undefined;
+  }
+  const { ohneVerbindung, mietende } = mieteTage(lizenz, jetzt);
+  const nummer = Math.min(mietende, ohneVerbindung);
+  return { tag: berlinerTag(datum(nummer)), inTagen: nummer - berlinNummer(jetzt) };
+}
+
 export function lizenzStand(lizenz: ModulLizenz, jetzt: Date): LizenzStand {
   if (lizenz.art === 'kauf') {
     return { art: 'laeuft' };
   }
   const heute = berlinNummer(jetzt);
-  const seit = berlinNummer(gelesen(lizenz, jetzt) ?? lizenz.installiertAm);
-  const ohneVerbindung = seit + OHNE_VERBINDUNG_TAGE + 1;
-  const mietende = lizenz.bis === undefined ? Number.POSITIVE_INFINITY : tagNummer(lizenz.bis) + NACHFRIST_TAGE + 1;
+  const { seit, ohneVerbindung, mietende } = mieteTage(lizenz, jetzt);
   // Treffen zwei Gründe zu, gilt der, bei dem das Modul früher ruht.
   const grund: RuhtGrund = mietende <= ohneVerbindung ? 'beendet' : 'keine-verbindung';
   if (heute >= Math.min(mietende, ohneVerbindung)) {

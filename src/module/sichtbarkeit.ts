@@ -6,6 +6,7 @@
  * fehlende Rolle und eine abgelaufene Sitzung enden alle in derselben neutralen 404 — nicht in vieren.
  */
 import { hatModulRecht, ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
+import { lizenzStand, lizenzText, ruhtText, vorrang } from './lizenz.js';
 import { entscheidungAlsAufgabe, freigabeErlaubt, istBetriebsmodul, type ModulBlock } from './block.js';
 import type { AktivesModul } from './modul-speicher.js';
 
@@ -75,4 +76,35 @@ export function freigabenZuErledigen(zugang: Zugang, module: readonly Sichtbares
       (freigabeErlaubt(modul.block) && modulEingriffErlaubt(zugang, modul, undefined)) ||
       (entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht)),
   );
+}
+
+/** Der Start dieses Prozesses: für den Vorrang des Lesens nach einem Rückspielen (`lizenz.ts`). */
+const GESTARTET = new Date();
+
+/**
+ * Ruht dieses Modul, weil seine Miete zu Ende oder zu lange nicht geprüft ist (COPI-261, G7)? Eine eigene Regel neben den
+ * Rechten: Menü, Rechte, Liste und Detail bleiben, gesperrt sind Modulcode, Formulare, Aktionen und Widgets. Erst nach Sitzung
+ * und Sichtbarkeit fragen. Nur Module aus der privaten Quelle tragen eine `lizenz`.
+ */
+export function modulRuht({ lizenz }: Pick<AktivesModul, 'lizenz'>, jetzt: Date = new Date(), gestartet: Date = GESTARTET): boolean {
+  return lizenz !== undefined && lizenzStand(lizenz, jetzt).art === 'ruht' && !vorrang(lizenz, jetzt, gestartet);
+}
+
+type MitHerausgeber = Pick<AktivesModul, 'lizenz' | 'manifest'>;
+
+const herausgeberVon = ({ manifest }: MitHerausgeber): string => manifest?.herausgeber ?? 'den Herausgeber';
+
+/** Der Satz für die Hinweisseite eines ruhenden Moduls; `undefined`, solange es läuft. */
+export function modulRuhtText(modul: MitHerausgeber, jetzt: Date = new Date()): string | undefined {
+  const stand = modul.lizenz === undefined ? undefined : lizenzStand(modul.lizenz, jetzt);
+  return modul.lizenz !== undefined && stand?.art === 'ruht' && modulRuht(modul, jetzt) ? ruhtText(modul.lizenz, stand.grund, herausgeberVon(modul), jetzt) : undefined;
+}
+
+/** Der Hinweis auf Liste und Detail: warum das Modul ruht oder bald ruht; `undefined`, wenn nichts zu sagen ist. */
+export function modulLizenzHinweis(modul: MitHerausgeber, jetzt: Date = new Date()): string | undefined {
+  if (modul.lizenz === undefined) {
+    return undefined;
+  }
+  const { art } = lizenzStand(modul.lizenz, jetzt);
+  return art === 'endet' || art === 'keine-verbindung' ? lizenzText(modul.lizenz, herausgeberVon(modul), jetzt) : modulRuhtText(modul, jetzt);
 }

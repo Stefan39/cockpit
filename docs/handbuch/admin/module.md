@@ -100,6 +100,19 @@ Ein Modul aus der privaten Modulquelle ist gekauft oder gemietet. Was gilt, steh
 Die Datei wird alle 6 Stunden gelesen; **Jetzt prüfen** im Abschnitt „Lizenz“ holt das sofort nach, etwa nach einer Verlängerung.
 Dort steht auch, wann zuletzt gelesen wurde und warum es gerade nicht geht. Eine Störung ändert am Stand nichts.
 
+**Ein gemietetes Modul ruht** ab dem 15. Tag nach dem Mietende oder wenn die Lizenz 60 Tage lang nicht geprüft werden konnte.
+Gekaufte Module ruhen nie. Solange es ruht:
+
+- Seine eigenen Seiten, Formulare, Knöpfe (Übernehmen, Freigeben, Entscheiden, Beauftragen, Erfassen) und Widgets sind aus; wer sie
+  aufruft, liest: „Die Mietzeit dieses Moduls ist am … abgelaufen. Ihre Daten bleiben erhalten und lesbar. Zum Verlängern wenden Sie
+  sich an …“.
+- Liste und Detailseiten bleiben lesbar, Menü und Rechte ändern sich nicht, die Agenten liefern weiter. Es wird nichts gelöscht.
+- Updates des Moduls werden abgelehnt.
+
+Schon vorher steht auf der Modulseite, wann die Miete endet. In der Glocke steht „Miete eines Moduls“, bei jedem, der Module
+installieren darf: wenn ein Ende eingetragen ist, sieben Tage vor dem Ruhen und beim Ruhen. Nach einer Verlängerung genügt
+**Jetzt prüfen**; das Modul läuft ohne Neustart wieder.
+
 ### Läuft der Code eines Moduls? (COPI-261)
 
 Bei einem Modul mit eigenem Code nennt **Verwaltung → Module** unter „Eigener Code“ den Stand:

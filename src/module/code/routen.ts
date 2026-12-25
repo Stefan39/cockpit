@@ -1,7 +1,7 @@
 /**
  * Die Routen der Module mit Code (COPI-261) unter `/module/<kennung>/seiten`. Vor jedem Aufruf von Modulcode prüft der Kern:
  * Sitzung und zweiten Faktor (das Tor), dass genau das geladene Paket aktiv ist (Registry je Anfrage), die Freigabe für den
- * Betreuer, das Recht der Route und bei `POST` Herkunft und signierte Bestätigung. Ohne Zugriff kommt die neutrale 404.
+ * Betreuer, dass das Modul nicht ruht (Miete), das Recht der Route und bei `POST` Herkunft und signierte Bestätigung. Ohne Zugriff kommt die neutrale 404.
  *
  * Der Handler bekommt nur `ModulAnfrage` und `KernApi`, nie Anfrage, Antwort, Sitzung oder Kopfzeilen. Von seinen Ausnahmen
  * steht nur die Art im Log, nie der Text: er könnte ein Secret tragen.
@@ -19,7 +19,7 @@ import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaeti
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { ModulAnfrage, ModulAntwort, ModulRoute } from '../../modul-api.js';
 import { navigationFuerZugang } from '../../server/navigation.js';
-import { herkunftPruefen, modulHinweisSenden, modulZielNachKennung, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
+import { herkunftPruefen, modulHinweisSenden, modulZielNachKennung, ruhtBeantwortet, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
 import { nichtGefunden } from '../../server/routes/neutral.js';
 import type { ModulManifest } from '../manifest/schema.js';
 import { modulEingriffErlaubt } from '../sichtbarkeit.js';
@@ -335,7 +335,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
 
   async function bearbeiten(route: ModulRoute, request: FastifyRequest, reply: FastifyReply): Promise<unknown> {
     const ziel = await geladenesZiel(request, reply);
-    if (ziel === undefined) {
+    if (ziel === undefined || (await ruhtBeantwortet(app, request, reply, ziel))) {
       return reply;
     }
     const { zugang } = ziel;

@@ -1,6 +1,7 @@
 -- Nimmt 0089 zurück. Der Stand der Lizenzen geht verloren — ein Werkzeug für die Entwicklung, kein Weg im Betrieb.
 DROP TABLE "cockpit"."modul_lizenz";
 DROP TABLE "cockpit"."lizenz_pruefung";
+DROP TABLE "cockpit"."modul_lizenz_meldung";
 
 DROP INDEX "cockpit"."ereignis_glocke_modul";
 CREATE INDEX "ereignis_glocke_modul" ON "cockpit"."ereignis" (ausgeloest_am DESC, id DESC)

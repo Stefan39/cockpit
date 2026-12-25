@@ -34,7 +34,7 @@ import {
   type ErfassungFehler,
 } from '../../module/erfassung.js';
 import type { AktivesModul } from '../../module/modul-speicher.js';
-import { modulEingriffErlaubt, modulHandelnErlaubt } from '../../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuht } from '../../module/sichtbarkeit.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { eingriffPruefen, herkunftPruefen, modulHinweisSenden, seiteSenden, type ModulZiel, type ModulZielFinder } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
@@ -264,7 +264,9 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
       return undefined;
     }
     // Verwerfen nur, wer im Modul handeln darf und als Betriebs-Admin handelt; er sieht dafür auch die offenen der anderen.
-    const admin = zugang !== undefined && modulHandelnErlaubt(zugang, modul) && darfVerwerfen(zugang);
+    // Ein ruhendes Modul (COPI-261) zeigt die offenen Erfassungen, aber weder Knopf noch „Verwerfen“.
+    const ruht = modulRuht(modul, jetzt());
+    const admin = !ruht && zugang !== undefined && modulHandelnErlaubt(zugang, modul) && darfVerwerfen(zugang);
     const offen = await offeneErfassungen(db, modul.kennung, admin ? undefined : konto);
     const eintrag = (erfassung: Erfassung, mitVon: boolean): ErfassungEintrag => ({
       text: eintragText(erfassen, erfassung.werte),
@@ -276,7 +278,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
     });
     return {
       hinweis: typeof hinweis === 'string' ? KASTEN_HINWEISE[hinweis] : undefined,
-      knopf: modulEingriffErlaubt(zugang, modul, erfassen.recht) ? { href: erfassenPfad(modul.kennung), text: erfassen.knopf } : undefined,
+      knopf: !ruht && modulEingriffErlaubt(zugang, modul, erfassen.recht) ? { href: erfassenPfad(modul.kennung), text: erfassen.knopf } : undefined,
       eigene: offen.filter((erfassung) => erfassung.vonId === konto).map((erfassung) => eintrag(erfassung, false)),
       andere: offen.filter((erfassung) => erfassung.vonId !== konto).map((erfassung) => eintrag(erfassung, true)),
     };

@@ -38,6 +38,7 @@ import { instanzAngaben, kernVersion, paketVersionLesen } from '../status/instan
 import { instanzMelden, updateBelegen, type InstanzMeldung } from '../status/instanz-speicher.js';
 import { modulCodeStoerungenMelden } from '../status/modul-code-melden.js';
 import { updateFehlschlaegeMelden } from '../status/update-fehlschlag-melden.js';
+import { modulMieteMelden } from '../module/lizenz-melden.js';
 import { modulUpdatesMelden } from '../status/modul-update-melden.js';
 import { PLANER_TAKT_MS, updatePlanerLaufen } from '../status/update-planer.js';
 
@@ -404,6 +405,11 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     );
   }
 
+  /** Module zur Miete (COPI-261): Ende, baldiges Ruhen und Ruhen als Ereignis. */
+  function modulMieteStarten(): void {
+    imTakt('Modulmiete', () => modulMieteMelden({ pool, versand, jetzt: new Date(), log: app.log, betreiberInstanz: env.betreiberInstanz }), PLANER_TAKT_MS);
+  }
+
   /** Gescheiterte Update-Anträge (COPI-261), im Takt einer Minute als Ereignis. */
   function updateFehlschlaegeStarten(): void {
     imTakt(
@@ -525,6 +531,7 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
       zweitkanalStarten();
       updatePlanerStarten();
       modulUpdatesStarten();
+      modulMieteStarten();
       updateFehlschlaegeStarten();
       if (code !== undefined) {
         modulCodeStoerungenStarten(code);

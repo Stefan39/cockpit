@@ -4,7 +4,8 @@
 --      Störung beim Lesen ändert nichts daran; `gelesen_am` rückt nur vor, wenn die Datei gelesen ist und das Modul nennt.
 --   2. **`cockpit.lizenz_pruefung`:** genau eine Zeile zum Lesen selbst: letzter Versuch, letztes gelungene Lesen, die Kennungen der
 --      zuletzt gelesenen Datei, die Störung als fester Satz und der Wunsch „Jetzt prüfen“. Weder Schlüssel noch Antworttext.
---   3. Die Glocke liest auch `kern.modul-miete` (Teilindex aus 0075).
+--   3. **`cockpit.modul_lizenz_meldung`:** was schon als `kern.modul-miete` gemeldet ist, je Modul und Stufe; nur vom Cockpit.
+--   4. Die Glocke liest auch `kern.modul-miete` (Teilindex aus 0075).
 --
 -- An den Tabellen hat außer dem Eigentümer keine Rolle ein Recht, auch keins aus `ALTER DEFAULT PRIVILEGES`.
 
@@ -30,6 +31,16 @@ CREATE TABLE "cockpit"."lizenz_pruefung" (
     CONSTRAINT lizenz_pruefung_fehler_form CHECK (char_length(fehler) BETWEEN 1 AND 500)
 );
 
+-- `stufe`: `ende:`, `bald:` oder `ruht:` mit dem Datum, zu dem sie gehört; ein neues Datum meldet neu.
+CREATE TABLE "cockpit"."modul_lizenz_meldung" (
+    modul_kennung text        NOT NULL,
+    stufe         text        NOT NULL,
+    gemeldet_am   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (modul_kennung, stufe)
+);
+
+CREATE TRIGGER "modul_lizenz_meldung_nie_loeschen" BEFORE DELETE ON "cockpit"."modul_lizenz_meldung"
+    FOR EACH ROW EXECUTE FUNCTION "cockpit"."nie_loeschen"();
 CREATE TRIGGER "modul_lizenz_nie_loeschen" BEFORE DELETE ON "cockpit"."modul_lizenz"
     FOR EACH ROW EXECUTE FUNCTION "cockpit"."nie_loeschen"();
 CREATE TRIGGER "lizenz_pruefung_nie_loeschen" BEFORE DELETE ON "cockpit"."lizenz_pruefung"
@@ -43,7 +54,7 @@ BEGIN
         SELECT DISTINCT c.relname AS tabelle,
                CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS empfaenger
           FROM pg_class c, aclexplode(c.relacl) a
-         WHERE c.oid IN ('"cockpit"."modul_lizenz"'::regclass, '"cockpit"."lizenz_pruefung"'::regclass)
+         WHERE c.oid IN ('"cockpit"."modul_lizenz"'::regclass, '"cockpit"."lizenz_pruefung"'::regclass, '"cockpit"."modul_lizenz_meldung"'::regclass)
            AND a.grantee <> c.relowner
     LOOP
         EXECUTE format('REVOKE ALL ON TABLE "cockpit".%I FROM %s', fremd.tabelle, fremd.empfaenger);

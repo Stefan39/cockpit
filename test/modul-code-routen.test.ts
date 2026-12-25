@@ -290,6 +290,62 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
     codeOrdnerEntfernen();
   });
 
+  describe('ein ruhendes Modul (COPI-261)', () => {
+    /** Das Codemodul neu als Paket der privaten Quelle, mit einem Mietende vor `tageHer` Tagen. */
+    async function vermieten(tageHer: number): Promise<void> {
+      await pool.query('DELETE FROM cockpit.modul WHERE kennung = $1', [CODE_KENNUNG]);
+      await codeModulEintragen(pool, codeManifest(), SUMME, 'codemodul', `module.example.com/herausgeber/codemodul@${'a'.repeat(40)}`);
+      await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
+      await pool.query(`INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis, gelesen_am) VALUES ($1, 'miete', current_date - $2::int, now())`, [CODE_KENNUNG, tageHer]);
+      await pool.query('INSERT INTO cockpit.lizenz_pruefung (versucht_am) VALUES (now())');
+    }
+
+    afterAll(async () => {
+      await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
+    });
+
+    it('führt weder bei GET noch bei einem alten Formular Modulcode aus', async () => {
+      await vermieten(2);
+      const werte = await felder();
+      await pool.query('UPDATE cockpit.modul_lizenz SET bis = current_date - 20');
+      aufrufe.length = 0;
+      for (const antwortSeite of [await holen(BASIS), await holen(`${BASIS}/12`), await senden('/neu', werte)]) {
+        expect(antwortSeite.statusCode).toBe(403);
+        expect(antwortSeite.body).toContain('Die Mietzeit dieses Moduls ist am ');
+      }
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('läuft nach einer Verlängerung ohne Neustart wieder', async () => {
+      await vermieten(20);
+      expect((await holen(`${BASIS}/12`)).statusCode).toBe(403);
+      await pool.query('UPDATE cockpit.modul_lizenz SET bis = current_date + 30');
+
+      await holen(`${BASIS}/12`);
+
+      expect(aufrufe).toHaveLength(1);
+    });
+
+    it('prüft die Sichtbarkeit vor der Miete: der Betreuer ohne Freigabe erfährt nichts davon', async () => {
+      await vermieten(20);
+      wer = BEN;
+
+      const antwortSeite = await holen(`${BASIS}/geheim`);
+
+      expect(antwortSeite.statusCode).toBe(404);
+      expect(antwortSeite.body).not.toContain('Mietzeit');
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('prüft die Miete vor dem Recht der Route', async () => {
+      await vermieten(20);
+      wer = DORA;
+
+      expect((await holen(`${BASIS}/geheim`)).body).toContain('Mietzeit');
+      expect(aufrufe).toEqual([]);
+    });
+  });
+
   describe('die Prüfungen vor dem Aufruf', () => {
     it('ruft mit allem genau einmal auf und antwortet auf „weiter“ mit 303', async () => {
       const antwortSeite = await senden('/neu', { ...(await felder()), titel: ['alt', 'neu'] });

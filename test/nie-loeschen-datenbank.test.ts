@@ -72,6 +72,7 @@ const NACHWEISTABELLEN = [
   'modul_einstellung',
   'modul_gelesen',
   'modul_lizenz',
+  'modul_lizenz_meldung',
   'modul_pruefung',
   'modul_quelle_stand',
   'modul_vorlage',

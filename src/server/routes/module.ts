@@ -66,7 +66,7 @@ import { adresseMitFilter, filterLeiste, istGefiltert, listenFilterAus, mitFilte
 import { filterWerteLesen, modulListeLesen, modulListeUndZeileLesen, modulZeileVorhanden, type Meldung, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { kachelChips, kachelFilterAus, kachelnAnsicht, kachelnGefiltert } from '../../module/modul-kacheln.js';
 import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
-import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulLizenzHinweis, modulRuht, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { modulVerlaufLesen } from '../../module/uebersicht-lesen.js';
 import type { ViewZugang } from '../../module/view-zugang.js';
 import {
@@ -272,6 +272,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const hinweise = gelesen.ok ? await hinweiseLesen(views, modul, request.log) : undefined;
     const html = await app.render('modul-kennzahlen.eta', {
       titel: block.menuename,
+      lizenzHinweis: modulLizenzHinweis(modul, jetztWert),
       nav: navigationFuerZugang('modul', zugang, request.url),
       versionText: versionText(modul),
       stand: standText(jetztWert),
@@ -302,6 +303,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     const zurueck = rueckwegMitHerkunft(ZURUECK_MODULE, request.query.von);
     const sperren = gelesen.ok ? await aktiveSperren(db, modul.kennung, zeilenIds(gelesen.wert)) : new Map<string, VorgangSperre>();
     const kasten = await erfassung.kasten(zugang, modul, db, request.query.hinweis);
+    const lizenzHinweis = modulLizenzHinweis(modul, jetztWert);
 
     if (darstellung === 'kacheln') {
       const alle = gelesen.ok ? await kacheln(views, modul, gelesen.wert, sperren, jetztWert, request.log) : [];
@@ -321,6 +323,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
         gefiltert: filter.status !== undefined || istGefiltert(listenFilter),
         leiste: filterLeiste(modul.kennung, modul.block, werte, listenFilter, filter.status),
         kasten,
+        lizenzHinweis,
       });
       return seiteSenden(reply, html);
     }
@@ -334,6 +337,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
       darstellung,
       zurueck,
       kasten,
+      lizenzHinweis,
       gefiltert: istGefiltert(listenFilter),
       leiste: filterLeiste(modul.kennung, modul.block, werte, listenFilter),
       zeilen: gelesen.ok ? mitFilter(modulListeAnsicht(modul.kennung, gelesen.wert, jetztWert, sperren, modul.block.statuswoerter, entscheidung.marken(modul, await entscheidungenFuer(db, modul, zeilenIds(gelesen.wert)))), listenFilter) : [],
@@ -395,16 +399,18 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     // Anhänge (COPI-110): scheitert ihr Lesen, fehlt nur die Liste — die Zeile selbst erscheint trotzdem.
     const anhaenge = gelesen.ok && zeile !== undefined ? await anhaengeLesen(views, modul, id, request.log) : undefined;
     const freigaben = entwurf?.ok === true && entwurf.wert !== undefined ? await freigabenLesen(db, modul.kennung, id) : [];
+    // Ein ruhendes Modul (COPI-261) baut ebenso keine Formulare; Inhalte und Stände bleiben lesbar.
+    const laufend = modulRuht(modul, jetzt()) ? undefined : zugang;
     // Beauftragen (COPI-260): der Stand je Auftrag und die aktiven Module, unter denen das Zielmodul sein muss.
     const auftragKarten =
       zeile !== undefined && beauftragenErlaubt(modul.block)
-        ? auftrag.karten(zugang, modul, id, zeile, await lebendeAuftraege(db, { modul: modul.kennung, vorgangId: id }), await aktiveModule(db))
+        ? auftrag.karten(laufend, modul, id, zeile, await lebendeAuftraege(db, { modul: modul.kennung, vorgangId: id }), await aktiveModule(db))
         : [];
     // Ohne Recht zu handeln (Betreuer mit nur lesendem Zugriff, COPI-134) bauen die Karten keine Formulare: ohne Zugang
     // gibt es kein Konto und damit keine Aktion — Inhalte, Sperre und geltende Entscheidung bleiben sichtbar.
-    const handelnd = modulHandelnErlaubt(zugang, modul) ? zugang : undefined;
+    const handelnd = modulHandelnErlaubt(laufend, modul) ? laufend : undefined;
     // Verlangt die Entscheidung ein Modulrecht (COPI-260), zeigt die Karte ohne das Recht nur den Stand, keine Knöpfe.
-    const entscheidend = modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht) ? zugang : undefined;
+    const entscheidend = modulEingriffErlaubt(laufend, modul, modul.block.entscheidung?.recht) ? laufend : undefined;
 
     const html = await app.render('modul-detail.eta', {
       titel: zeile ? modulZeilenTitel(zeile) || modul.block.menuename : modul.block.menuename,
@@ -416,6 +422,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
         : rueckwegMitHerkunft({ href: adresseMitFilter(`/module/${encodeURIComponent(modul.kennung)}`, listenFilter), ziel: 'Liste' }, query.von),
       id,
       verfuegbar: gelesen.ok,
+      lizenzHinweis: modulLizenzHinweis(modul, jetzt()),
       zeilen: gelesen.ok ? mitFilter(modulListeAnsicht(modul.kennung, gelesen.wert.zeilen, jetzt(), sperren, modul.block.statuswoerter, entscheidung.marken(modul, geltende)), listenFilter) : [],
       aufheben: istGefiltert(listenFilter) ? detailPfad(modul.kennung, id) : undefined,
       felder: zeile ? modulDetailAnsicht(modul.block.spalten, zeile, jetzt(), modul.block.statuswoerter) : [],

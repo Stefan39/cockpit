@@ -21,7 +21,7 @@ import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type Betreu
 import { blockOhneManifestPruefen, modulBlockPruefen, type ModulBlock } from '../block.js';
 import { lizenzFeld, type LizenzZeile } from '../lizenz-speicher.js';
 import type { ModulLizenz } from '../lizenz.js';
-import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
+import { angemeldetMitFaktor, modulRuht, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { modulOrt, type ModulOrt } from '../view-zugang.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
@@ -210,7 +210,9 @@ export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintr
   const kern = KERN_MANIFEST.widgets
     .filter((widget) => widget.recht === undefined || hatRecht(zugang, widget.recht))
     .map((widget): WidgetEintrag => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen, quelle: 'kern', modulArt: undefined }));
-  const module = sichtbareModule(stand, zugang).flatMap((modul) =>
+  // Ein ruhendes Modul (COPI-261) bietet keine Widgets an und lädt keine; Menü und Rechte bleiben.
+  const laufende = sichtbareModule(stand, zugang).filter((modul) => !modulRuht(modul));
+  const module = laufende.flatMap((modul) =>
     modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, modul.kennung, widget.recht)).map((widget) => modulWidget(modul, widget)),
   );
   return [...kern, ...module];

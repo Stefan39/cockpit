@@ -134,3 +134,13 @@ Migration, läuft das alte Cockpit auf der neueren Datenbank weiter, und der Ins
   kann so keine eigenen Skripte ausliefern. Als fremd gilt die Quelle deshalb nicht.
 - **Ein Schlüssel je Kunde:** Er liest nur dessen Module und dessen Lizenzdatei. Forgejo 16 begrenzt einen Zugang dafür auf
   ausgewählte Repos; fehlt das Recht, antwortet es wie bei einem fehlenden Repo (404).
+
+## Nachtrag 25.12.2026 (COPI-261, Etappe 4d: Kauf und Miete)
+
+- **Die Lizenz steht in einer Datei je Kunde** (`lizenzen/<kunde>/lizenz.yaml` auf der privaten Quelle), gelesen nur vom Installer,
+  nicht signiert. Ohne Eintrag wird nichts installiert.
+- **Eine Störung ist nie ein Lizenzende.** 401, 403, 404, Netzfehler, kaputte Datei und fehlender Eintrag lassen den letzten Stand
+  stehen; erst 60 Tage ohne gelesene Datei lassen eine Miete ruhen. Ein Kauf ruht nie.
+- **Ruhen ist eine eigene Regel neben den Rechten** (`modulRuht`): Modulcode, Formulare, Aktionen und Widgets sind aus, Liste,
+  Detail, Menü, Rechte und die Agenten-Schreibwege bleiben. Geprüft wird nach Sitzung und Sichtbarkeit je Anfrage.
+- **Kein Kopierschutz:** Wer die Datenbank oder das Image ändert, umgeht die Regel. Sie bildet den Vertrag ab, mehr nicht.

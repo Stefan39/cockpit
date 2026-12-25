@@ -68,7 +68,7 @@ export async function glockenEreignisseLesen(db: Abfrager, benutzerId: string, h
 export async function modulGlockenEreignisseLesen(db: Abfrager, benutzerId: string, seit: Date, hoechstens: number): Promise<GespeichertesEreignis[]> {
   const ergebnis = await db.query<EreignisZeile>(
     `SELECT ${SPALTEN} FROM cockpit.ereignis e
-      WHERE (e.schluessel NOT LIKE 'kern.%' OR e.schluessel IN ('kern.modul-update', 'kern.modul-code-gestoert', 'kern.update-fehlgeschlagen')) AND e.schwere IN ('achtung', 'stoerung')
+      WHERE (e.schluessel NOT LIKE 'kern.%' OR e.schluessel IN ('kern.modul-update', 'kern.modul-code-gestoert', 'kern.update-fehlgeschlagen', 'kern.modul-miete')) AND e.schwere IN ('achtung', 'stoerung')
         AND e.ausgeloest_am >= $2 AND (e.betrifft = $1 OR e.betrifft IS NULL)
         AND CASE WHEN e.schluessel = 'kern.modul-code-gestoert' THEN EXISTS (
               SELECT 1 FROM cockpit.modul_code_meldung m

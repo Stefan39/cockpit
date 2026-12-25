@@ -356,6 +356,29 @@ export async function wieImBetrieb(pool: pg.Pool, sql: string, werte: unknown[] 
   }
 }
 
+/**
+ * Macht aus einem eingespielten Modul eines zur Miete (COPI-261): Paket der privaten Quelle, letzter bezahlter Tag vor `tageHer`
+ * Tagen (negativ: in der Zukunft), frisch gelesen. Herkunft und Version sind sonst unveränderlich; das geht nur hier, mit
+ * abgeschalteten Triggern der Testdatenbank.
+ */
+export async function modulVermieten(pool: pg.Pool, kennung: string, tageHer: number): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await client.query(`UPDATE cockpit.modul SET paket_version = coalesce(paket_version, '1.0.0'), herkunft = $2 WHERE kennung = $1`, [kennung, `module.example.com/herausgeber/${kennung}@${'a'.repeat(40)}`]);
+    await client.query(
+      `INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis, gelesen_am) VALUES ($1, 'miete', current_date - $2::int, now())
+       ON CONFLICT (modul_kennung) DO UPDATE SET bis = EXCLUDED.bis, gelesen_am = EXCLUDED.gelesen_am`,
+      [kennung, tageHer],
+    );
+    await client.query('INSERT INTO cockpit.lizenz_pruefung (versucht_am) VALUES (now()) ON CONFLICT (id) DO UPDATE SET versucht_am = now()');
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
+}
+
 /** Die Wege durch die Kette (ADR 13.1), nur über erlaubte Kanten. */
 const EINGRIFF_WEG: Readonly<Record<EingriffStatus, readonly EingriffStatus[]>> = {
   beantragt: [],
