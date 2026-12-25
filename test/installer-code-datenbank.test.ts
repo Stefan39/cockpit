@@ -1118,6 +1118,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       const anderes = { ...eintragZu(eins()), kennung: ZWEITE_KENNUNG };
       const abh = abhaengigkeiten([eins(), zwei()]);
       await beantragen(abh, '1.1.0');
+      await gemeldet();
       const gesehen: string[] = [];
       verhalten = (neu) => {
         gesehen.push(neu.module.map(({ kennung, version }) => `${kennung} ${version}`).sort().join());
