@@ -193,10 +193,13 @@ async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugaenge: Z
   if (einstieg === undefined || !dateien.has(einstieg)) {
     throw new ModulCodeFehler('Das Paket enthält keinen Einstieg für Code (code.einstieg).');
   }
-  const adresse = adresseBauen(umgebung.databaseUrl, manifest, zugaenge);
-  await anmeldungPruefen(adresse, umgebung.anmelden);
+  // Ohne ansicht gibt es kein Schema, also weder Rolle noch Zugang noch Anmeldung (COPI-261, H5).
+  const adresse = manifest.ansicht === undefined ? undefined : adresseBauen(umgebung.databaseUrl, manifest, zugaenge);
+  if (adresse !== undefined) {
+    await anmeldungPruefen(adresse, umgebung.anmelden);
+  }
   const routen = await einstiegLaden(manifest, path.join(ordner, einstieg), umgebung.hoechstensMs ?? LADEN_HOECHSTENS_MS);
-  return { manifest, ordner, routen, pool: codePoolBauen(adresse), summe: eintrag.inhaltSumme };
+  return { manifest, ordner, routen, ...(adresse === undefined ? {} : { pool: codePoolBauen(adresse) }), summe: eintrag.inhaltSumme };
 }
 
 /** Lädt die Module des Stands nacheinander. Die Pools der geladenen schließt der Aufrufer. */

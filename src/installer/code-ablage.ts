@@ -264,7 +264,8 @@ function meldungVon(fehler: unknown): string {
 
 export interface WechselAngaben {
   readonly kennung: string;
-  readonly schema: string;
+  /** Ohne `ansicht` keines: dann gibt es weder Rolle noch Zugang (COPI-261, H5). */
+  readonly schema: string | undefined;
   readonly paket: Paket;
   /** Was laut Registry bis jetzt gilt; ohne Angabe hatte das Modul keinen Code. */
   readonly vorher: CodeEintrag | undefined;
@@ -287,14 +288,16 @@ export class CodeWechsel {
     const { kennung, schema, paket, mitCode } = this.angaben;
     if (mitCode) {
       await codeAblegen(ordner, paket, kennung, abbruch);
-      await zugangSichern(this.db.installer, this.umgebung, kennung, schema);
+      if (schema !== undefined) {
+        await zugangSichern(this.db.installer, this.umgebung, kennung, schema);
+      }
     }
     const eintrag = mitCode ? { kennung, version: paket.version, inhaltSumme: paket.inhaltSumme } : undefined;
     const ergebnis = await this.umschalten(eintrag);
     if (ergebnis.ok) {
       return;
     }
-    if (ergebnis.anmeldungAbgelehnt !== true) {
+    if (ergebnis.anmeldungAbgelehnt !== true || schema === undefined) {
       throw new InstallationsFehler(ergebnis.grund);
     }
     log.warn({ modul: kennung }, 'Anmeldung des Moduls abgelehnt, sein Zugang wird erneuert');
@@ -334,7 +337,8 @@ export class CodeWechsel {
     } catch (fehler) {
       log.error({ modul: kennung, grund: meldungVon(fehler) }, 'Der vorige Stand ist nicht bestätigt');
     }
-    return this.ruecknahmeSatz(bestaetigt, await fremdeViewsGelten(this.db.kern, kennung));
+    const viewsBleiben = this.angaben.schema !== undefined && (await fremdeViewsGelten(this.db.kern, kennung));
+    return this.ruecknahmeSatz(bestaetigt, viewsBleiben);
   }
 
   /** `viewsBleiben`: Dieser oder ein früherer Lauf hat die Views schon ersetzt; die Rücknahme holt die vorigen nicht zurück. */
@@ -345,6 +349,9 @@ export class CodeWechsel {
       : bestaetigt
         ? `${was} gilt wieder`
         : `${was} ist wieder eingestellt, aber vom Cockpit nicht bestätigt`;
+    if (this.angaben.schema === undefined) {
+      return `${stand}.`;
+    }
     return viewsBleiben
       ? `${stand}. Die Migrationen bleiben eingespielt, und die Views sind schon die neuen; bitte die vorige Version neu installieren.`
       : `${stand}; die Migrationen bleiben eingespielt.`;
@@ -411,7 +418,8 @@ async function mitOrdnerGrund(ordner: string, eintrag: CodeEintrag): Promise<Cod
 
 /** Ein aktives Modul mit Code, wie es die Registry nennt. */
 interface InstallierterCode extends CodeEintrag {
-  readonly schema: string;
+  /** `null`: ein Modul ohne `ansicht`, ohne Rolle und Zugang. */
+  readonly schema: string | null;
   /** `<host>/<besitzer>/<repo>`, wie in der Herkunft. */
   readonly quelle: string;
 }
@@ -419,7 +427,7 @@ interface InstallierterCode extends CodeEintrag {
 async function installierteLesen(kern: Abfrager, log: Log): Promise<readonly InstallierterCode[]> {
   const ergebnis = await kern.query<InstallierterCode>(
     `SELECT kennung, paket_version AS version, inhalt_summe AS "inhaltSumme", view_schema AS schema, split_part(herkunft, '@', 1) AS quelle
-       FROM cockpit.modul WHERE aktiv AND manifest ? 'code' AND paket_version IS NOT NULL AND inhalt_summe IS NOT NULL AND view_schema IS NOT NULL ORDER BY kennung`,
+       FROM cockpit.modul WHERE aktiv AND manifest ? 'code' AND paket_version IS NOT NULL AND inhalt_summe IS NOT NULL ORDER BY kennung`,
   );
   return ergebnis.rows.filter((modul) => {
     const gueltig = eintragGueltig(modul);
@@ -626,6 +634,9 @@ async function eintragHerstellen(db: CodeDatenbank, umgebung: CodeUmgebung, modu
   if (grund !== undefined) {
     return { ...eintrag, grund };
   }
+  if (schema === null) {
+    return eintrag;
+  }
   try {
     if ((await zugangSichern(installer, umgebung, kennung, schema)) || stand.nummer === '' || !(await zugangErneuerbar(kern, stand.nummer, kennung, erneuertNach))) {
       return eintrag;
@@ -706,7 +717,7 @@ export async function codeAbgleichen({ installer, kern }: CodeDatenbank, umgebun
   }
 
   for (const kennung of (await zugaengeLesen(ordner)).keys()) {
-    if (!inArbeit.has(kennung) && !installiert.some((modul) => modul.kennung === kennung)) {
+    if (!inArbeit.has(kennung) && !installiert.some((modul) => modul.kennung === kennung && modul.schema !== null)) {
       abbruch?.throwIfAborted();
       await zugangEntfernen(installer, ordner, kennung);
       log.info({ modul: kennung }, 'Zugang eines Moduls ohne Code gesperrt');

@@ -84,6 +84,7 @@ Sicherung darin geschrieben haben.
    Ende einer Lizenz oder ohne die Quelle, alle anderen aus ihrer Quelle. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
    das Modul noch einmal.
    - `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL` bleiben in der `.env` stehen, auch nach dem Ende einer Lizenz: Updates,
-     Lizenzprüfung und alles, was nicht aufgehoben ist, brauchen sie.
+     Lizenzprüfung und alles, was nicht aufgehoben ist, brauchen sie. Ohne die Adresse lädt das Cockpit auch den aufgehobenen Code
+     privater Module nicht; fehlt nur der Schlüssel, startet der Installer nicht.
    - Ein vor Cockpit 2.13 installiertes Modul hat erst nach dem ersten Abgleich mit erreichbarer Quelle ein aufgehobenes Paket. Ist
      bis dahin das Volume leer und die Quelle weg, bleibt es ohne Code.

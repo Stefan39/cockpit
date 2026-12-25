@@ -20,7 +20,7 @@ import { hinweiseLesen, kennzahlenKarteLesen } from './kennzahlen-lesen.js';
 import { kartenSpannen } from './kennzahlen-zeitraum.js';
 import { zahlAus } from './messwert-kurve.js';
 import { modulLesen, modulListeLesen, type Meldung, type ModulLeseErgebnis } from './liste-detail.js';
-import { aktiveModule } from './modul-speicher.js';
+import { aktiveModule, mitAnsicht } from './modul-speicher.js';
 import { verlaufViewPruefen } from './registry.js';
 import { modulZugriffErlaubt } from './sichtbarkeit.js';
 import type { ModulMitKarten } from './uebersicht-karten.js';
@@ -98,7 +98,7 @@ export async function modulVerlaufLesen(
 export async function dashboardModuleLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang | undefined, jetzt: Date, log?: Meldung, nur?: string): Promise<ModulMitKarten[]> {
   let module;
   try {
-    module = await aktiveModule(pool);
+    module = (await aktiveModule(pool)).filter(mitAnsicht);
   } catch (fehler) {
     log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Übersicht: Registry konnte nicht gelesen werden');
     return [];
@@ -131,7 +131,7 @@ export async function dashboardModuleLesen(pool: pg.Pool, views: ViewZugang, zug
 export async function kennzahlenKartenLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang | undefined, jetzt: Date, log?: Meldung, nur?: string): Promise<KennzahlenKarte[]> {
   let module;
   try {
-    module = await aktiveModule(pool);
+    module = (await aktiveModule(pool)).filter(mitAnsicht);
   } catch (fehler) {
     log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Übersicht: Registry konnte nicht gelesen werden');
     return [];

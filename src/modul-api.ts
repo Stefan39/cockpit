@@ -27,6 +27,7 @@ export type ModulAntwort =
   | { readonly art: 'nicht-gefunden' };
 
 export interface KernApi {
+  /** Nur bei Modulen mit `ansicht`: ohne sie hat das Modul keine Datenbank, und die Angabe fehlt ganz. */
   readonly db: {
     query<T>(sql: string, werte?: readonly unknown[]): Promise<{ rows: T[] }>;
     transaktion<T>(arbeit: (db: Pick<KernApi['db'], 'query'>) => Promise<T>): Promise<T>;

@@ -7,7 +7,7 @@ import { betreuerWachenLesen, kundenWachenLesen } from '../../status/uebersicht-
 import { inHauptnavigation } from '../../module/block.js';
 import type { Meldung } from '../../module/liste-detail.js';
 import { offeneFreigaben } from '../../pipeline/freigaben.js';
-import { aktiveModule } from '../../module/modul-speicher.js';
+import { aktiveModule, mitAnsicht } from '../../module/modul-speicher.js';
 import { angemeldetMitFaktor, freigabenZuErledigen, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { startDashboardLesen } from '../../dashboard/dashboard-speicher.js';
 import { dashboardBereich, type DashboardBereich } from './dashboard.js';
@@ -61,7 +61,7 @@ async function zuTunLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetz
     return [];
   }
   try {
-    const sichtbar = (await aktiveModule(pool)).filter((modul) => modulZugriffErlaubt(zugang, modul));
+    const sichtbar = (await aktiveModule(pool)).filter(mitAnsicht).filter((modul) => modulZugriffErlaubt(zugang, modul));
     const angeheftet = sichtbar.flatMap((modul) => (inHauptnavigation(modul.block) && modul.block.posteingang !== undefined ? [{ modul, posteingang: modul.block.posteingang }] : []));
     const module = await Promise.all(
       angeheftet.map(async ({ modul, posteingang }): Promise<ZuTunModul> => {

@@ -39,10 +39,11 @@ function rechteSaetze(manifest: ModulManifest, agentenrolle: string | null | und
   const grenze =
     manifest.code === undefined ? 'das Modul schreibt nur in diesem Bereich, die eigenen Daten des Cockpits kann es nicht lesen.' : 'dort liegen seine Daten. Den eigenen Code hält diese Grenze nicht auf.';
   const agent = manifest.agenten.find((eintrag) => eintrag.datenbank === true);
+  const rollen = block?.rollen ?? manifest.code?.rollen;
   return [
     ...(schema === undefined ? [] : [`Eigener Datenbankbereich „${schema}“: ${grenze}`]),
     ...(agent === undefined || !agentenrolle ? [] : [`Der Agent „${agent.name}“ arbeitet mit der eigenen Datenbankrolle ${agentenrolle} in diesem Bereich.`]),
-    ...(block === undefined ? [] : [`Sichtbar für: ${block.rollen.map((rolle) => ROLLEN_NAMEN[rolle]).join(', ')}`]),
+    ...(rollen === undefined ? [] : [`Sichtbar für: ${rollen.map((rolle) => ROLLEN_NAMEN[rolle]).join(', ')}`]),
     ...manifest.rechte.map((recht) => `Modulrecht „${recht.name}“: ${recht.beschreibung}`),
     ...manifest.ereignisse.map((ereignis) => `Darf Meldungen schicken: „${ereignis.name}“ (${SCHWERE_TEXT[ereignis.schwere]})`),
     ...(block?.auftraege ?? []).map((auftrag) => `Darf ein anderes Modul beauftragen: ${auftrag.an}`),

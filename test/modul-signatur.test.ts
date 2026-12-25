@@ -132,7 +132,7 @@ describe('modul-signieren', () => {
     schluessel = join(ordner, 'herausgeber.pem');
     mkdirSync(join(repo, 'code'), { recursive: true });
     const manifest = manifestVon(codePaket());
-    writeFileSync(join(repo, 'cockpit-modul.yaml'), stringify({ ...manifest, ansicht: undefined }));
+    writeFileSync(join(repo, 'cockpit-modul.yaml'), stringify(manifest));
     writeFileSync(join(repo, 'code/index.mjs'), 'export default {};\n');
     git('init', '-q');
     committen();

@@ -33,7 +33,7 @@ import {
   type Erfassung,
   type ErfassungFehler,
 } from '../../module/erfassung.js';
-import type { AktivesModul } from '../../module/modul-speicher.js';
+import type { ModulMitAnsicht } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuht } from '../../module/sichtbarkeit.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { eingriffPruefen, herkunftPruefen, modulHinweisSenden, seiteSenden, type ModulZiel, type ModulZielFinder } from './modul-ziel.js';
@@ -104,7 +104,7 @@ export interface ErfassungKasten {
 
 export interface ErfassungRouten {
   /** Der Kasten der Modulseite; `undefined` ohne Eingriff `erfassen` oder ohne Konto. `hinweis` ist `?hinweis=` der Seite. */
-  kasten(zugang: Zugang | undefined, modul: AktivesModul, db: pg.Pool, hinweis?: unknown): Promise<ErfassungKasten | undefined>;
+  kasten(zugang: Zugang | undefined, modul: ModulMitAnsicht, db: pg.Pool, hinweis?: unknown): Promise<ErfassungKasten | undefined>;
 }
 
 /** Die Zeile, die eine Erfassung im Kasten vertritt: das erste Feld, das keine Langtext ist (sonst das erste). */
@@ -181,7 +181,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
     request: FastifyRequest<{ Params: { kennung: string } }>,
     reply: FastifyReply,
     bezeichnung: string,
-    recht: (modul: AktivesModul) => string | undefined,
+    recht: (modul: ModulMitAnsicht) => string | undefined,
     zurueck: (kennung: string) => string,
   ): Promise<{ readonly ziel: ModulZiel; readonly konto: string } | undefined> {
     const gefunden = await zielMitErfassen(request, reply);
@@ -257,7 +257,7 @@ export function registerModulErfassungRoutes(app: FastifyInstance, jetzt: () => 
     return reply.redirect(zurueck, 303);
   });
 
-  async function kasten(zugang: Zugang | undefined, modul: AktivesModul, db: pg.Pool, hinweis?: unknown): Promise<ErfassungKasten | undefined> {
+  async function kasten(zugang: Zugang | undefined, modul: ModulMitAnsicht, db: pg.Pool, hinweis?: unknown): Promise<ErfassungKasten | undefined> {
     const erfassen = modul.block.erfassen;
     const konto = zugang?.benutzerId;
     if (erfassen === undefined || !erfassenErlaubt(modul.block) || konto === undefined) {

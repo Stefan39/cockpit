@@ -13,6 +13,7 @@
 import pg from 'pg';
 import { compare as versionenVergleichen } from 'semver';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
+import { hatAnsicht } from '../module/block.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import type { CodeEintrag } from '../module/code/verzeichnis.js';
 import { versionText } from '../module/fach-migration.js';
@@ -52,7 +53,8 @@ export type InstallationErgebnis = { readonly ok: true } | { readonly ok: false;
 export interface Vorhaben {
   readonly inhalt: PaketInhalt;
   readonly modul: GeprueftesModul;
-  readonly schema: string;
+  /** Ohne `ansicht` (COPI-261, H5) keines: dann gibt es weder Rollen noch Migrationen noch Views. */
+  readonly schema: string | undefined;
   /** Die aktive Version, die das Paket ersetzt; bei einem von Hand eingespielten Modul die seines Manifests. */
   readonly versionVorher: string | undefined;
   /** Genau dieser Inhalt ist schon aktiv. */
@@ -60,6 +62,9 @@ export interface Vorhaben {
   /** Der Code, der laut Registry gerade gilt. */
   readonly codeVorher: CodeEintrag | undefined;
 }
+
+/** Ein Paket mit `ansicht`: nur dafür laufen die Schritte in der Datenbank. */
+type VorhabenMitSchema = Vorhaben & { readonly schema: string };
 
 /**
  * Spielt ein Paket zu einem laufenden Antrag ein. Gründe des Pakets und der Einrichtung kommen als `grund` zurück, so wie sie in den Antrag
@@ -191,6 +196,8 @@ interface BisherigesModul {
   readonly paket_version: string | null;
   readonly inhalt_summe: string | null;
   readonly manifest: PaketInhalt['manifest'] | null;
+  /** Die Zeile hat keinen Block: ein Modul ohne `ansicht` (Migration 0091). */
+  readonly ohne_ansicht: boolean;
   /** Das Schema des Moduls, bei einem eingespielten das seiner Fachmigrationen. */
   readonly fachschema: string | null;
 }
@@ -198,7 +205,7 @@ interface BisherigesModul {
 /** Die aktive Version der Kennung, sonst ihre jüngste. */
 async function bisherigesLesen(db: Abfrager, kennung: string): Promise<BisherigesModul | undefined> {
   const ergebnis = await db.query<BisherigesModul>(
-    `SELECT aktiv, paket_version, inhalt_summe, manifest, coalesce(view_schema, block->'fach'->>'schema') AS fachschema
+    `SELECT aktiv, paket_version, inhalt_summe, manifest, block IS NULL AS ohne_ansicht, coalesce(view_schema, block->'fach'->>'schema') AS fachschema
        FROM cockpit.modul WHERE kennung = $1 ORDER BY aktiv DESC, version DESC LIMIT 1`,
     [kennung],
   );
@@ -210,13 +217,18 @@ function versionVon(bisher: BisherigesModul): string | undefined {
 }
 
 /** Ein Paket ersetzt nur ein Modul aus derselben Quelle: sonst übernähme ein fremdes Schema, Daten und Rolle. */
-function ersetzbarPruefen(bisher: BisherigesModul, paket: Paket, kennung: string, schema: string): void {
+function ersetzbarPruefen(bisher: BisherigesModul, paket: Paket, kennung: string, schema: string | undefined): void {
   const quelle = bisher.manifest?.quelle;
   if (quelle === undefined) {
     abbruch(`Das vorhandene Modul ${kennung} nennt keine quelle; ein Paket kann es so nicht ersetzen.`);
   }
   if (!istQuelle(quelle, paket.quelle)) {
     abbruch(`Das vorhandene Modul ${kennung} stammt aus einer anderen Quelle (${quelle.replace(/^(?:git\+)?https:\/\//, '')}).`);
+  }
+  // Kein Weg dazwischen: ohne ansicht blieben Schema, Daten und Rollen verwaist, und eine Rücknahme müsste sie wieder verbinden.
+  if (bisher.ohne_ansicht !== (schema === undefined)) {
+    const [hat, will] = bisher.ohne_ansicht ? ['keine', 'eine'] : ['eine', 'keine'];
+    abbruch(`Das vorhandene Modul ${kennung} hat ${hat} ansicht, das Paket ${will}. Ein Update kann eine ansicht weder hinzufügen noch entfernen; dafür braucht das Modul eine neue Kennung.`);
   }
   if (bisher.fachschema !== null && bisher.fachschema !== schema) {
     abbruch(`Das vorhandene Modul ${kennung} liegt im Schema „${bisher.fachschema}“, das Paket nennt „${schema}“.`);
@@ -253,7 +265,8 @@ async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonl
   if (!modul.ok) {
     return abbruch(modul.grund);
   }
-  const schema = modul.modul.block.fach?.schema ?? abbruch('Ein installierbares Modul braucht ein eigenes Schema (ansicht.fach).');
+  const { block } = modul.modul;
+  const schema = hatAnsicht(block) ? (block.fach?.schema ?? abbruch('Ein installierbares Modul braucht ein eigenes Schema (ansicht.fach).')) : undefined;
   const bisher = await bisherigesLesen(kern, manifest.kennung);
   if (bisher !== undefined) {
     ersetzbarPruefen(bisher, paket, manifest.kennung, schema);
@@ -285,11 +298,16 @@ async function antragPruefen(kern: pg.Pool, paket: Paket, vorhaben: Vorhaben, id
 
 /** Alles vor dem Eintrag; `wechsel` schaltet den Code um, bevor die Views wechseln. Exportiert für die Tests der Code-Rolle. */
 export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: Vorhaben, grenzen: Grenzen, wechsel?: CodeWechsel): Promise<void> {
+  const { schema } = vorhaben;
+  if (schema === undefined) {
+    await wechsel?.vollziehen();
+    return;
+  }
   const leserRolle = zugaenge.leserRolle ?? LESER_ROLLE;
   const mitAgent = vorhaben.inhalt.manifest.agenten.some((agent) => agent.datenbank === true);
-  const rollen = new ModulRollen(zugaenge.installer, vorhaben.schema, leserRolle, mitAgent, vorhaben.inhalt.code !== undefined);
+  const rollen = new ModulRollen(zugaenge.installer, schema, leserRolle, mitAgent, vorhaben.inhalt.code !== undefined);
   await rollen.anlegen();
-  const lauf = new ModulLauf(rollen, zugaenge.verbindenAls, vorhaben, herkunftZu(paket), grenzen);
+  const lauf = new ModulLauf(rollen, zugaenge.verbindenAls, { ...vorhaben, schema }, herkunftZu(paket), grenzen);
   try {
     // Ein abgebrochener Lauf kann noch eine Sitzung offen haben, in der seine Migration weiterläuft.
     await rollen.sperren();
@@ -322,7 +340,7 @@ class ModulLauf {
   constructor(
     private readonly rollen: ModulRollen,
     private readonly verbindenAls: Zugaenge['verbindenAls'],
-    private readonly vorhaben: Vorhaben,
+    private readonly vorhaben: VorhabenMitSchema,
     private readonly herkunft: string,
     private readonly grenzen: Grenzen,
   ) {}
@@ -533,7 +551,7 @@ class ModulLauf {
   private async viewsPruefen(db: Abfrager): Promise<void> {
     const { inhalt, modul, schema } = this.vorhaben;
     await this.angelegtPruefen(db, inhalt.views.map((eintrag) => eintrag.name));
-    const katalog = await katalogPruefen(db, modul.block, schema);
+    const katalog = await katalogPruefen(db, hatAnsicht(modul.block) ? modul.block : abbruch('Ohne ansicht gibt es keine Views zu prüfen.'), schema);
     if (!katalog.ok) {
       abbruch(katalog.grund);
     }
@@ -601,7 +619,7 @@ async function eintragen(kern: pg.Pool, paket: Paket, { inhalt, modul, schema }:
     const { kennung } = modul.block;
     await modulSperren(client, kennung);
     // Seit der Prüfung am Anfang können Minuten vergangen sein, in denen ein Server-Kommando ein Modul eingespielt hat.
-    const besitzer = (await belegteSchemataLesen(client)).get(schema);
+    const besitzer = schema === undefined ? undefined : (await belegteSchemataLesen(client)).get(schema);
     if (besitzer !== undefined && besitzer !== kennung) {
       abbruch(`Das Schema „${schema}“ gehört inzwischen dem Modul „${besitzer}“.`);
     }
@@ -613,7 +631,7 @@ async function eintragen(kern: pg.Pool, paket: Paket, { inhalt, modul, schema }:
       await modulEintragen(client, modul, {
         herkunft: herkunftZu(paket),
         akteur: 'installer',
-        paket: { version: paket.version, inhaltSumme: paket.inhaltSumme, viewSchema: schema },
+        paket: { version: paket.version, inhaltSumme: paket.inhaltSumme, viewSchema: schema ?? null },
       });
     }
     // Auch bei unverändertem Inhalt: eine Installation von vor Cockpit 2.10 hat noch keine.

@@ -18,7 +18,8 @@
 import { hatModulRecht, hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from '../betreuer-zugriff.js';
-import { blockOhneManifestPruefen, modulBlockPruefen, type ModulBlock } from '../block.js';
+import { blockOhneManifestPruefen, hatAnsicht, type BlockOhneAnsicht, type ModulBlock } from '../block.js';
+import { gespeicherterBlock } from '../modul-speicher.js';
 import { lizenzFeld, type LizenzZeile } from '../lizenz-speicher.js';
 import type { ModulLizenz } from '../lizenz.js';
 import { angemeldetMitFaktor, modulRuht, modulZugriffErlaubt } from '../sichtbarkeit.js';
@@ -38,7 +39,7 @@ export interface RegistriertesModul {
   /** true: kein Manifest in der Zeile, es wurde aus dem Block abgeleitet. */
   readonly ausBestand: boolean;
   /** Der gespeicherte Block (bei einer Manifest-Zeile gleich `manifest.ansicht`); für `modulZugriffErlaubt`. */
-  readonly block: ModulBlock;
+  readonly block: ModulBlock | BlockOhneAnsicht;
   readonly betreuerZugriff: BetreuerZugriff;
   /** Das Schema der Views (COPI-261), wie `AktivesModul.viewSchema`. */
   readonly viewSchema: string;
@@ -63,6 +64,7 @@ interface Zeile {
   betreuer_zugriff: string | null;
   inhalt_summe: string | null;
   view_schema: string | null;
+  paket_version: string | null;
   lizenz: LizenzZeile | null;
 }
 
@@ -72,13 +74,13 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
   if (zeile.kennung === KERN_KENNUNG) {
     return { ok: false, grund: KERN_KENNUNG_MELDUNG };
   }
-  const block = modulBlockPruefen(zeile.block);
+  const block = gespeicherterBlock(zeile.kennung, zeile.block, zeile.manifest);
   if (!block.ok) {
     return { ok: false, grund: block.grund };
   }
   const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
-  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }), ...lizenzFeld(zeile.lizenz) };
-  if (zeile.manifest === null) {
+  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema, zeile.paket_version), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }), ...lizenzFeld(zeile.lizenz) };
+  if (zeile.manifest === null && hatAnsicht(block.block)) {
     const ohneManifest = blockOhneManifestPruefen(block.block);
     return ohneManifest === undefined ? { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } } : { ok: false, grund: ohneManifest };
   }

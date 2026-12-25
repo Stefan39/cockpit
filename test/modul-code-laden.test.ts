@@ -28,7 +28,7 @@ const ergebnisse: CodeErgebnis[] = [];
 
 afterEach(async () => {
   for (const { geladen } of ergebnisse.splice(0)) {
-    await Promise.all(geladen.map(({ pool }) => pool.end()));
+    await Promise.all(geladen.map(({ pool }) => pool?.end()));
   }
   codeOrdnerEntfernen();
 });
@@ -94,7 +94,7 @@ describe('codeModuleLaden', () => {
     expect(modul?.summe).toBe(eintrag.inhaltSumme);
     expect(modul?.ordner).toBe(path.join(verzeichnis, KENNUNG, eintrag.inhaltSumme));
     expect(modul?.routen.map((route) => `${route.methode} ${route.pfad}`)).toEqual(['GET /']);
-    const adresse = new URL(modul?.pool.options.connectionString ?? '');
+    const adresse = new URL(modul?.pool?.options.connectionString ?? '');
     expect([adresse.username, adresse.password, adresse.pathname]).toEqual(['codemodul_code', PASSWORT, '/cockpit']);
   });
 

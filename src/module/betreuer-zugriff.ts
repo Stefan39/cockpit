@@ -104,7 +104,7 @@ export type BetreuerZugriffErgebnis =
 export async function betreuerZugriffSetzen(pool: pg.Pool, eingabe: BetreuerZugriffSetzen): Promise<BetreuerZugriffErgebnis> {
   const ergebnis = await inTransaktion<BetreuerZugriffErgebnis>(pool, async (client) => {
     await betreuerZugriffSperren(client, eingabe.kennung);
-    const modul = await client.query<{ art: string | null }>(`SELECT block->>'art' AS art FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`, [eingabe.kennung]);
+    const modul = await client.query<{ art: string | null }>(`SELECT coalesce(block->>'art', manifest->>'art') AS art FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`, [eingabe.kennung]);
     const zeile = modul.rows[0];
     if (zeile === undefined) {
       return { ok: false, grund: `Kein aktives Modul „${eingabe.kennung}“.` };

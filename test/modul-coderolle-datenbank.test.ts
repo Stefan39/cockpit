@@ -231,9 +231,9 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
       const { geladen, gescheitert } = await laden(alsKern());
       try {
         expect(gescheitert).toEqual([]);
-        expect((await geladen[0]?.pool.query('SELECT session_user AS sitzung, current_user AS wer'))?.rows).toEqual([{ sitzung: e.codeRolle, wer: e.codeRolle }]);
+        expect((await geladen[0]?.pool!.query('SELECT session_user AS sitzung, current_user AS wer'))?.rows).toEqual([{ sitzung: e.codeRolle, wer: e.codeRolle }]);
       } finally {
-        await geladen[0]?.pool.end();
+        await geladen[0]?.pool!.end();
       }
 
       expect(await laden(alsKern(), 'falsch')).toMatchObject({ geladen: [], gescheitert: [{ kennung: KENNUNG, anmeldungAbgelehnt: true }] });
@@ -289,9 +289,9 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
         expect([geladen.length, gescheitert, abgebrochen]).toEqual([1, [], 1]);
 
         // Auch im Pool ist das ein Fehler der einen Abfrage, nicht das Ende des Prozesses.
-        await expect(geladen[0]?.pool.query('SELECT 1')).rejects.toThrow();
-        expect([geladen[0]?.pool.totalCount, abgebrochen]).toEqual([0, 2]);
-        await geladen[0]?.pool.end();
+        await expect(geladen[0]?.pool!.query('SELECT 1')).rejects.toThrow();
+        expect([geladen[0]?.pool!.totalCount, abgebrochen]).toEqual([0, 2]);
+        await geladen[0]?.pool!.end();
       } finally {
         weiche.close();
       }

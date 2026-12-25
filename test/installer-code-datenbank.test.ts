@@ -15,6 +15,7 @@ import { InstallationsFehler } from '../src/installer/rollen.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
 import type { Paket } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
+import { codeModuleLaden, type CodeErgebnis } from '../src/module/code/laden.js';
 import { lauschenMelden, moduleMelden } from '../src/module/code/meldung-speicher.js';
 import { BEOBACHTEN_MS, STILLE_MS } from '../src/module/code/zeiten.js';
 import type * as Signatur from '../src/module/code/signatur.js';
@@ -23,7 +24,7 @@ import { ordnerPruefen, standLesen, standSchreiben, zugaengeLesen, zugaengeSchre
 import { manifestAusText, type ModulManifest } from '../src/module/manifest/schema.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { adresseAls, antragAnlegen, einrichtungAnlegen, githubNachbauen, grundMigration, KENNUNG, listenView, migration, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
-import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen, schluesselPaar, unterschreiben, type CodeWunsch } from './modul-code-hilfen.js';
+import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen, paketOhneAnsicht, schluesselPaar, unterschreiben, type CodeWunsch } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 /** Nur für diesen Test: geprüft wird gegen den hier erzeugten Schlüssel, wo keiner mitgegeben wird. */
@@ -317,6 +318,81 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     const client = await alsCode();
     await client.end();
   }
+
+  describe('Module ohne ansicht (COPI-261, H5)', () => {
+    // Nur die dieses Moduls: andere Testdateien legen gleichzeitig Rollen an.
+    const rollen = async (): Promise<string[]> =>
+      (await e.pool.query<{ name: string }>('SELECT rolname AS name FROM pg_roles WHERE starts_with(rolname, $1) ORDER BY 1', [s])).rows.map((zeile) => zeile.name);
+    const zeile = async (): Promise<unknown> =>
+      (await e.pool.query('SELECT block, block_roh IS NOT NULL AS roh, view_schema, paket_version FROM cockpit.modul WHERE kennung = $1 AND aktiv', [KENNUNG])).rows[0];
+    const schema = async (): Promise<boolean> => ((await e.pool.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [s])).rowCount ?? 0) > 0;
+    const laden = async (): Promise<CodeErgebnis> =>
+      codeModuleLaden(ordner, await standLesen(ordner), { databaseUrl: url ?? '', fremderCode: ['beispiel/modul'], kern: '2.8.0', anmelden: () => Promise.reject(new Error('Ein Modul ohne ansicht meldet sich nicht an.')) });
+    const neu = (): Paket => paketOhneAnsicht({ version: '1.1.0' });
+
+    it('installiert, aktualisiert und rollt zurück ohne Rolle, Schema, Zugang und Datenbankanmeldung', async () => {
+      const vorher = await rollen();
+
+      const erste = await installieren([paketOhneAnsicht()], '1.0.0');
+      expect(await antrag(erste.id)).toMatchObject({ status: 'erledigt' });
+      expect(await zeile()).toEqual({ block: null, roh: true, view_schema: null, paket_version: '1.0.0' });
+      expect(await rollen()).toEqual(vorher);
+      expect([await schema(), await zugang()]).toEqual([false, undefined]);
+      const erstes = await laden();
+      expect(erstes.gescheitert.map((modul) => modul.grund)).toEqual([]);
+      expect(erstes.geladen.map((modul) => [modul.manifest.kennung, modul.pool])).toEqual([[KENNUNG, undefined]]);
+
+      const zweite = await installieren([paketOhneAnsicht(), neu()], '1.1.0');
+      expect(await antrag(zweite.id)).toMatchObject({ status: 'erledigt' });
+      expect(await stand()).toEqual([eintragZu(neu())]);
+
+      verhalten = (jetzt) => (jetzt.module.some((modul) => modul.version === '1.2.0') ? { grund: 'Kein Einstieg.' } : 'geladen');
+      const dritte = paketOhneAnsicht({ version: '1.2.0' });
+      const { id } = await installieren([paketOhneAnsicht(), neu(), dritte], '1.2.0');
+      expect(await antrag(id)).toMatchObject({ status: 'fehlgeschlagen', fehlerGrund: 'Der Code des Moduls ließ sich nicht laden: Kein Einstieg. Der vorige Stand gilt wieder.' });
+      expect([await aktiv(), await stand()]).toEqual(['1.1.0', [eintragZu(neu())]]);
+      expect([await rollen(), await zugang(), await schema()]).toEqual([vorher, undefined, false]);
+    });
+
+    it('behält den Code über zwei Abgleiche und stellt ihn aus der Datenbank wieder her', async () => {
+      const paket = unterschreiben(paketOhneAnsicht(), PAAR.privat);
+      await installieren([paket], '1.0.0');
+      const vorher = await standLesen(ordner);
+      const rollenVorher = await rollen();
+      const bezug: Bezug = { holen: githubNachbauen([]), fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: () => undefined, geprueft: () => false, geprueftMerken: () => undefined };
+      const umgebung = { ordner, log, zeiten: ZEITEN };
+
+      await codeAbgleichen(e.zugaenge, umgebung, bezug);
+      await codeAbgleichen(e.zugaenge, umgebung, bezug);
+      expect(await standLesen(ordner)).toEqual(vorher);
+
+      rmSync(path.join(ordner, KENNUNG), { recursive: true });
+      await codeAbgleichen(e.zugaenge, umgebung, bezug);
+      expect(await ordnerPruefen(ordner, { kennung: KENNUNG, version: '1.0.0', inhaltSumme: summeBilden(paket.roh) })).toBe(true);
+      expect((await stand()).map((eintrag) => eintrag.grund)).toEqual([undefined]);
+      expect([await rollen(), await zugang()]).toEqual([rollenVorher, undefined]);
+    });
+
+    it('lehnt ein Update ab, das die ansicht hinzufügt oder entfernt', async () => {
+      await installieren([paketOhneAnsicht()], '1.0.0');
+      expect(await installationPruefen(e.pool, zwei(), ['beispiel/modul'], ordner)).toEqual({
+        ok: false,
+        grund: expect.stringMatching(/hat keine ansicht.*Ein Update kann eine ansicht weder hinzufügen noch entfernen/) as unknown,
+      });
+
+      await registryLeeren(e.pool);
+      await installieren([eins()], '1.0.0');
+      expect(await installationPruefen(e.pool, neu(), ['beispiel/modul'], ordner)).toEqual({
+        ok: false,
+        grund: expect.stringMatching(/hat eine ansicht.*Ein Update kann eine ansicht weder hinzufügen noch entfernen/) as unknown,
+      });
+    });
+
+    it.each(['sql/views/v_modul_x.sql', 'sql/rechte.sql', 'sql/lager/0001_a.sql'])('lehnt %s ab, denn es gibt kein Schema', async (datei) => {
+      const paket = paketOhneAnsicht({ dateien: { [datei]: 'SELECT 1;' } });
+      expect(await installationPruefen(e.pool, paket, ['beispiel/modul'], ordner)).toEqual({ ok: false, grund: expect.stringContaining(datei) as unknown });
+    });
+  });
 
   describe('Reihenfolge und Erfolg', () => {
     it('erledigt den Antrag erst nach der Meldung und zeigt bis dahin die alten Views', async () => {

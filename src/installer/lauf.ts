@@ -369,7 +369,7 @@ function schritteZu({ inhalt, schema, unveraendert, versionVorher }: Vorhaben): 
     unveraendert,
     migrationen: unveraendert ? [] : inhalt.migrationen.map((migration) => migration.datei),
     views: inhalt.views.map((view) => view.name),
-    agentenrolle: inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,
+    agentenrolle: schema !== undefined && inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,
     ...(inhalt.code === undefined ? {} : { code: inhalt.code }),
   };
 }

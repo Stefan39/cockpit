@@ -264,7 +264,7 @@ export interface ModulStand {
 /** Das aktive Modul mit dieser Kennung, oder `undefined`. */
 export async function modulStandLesen(pool: pg.Pool, kennung: string): Promise<ModulStand | undefined> {
   const ergebnis = await pool.query<{ version: number; menuename: unknown; herkunft: string | null }>(
-    `SELECT version::int AS version, block->'menuename' AS menuename, herkunft FROM cockpit.modul WHERE kennung = $1 AND aktiv`,
+    `SELECT version::int AS version, coalesce(block->'menuename', manifest->'name') AS menuename, herkunft FROM cockpit.modul WHERE kennung = $1 AND aktiv`,
     [kennung],
   );
   const zeile = ergebnis.rows[0];

@@ -64,6 +64,10 @@ nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen o
 | „… aus einer fremden Quelle … auch Zugangsdaten. …“ | Der Code läuft ohne Schranke im Cockpit. Installieren Sie ihn nur, wenn Sie dem Herausgeber wirklich vertrauen, und setzen Sie dann das Häkchen „Ich vertraue diesem Herausgeber.“ Ohne Häkchen entsteht kein Antrag, und es gilt nur für diese eine Version: Bei jedem Update entscheiden Sie neu. |
 | ein Grund statt der Angaben, etwa zur Signatur oder zur Erlaubnis | Das Paket ist abgelehnt und lässt sich nicht installieren. Fremde Quellen mit Code muss erst Ihr Betreuer auf dem Server erlauben. |
 
+Manche Module bringen nur eigene Seiten mit und keine eigenen Daten. Die Prüfseite nennt dann keinen Datenbankbereich, keine
+Views und keine Migrationen; wer das Modul sieht, steht wie sonst bei „Sichtbar für“. Ein Update kann aus so einem Modul keines mit
+deklarierter Ansicht machen und umgekehrt.
+
 Bei Installation und Update startet das Cockpit kurz neu und ist für einige Sekunden nicht erreichbar. Bleibt die Seite stehen, laden Sie sie nach einer Minute neu.
 Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
 Version, und die Seite nennt den Grund. Steht dort, dass die Views schon die neuen sind, installieren Sie die vorige Version noch

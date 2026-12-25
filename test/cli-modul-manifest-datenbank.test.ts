@@ -6,6 +6,7 @@
  */
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MANIFEST_OHNE_ANSICHT } from '../src/module/modul-speicher.js';
 import { cliAusfuehren } from '../src/cli/befehle.js';
 import type { ModulManifest } from '../src/module/manifest/schema.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
@@ -143,7 +144,7 @@ describe.skipIf(!testDatenbankUrl)('Server-Kommando: Manifeste (echte Datenbank)
     const lauf = await laufen(['modul-einspielen'], manifestBauen({ ansicht: false }));
 
     expect(lauf.code).toBe(1);
-    expect(lauf.stderr).toContain('Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).');
+    expect(lauf.stderr).toContain(MANIFEST_OHNE_ANSICHT);
     expect(await zeilen()).toEqual([]);
   });
 

@@ -19,10 +19,12 @@ import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaeti
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { ModulAnfrage, ModulAntwort, ModulRoute } from '../../modul-api.js';
 import { navigationFuerZugang } from '../../server/navigation.js';
-import { herkunftPruefen, modulHinweisSenden, modulZielNachKennung, ruhtBeantwortet, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
+import { herkunftPruefen, modulHinweisSenden, modulZielNachKennung, modulZurueck, ruhtBeantwortet, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
+import type { AktivesModul } from '../modul-speicher.js';
 import { nichtGefunden } from '../../server/routes/neutral.js';
 import type { ModulManifest } from '../manifest/schema.js';
-import { modulEingriffErlaubt } from '../sichtbarkeit.js';
+import { hatAnsicht } from '../block.js';
+import { modulEingriffErlaubt, modulLizenzHinweis } from '../sichtbarkeit.js';
 import type { ViewZugang } from '../view-zugang.js';
 import { ansichtenBauen, ModulCodeFehler, type AnsichtHelfer } from './ansichten.js';
 import { kernApiBauen } from './kern-api.js';
@@ -33,8 +35,8 @@ export interface CodeModul {
   /** Der Ordner des entpackten Pakets; `code.ansichten` und `code.stil` liegen darin. */
   readonly ordner: string;
   readonly routen: readonly ModulRoute[];
-  /** `codePoolBauen` mit der Rolle `<schema>_code`. */
-  readonly pool: pg.Pool;
+  /** `codePoolBauen` mit der Rolle `<schema>_code`; ein Modul ohne `ansicht` hat keine Datenbank. */
+  readonly pool?: pg.Pool | undefined;
   /** Die Inhaltssumme des geladenen Pakets (`cockpit.modul.inhalt_summe`). */
   readonly summe: string;
 }
@@ -255,7 +257,7 @@ async function kontoName(pool: pg.Pool, id: string): Promise<string> {
 }
 
 /** Darf der Zugang, der das Modul schon sehen darf, diese Route? Senden verlangt beim Betreuer „entscheiden“. */
-function routeErlaubt(zugang: Zugang, modul: ModulZiel['modul'], route: ModulRoute): boolean {
+function routeErlaubt(zugang: Zugang, modul: AktivesModul, route: ModulRoute): boolean {
   if (route.methode === 'POST') {
     return modulEingriffErlaubt(zugang, modul, route.recht);
   }
@@ -279,12 +281,12 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
   const startseite = routen.find((route) => route.methode === 'GET' && route.pfad === '/');
 
   /** Wohin „Zurück“ führt: auf die Startseite der Seiten, sonst auf die Modulseite. */
-  function zurueck(zugang: Zugang, ziel: ModulZiel): string {
-    return startseite !== undefined && routeErlaubt(zugang, ziel.modul, startseite) ? basis : `/module/${kennung}`;
+  function zurueck(zugang: Zugang, ziel: ModulZiel<AktivesModul>): string {
+    return startseite !== undefined && routeErlaubt(zugang, ziel.modul, startseite) ? basis : modulZurueck(ziel.modul);
   }
 
   /** Das Modul, wenn dieser Zugang es sieht und genau das geladene Paket aktiv ist. */
-  async function geladenesZiel(request: FastifyRequest, reply: FastifyReply): Promise<ModulZiel | undefined> {
+  async function geladenesZiel(request: FastifyRequest, reply: FastifyReply): Promise<ModulZiel<AktivesModul> | undefined> {
     const ziel = await zielFinden(request, reply, kennung);
     if (ziel === undefined || ziel.modul.inhaltSumme === modul.summe) {
       return ziel;
@@ -308,7 +310,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
   /**
    * Macht aus der Antwort des Codes, was zu senden ist, samt Rendern, aber sendet noch nichts: so liegt alles im Zeitlimit.
    */
-  async function vorbereiten(request: FastifyRequest, ziel: ModulZiel, antwort: ModulAntwort, ansicht: AnsichtHelfer): Promise<(reply: FastifyReply) => unknown> {
+  async function vorbereiten(request: FastifyRequest, ziel: ModulZiel<AktivesModul>, antwort: ModulAntwort, ansicht: AnsichtHelfer): Promise<(reply: FastifyReply) => unknown> {
     switch (antwort.art) {
       case 'weiter': {
         const adresse = weiterAdresse(basis, antwort.pfad, seiten);
@@ -324,6 +326,8 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
           titel: String(antwort.titel),
           nav: navigationFuerZugang('modul', ziel.zugang, request.url),
           stil: stil === undefined ? undefined : `${basis}/stil.css?${modul.summe}`,
+          // Ohne ansicht gibt es keine Liste, auf der die Warnung der Miete sonst steht.
+          lizenzHinweis: hatAnsicht(ziel.modul.block) ? undefined : modulLizenzHinweis(ziel.modul, umgebung.jetzt()),
           inhalt: await rendern(antwort.ansicht, antwort.daten, ansicht),
         });
         return (reply) => seiteSenden(reply, html);

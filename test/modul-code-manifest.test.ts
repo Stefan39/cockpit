@@ -31,7 +31,8 @@ function grundVon(code: unknown): string {
 
 describe('code im Manifest', () => {
   it.each([{ api: 1, einstieg: 'code/index.mjs' }, CODE])('nimmt %j an', (code) => {
-    expect(grundVon(code)).toBe('');
+    // Ohne ansicht gehört rollen dazu (`modul-ohne-ansicht.test.ts`).
+    expect(grundVon({ ...code, rollen: ['betriebs_admin'] })).toBe('');
   });
 
   it('lehnt eine unbekannte Fassung der Kern-API ab', () => {

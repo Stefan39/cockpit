@@ -19,7 +19,7 @@ import { zeitText } from '../../chat/ansicht.js';
 import { AUFTRAG_NUMMER, auftragAnlegen, auftragAusZeile, auftragMoeglich, auftragZurueckziehen, zielBietet, type LebenderAuftrag } from '../../module/auftrag.js';
 import { beauftragenErlaubt, type AufgeloesterAuftrag } from '../../module/block.js';
 import { modulZeileLesen, type ModulZeileRoh } from '../../module/liste-detail.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import { aktiveModule, type AktivesModul, type ModulMitAnsicht } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt } from '../../module/sichtbarkeit.js';
 import { aktionViews, detailPfad, modulHinweisSenden, type VorgangAktion, type VorgangAktionPruefen } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
@@ -66,7 +66,7 @@ export interface AuftragKarte {
 
 export interface AuftragRouten {
   /** Die Karten der Detailseite in der Reihenfolge des Blocks; ein Auftrag ohne Stand und ohne möglichen Knopf hat keine. */
-  karten(zugang: Zugang | undefined, modul: AktivesModul, id: string, zeile: ModulZeileRoh, lebende: ReadonlyMap<string, LebenderAuftrag>, aktive: readonly AktivesModul[]): AuftragKarte[];
+  karten(zugang: Zugang | undefined, modul: ModulMitAnsicht, id: string, zeile: ModulZeileRoh, lebende: ReadonlyMap<string, LebenderAuftrag>, aktive: readonly AktivesModul[]): AuftragKarte[];
   /** Der Hinweis zu `?hinweis=`; `undefined` bei jedem anderen Wert. */
   meldung(hinweis: unknown): string | undefined;
 }
@@ -76,7 +76,7 @@ type AuftragAktion = 'beauftragen' | 'auftrag-zurueckziehen';
 type AuftragAnfrage = FastifyRequest<{ Params: { kennung: string; id: string }; Body: Record<string, unknown> | undefined }>;
 
 /** Der Auftrag dieser Kennung im Block; `undefined` ohne den Eingriff oder bei einer unbekannten Kennung. */
-function auftragImBlock(modul: AktivesModul, kennung: unknown): AufgeloesterAuftrag | undefined {
+function auftragImBlock(modul: ModulMitAnsicht, kennung: unknown): AufgeloesterAuftrag | undefined {
   return beauftragenErlaubt(modul.block) ? modul.block.auftraege?.find((auftrag) => auftrag.kennung === kennung) : undefined;
 }
 
@@ -84,7 +84,7 @@ export function registerModulAuftragRoutes(app: FastifyInstance, jetzt: () => Da
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
-  function formular(konto: string, modul: AktivesModul, id: string, aktion: AuftragAktion, inhalt: readonly string[]): Formular {
+  function formular(konto: string, modul: ModulMitAnsicht, id: string, aktion: AuftragAktion, inhalt: readonly string[]): Formular {
     return {
       href: `${detailPfad(modul.kennung, id)}/${aktion}`,
       ...bestaetigungAusstellen(schluessel, AUFTRAG_ZWECK, [konto, modul.kennung, id, aktion, ...inhalt], jetzt()),

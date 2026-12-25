@@ -155,7 +155,7 @@ export function modulDatenbank(pool: pg.Pool, transaktionHoechstensMs = HOECHSTE
 }
 
 /** Die Kern-API eines Moduls: einmal je Modul gebaut, `fuer` je Anfrage mit deren Konto. */
-export function kernApiBauen(modul: { readonly manifest: ModulManifest; readonly pool: pg.Pool }, umgebung: KernApiUmgebung) {
+export function kernApiBauen(modul: { readonly manifest: ModulManifest; readonly pool?: pg.Pool | undefined }, umgebung: KernApiUmgebung) {
   const { manifest } = modul;
   const { kennung } = manifest;
   // Jedes Secret, das dieser Prozess dem Modul gegeben hat: der Code kann es über die Anfrage hinaus behalten.
@@ -211,7 +211,8 @@ export function kernApiBauen(modul: { readonly manifest: ModulManifest; readonly
     }
   }
 
-  const db = modulDatenbank(modul.pool);
+  // Ohne Pool fehlt `db` ganz, nicht einmal als Funktion, die beim Aufruf wirft.
+  const db = modul.pool === undefined ? {} : { db: modulDatenbank(modul.pool) };
 
   async function protokoll(konto: string, text: string): Promise<void> {
     ohneSecret(String(text));
@@ -219,7 +220,8 @@ export function kernApiBauen(modul: { readonly manifest: ModulManifest; readonly
   }
 
   return (konto: string, log: KernApiLog): KernApi => ({
-    db,
+    // Der Typ nennt `db` fest, damit Module mit ansicht nicht jeden Aufruf prüfen müssen (`api: 1`).
+    ...(db as { db: KernApi['db'] }),
     einstellungen: () => gehoert(einstellungen(log)),
     ereignis: (art, daten) => gehoert(ereignis(art, daten, log)),
     protokoll: (text) => gehoert(protokoll(konto, text)),

@@ -273,8 +273,14 @@ export function heisstWieRolle(schema: string, rollen: ReadonlySet<string> = new
   return /_(?:modul|agent|code)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
 }
 
-/** Ein installiertes Modul braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. */
-function fachPruefen(manifest: ModulManifest, { belegteSchemata, rollen }: PruefUmgebung): Fach {
+/**
+ * Ein installiertes Modul mit `ansicht` braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. Ohne `ansicht`
+ * kommt nur ein Modul mit `code` (COPI-261, H5): `undefined`, es hat kein Schema.
+ */
+function fachPruefen(manifest: ModulManifest, { belegteSchemata, rollen }: PruefUmgebung): Fach | undefined {
+  if (manifest.ansicht === undefined && manifest.code !== undefined) {
+    return undefined;
+  }
   const fach = manifest.ansicht?.fach;
   if (fach === undefined) {
     throw abgelehnt('Ein installierbares Modul braucht eine ansicht mit eigenem Schema (ansicht.fach).');
@@ -347,6 +353,24 @@ function viewsSammeln({ dateien, pfade }: Paket, manifest: ModulManifest): ViewD
     throw abgelehnt(`${fremd} gehört zu keiner View, die das Manifest nennt.`);
   }
   return views;
+}
+
+/** Was eine `ansicht` mit eigenem Schema mitbringt: Migrationen, Rechte und Views. */
+function datenbankTeile(paket: Paket, manifest: ModulManifest, fach: Fach | undefined): Pick<PaketInhalt, 'migrationen' | 'views' | 'rechte'> {
+  if (fach === undefined) {
+    const datei = paket.pfade.find((pfad) => pfad.startsWith('sql/'));
+    if (datei !== undefined) {
+      throw abgelehnt(`${datei} ist hier nicht vorgesehen: ein Modul ohne ansicht hat kein Datenbankschema.`);
+    }
+    return { migrationen: [], views: [] };
+  }
+  const migrationen = migrationenSammeln(paket, manifest.migrationen ?? `sql/${fach.schema}`);
+  sqlOrdnerPruefen(paket, migrationen);
+  if (fach.mindestens > migrationen.length) {
+    throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
+  }
+  const rechte = paket.dateien.get(RECHTE_DATEI);
+  return { migrationen, views: viewsSammeln(paket, manifest), ...(rechte === undefined ? {} : { rechte }) };
 }
 
 /** Direkt in `sql/` liegen nur `rechte.sql` und dort abgelegte Migrationen: eine `Rechte.sql` bliebe sonst still ohne Wirkung. */
@@ -422,16 +446,9 @@ function codePruefen(paket: Paket, manifest: ModulManifest, { fremderCode = [], 
 function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
-  const fach = fachPruefen(manifest, umgebung);
-  const migrationen = migrationenSammeln(paket, manifest.migrationen ?? `sql/${fach.schema}`);
-  sqlOrdnerPruefen(paket, migrationen);
-  if (fach.mindestens > migrationen.length) {
-    throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
-  }
-  const rechte = paket.dateien.get(RECHTE_DATEI);
-  const views = viewsSammeln(paket, manifest);
+  const teile = datenbankTeile(paket, manifest, fachPruefen(manifest, umgebung));
   const vorlagen = vorlagenSammeln(paket, manifest);
-  return { manifest, migrationen, views, vorlagen, ...(rechte === undefined ? {} : { rechte }), ...codePruefen(paket, manifest, umgebung) };
+  return { manifest, ...teile, vorlagen, ...codePruefen(paket, manifest, umgebung) };
 }
 
 export function paketPruefen(paket: Paket, umgebung: PruefUmgebung): PaketErgebnis {

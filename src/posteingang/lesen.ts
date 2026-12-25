@@ -22,7 +22,7 @@ import { GLOCKE_ZIEL, glockenTitel } from '../ereignisse/kern-ereignisse.js';
 import { glockenEreignisseLesen } from '../ereignisse/speicher.js';
 import { modulGlockeLesen, registryEinmal, type RegistryQuelle } from '../ereignisse/glocke.js';
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
-import { aktiveModule, type AktivesModul } from '../module/modul-speicher.js';
+import { aktiveModule, type AktivesModul, mitAnsicht } from '../module/modul-speicher.js';
 import { geltendeEntscheidungen } from '../module/entscheidung.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuht } from '../module/sichtbarkeit.js';
@@ -113,6 +113,7 @@ export function empfaengerName(empfaenger: string): string {
 async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangTeil> {
   const teile = await Promise.all(
     module
+      .filter(mitAnsicht)
       .filter((modul) => freigabeErlaubt(modul.block) && modulHandelnErlaubt(zugang, modul) && !modulRuht(modul, jetzt))
       .map(async (modul) => {
         const gelesen = await offeneFreigabenLesen(pool, views, modul, POSTEINGANG_HOECHSTENS, log);
@@ -146,6 +147,7 @@ async function freigabeTeil(pool: pg.Pool, views: ViewZugang, module: readonly A
 async function aufgabenLesen(pool: pg.Pool, views: ViewZugang, module: readonly AktivesModul[], zugang: Zugang, jetzt: Date, log: Meldung | undefined): Promise<PosteingangEintrag[]> {
   const teile = await Promise.all(
     module
+      .filter(mitAnsicht)
       .filter((modul) => entscheidungAlsAufgabe(modul.block) && !modulRuht(modul, jetzt) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))
       .map(async (modul) => {
         const gelesen = await modulListeLesen(views, modul, log);

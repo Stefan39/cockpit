@@ -96,7 +96,7 @@ der Kern unter `/module/<kennung>/seiten/stil.css` aus und bindet es auf den Sei
 
 | Aufruf | Bedeutung |
 | --- | --- |
-| `db.query(sql, werte?)` | auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen; auf eine Verbindung und je Abfrage wird höchstens 10 Sekunden gewartet |
+| `db.query(sql, werte?)` | nur mit `ansicht` ([ohne ansicht](#module-ohne-ansicht) fehlt `db`); auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen; auf eine Verbindung und je Abfrage wird höchstens 10 Sekunden gewartet |
 | `db.transaktion(arbeit)` | eine Transaktion von höchstens 10 Sekunden; wirft `arbeit`, wird sie zurückgenommen. Fängt `arbeit` einen Abfragefehler selbst ab, wirft `transaktion`, denn gespeichert ist nichts. Nach dem Ende nimmt ihr `db` nichts mehr an. Trifft die Frist oder ein Verbindungsverlust das Speichern selbst (`COMMIT`), sagt der Fehler, dass das Ergebnis nicht bekannt ist: erst prüfen, ob gespeichert wurde, dann wiederholen |
 | `einstellungen()` | die eigenen Werte samt Standardwerten und Secrets; Ungesetztes fehlt. Ohne `COCKPIT_SCHLUESSEL` gilt ein Secret als nicht gesetzt |
 | `ereignis(kennung, daten)` | eine Art aus `ereignisse`; für `daten` gilt dasselbe wie bei `POST /intern/ereignis` |
@@ -156,6 +156,17 @@ Log stehen von beiden die Art und höchstens zehn Stellen des Aufrufstapels (Dat
 
 Die Compose-Vorlagen geben dem Cockpit `stop_grace_period: 20s`, mehr als die 10 Sekunden des Aufsehers. Ohne die Zeile wartet Docker
 selbst nur 10 Sekunden und beendet dann beide.
+
+## Module ohne `ansicht`
+
+Für ein Modul [ohne `ansicht`](modul-manifest.md#module-ohne-ansicht) entfällt alles, was die Datenbank des Moduls betrifft:
+
+- Beim Laden entfallen Schritt 4 und die Anmeldung; `zugaenge.json` nennt es nicht, und `kern.db` gibt es nicht.
+- Die Installation legt den Code ab, schaltet um und trägt das Modul ein (Schritte 2, 4, 5 und 6 ohne Views). Eine Rücknahme stellt
+  den vorigen Code wieder ein; Migrationen, die bleiben könnten, gibt es nicht.
+- In der Registry hat es keinen Block und kein View-Schema; als Paket installiert ist es wie jedes andere an der `paket_version` zu
+  erkennen. Abgleich, aufgehobene Pakete und Miete gelten unverändert.
+- Ruht es, sind seine Seiten gesperrt; „Zurück“ führt zur Liste der Module. Die Warnung davor steht auf seinen Seiten.
 
 ## Was die Oberfläche zeigt
 

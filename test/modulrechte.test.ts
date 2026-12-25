@@ -8,6 +8,7 @@ import { hatModulRecht, rechteBerechnen, type Zugang } from '../src/auth/berecht
 import { modulRechteBerechnen, type EigeneRolle } from '../src/auth/eigene-rollen.js';
 import { sichtEigeneRolle, sichtGrundrolle, vorschauZugang } from '../src/auth/vorschau.js';
 import { ereignisSichtbar } from '../src/ereignisse/regeln.js';
+import type { ModulBlock } from '../src/module/block.js';
 import { blockOhneManifestPruefen, modulBlockAusText, modulBlockPruefen } from '../src/module/block.js';
 import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
 import { widgetKatalog, type RegistriertesModul, type RegistryStand } from '../src/module/manifest/registry.js';
@@ -175,7 +176,7 @@ describe('Rollen-Dashboards', () => {
 
 describe('„Zu tun“: Spalte Freigaben', () => {
   const mitAufgabe = (recht: string | undefined): RegistriertesModul => {
-    const block = { ...WISSEN.block, eingriffe: ['entscheiden' as const], entscheidung: { titel: 'Entscheidung', aufgabe: true, optionen: [{ wert: 'geplant', label: 'Planen', kurz: 'Geplant' }], ...(recht ? { recht } : {}) } };
+    const block = { ...(WISSEN.block as ModulBlock), eingriffe: ['entscheiden' as const], entscheidung: { titel: 'Entscheidung', aufgabe: true, optionen: [{ wert: 'geplant', label: 'Planen', kurz: 'Geplant' }], ...(recht ? { recht } : {}) } };
     return { ...WISSEN, block };
   };
 
@@ -192,7 +193,7 @@ describe('„Zu tun“: Spalte Freigaben', () => {
 
   it('dem Betreuer mit Freigabe „Lesen“ keine, weder Aufgaben noch Antwort-Freigaben (wie der Posteingang)', () => {
     const lesend = (block: RegistriertesModul['block']): RegistriertesModul => ({ ...WISSEN, betreuerZugriff: 'lesen', block });
-    const antwort = { ...WISSEN.block, eingriffe: ['antwort_freigeben' as const], freigabe: {} as NonNullable<RegistriertesModul['block']['freigabe']> };
+    const antwort = { ...(WISSEN.block as ModulBlock), eingriffe: ['antwort_freigeben' as const], freigabe: {} as NonNullable<RegistriertesModul['block']['freigabe']> };
     const betreuer = mitModulRechten(zugang('betreuer'), [], { module: [lesend(WISSEN.block)], fehlerhafte: [] });
 
     expect(freigabenZuErledigen(betreuer, [lesend(mitAufgabe(undefined).block)])).toBe(false);

@@ -44,7 +44,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
 | `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
-| `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
+| `ansicht` | ja, außer bei Modulen mit `code` ([ohne ansicht](#module-ohne-ansicht)) | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
 | `code` | nein | Objekt, siehe [Module mit Code](#module-mit-code) | Eigener Code des Moduls |
 
 ### `gruppe`
@@ -296,7 +296,8 @@ sql/rechte.sql                     optional
 Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
 
 - `version` im Manifest gleicht dem Tag, `kern` passt zum laufenden Cockpit, `quelle` ist da und nennt dasselbe Repo.
-- `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema. `fach.schema` hat höchstens 41 Zeichen
+- `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema, außer es kommt [ohne ansicht](#module-ohne-ansicht);
+  dann entfallen die Punkte zu Schema, Migrationen und Views. `fach.schema` hat höchstens 41 Zeichen
   (`^[a-z][a-z0-9_]{0,40}$`), ist weder `cockpit`, `public`, `information_schema` noch `pg_*` und gehört keinem anderen
   Modul.
 - Die Migrationen heißen `NNNN_name.sql` (vier Ziffern, Kleinbuchstaben, Ziffern, `_`), liegen direkt in ihrem Ordner und
@@ -415,13 +416,36 @@ code:
 | `einstieg` | ja | relativer Pfad wie bei `migrationen`, endet auf `.mjs` | Das Modul, das geladen wird |
 | `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
 | `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
+| `rollen` | ohne `ansicht` ja, mit `ansicht` verboten | Liste wie `rollen` der `ansicht` | Wer Seiten und Menü sieht |
 
 Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
 Datei liegt im Paket, der Ordner enthält mindestens eine.
 
+### Module ohne `ansicht`
+
+Ein Modul mit `code` darf ohne `ansicht` kommen, wenn es keine eigenen Daten und keine deklarierte Seite braucht:
+
+```yaml
+code:
+  api: 1
+  einstieg: code/index.mjs
+  rollen: [betriebs_admin]
+```
+
+- **Kein Datenbankschema.** Es gibt weder Schema noch Rollen, Passwort oder Zugang in `zugaenge.json`, und dem Code fehlt `db`
+  ([Kern-API](modul-code.md#kern-api)).
+- **Nicht möglich** sind `migrationen`, `widgets` (jedes liest eine View) und Agenten mit `datenbank: true`; im Paket liegt keine
+  Datei unter `sql/`. Ein Verstoß wird mit dem Feld oder der Datei abgelehnt.
+- **Sichtbarkeit:** `code.rollen` gilt wie sonst `rollen` der `ansicht`. Ein Fachmodul braucht eine Kundenrolle, der Betreuer sieht
+  es erst nach der Freigabe; ein Modul mit `art: betrieb` sieht er immer.
+- `/module/<kennung>` leitet auf `/module/<kennung>/seiten` weiter. Detailseiten und Eingriffe gibt es nicht.
+- **Kein Wechsel:** Ein Update kann eine `ansicht` weder hinzufügen noch entfernen; dafür braucht das Modul eine neue Kennung.
+- Installieren kann es nur der Installer; `modul-einspielen` nimmt es nicht an.
+
 ### Datenbankrolle für den Code
 
-Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` bekommt keine.
+Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` oder ohne `ansicht` bekommt
+keine.
 
 - Der Installer legt die Rolle ohne Anmeldung an. Ein Passwort bekommt sie, wenn der Code zum ersten Mal eingerichtet wird; es
   bleibt bei Updates gültig. Hat eine neue Version keinen `code` mehr, sperrt er die Rolle.

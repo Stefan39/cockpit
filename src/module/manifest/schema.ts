@@ -20,8 +20,8 @@
 import * as z from 'zod';
 import { parse as yamlParsen } from 'yaml';
 import { satisfies as semverErfuellt, valid as semverGueltig, validRange as semverBereichGueltig } from 'semver';
-import { RECHTE } from '../../auth/berechtigung.js';
-import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, DOMAIN_LISTE_ERWARTET, domainListe, domainVerweise, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
+import { ALLE_ROLLEN, RECHTE } from '../../auth/berechtigung.js';
+import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, DOMAIN_LISTE_ERWARTET, domainListe, domainVerweise, kundenrolleFehlt, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
 import { paketPfad } from '../modul-vorlagen.js';
 
@@ -82,6 +82,8 @@ const CODE_SCHEMA = z.strictObject({
   einstieg: pfadAuf('.mjs'),
   ansichten: CODE_PFAD.optional(),
   stil: pfadAuf('.css').optional(),
+  // Wer Seiten und Menü sieht, wenn keine `ansicht` mit `rollen` da ist (COPI-261, H5); neben `ansicht` nicht erlaubt.
+  rollen: z.array(z.enum(ALLE_ROLLEN)).min(1).optional(),
 });
 
 /** Die Quelle des Moduls: eine https- oder git+https-Adresse. */
@@ -260,6 +262,7 @@ export const MANIFEST_SCHEMA = z
     });
     einstellungenPruefen(manifest.einstellungen, ['einstellungen'], melden);
     agentenRollePruefen(manifest.agenten, melden);
+    ohneAnsichtPruefen(manifest, melden);
     eingriffRechtePruefen(manifest, melden);
     domainEinstellungenPruefen(manifest, melden);
     for (const liste of ['menue', 'widgets', 'rechte', 'agenten', 'ereignisse', 'bietet'] as const) {
@@ -302,6 +305,54 @@ function domainEinstellungenPruefen(
       melden(['einstellungen', stelle, 'standard'], `${DOMAIN_LISTE_ERWARTET}.`);
     }
   }
+}
+
+const NUR_MIT_ANSICHT = 'nur mit ansicht möglich: ein Modul ohne ansicht hat kein Datenbankschema und keine Views.';
+
+/**
+ * Ein Modul mit Code darf ohne `ansicht` kommen (COPI-261, H5). Dann sagt `code.rollen`, wer es sieht, und alles, was Schema oder View
+ * braucht, fehlt. Neben `ansicht` gelten deren `rollen`, `code.rollen` wäre eine zweite, unwirksame Angabe.
+ */
+function ohneAnsichtPruefen(
+  manifest: {
+    readonly art: (typeof MODUL_ARTEN)[number];
+    readonly ansicht?: unknown;
+    readonly code?: { readonly rollen?: Parameters<typeof kundenrolleFehlt>[0]['rollen'] | undefined } | undefined;
+    readonly migrationen?: string | undefined;
+    readonly widgets: readonly unknown[];
+    readonly agenten: readonly { readonly datenbank?: boolean | undefined }[];
+  },
+  melden: Melden,
+): void {
+  const { code } = manifest;
+  if (code === undefined) {
+    return;
+  }
+  if (manifest.ansicht !== undefined) {
+    if (code.rollen !== undefined) {
+      melden(['code', 'rollen'], 'nur ohne ansicht möglich: mit ansicht gelten deren rollen.');
+    }
+    return;
+  }
+  if (code.rollen === undefined) {
+    melden(['code', 'rollen'], 'fehlt: ohne ansicht sagt code.rollen, wer das Modul sieht.');
+  } else {
+    const ohneKunde = kundenrolleFehlt({ art: manifest.art, rollen: code.rollen });
+    if (ohneKunde !== undefined) {
+      melden(['code', 'rollen'], ohneKunde);
+    }
+  }
+  if (manifest.migrationen !== undefined) {
+    melden(['migrationen'], NUR_MIT_ANSICHT);
+  }
+  if (manifest.widgets.length > 0) {
+    melden(['widgets'], NUR_MIT_ANSICHT);
+  }
+  manifest.agenten.forEach((agent, stelle) => {
+    if (agent.datenbank === true) {
+      melden(['agenten', stelle, 'datenbank'], NUR_MIT_ANSICHT);
+    }
+  });
 }
 
 /** Höchstens ein Agent mit `datenbank: true`: es gibt nur die eine Rolle `<schema>_agent`. */

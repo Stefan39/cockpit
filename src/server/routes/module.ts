@@ -65,7 +65,7 @@ import { ZEITRAUM_STANDARD, istZeitraum, zeitraumAus } from '../../module/kennza
 import { adresseMitFilter, filterLeiste, istGefiltert, listenFilterAus, mitFilter } from '../../module/listen-filter.js';
 import { filterWerteLesen, modulListeLesen, modulListeUndZeileLesen, modulZeileVorhanden, type Meldung, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { kachelChips, kachelFilterAus, kachelnAnsicht, kachelnGefiltert } from '../../module/modul-kacheln.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import { aktiveModule, type ModulMitAnsicht } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulLizenzHinweis, modulRuht, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { modulVerlaufLesen } from '../../module/uebersicht-lesen.js';
 import type { ViewZugang } from '../../module/view-zugang.js';
@@ -133,7 +133,7 @@ const SPERRE_FEHLER = {
 } as const;
 
 /** „Version 3 · eingespielt am 27.09.2026" — der Kopf der Modulseiten (COPI-84), als sichtbarer Text statt nur als Tooltip. */
-function versionText(modul: AktivesModul): string {
+function versionText(modul: ModulMitAnsicht): string {
   return `Version ${String(modul.version)} · eingespielt am ${datumText(modul.eingespieltAm)}`;
 }
 
@@ -167,7 +167,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
    */
   async function kacheln(
     views: ViewZugang,
-    modul: AktivesModul,
+    modul: ModulMitAnsicht,
     zeilen: readonly ModulZeileRoh[],
     sperren: ReadonlyMap<string, VorgangSperre>,
     jetztWert: Date,
@@ -189,7 +189,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
    * Was die Detailseite zur Übernahme zeigt: die Sperre als Band, sonst den Knopf „Übernehmen" (nur, wenn der Block ihn
    * erlaubt), den Knopf „Zurückgeben" nur für den, der zurückgeben darf, und einen Hinweis nach einer Aktion.
    */
-  function uebernahmeAnsicht(zugang: Zugang | undefined, modul: AktivesModul, id: string, sperre: VorgangSperre | undefined, hinweis: unknown) {
+  function uebernahmeAnsicht(zugang: Zugang | undefined, modul: ModulMitAnsicht, id: string, sperre: VorgangSperre | undefined, hinweis: unknown) {
     const konto = zugang?.benutzerId;
     const handelnder = konto === undefined ? undefined : { id: konto, rolle: zugang?.rolle };
     const marke = sperre === undefined ? undefined : sperrMarke(sperre, jetzt());
@@ -220,7 +220,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
    * Was die Entwurfskarte zeigt (COPI-90): den Entwurf, seinen Zustand und genau die Knöpfe, die gerade gehen — oder
    * `undefined` ohne Eingriff bzw. ohne Entwurf.
    */
-  function freigabeAnsicht(zugang: Zugang | undefined, modul: AktivesModul, id: string, entwurf: Entwurf | undefined, freigaben: readonly Freigabe[], gesperrt: boolean, query: { bestaetigen?: unknown; hinweis?: unknown }) {
+  function freigabeAnsicht(zugang: Zugang | undefined, modul: ModulMitAnsicht, id: string, entwurf: Entwurf | undefined, freigaben: readonly Freigabe[], gesperrt: boolean, query: { bestaetigen?: unknown; hinweis?: unknown }) {
     if (!freigabeErlaubt(modul.block) || entwurf === undefined) {
       return undefined;
     }
@@ -285,7 +285,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
   }
 
   app.get<{ Params: { kennung: string }; Querystring: { status?: unknown; zeitraum?: unknown; filter?: unknown; von?: unknown; hinweis?: unknown } }>('/module/:kennung', async (request, reply) => {
-    const ziel = await modulZiel(request, reply);
+    const ziel = await modulZiel(request, reply, 'seiten');
     if (ziel === undefined) {
       return reply;
     }

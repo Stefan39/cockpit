@@ -244,7 +244,7 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
   }
   if (codeModule.length > 0) {
     app.addHook('onClose', async () => {
-      await Promise.all(codeModule.map((modul) => modul.pool.end()));
+      await Promise.all(codeModule.map((modul) => modul.pool?.end()));
     });
   }
 

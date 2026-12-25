@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ModulMitAnsicht } from '../src/module/modul-speicher.js';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
@@ -325,10 +326,10 @@ describe.skipIf(!datenbankUrl)('Begründung und Verlauf (echte Datenbank)', () =
         throw new Error('Modul auswahl fehlt');
       }
       const zugang: Zugang = { angemeldet: true, rolle: BEN.rolle, zweiterFaktorAktiv: true, benutzerId: BEN.id };
-      const pruefen: VorgangAktionPruefen = (request) => Promise.resolve({ zugang, modul, db: pool, konto: BEN.id, id: request.params.id, detail: detailPfad('auswahl', request.params.id) });
+      const pruefen: VorgangAktionPruefen = (request) => Promise.resolve({ zugang, modul: modul as ModulMitAnsicht, db: pool, konto: BEN.id, id: request.params.id, detail: detailPfad('auswahl', request.params.id) });
       const routen = registerModulEntscheidungRoutes(nackt, () => new Date(), pruefen);
       await nackt.ready();
-      const knopf = routen.ansicht(zugang, modul, vorgang, undefined, undefined, undefined)?.begruendung?.optionen.find((option) => option.wert === 'passt_nicht');
+      const knopf = routen.ansicht(zugang, modul as ModulMitAnsicht, vorgang, undefined, undefined, undefined)?.begruendung?.optionen.find((option) => option.wert === 'passt_nicht');
 
       const antwort = await nackt.inject({
         method: 'POST',
@@ -340,7 +341,7 @@ describe.skipIf(!datenbankUrl)('Begründung und Verlauf (echte Datenbank)', () =
       expect(antwort.statusCode).toBe(303);
       expect(antwort.headers.location).toBe(`${detail()}?hinweis=begruendung-fehlt`);
       expect(await anzahlEntscheidungen()).toBe(0);
-      expect(routen.ansicht(zugang, modul, vorgang, undefined, undefined, 'begruendung-fehlt')?.meldung).toContain('Bitte begründen Sie die Entscheidung');
+      expect(routen.ansicht(zugang, modul as ModulMitAnsicht, vorgang, undefined, undefined, 'begruendung-fehlt')?.meldung).toContain('Bitte begründen Sie die Entscheidung');
     });
   });
 
