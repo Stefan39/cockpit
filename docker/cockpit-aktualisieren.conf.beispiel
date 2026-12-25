@@ -1,0 +1,18 @@
+# Konfiguration für cockpit-aktualisieren.sh, als /etc/cockpit-aktualisieren.conf. Einrichten: docs/installation.md, Abschnitt 8.
+#
+# Gehört root, und nur root darf sie ändern (chmod 600). Das Skript liest die Zeilen als Daten und führt hier nichts aus: je Zeile
+# NAME=Wert, keine Variablen, kein Kommentar hinter dem Wert.
+
+# Der Ordner mit der Compose-Datei und der .env, mit vollem Pfad.
+COMPOSE_ORDNER=/opt/<kuerzel>
+
+# Nur der Dateiname. Weitere Dateien, etwa compose.override.yaml, liest das Skript nicht; läuft das Cockpit damit, arbeitet es nicht.
+COMPOSE_DATEI=compose.yaml
+
+# Die Namen der Dienste in der Compose-Datei. INSTALLER_DIENST bleibt leer, solange kein Installer eingerichtet ist.
+DIENST=cockpit
+INSTALLER_DIENST=
+
+# Pflicht: ein Skript mit vollem Pfad, ohne Argumente, das nur root ändern kann. Es sichert die Datenbank, räumt alte Sicherungen weg
+# und endet nur dann mit 0, wenn die Sicherung vollständig ist. Sonst gibt es kein Update. Beispiel: docs/installation.md, Abschnitt 8.
+SICHERUNG_BEFEHL=/usr/local/sbin/cockpit-sichern

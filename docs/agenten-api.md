@@ -473,7 +473,7 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 4. **Im Wartungsfenster** (Vorgabe: Di 07:00–09:00): **zuerst `laeuft` melden**, dann, falls eingerichtet, `cockpit-installer`
    anhalten (`docker compose stop cockpit-installer`: ein laufender Schritt prüft den Stand erst danach wieder) und den
    Dienst `cockpit` und `cockpit-installer` mit dem Digest aus dem Eingriff ziehen und starten (beide `image:`-Zeilen **und**
-   `COCKPIT_IMAGE_DIGEST` in der Compose-Datei auf denselben Digest setzen; nie ein Tag). Beide teilen sich das Schema:
+   `COCKPIT_IMAGE_DIGEST` auf denselben Digest setzen, mit Docker Compose einmal in der `.env`; nie ein Tag). Beide teilen sich das Schema:
    Ein Installer auf anderem Stand hält an. Andere Dienste bleiben unberührt. Andersherum startet das neue Cockpit, während der Eingriff noch `freigegeben` ist, und
    bestätigt nichts.
 5. **Erfolg** stellt das Cockpit selbst fest: meldet sich beim Start ein Cockpit mit genau diesem Digest **und** dieser

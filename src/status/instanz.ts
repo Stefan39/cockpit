@@ -8,8 +8,8 @@
  *   * **Version** (SemVer und Commit) wird beim Bauen gebacken: Build-Argumente `COCKPIT_VERSION` und
  *     `COCKPIT_COMMIT` (`docker/Dockerfile`, `.github/workflows/release.yaml`). Gespeichert als
  *     `1.4.0+0123456` — der Commit ist ein SemVer-Build-Metadatum.
- *   * **Digest** kommt aus der Umgebung: `COCKPIT_IMAGE_DIGEST` in `docker/compose.fragment.yaml`, mit demselben
- *     Platzhalter wie die `image:`-Zeile. Beide stimmen damit immer überein.
+ *   * **Digest** kommt aus der Umgebung: `COCKPIT_IMAGE_DIGEST` in `docker/compose.fragment.yaml`, aus derselben
+ *     Variablen der `.env` wie die `image:`-Zeile. Beide stimmen damit immer überein.
  *
  * **Nie wird ein Wert erfunden.** Ein fehlender oder kaputter Digest ist `undefined` (NULL in `cockpit.instanz`),
  * denn ein Update gilt erst als erledigt, wenn sich ein Cockpit mit dem Ziel-Digest meldet (COPI-41) — ein

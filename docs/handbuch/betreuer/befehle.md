@@ -20,6 +20,7 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `einladung --email <adresse> --rolle <betriebs_admin\|betrieb_mitarbeiter>` | Einladung **ohne Mail**, für Kunden ohne Mail oder mit heikler Adresse; der Link kommt auf stdout |
 | `betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin\|betrieb_mitarbeiter\|weitere>]` | Betreuer-Rolle an ein anderes Konto übergeben (siehe „Rollen") |
 | `migrieren [--status \| --zurueck --bestaetigt]` | Schema anlegen und nachziehen (siehe „Schema und Migrationen"); **mit `docker compose run --rm`**, nicht `exec`, weil das Cockpit ohne Schema nicht startet |
+| `kern-update naechster \| start <id> \| status <id> \| fehlgeschlagen <id> <grund>` | einen freigegebenen Antrag auf ein neues Cockpit-Image abholen und seinen Stand melden (COPI-261). Nutzt [`cockpit-aktualisieren.sh`](../../installation.md#8-update); von Hand nur beim Update von Hand |
 | `entsperren --konto <adresse>` | Zugang bei **verlorenem zweitem Faktor** wiederherstellen (siehe „Zweiter Faktor verloren"); der Link kommt auf stdout |
 | `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe „Agenten-API"); das Token kommt einmalig auf stdout |
 | `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand, bei einem [gebundenen Token](sicherheit.md#agenten-token-aus-der-verwaltung-copi-261) auch sein Modul — nie ein Token |

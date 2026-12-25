@@ -62,7 +62,7 @@ Sicherung darin geschrieben haben.
    docker compose exec -T <postgres-dienst> pg_restore -U postgres --create --exit-on-error -d template1 < cockpit.dump
    ```
 
-5. Das Image eintragen, das zur Sicherung gehört (an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
+5. Das Image eintragen, das zur Sicherung gehört (`COCKPIT_IMAGE_DIGEST` in der `.env`, in Coolify an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
    Dienste und zuletzt `cockpit-installer`.
 6. Prüfen: anmelden, ein installiertes Modul öffnen, im Log des Installers `Installer arbeitet` suchen. Erst wenn alles stimmt,
    entfernen Sie `<datenbank>_vorher`.

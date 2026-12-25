@@ -72,7 +72,8 @@ und Mitarbeiter sehen weder Feld noch Knopf, und ein „Jetzt aktualisieren" gib
 
 **Die Freigabe geschieht außerhalb des Cockpits** (Stefans Meldekanal), die Ausführung übernimmt der Admin-Agent mit
 seinem eng gefassten Werkzeug. Das Cockpit bekommt dafür weder Docker-Socket noch SSH noch GHCR-Zugriff und
-benachrichtigt niemanden: der Agent holt offene Anträge über die Agenten-API ab und meldet ihren Stand (Ablauf im
+benachrichtigt niemanden. Auf Servern mit Docker Compose ohne Agenten führt stattdessen ein Skript die freigegebenen Anträge aus
+([Update](../../installation.md#8-update), COPI-261); die Freigabe erteilt es nicht. Der Agent holt offene Anträge über die Agenten-API ab und meldet ihren Stand (Ablauf im
 Vertrag, [`docs/agenten-api.md`](../../agenten-api.md#der-ablauf-eines-updates-cockpit-update)).
 
 Getestet in `test/update-antrag.test.ts` (Digest-Form und Bestätigung), `test/herkunft.test.ts`,

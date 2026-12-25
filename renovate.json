@@ -24,7 +24,7 @@
       "groupName": "npm (minor und patch)"
     },
     {
-      "description": "Die Compose-Vorlage der Kundeninstanz bleibt unberührt (COPI-51): Dort steht der Platzhalter <DIGEST>, und welcher Digest eine Instanz fährt, entscheidet ein Update-Antrag samt Freigabe — nie ein Bot (ADR 13.1, 'Updates sind Anträge'). Renovate kann den Digest ohnehin nicht auflösen: Das Paket ist privat.",
+      "description": "Die Compose-Vorlage der Kundeninstanz bleibt unberührt (COPI-51): Dort steht statt eines Digests eine Variable aus der .env, und welcher Digest eine Instanz fährt, entscheidet ein Update-Antrag samt Freigabe — nie ein Bot (ADR 13.1, 'Updates sind Anträge'). Renovate kann den Digest ohnehin nicht auflösen: Das Paket ist privat.",
       "matchFileNames": ["docker/compose.fragment.yaml"],
       "enabled": false
     },

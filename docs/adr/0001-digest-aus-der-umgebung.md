@@ -49,3 +49,13 @@ Beim Start schreibt das Cockpit Version und Digest nach `cockpit.instanz` (eine 
   Docker-Zugang und fragt GHCR nie selbst.
 - **Nur die Version prüfen** — eine Version lässt sich neu bauen und bezeichnet dann ein anderes Image; nur der
   Digest benennt genau eines.
+
+## Nachtrag 25.12.2026 (COPI-261: der Digest steht in der `.env`)
+
+Auf Servern mit Docker Compose steht der Digest nur noch **einmal**, als `COCKPIT_IMAGE_DIGEST` in der `.env` neben der Compose-Datei. Beide
+`image:`-Zeilen und die Selbstmeldung in `docker/compose.fragment.yaml` lesen diesen Wert; den Platzhalter `<DIGEST>` gibt es dort nicht
+mehr. So bleibt keine Stelle stehen, und `docker/cockpit-aktualisieren.sh` ändert beim Update genau eine Zeile. Es arbeitet nicht, wenn die
+Compose-Datei den Digest an einer Stelle fest nennt. `docker/compose.coolify.yaml` behält den Platzhalter an allen Stellen.
+
+„**bevor** es lauscht: wer auf `/gesund` antwortet, hat sich gemeldet“ gilt weiter für die Meldung. Den Antrag setzt das Cockpit
+seit COPI-261 erst **nach** dem Lauschen auf `erledigt`: Wer den Erfolg wissen will, wartet auf diesen Status, nicht auf `/gesund`.
