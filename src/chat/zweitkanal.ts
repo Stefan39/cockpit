@@ -10,7 +10,7 @@
  *     Commit ab, geht die Mail ein zweites Mal — lieber doppelt als gar nicht.
  *   * **Kein Inhalt** in der Mail (`zweitkanal-mail.ts`), keine Adresse im Log.
  *
- * Der Lauf prüft nichts am Server, nur die eigenen Tabellen; `src/server/index.ts` startet ihn im Takt.
+ * Der Lauf prüft nichts am Server, nur die eigenen Tabellen; `src/server/aufbau.ts` startet ihn im Takt.
  */
 import type pg from 'pg';
 import { protokollSchreiben } from '../auth/protokoll.js';

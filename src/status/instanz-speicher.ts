@@ -14,7 +14,7 @@
  * 15 Minuten. Nur `laeuft` zählt: eine Zeile, die der Agent vor dem Neustart nicht auf `laeuft` gesetzt hat, bleibt stehen. Die
  * Datenbank prüft dieselbe Regel noch einmal (`eingriff_ohne_beleg`, Migration 0020).
  *
- * Scheitert die Meldung oder der Beleg, endet der Prozess (`src/server/index.ts`).
+ * Scheitert die Meldung oder der Beleg, endet der Prozess (`src/server/aufbau.ts`).
  */
 import type pg from 'pg';
 import { protokollSchreiben } from '../auth/protokoll.js';

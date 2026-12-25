@@ -140,6 +140,9 @@ starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modu
 **Der Aufseher.** Mit `COCKPIT_MODULVERZEICHNIS` startet das Cockpit als zwei Prozesse: Der Aufseher startet denselben Einstieg als
 Kind, liest nur `stand.json`, hat keine Datenbankverbindung und lädt keinen Modulcode. Ohne die Variable gibt es ihn nicht.
 
+Er lädt auch den Kern nicht: `dist/server/index.js` importiert statisch nur, was er braucht, und holt den Kern (`dist/server/aufbau.js`)
+erst im Kind, ohne Modulverzeichnis im selben Prozess. So kostet er im Leerlauf rund 12 MiB zusätzlich (gemessen 25.12.2026, vorher rund 56).
+
 | Anlass | Was er tut |
 | --- | --- |
 | neue `nummer` in `stand.json` | geordneter Neustart des Kindes, binnen etwa 2 Sekunden erkannt |
