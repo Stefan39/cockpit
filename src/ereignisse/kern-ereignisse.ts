@@ -74,6 +74,14 @@ export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = {
   'kern.modul-code-gestoert': '/verwaltung/system/module',
 };
 
+/**
+ * Wohin ein Ereignis aus `GLOCKE_RECHT_ZIELE` in der Glocke führt. Ein gescheitertes Modul-Update steht mit seinem Grund nicht
+ * beim Cockpit, sondern im Reiter Module.
+ */
+export function glockenRechtZiel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  return schluessel === 'kern.update-fehlgeschlagen' && daten.art === 'modul' ? GLOCKE_RECHT_ZIELE['kern.modul-update'] : GLOCKE_RECHT_ZIELE[schluessel];
+}
+
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'kern.admin-vertretung': { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin' },

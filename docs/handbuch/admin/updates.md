@@ -221,7 +221,8 @@ Ein neues Paket-Update meldet außerdem die Glocke mit Modul und Version; der Ei
 Steht ein Antrag (Cockpit-Image oder Modul) auf `fehlgeschlagen`, meldet das Cockpit das innerhalb einer Minute einmal als
 Ereignis **Update fehlgeschlagen** (Störung): in der Glocke bei allen, die die Technik sehen, und über Regeln und
 persönliche Wege. Das gilt, gleich wer den Fehlschlag meldet, Admin-Agent oder Server-Kommando `kern-update`. Der Grund
-steht nur auf der Seite Updates.
+steht nur beim Antrag, dorthin führt auch der Eintrag in der Glocke: beim Cockpit-Image im Reiter **System** unter
+Verwaltung → Updates, beim Modul im Reiter **Module** an der Karte des Moduls.
 
 ### Selbstmeldung beim Start
 
@@ -235,7 +236,7 @@ in `laeuft`, dessen Ziel-Digest der gemeldete Digest ist und dessen Ziel-Version
 Log steht „Update belegt". Erfolg heißt „ein Cockpit mit dem Ziel hat sich gemeldet", nicht „der Befehl lief durch" —
 und das sagt nur das Cockpit selbst, nie ein Agent. Ein anderer Digest, das alte Image mit dem neuen Digest aus der
 Umgebung, ein fehlender Digest, eine Vorabversion derselben Nummer oder eine Zeile, die nicht `laeuft` ist: nichts wird
-belegt, und die Zeile hängt nach 15 Minuten. Meldung, Beleg und Eintrag gelten zusammen oder gar nicht.
+belegt, und die Zeile hängt nach 15 Minuten. Beleg und Eintrag gelten zusammen oder gar nicht; die Meldung steht schon vorher.
 
 - **Version** = Build-Argument `COCKPIT_VERSION` (SemVer) + `+` + die ersten 7 Zeichen von `COCKPIT_COMMIT`, etwa
   `1.4.0+0123456`. Ohne Build-Argumente `<package.json>+lokal`. Eine kaputte Beschriftung hält den Start nicht auf

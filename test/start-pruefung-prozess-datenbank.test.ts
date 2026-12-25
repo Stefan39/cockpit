@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrationenAnwenden, migrationenLaden } from '../src/datenbank/migrationen.js';
 import { standSchreiben, zugaengeSchreiben, type CodeEintrag } from '../src/module/code/verzeichnis.js';
-import { eingriffIn } from './hilfen.js';
+import { eingriffIn, protokollSchreibenScheitern } from './hilfen.js';
 import { KENNUNG } from './installer-hilfen.js';
 import { leereDatenbankAnlegen, type LeereDatenbank, LEERE_DATENBANK_TIMEOUT_MS } from './leere-datenbank.js';
 import { codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen } from './modul-code-hilfen.js';
@@ -230,6 +230,21 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
       expect(zeile.rows[0]?.status).toBe('laeuft');
       // Gemeldet hat es sich trotzdem: die Meldung bleibt vor dem Lauschen.
       expect(await instanz()).toHaveLength(1);
+    });
+
+    it('endet mit Exit 1, wenn der Erfolgsbeleg scheitert: der Eingriff bleibt in „laeuft" (COPI-261)', async () => {
+      const pool = datenbank.neuerPool();
+      await migrationenAnwenden(pool);
+      const id = await eingriffIn(pool, 'laeuft', { ziel: DIGEST, zielVersion: '1.5.0' });
+      await protokollSchreibenScheitern(pool, 'update_erledigt');
+      const prozess = await starten(await freierPort(), { COCKPIT_VERSION: '1.5.0', COCKPIT_IMAGE_DIGEST: DIGEST });
+
+      expect(await prozess.beendet(30_000)).toBe(1);
+
+      // Gescheitert ist der Beleg, nach dem Lauschen, nicht schon der Start davor.
+      expect(prozess.stdout()).toContain('Cockpit hört auf');
+      const zeile = await pool.query<{ status: string }>('SELECT status FROM cockpit.eingriff WHERE id = $1', [id]);
+      expect(zeile.rows[0]?.status).toBe('laeuft');
     });
 
     it('meldet ohne Build-Argumente die Version aus package.json als „lokal" und keinen Digest', async () => {

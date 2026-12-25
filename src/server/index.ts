@@ -449,17 +449,12 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
    * Lauschen — wer auf `/gesund` antwortet, hat sich gemeldet. Scheitert das Schreiben, startet das Cockpit nicht
    * (Exit 1): ohne Meldung ließe sich ein Update nie bestätigen.
    */
-  async function instanzMeldenBeimStart(): Promise<InstanzMeldung> {
-    const angaben = instanzAngaben(
-      { nodeEnv: env.nodeEnv, version: env.imageVersion, commit: env.imageCommit, digest: env.imageDigest },
-      paketVersionLesen(),
-    );
+  async function instanzMeldenBeimStart(angaben: ReturnType<typeof instanzAngaben>): Promise<void> {
     for (const hinweis of angaben.hinweise) {
       app.log.warn(hinweis);
     }
     await instanzMelden(pool, angaben, new Date());
     app.log.info({ version: angaben.version, digest: angaben.digest ?? null }, 'Cockpit gemeldet');
-    return angaben;
   }
 
   /**
@@ -496,12 +491,14 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     await moduleMelden(pool, start, ergebnis);
   }
 
-  let meldung: InstanzMeldung;
+  // Was dieses Cockpit über sich meldet, und womit es nach dem Lauschen ein Update belegt.
+  const meldung = instanzAngaben(
+    { nodeEnv: env.nodeEnv, version: env.imageVersion, commit: env.imageCommit, digest: env.imageDigest },
+    paketVersionLesen(),
+  );
   schemaSicherstellen()
     .then(() => leserolleSicherstellen())
-    .then(async () => {
-      meldung = await instanzMeldenBeimStart();
-    })
+    .then(() => instanzMeldenBeimStart(meldung))
     .then(() => verfalleneKontenAufraeumen())
     .then(() => erststartVorbereiten())
     .then(() => codeMelden(codeModuleMelden))
