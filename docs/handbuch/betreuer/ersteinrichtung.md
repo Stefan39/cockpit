@@ -57,6 +57,8 @@ Image ändert daran nichts, und ohne sie scheitern die Schritte unten. Die Vorla
          COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
    ```
 
+   Dazu das Volume für [Module mit Code](#volume-für-module-mit-code), denn der Block in Schritt 3 nennt es auch.
+
 3. Den ganzen Block `cockpit-installer:` aus der Vorlage unter `services:` einfügen, neben `cockpit`. Heißen die Netze bei Ihnen
    anders als `frontend` und `backend`, nehmen Sie die von `cockpit`.
 4. `<DIGEST>` im neuen Block durch den Digest ersetzen, den `cockpit` schon hat. **Überall steht derselbe:** in beiden `image:`-Zeilen
@@ -72,9 +74,46 @@ Image ändert daran nichts, und ohne sie scheitern die Schritte unten. Die Vorla
    Die erste Zeile gibt nichts aus, die zweite nennt nur einen einzigen Digest, die dritte zählt `2`. `config` ohne `--quiet` zeigt
    auch Passwörter: Geben Sie diese Ausgabe nicht weiter.
 
-In Coolify ändern Sie die Compose-Datei des Service genauso: die Zeile unter `cockpit`, den Block mit entfernten Kommentarzeichen, der
+In Coolify ändern Sie die Compose-Datei des Service genauso: die Zeile und das Volume unter `cockpit`, den Block mit entfernten Kommentarzeichen, der
 Digest an vier Stellen (`cockpit-migrieren`, `cockpit`, `COCKPIT_IMAGE_DIGEST`, `cockpit-installer`). Speichern genügt, ausgerollt wird
 erst in Schritt 4.
+
+### Volume für Module mit Code
+
+Der Installer und das Cockpit teilen sich das Volume `cockpit-module` (COPI-261): Der Installer legt darin geprüften Code ab, das
+Cockpit liest ihn nur. **Stand heute** legt der Installer noch keinen Code ab; das Volume bleibt leer. Eine ältere
+Compose-Datei bekommt diese Ergänzungen:
+
+```yaml
+services:
+  cockpit:
+    environment:
+      COCKPIT_MODULVERZEICHNIS: "/module"
+      COCKPIT_CODE_AUS: "${COCKPIT_CODE_AUS:-}"
+    volumes:
+      - cockpit-module:/module:ro
+  cockpit-installer:
+    environment:
+      COCKPIT_MODULVERZEICHNIS: "/module"
+    volumes:
+      - cockpit-module:/module
+volumes:
+  cockpit-module:
+```
+
+Im Cockpit steht `:ro`, im Installer nicht. Der letzte Abschnitt liegt auf der obersten Ebene; gibt es dort schon `volumes:`, kommt
+nur `cockpit-module:` dazu. Das Volume gehört von selbst dem Benutzer `cockpit` des Images. Darin stehen später auch die
+Datenbankzugänge des Modulcodes: Geben Sie seinen Inhalt nicht weiter. `docker compose down -v` löscht es.
+
+Ohne diese Zeilen läuft die Instanz unverändert weiter, nur ohne Module mit Code. Mit ihnen besteht das Cockpit aus zwei Prozessen,
+einem kleinen Aufseher und dem eigentlichen Cockpit ([Laden und Aufseher](../../modul-code.md#laden-und-aufseher)). Prüfen:
+
+```bash
+docker compose exec cockpit ls -ld /module
+docker compose exec cockpit touch /module/probe
+```
+
+Die erste Zeile nennt `cockpit cockpit`, die zweite scheitert mit `Read-only file system`.
 
 ### 1. Passwörter und Adressen in die `.env`
 

@@ -100,6 +100,12 @@ describe('docker/env-pruefen.sh', () => {
     expect(ausgabe).toContain('COCKPIT_VAPID_PUBLIC_KEY');
     expect(ausgabe).not.toContain(GEHEIM);
   });
+
+  it('warnt bei COCKPIT_CODE_AUS nur ohne Modulverzeichnis (COPI-261)', () => {
+    const ohne = pruefen('COCKPIT_CODE_AUS=ja\n');
+    expect(ohne).toEqual({ status: 0, ausgabe: expect.stringContaining('COCKPIT_MODULVERZEICHNIS fehlt') as string });
+    expect(pruefen('COCKPIT_CODE_AUS=ja\nCOCKPIT_MODULVERZEICHNIS=/module\n')).toEqual({ status: 0, ausgabe: '' });
+  });
 });
 
 describe('./dev up mit einer fehlerhaften .env', () => {

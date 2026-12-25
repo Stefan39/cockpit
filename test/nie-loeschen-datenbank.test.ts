@@ -67,6 +67,7 @@ const NACHWEISTABELLEN = [
   'konto_weg',
   'modul',
   'modul_betreuer_zugriff',
+  'modul_code_meldung',
   'modul_einstellung',
   'modul_gelesen',
   'modul_pruefung',

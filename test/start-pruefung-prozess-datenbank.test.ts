@@ -12,13 +12,18 @@
  * insbesondere keine `DATABASE_URL` der Entwicklung.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrationenAnwenden, migrationenLaden } from '../src/datenbank/migrationen.js';
+import { standSchreiben, zugaengeSchreiben, type CodeEintrag } from '../src/module/code/verzeichnis.js';
 import { eingriffIn } from './hilfen.js';
+import { KENNUNG } from './installer-hilfen.js';
 import { leereDatenbankAnlegen, type LeereDatenbank, LEERE_DATENBANK_TIMEOUT_MS } from './leere-datenbank.js';
+import { codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -244,5 +249,120 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
 
     expect(status).toBe(200);
     expect(prozess.stdout()).toContain('9999_aus_der_zukunft');
+  });
+
+  describe('Modulverzeichnis und Aufseher (COPI-261)', () => {
+    const PASSWORT = 'geheim-im-zugang';
+    const GUT = "export default { routen: [{ methode: 'GET', pfad: '/', bearbeiten: async () => ({ art: 'nicht-gefunden' }) }] };\n";
+    let verzeichnis: string;
+
+    beforeEach(async () => {
+      await migrationenAnwenden(datenbank.neuerPool());
+      verzeichnis = leererOrdner();
+      await zugaengeSchreiben(verzeichnis, new Map([[KENNUNG, { rolle: 'codemodul_code', passwort: PASSWORT }]]));
+    });
+
+    afterEach(codeOrdnerEntfernen);
+
+    function ablegen(einstieg: string): CodeEintrag {
+      return paketAblegen(verzeichnis, mitDateien(codePaket(), { 'code/index.mjs': einstieg }));
+    }
+
+    async function umschalten(...module: CodeEintrag[]): Promise<string> {
+      const nummer = randomUUID();
+      await standSchreiben(verzeichnis, { nummer, module });
+      return nummer;
+    }
+
+    /** Die Prozesse, die bisher gelauscht haben. */
+    function lauschende({ stdout }: Prozess): number[] {
+      return stdout().split('\n').filter((zeile) => zeile.includes('Cockpit hört auf')).map((zeile) => (JSON.parse(zeile) as { pid: number }).pid);
+    }
+
+    /** Wartet, bis sich ein Start mit diesem Stand als lauschend gemeldet hat, und nennt die Meldungen zu seinen Modulen. */
+    async function meldungen(nummer: string): Promise<{ kennung: string; status: string; grund: string | null }[]> {
+      const pool = datenbank.neuerPool();
+      const lesen = async () =>
+        (await pool.query<{ kennung: string; status: string; grund: string | null }>('SELECT kennung, status, grund FROM cockpit.modul_code_meldung WHERE stand_nummer = $1 ORDER BY id', [nummer])).rows;
+      await expect.poll(async () => (await lesen()).at(-1)?.kennung, { timeout: 30_000 }).toBeNull();
+      return (await lesen()).slice(0, -1);
+    }
+
+    const umgebung = (zusatz: Record<string, string> = {}) => ({ COCKPIT_MODULVERZEICHNIS: verzeichnis, COCKPIT_FREMDER_CODE: 'beispiel/modul', ...zusatz });
+
+    it('startet ohne COCKPIT_MODULVERZEICHNIS keinen zweiten Prozess und meldet nichts', async () => {
+      const port = await freierPort();
+      const prozess = await starten(port);
+      await gesundAbwarten(port, prozess);
+      await expect.poll(() => lauschende(prozess)).toEqual([prozess.kind.pid]);
+
+      expect((await datenbank.neuerPool().query('SELECT 1 FROM cockpit.modul_code_meldung')).rows).toEqual([]);
+    });
+
+    it('lädt ein Modul im Kind, übersteht dessen vergessene Ablehnung und endet bei SIGTERM ganz', async () => {
+      const nummer = await umschalten(ablegen(`${GUT}setTimeout(() => void Promise.reject(new TypeError('${PASSWORT}')), 500);`));
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+
+      expect(await meldungen(nummer)).toEqual([{ kennung: KENNUNG, status: 'geladen', grund: null }]);
+      await expect.poll(prozess.stdout).toContain('unbehandelte Ablehnung');
+      expect(await gesundAbwarten(port, prozess)).toBe(200);
+      const [kind] = lauschende(prozess);
+      expect(kind).not.toBe(prozess.kind.pid);
+      prozess.kind.kill('SIGTERM');
+
+      expect(await prozess.beendet(15_000)).toBe(0);
+      expect(() => process.kill(kind ?? 0, 0)).toThrow(/ESRCH/);
+      expect(prozess.stdout()).toContain('"grund":"TypeError"');
+      expect(prozess.stdout() + prozess.stderr()).not.toContain(PASSWORT);
+    });
+
+    it('startet auch mit einem kaputten Modul, meldet den Grund und lädt nach dem Umschalten das nächste Paket', async () => {
+      const kaputt = await umschalten(ablegen('export default {'));
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+      expect(await meldungen(kaputt)).toEqual([{ kennung: KENNUNG, status: 'gescheitert', grund: 'Der Code ließ sich nicht laden (SyntaxError).' }]);
+      expect(await gesundAbwarten(port, prozess)).toBe(200);
+
+      const heil = await umschalten(ablegen(GUT));
+
+      expect(await meldungen(heil)).toEqual([{ kennung: KENNUNG, status: 'geladen', grund: null }]);
+      expect(new Set(lauschende(prozess)).size).toBe(2);
+    });
+
+    it('lädt mit COCKPIT_CODE_AUS=ja nichts und sagt, wer den Code abgeschaltet hat', async () => {
+      const nummer = await umschalten(ablegen(GUT));
+      await starten(await freierPort(), umgebung({ COCKPIT_CODE_AUS: 'ja' }));
+
+      expect(await meldungen(nummer)).toEqual([{ kennung: KENNUNG, status: 'gescheitert', grund: 'Der Code ist auf dem Server abgeschaltet (COCKPIT_CODE_AUS).' }]);
+    });
+
+    it('schaltet ein Modul ab, dessen Code das Cockpit dreimal beendet, und läuft ohne ihn weiter', async () => {
+      const nummer = await umschalten(ablegen(`process.exit(1);`));
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+
+      expect(await meldungen(nummer)).toEqual([
+        { kennung: KENNUNG, status: 'gescheitert', grund: 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.' },
+      ]);
+      expect(await gesundAbwarten(port, prozess)).toBe(200);
+    });
+
+    it('startet mit einem unlesbaren Stand ohne Module und sagt es im Log', async () => {
+      writeFileSync(path.join(verzeichnis, 'stand.json'), '{"nummer":');
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+
+      expect(await meldungen('')).toEqual([]);
+      expect(prozess.stdout()).toContain('stand.json ist nicht lesbar');
+    });
+
+    it('endet mit 3 statt neu zu starten, wenn eine Migration aussteht', async () => {
+      await datenbank.neuerPool().query('DELETE FROM cockpit.schema_migrations WHERE id = (SELECT max(id) FROM cockpit.schema_migrations)');
+      const prozess = await starten(await freierPort(), umgebung());
+
+      expect(await prozess.beendet(30_000)).toBe(3);
+      expect(prozess.stderr().match(/COCKPIT STARTET NICHT/g)).toHaveLength(1);
+    });
   });
 });

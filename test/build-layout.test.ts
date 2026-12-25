@@ -36,6 +36,10 @@ describe('Build-Layout', () => {
     expect(existsSync(quelleZu(start))).toBe(true);
   });
 
+  it('legt im Image den Ordner für das Modul-Volume an, Eigentümer `cockpit` (COPI-261)', () => {
+    expect(readFileSync('docker/Dockerfile', 'utf8')).toContain('RUN mkdir -m 0750 /module && chown cockpit:cockpit /module\n');
+  });
+
   it('startet mit `npm start` dasselbe Modul wie das Image', () => {
     const paket = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
     const start = /^node (\S+)$/.exec(paket.scripts.start ?? '')?.[1] ?? '';

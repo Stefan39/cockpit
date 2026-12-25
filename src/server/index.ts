@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { buildApp } from './app.js';
+import { aufseherStarten, bereitMelden, istKind, lebenszeichenStarten, vomAufseherAbgeschaltet } from './aufseher.js';
 import type { Erweiterung } from './erweiterungen.js';
-import { basisUrl, loadEnv } from './env.js';
+import { basisUrl, loadEnv, type CockpitEnv } from './env.js';
+import { jsonLog } from './json-log.js';
 import { erzeugeAuth, geheimnisBesorgen } from '../auth/konfiguration.js';
 import {
   benutzerVorhanden,
@@ -23,31 +27,123 @@ import { ZUSTELL_TAKT_MS, zustellungLaufen } from '../ereignisse/zustellung.js';
 import { tresorAusUmgebung, type Tresor } from '../geheimnisse/tresor.js';
 import { pipelineAusUmgebung } from '../pipeline/signatur.js';
 import { ZWEITKANAL_FRIST_MINUTEN_STANDARD, ZWEITKANAL_TAKT_MS, zweitkanalLaufen } from '../chat/zweitkanal.js';
+import { codeAbgeschaltet, codeModuleLaden, type CodeErgebnis } from '../module/code/laden.js';
+import { lauschenMelden, moduleMelden, type CodeStart } from '../module/code/meldung-speicher.js';
+import { fehlerFuerLog } from '../module/code/routen.js';
+import { standLesen } from '../module/code/verzeichnis.js';
 import { LESER_ZU_VIELE_RECHTE, leserPoolErstellen, leserPruefen } from '../module/view-zugang.js';
 import { mailversandAusEnv } from '../mail/versand.js';
-import { instanzAngaben, paketVersionLesen } from '../status/instanz.js';
+import { instanzAngaben, kernVersion, paketVersionLesen } from '../status/instanz.js';
 import { instanzMelden } from '../status/instanz-speicher.js';
 import { modulUpdatesMelden } from '../status/modul-update-melden.js';
 import { PLANER_TAKT_MS, updatePlanerLaufen } from '../status/update-planer.js';
 
 /**
+ * Exit-Code, wenn das Schema nicht auf dem Stand des Images ist (COPI-31): vom Betreiber
+ * unterscheidbar von einem Absturz (1). Der Container endet, die Meldung steht auf stderr.
+ */
+const EXIT_SCHEMA_NICHT_AUF_STAND = 3;
+
+/**
+ * Als **Erstes**, vor jeder anderen Abfrage: ohne Schema oder mit ausstehender Migration startet das
+ * Cockpit nicht — und sagt, was fehlt und was zu tun ist, statt mit einem SQL-Fehler
+ * (`relation "cockpit.user" does not exist`) mitten im Start zu enden. Es migriert nicht selbst:
+ * ein Image-Update soll die Datenbank nicht ohne Freigabe verändern (ADR 13.1); der Schritt ist der
+ * Befehl `migrieren` (siehe Handbuch, „Schema und Migrationen"). Gibt eine Warnung zurück, wenn die Datenbank neuer ist.
+ */
+async function schemaPruefen(pool: pg.Pool): Promise<string | undefined> {
+  const ergebnis = await startpruefung(pool);
+  if (!ergebnis.ok) {
+    process.stderr.write(`\nCOCKPIT STARTET NICHT\n${ergebnis.meldung}\n\n`);
+    process.exit(EXIT_SCHEMA_NICHT_AUF_STAND);
+  }
+  return ergebnis.warnung;
+}
+
+/** Was vor dem Aufbau der App vom Modulcode geladen wurde (COPI-261). */
+interface GeladenerCode {
+  readonly start: CodeStart;
+  readonly ergebnis: CodeErgebnis;
+}
+
+/**
+ * Mit Modulcode im Prozess: Eine vergessene Ablehnung beendet das Cockpit nicht, eine Ausnahme schon, und der Aufseher startet neu. Im Log
+ * steht nur die Art des Fehlers, denn sein Text kann aus einem Modul kommen.
+ */
+function fehlerAbfangen(): void {
+  process.on('unhandledRejection', (fehler) => jsonLog.error(fehlerFuerLog(fehler), 'Modulcode: unbehandelte Ablehnung'));
+  process.on('uncaughtException', (fehler) => {
+    jsonLog.error(fehlerFuerLog(fehler), 'Modulcode: unbehandelte Ausnahme, das Cockpit endet');
+    process.exit(1);
+  });
+}
+
+async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis: string): Promise<GeladenerCode> {
+  const verzeichnis = path.resolve(modulverzeichnis);
+  const stand = await standLesen(verzeichnis, (grund) => jsonLog.error({ grund }, 'Modulcode: Stand der Module fehlerhaft'));
+  const start = { id: randomUUID(), stand };
+  if (env.codeAus) {
+    const grund = vomAufseherAbgeschaltet()
+      ? 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.'
+      : 'Der Code ist auf dem Server abgeschaltet (COCKPIT_CODE_AUS).';
+    return { start, ergebnis: codeAbgeschaltet(stand, grund) };
+  }
+  if (stand.module.length > 0) {
+    fehlerAbfangen();
+  }
+  return { start, ergebnis: await codeModuleLaden(verzeichnis, stand, { databaseUrl, fremderCode: env.fremderCode ?? [], kern: kernVersion() }) };
+}
+
+/**
+ * Das Cockpit als Kind des Aufsehers: Modulcode wird geladen, bevor die App entsteht, aber erst, wenn das Schema passt.
+ */
+async function alsKindStarten(env: CockpitEnv, databaseUrl: string, modulverzeichnis: string, erweiterungen: readonly Erweiterung[]): Promise<void> {
+  lebenszeichenStarten();
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  await schemaPruefen(pool);
+  cockpitAufbauen(env, databaseUrl, pool, erweiterungen, await codeLaden(env, databaseUrl, modulverzeichnis));
+}
+
+/**
  * Der Start des Cockpits: Umgebung lesen, Pool, Auth, Mailversand, App und Listen. Das Kundenimage startet ihn über
  * diese Datei ohne Erweiterungen (COPI-195); ein Projekt, das den Kern erweitert, übergibt sie über seinen eigenen Einstieg. Der Kern
  * kennt keinen Schalter, er bekommt nur die fertige Liste (`AppAbhaengigkeiten.erweiterungen`, COPI-193).
+ *
+ * Mit `COCKPIT_MODULVERZEICHNIS` ist dieser Prozess nur der Aufseher (`aufseher.ts`); er startet denselben Einstieg noch einmal als Kind.
  */
 export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void {
   const env = loadEnv();
+  const { databaseUrl, modulverzeichnis } = env;
 
-  if (!env.databaseUrl) {
+  if (!databaseUrl) {
     throw new Error('DATABASE_URL ist nicht gesetzt');
   }
 
-  const pool = new pg.Pool({ connectionString: env.databaseUrl });
+  if (modulverzeichnis === undefined) {
+    cockpitAufbauen(env, databaseUrl, new pg.Pool({ connectionString: databaseUrl }), erweiterungen);
+    return;
+  }
+  if (istKind()) {
+    alsKindStarten(env, databaseUrl, modulverzeichnis, erweiterungen).catch((fehler: unknown) => {
+      process.stderr.write(`\nCOCKPIT STARTET NICHT\n${fehler instanceof Error ? (fehler.stack ?? fehler.message) : 'unbekannt'}\n\n`);
+      process.exit(1);
+    });
+    return;
+  }
+  const einstieg = process.argv[1];
+  if (einstieg === undefined) {
+    throw new Error('Der Aufseher braucht die Datei, mit der das Cockpit gestartet wurde.');
+  }
+  aufseherStarten(einstieg, { ordner: path.resolve(modulverzeichnis) });
+}
+
+function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, erweiterungen: readonly Erweiterung[], code?: GeladenerCode): void {
+  const codeModule = code?.ergebnis.geladen ?? [];
   // Der Logger entsteht erst mit der App: Hinweise zum Geheimnis (Datei angelegt, kein Speichern möglich)
   // werden gesammelt und gleich nach dem Aufbau der App geschrieben.
   const geheimnisHinweise: string[] = [];
   const auth = erzeugeAuth({
-    databaseUrl: env.databaseUrl,
+    databaseUrl,
     basisUrl: basisUrl(env),
     secret: geheimnisBesorgen(env, { hinweis: (text) => geheimnisHinweise.push(text) }),
     pool,
@@ -101,10 +197,16 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
     ...(versand ? { versand } : {}),
     ...(env.instanzName ? { instanzName: env.instanzName } : {}),
     ...(erweiterungen.length > 0 ? { erweiterungen } : {}),
+    ...(codeModule.length > 0 ? { codeModule } : {}),
   });
 
   if (leser) {
     app.addHook('onClose', () => leser.end());
+  }
+  if (codeModule.length > 0) {
+    app.addHook('onClose', async () => {
+      await Promise.all(codeModule.map((modul) => modul.pool.end()));
+    });
   }
 
   for (const hinweis of geheimnisHinweise) {
@@ -260,27 +362,10 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
     );
   }
 
-  /**
-   * Exit-Code, wenn das Schema nicht auf dem Stand des Images ist (COPI-31): vom Betreiber
-   * unterscheidbar von einem Absturz (1). Der Container endet, die Meldung steht auf stderr.
-   */
-  const EXIT_SCHEMA_NICHT_AUF_STAND = 3;
-
-  /**
-   * Als **Erstes**, vor jeder anderen Abfrage: ohne Schema oder mit ausstehender Migration startet das
-   * Cockpit nicht — und sagt, was fehlt und was zu tun ist, statt mit einem SQL-Fehler
-   * (`relation "cockpit.user" does not exist`) mitten im Start zu enden. Es migriert nicht selbst:
-   * ein Image-Update soll die Datenbank nicht ohne Freigabe verändern (ADR 13.1); der Schritt ist der
-   * Befehl `migrieren` (siehe Handbuch, „Schema und Migrationen").
-   */
-  async function schemaPruefen(): Promise<void> {
-    const ergebnis = await startpruefung(pool);
-    if (!ergebnis.ok) {
-      process.stderr.write(`\nCOCKPIT STARTET NICHT\n${ergebnis.meldung}\n\n`);
-      process.exit(EXIT_SCHEMA_NICHT_AUF_STAND);
-    }
-    if (ergebnis.warnung !== undefined) {
-      app.log.warn(ergebnis.warnung);
+  async function schemaSicherstellen(): Promise<void> {
+    const warnung = await schemaPruefen(pool);
+    if (warnung !== undefined) {
+      app.log.warn(warnung);
     }
   }
 
@@ -324,14 +409,41 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
     }
   }
 
-  schemaPruefen()
+  /** Eine Meldung zum Modulcode; scheitert sie, startet das Cockpit trotzdem. */
+  async function codeMelden(meldung: (geladen: GeladenerCode) => Promise<void>): Promise<void> {
+    if (code === undefined) {
+      return;
+    }
+    try {
+      await meldung(code);
+    } catch (fehler) {
+      app.log.error(fehlerFuerLog(fehler), 'Modulcode: Meldung nicht gespeichert');
+    }
+  }
+
+  async function codeModuleMelden({ start, ergebnis }: GeladenerCode): Promise<void> {
+    for (const { manifest } of ergebnis.geladen) {
+      app.log.info({ modul: manifest.kennung, version: manifest.version }, 'Modulcode geladen');
+    }
+    for (const { kennung, grund } of ergebnis.gescheitert) {
+      app.log.error({ modul: kennung, grund }, 'Modulcode nicht geladen');
+    }
+    await moduleMelden(pool, start, ergebnis);
+  }
+
+  schemaSicherstellen()
     .then(() => leserolleSicherstellen())
     .then(() => instanzMeldenBeimStart())
     .then(() => verfalleneKontenAufraeumen())
     .then(() => erststartVorbereiten())
+    .then(() => codeMelden(codeModuleMelden))
     .then(() => app.listen({ port: env.port, host: env.host }))
     .then(() => {
       app.log.info(`Cockpit hört auf ${env.host}:${env.port}`);
+      if (code !== undefined) {
+        bereitMelden();
+        void codeMelden(({ start }) => lauschenMelden(pool, start));
+      }
       setInterval(() => {
         void verfalleneKontenAufraeumen().then((anzahl) => {
           if (anzahl > 0) {

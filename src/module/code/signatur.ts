@@ -32,7 +32,7 @@ export function signaturText({ kennung, version }: Pick<ModulManifest, 'kennung'
   return Buffer.from(`cockpit-modul\n${kennung}\n${version}\n${summeOhneSignatur(dateien)}`);
 }
 
-export function signaturPruefenModul(paket: Paket, manifest: ModulManifest, schluessel: readonly string[] = HERAUSGEBER_SCHLUESSEL): SignaturErgebnis {
+export function signaturPruefenModul(paket: Pick<Paket, 'roh'>, manifest: ModulManifest, schluessel: readonly string[] = HERAUSGEBER_SCHLUESSEL): SignaturErgebnis {
   const datei = paket.roh.get(SIGNATUR_DATEI);
   if (datei === undefined) {
     return 'keine';

@@ -1,8 +1,8 @@
 # Modulcode: Laufzeit und Kern-API
 
 Ein Modul mit `code` ([Manifest](modul-manifest.md#module-mit-code)) bringt eigene Seiten unter `/module/<kennung>/seiten` mit und
-bekommt dafür eine kleine Kern-API (`code.api: 1`). **Stand heute:** Die Laufzeit steht; das Laden aus dem Paket und die
-Installation folgen, installiert und ausgeführt wird noch kein Code.
+bekommt dafür eine kleine Kern-API (`code.api: 1`). **Stand heute:** Laufzeit und Laden stehen; die
+Installation folgt, bis dahin legt der Installer keinen Code ab und es wird keiner ausgeführt.
 
 ## Einstieg
 
@@ -102,3 +102,41 @@ Der Pool des Kerns, die Sitzung, die Umgebung und die Anwendung selbst sind nich
 
 Ein Secret, das `einstellungen()` geliefert hat, nehmen `ereignis` und `protokoll` nicht an. Das Protokoll wird nie geändert oder
 gelöscht: keine personenbezogenen Daten und nichts Vertrauliches hineinschreiben.
+
+## Laden und Aufseher
+
+Der Code liegt im Modulverzeichnis (`COCKPIT_MODULVERZEICHNIS`, in den Vorlagen das Volume `/module`). Nur der Installer schreibt
+hinein, das Cockpit hängt es nur lesend ein:
+
+| Datei | Inhalt |
+| --- | --- |
+| `stand.json` | `nummer` (eine UUID je Umschalten) und `module` (`kennung`, `version`, `inhaltSumme`) |
+| `zugaenge.json` | je Kennung `rolle` und `passwort` von `<schema>_code`, Modus 0600 |
+| `<kennung>/<inhaltSumme>/…` | der entpackte Inhalt des Pakets |
+
+Beim Start prüft das Cockpit für jedes Modul des Stands selbst, bevor dessen erste Zeile läuft:
+
+1. Der Ordner enthält nur Dateien und Ordner, keine Verknüpfungen, und die Summe über alle Dateien ist `inhaltSumme`.
+2. Das Manifest nennt dieselbe Kennung und Version, und `kern` passt zu diesem Cockpit.
+3. Die Signatur gilt oder der Server erlaubt die Quelle ([Wer Code mitbringen darf](modul-manifest.md#wer-code-mitbringen-darf)).
+4. `zugaenge.json` nennt einen Zugang für genau die Rolle `<schema>_code`.
+
+Dann lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
+starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modul_code_meldung`: je Start eine Zeile je Modul
+(`geladen` oder `gescheitert` mit Grund) und eine mit `kennung` NULL, sobald das Cockpit lauscht. Ein unlesbarer Stand zählt als leer.
+
+**Der Aufseher.** Mit `COCKPIT_MODULVERZEICHNIS` startet das Cockpit als zwei Prozesse: Der Aufseher startet denselben Einstieg als
+Kind, liest nur `stand.json`, hat keine Datenbankverbindung und lädt keinen Modulcode. Ohne die Variable gibt es ihn nicht.
+
+| Anlass | Was er tut |
+| --- | --- |
+| neue `nummer` in `stand.json` | Neustart des Kindes, binnen etwa 2 Sekunden erkannt |
+| kein Lebenszeichen seit 30 Sekunden (Endlosschleife), nach 90 Sekunden nicht bereit | beenden und neu starten |
+| Absturz | Neustart nach 1 Sekunde, beim zweiten Mal nach 3 |
+| dritter Absturz in fünf Minuten, Hänger zählen mit | Neustart mit `COCKPIT_CODE_AUS=ja`, bis `stand.json` eine neue Nummer trägt oder der Container neu startet |
+| das Kind startet auch ohne Modulcode nicht (etwa Datenbank weg) | er endet mit dessen Exit-Code, Docker startet den Container neu |
+| Exit 3: das Schema passt nicht | er endet mit 3 |
+| `SIGTERM`, `SIGINT` | weitergeben, nach 10 Sekunden `SIGKILL`, dann Ende |
+
+Sind Module geladen, beendet eine vergessene Ablehnung (`unhandledRejection`) das Cockpit nicht, eine unbehandelte Ausnahme schon. Im
+Log steht von beiden nur die Art, nie der Text.

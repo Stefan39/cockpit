@@ -7,23 +7,14 @@
 import pg from 'pg';
 import { startpruefung } from '../datenbank/migrationen.js';
 import { fremderCodeAus } from '../module/code/signatur.js';
+import { jsonLog as log } from '../server/json-log.js';
 import { gemeldeteVersion } from '../status/instanz.js';
 import { installerDienst } from './dienst.js';
 import { rollenAusAdressen } from './einrichten-sql.js';
 import { kurzText } from './einspielen.js';
-import type { Log } from './lauf.js';
 import { installerRechtePruefen } from './rollen.js';
 
 const EXIT_SCHEMA_NICHT_AUF_STAND = 3;
-
-/** Eine JSON-Zeile je Ereignis, mit den Feldern und Stufen wie im Log des Cockpits. */
-function zeile(level: number): Log['info'] {
-  return (felder, msg) => {
-    process.stdout.write(`${JSON.stringify({ level, time: Date.now(), ...felder, msg })}\n`);
-  };
-}
-
-const log: Log = { info: zeile(30), warn: zeile(40), error: zeile(50) };
 
 function abbrechen(meldung: string, code = 1): never {
   process.stderr.write(`\nINSTALLER STARTET NICHT\n${meldung}\n\n`);

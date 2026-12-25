@@ -7,7 +7,8 @@ import type pg from 'pg';
 import { stringify } from 'yaml';
 import { inTransaktion } from '../src/datenbank/transaktion.js';
 import type { Paket } from '../src/installer/paket.js';
-import { SIGNATUR_DATEI, summeOhneSignatur } from '../src/module/code/signatur.js';
+import { SIGNATUR_DATEI, summeBilden, summeOhneSignatur } from '../src/module/code/signatur.js';
+import type { CodeEintrag } from '../src/module/code/verzeichnis.js';
 import { manifestPruefen, type ModulManifest } from '../src/module/manifest/schema.js';
 import { modulEintragen, modulPruefen } from '../src/module/modul-speicher.js';
 import { KENNUNG, paketBauen, type PaketWunsch } from './installer-hilfen.js';
@@ -45,6 +46,23 @@ export function unterschreiben(paket: Paket, privat: string, text = `cockpit-mod
   const inhalt = Buffer.from(`${sign(null, Buffer.from(text), privat).toString('base64')}\n`);
   const roh = new Map([...paket.roh, [SIGNATUR_DATEI, inhalt]]);
   return { ...paket, roh, pfade: [...roh.keys()] };
+}
+
+/** Dasselbe Paket mit diesen Dateien statt oder neben den eigenen. */
+export function mitDateien(paket: Paket, dateien: Readonly<Record<string, string>>): Paket {
+  const roh = new Map([...paket.roh, ...Object.entries(dateien).map(([pfad, text]) => [pfad, Buffer.from(text)] as const)]);
+  return { ...paket, roh, pfade: [...roh.keys()] };
+}
+
+/** Legt das Paket in das Modulverzeichnis, wie es der Installer tut, und nennt den Eintrag für `stand.json`. */
+export function paketAblegen(verzeichnis: string, paket: Paket, kennung = KENNUNG): CodeEintrag {
+  const inhaltSumme = summeBilden(paket.roh);
+  for (const [pfad, inhalt] of paket.roh) {
+    const datei = path.join(verzeichnis, kennung, inhaltSumme, pfad);
+    mkdirSync(path.dirname(datei), { recursive: true });
+    writeFileSync(datei, inhalt);
+  }
+  return { kennung, version: paket.version, inhaltSumme };
 }
 
 /** Ein geprüftes Manifest eines Moduls mit Code, mit zwei Rechten, Einstellungen und Ereignis. */
@@ -107,10 +125,16 @@ export function codeOrdnerEntfernen(): void {
   }
 }
 
-/** Ein Ordner wie ein entpacktes Modul: `code/ansichten/<name>.eta` und `code/stil.css`. */
-export function codeOrdner(ansichten: Readonly<Record<string, string>>): string {
+/** Ein leerer Ordner, den `codeOrdnerEntfernen` wieder entfernt. */
+export function leererOrdner(): string {
   const ordner = mkdtempSync(path.join(tmpdir(), 'codemodul-'));
   ordnerListe.push(ordner);
+  return ordner;
+}
+
+/** Ein Ordner wie ein entpacktes Modul: `code/ansichten/<name>.eta` und `code/stil.css`. */
+export function codeOrdner(ansichten: Readonly<Record<string, string>>): string {
+  const ordner = leererOrdner();
   mkdirSync(path.join(ordner, 'code', 'ansichten'), { recursive: true });
   for (const [name, inhalt] of Object.entries(ansichten)) {
     writeFileSync(path.join(ordner, 'code', 'ansichten', `${name}.eta`), inhalt);

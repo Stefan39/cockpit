@@ -82,6 +82,8 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
 | `COCKPIT_INSTALLER_URL`, `COCKPIT_LESER_URL` | optional, nur mit dem Installer für Module, siehe [„Installer einrichten“](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig). Ohne sie ändert sich nichts |
 | `COCKPIT_FREMDER_CODE` | optional: fremde Repos (`besitzer/repo`, mit Komma), deren Module eigenen Code mitbringen dürfen, für `cockpit` und `cockpit-installer`, siehe [Module mit Code](modul-manifest.md#module-mit-code). In anderer Form starten beide nicht. Noch wird kein Code installiert |
+| `COCKPIT_MODULVERZEICHNIS` | steht fest als `/module` in der Vorlage, nicht in der `.env`: der Ordner im Volume `cockpit-module`, aus dem das Cockpit den [Code von Modulen](modul-code.md#laden-und-aufseher) lädt. Fehlt die Zeile (ältere Compose-Dateien), läuft das Cockpit wie bisher, ohne Modulcode |
+| `COCKPIT_CODE_AUS` | optional: `ja` startet das Cockpit, ohne Modulcode zu laden, etwa bei einer Störung. Jeder andere Wert gilt als nicht gesetzt |
 | `COCKPIT_SCHLUESSEL` | optional, 32 Byte base64 (`openssl rand -base64 32`): Schlüssel für die Geheimnisse der Kanäle (Slack, Telegram); ohne ihn sind beide nicht wählbar |
 
 Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit zwar, registriert die Einladungsroute aber nicht — der
@@ -125,7 +127,8 @@ er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das 
    übernehmen und die Platzhalter ersetzen: `<KUERZEL>`, `<INSTANZNAME>` und **`<DIGEST>` an allen drei Stellen** — in
    den `image:`-Zeilen von `cockpit` und `cockpit-installer` und bei `COCKPIT_IMAGE_DIGEST`. Alle müssen übereinstimmen: Daran hängt, dass sich
    ein Update später bestätigen lässt ([`docs/adr/0001-digest-aus-der-umgebung.md`](adr/0001-digest-aus-der-umgebung.md)).
-   Nie ein bewegliches Tag eintragen.
+   Nie ein bewegliches Tag eintragen. Der Abschnitt `volumes:` am Ende der Vorlage gehört auf die oberste Ebene der Datei; gibt es
+   ihn dort schon, kommt nur die Zeile `cockpit-module:` dazu.
 2. Den Site-Block aus [`docker/Caddyfile.fragment`](../docker/Caddyfile.fragment) in die Caddy-Konfiguration des
    Servers übernehmen. `COCKPIT_DOMAIN` muss in **Caddys** Umgebung stehen, sonst löst `{$COCKPIT_DOMAIN}` nicht
    auf. `/webhook/*` bleibt bei n8n und muss erreichbar bleiben; die IP-Beschränkung für `/n8n/*` bleibt in der
@@ -272,6 +275,8 @@ Warnungen stehen im Handbuch unter „Rückwärts: wann, von wem, womit“.
 
 ## Was hier bewusst nicht vorkommt
 
+- Kein Schreibzugriff des Cockpits auf das Volume `cockpit-module`: Es ist dort nur lesend eingehängt, Code legt allein der
+  Installer ab.
 - Kein Zugriff des Cockpits auf Docker, SSH oder GHCR. Es fragt auch nie selbst nach neuen Versionen: Was
   verfügbar ist, meldet eine Wache des Admin-Agenten.
 - Kein automatisches Migrieren beim Start. Ein Image-Update würde sonst die Datenbank ohne Freigabe verändern.

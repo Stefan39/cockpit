@@ -7,6 +7,8 @@ Navigationseintrag, das Kundenverhalten ändert sich nicht.
 
 Der Kern kennt weder einen Schalter noch ein dynamisches `import()`. Die Erweiterungen kommen als Liste über
 `AppAbhaengigkeiten.erweiterungen` in `buildApp`; wer sie übergibt (ein Projekt, das den Kern erweitert, etwa mit eigenen Seiten), baut den Einstieg selbst. Das Kundenimage startet über `dist/server/index.js` ohne Erweiterungen; ein erweiterndes Projekt ruft `cockpitStarten(erweiterungen)` aus demselben Modul auf.
+Mit `COCKPIT_MODULVERZEICHNIS` startet `cockpitStarten` genau diesen Einstieg noch einmal als Kind ([Aufseher](modul-code.md#laden-und-aufseher)): Was der
+Einstieg außerhalb des Aufrufs tut, läuft dann in beiden Prozessen, und nichts davon darf einen Port belegen.
 Code: `src/server/erweiterungen.ts`, Test: `test/erweiterungen.test.ts`.
 
 ## Eine Erweiterung

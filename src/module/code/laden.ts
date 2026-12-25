@@ -1,0 +1,150 @@
+/**
+ * Lädt den Code der Module aus dem Modulverzeichnis (COPI-261), beim Start und bevor die Anwendung entsteht. Der Kern verlässt sich nur
+ * auf das, was er im Ordner selbst geprüft hat: Prüfsumme, Manifest, Kern-Version, Signatur oder Erlaubnis des Servers und den Zugang
+ * der eigenen Rolle. Erst danach läuft die erste Zeile des Moduls.
+ *
+ * Ein Modul, das nicht lädt, bleibt mit einem Grund weg; die übrigen starten. Der Grund trägt nie den Text einer Ausnahme aus dem
+ * Modul und nie ein Passwort. Eine Endlosschleife beim Laden hält den Prozess an: die beendet der Aufseher (`server/aufseher.ts`).
+ */
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { MANIFEST_DATEI } from '../../installer/paket.js';
+import { quelleLesen } from '../../installer/quelle.js';
+import { codeRolleZu } from '../../installer/rollen.js';
+import { kernFehler, manifestAusText, type ModulManifest } from '../manifest/schema.js';
+import { ModulCodeFehler } from './ansichten.js';
+import { codePoolBauen } from './kern-api.js';
+import { fehlerFuerLog, mitZeitlimit, routenLesen, type CodeModul } from './routen.js';
+import { codeErlaubt, signaturPruefenModul } from './signatur.js';
+import { ordnerLesen, zugaengeLesen, type CodeEintrag, type CodeStand, type CodeZugang } from './verzeichnis.js';
+
+const LADEN_HOECHSTENS_MS = 10_000;
+
+export interface LadeUmgebung {
+  /** Die Adresse des Kerns; Rolle und Passwort kommen aus `zugaenge.json`. */
+  readonly databaseUrl: string;
+  readonly fremderCode: readonly string[];
+  /** Die Version dieses Cockpits. */
+  readonly kern: string;
+  /** Ohne Angabe `HERAUSGEBER_SCHLUESSEL`; nur für Tests. */
+  readonly schluessel?: readonly string[];
+  /** Je Modul; nur für Tests anders als 10 Sekunden. */
+  readonly hoechstensMs?: number;
+}
+
+export interface CodeErgebnis {
+  readonly geladen: CodeModul[];
+  readonly gescheitert: { readonly kennung: string; readonly grund: string }[];
+}
+
+function manifestLesen(dateien: ReadonlyMap<string, Uint8Array>, eintrag: CodeEintrag): ModulManifest {
+  const ergebnis = manifestAusText(Buffer.from(dateien.get(MANIFEST_DATEI) ?? '').toString('utf8'));
+  if (!ergebnis.ok) {
+    throw new ModulCodeFehler(`${MANIFEST_DATEI}: ${ergebnis.grund}`);
+  }
+  const { manifest } = ergebnis;
+  if (manifest.kennung !== eintrag.kennung || manifest.version !== eintrag.version) {
+    throw new ModulCodeFehler('Das Manifest im Ordner passt nicht zum Eintrag in stand.json.');
+  }
+  return manifest;
+}
+
+function erlaubnisPruefen(manifest: ModulManifest, roh: ReadonlyMap<string, Uint8Array>, { fremderCode, kern, schluessel }: LadeUmgebung): void {
+  const unpassend = kernFehler(manifest, kern);
+  if (unpassend !== undefined) {
+    throw new ModulCodeFehler(unpassend);
+  }
+  const quelle = quelleLesen(manifest.quelle ?? '');
+  if (!quelle.ok) {
+    throw new ModulCodeFehler(quelle.grund);
+  }
+  const erlaubnis = codeErlaubt(quelle, signaturPruefenModul({ roh }, manifest, schluessel), fremderCode);
+  if (!erlaubnis.ok) {
+    throw new ModulCodeFehler(erlaubnis.grund);
+  }
+}
+
+/** `DATABASE_URL` mit der Rolle des Moduls; eine andere Rolle nimmt der Kern nicht, auch wenn sie in der Datei steht. */
+function adresseBauen(databaseUrl: string, manifest: ModulManifest, zugang: CodeZugang | undefined): string {
+  if (zugang === undefined) {
+    throw new ModulCodeFehler('Der Datenbankzugang des Moduls fehlt in zugaenge.json.');
+  }
+  const schema = manifest.ansicht?.fach?.schema;
+  if (schema === undefined) {
+    throw new ModulCodeFehler('Das Manifest nennt kein eigenes Schema (ansicht.fach).');
+  }
+  const rolle = codeRolleZu(schema);
+  if (zugang.rolle !== rolle) {
+    throw new ModulCodeFehler(`Der Datenbankzugang in zugaenge.json gehört nicht zur Rolle ${rolle}.`);
+  }
+  const adresse = new URL(databaseUrl);
+  adresse.username = rolle;
+  adresse.password = zugang.passwort;
+  return adresse.toString();
+}
+
+/** Führt den Einstieg aus und liest seine Routen. Ab hier kann jeder Zugriff werfen. */
+async function einstiegLaden(manifest: ModulManifest, datei: string, hoechstensMs: number): Promise<CodeModul['routen']> {
+  let geladen: { readonly default?: unknown };
+  try {
+    geladen = await mitZeitlimit(() => import(pathToFileURL(datei).href) as Promise<{ default?: unknown }>, hoechstensMs);
+  } catch (fehler) {
+    throw new ModulCodeFehler(
+      fehler instanceof ModulCodeFehler
+        ? `Der Code war nach ${(hoechstensMs / 1000).toLocaleString('de-DE')} Sekunden noch nicht geladen.`
+        : `Der Code ließ sich nicht laden (${fehlerFuerLog(fehler).grund}).`,
+    );
+  }
+  let roh: unknown;
+  try {
+    roh = (geladen.default as { routen?: unknown } | null | undefined)?.routen;
+  } catch {
+    // Wie ohne Beschreibung.
+  }
+  if (roh === undefined) {
+    throw new ModulCodeFehler('Der Einstieg exportiert kein modul({ routen }) als default.');
+  }
+  const routen = routenLesen(manifest, roh);
+  if (!routen.ok) {
+    throw new ModulCodeFehler(routen.grund);
+  }
+  return routen.routen;
+}
+
+async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugang: CodeZugang | undefined, umgebung: LadeUmgebung): Promise<CodeModul> {
+  const inhalt = await ordnerLesen(verzeichnis, eintrag);
+  if (!inhalt.ok) {
+    throw new ModulCodeFehler(inhalt.grund);
+  }
+  const { ordner, dateien } = inhalt;
+  const manifest = manifestLesen(dateien, eintrag);
+  erlaubnisPruefen(manifest, dateien, umgebung);
+  const einstieg = manifest.code?.einstieg;
+  if (einstieg === undefined || !dateien.has(einstieg)) {
+    throw new ModulCodeFehler('Das Paket enthält keinen Einstieg für Code (code.einstieg).');
+  }
+  const adresse = adresseBauen(umgebung.databaseUrl, manifest, zugang);
+  const routen = await einstiegLaden(manifest, path.join(ordner, einstieg), umgebung.hoechstensMs ?? LADEN_HOECHSTENS_MS);
+  return { manifest, ordner, routen, pool: codePoolBauen(adresse), summe: eintrag.inhaltSumme };
+}
+
+/** Lädt die Module des Stands nacheinander. Die Pools der geladenen schließt der Aufrufer. */
+export async function codeModuleLaden(verzeichnis: string, stand: CodeStand, umgebung: LadeUmgebung): Promise<CodeErgebnis> {
+  const zugaenge = await zugaengeLesen(verzeichnis);
+  const ergebnis: CodeErgebnis = { geladen: [], gescheitert: [] };
+  for (const eintrag of stand.module) {
+    const { kennung } = eintrag;
+    try {
+      ergebnis.geladen.push(await modulLaden(verzeichnis, eintrag, zugaenge.get(kennung), umgebung));
+    } catch (fehler) {
+      const grund = fehler instanceof ModulCodeFehler ? fehler.message : `Das Modul ließ sich nicht laden (${fehlerFuerLog(fehler).grund}).`;
+      ergebnis.gescheitert.push({ kennung, grund });
+    }
+  }
+  return ergebnis;
+}
+
+/** Kein Modul geladen, jedes mit demselben Grund. */
+export function codeAbgeschaltet(stand: CodeStand, grund: string): CodeErgebnis {
+  return { geladen: [], gescheitert: stand.module.map(({ kennung }) => ({ kennung, grund })) };
+}

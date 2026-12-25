@@ -36,6 +36,9 @@ COPY --from=build /app/assets ./assets
 COPY --from=build /app/db/migrations ./db/migrations
 COPY --from=build /app/config ./config
 COPY package.json ./
+# Das Modulverzeichnis (COPI-261): ein frisches Volume an dieser Stelle übernimmt Eigentümer und Modus, auch wenn das Cockpit es
+# zuerst und nur lesend einhängt. Ohne Volume und ohne COCKPIT_MODULVERZEICHNIS bleibt der Ordner leer und ungenutzt.
+RUN mkdir -m 0750 /module && chown cockpit:cockpit /module
 # Version und Commit (COPI-39): beim Bauen gebacken, beim Start nach cockpit.instanz gemeldet. Der Release-Workflow
 # übergibt sie (SemVer aus dem Tag, Commit); ohne Angabe meldet sich das Image mit der Version aus package.json
 # und „lokal". Den Digest kennt das Image nicht — er ist ein Hash über dieses Image und kommt aus der

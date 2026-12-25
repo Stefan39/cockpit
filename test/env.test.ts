@@ -155,3 +155,18 @@ describe('instanzNameAus (COPI-43)', () => {
     expect(loadEnv().instanzName).toBe('Fewotest');
   });
 });
+
+describe('Modulcode (COPI-261)', () => {
+  it.each([[undefined, undefined], ['', undefined], [' ', undefined], ['/module', '/module']])('COCKPIT_MODULVERZEICHNIS %j ergibt %j', (wert, erwartet) => {
+    delete process.env.COCKPIT_MODULVERZEICHNIS;
+    Object.assign(process.env, wert === undefined ? {} : { COCKPIT_MODULVERZEICHNIS: wert });
+
+    expect(loadEnv().modulverzeichnis).toBe(erwartet);
+  });
+
+  it.each([['', false], ['1', false], ['JA', false], ['ja', true]])('COCKPIT_CODE_AUS %j ergibt %s', (wert, erwartet) => {
+    process.env.COCKPIT_CODE_AUS = wert;
+
+    expect(loadEnv().codeAus).toBe(erwartet);
+  });
+});

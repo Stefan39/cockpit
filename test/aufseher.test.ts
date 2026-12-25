@@ -1,0 +1,203 @@
+/**
+ * Der Aufseher (COPI-261) als echter Prozess mit kleinen Kindprogrammen und verkürzten Zeiten. Was ein Kind tut, steht je Nummer des
+ * Stands in `verhalten.json`; jeder Start schreibt eine Zeile auf die gemeinsame Ausgabe.
+ */
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { afterAll, describe, expect, it, type TestContext } from 'vitest';
+import { standSchreiben } from '../src/module/code/verzeichnis.js';
+import { codeOrdnerEntfernen, leererOrdner } from './modul-code-hilfen.js';
+
+const ZEITEN = { taktMs: 25, stilleMs: 1_000, bereitMs: 10_000, fristMs: 300, pauseMs: 20 };
+
+const KIND = `import { readFileSync } from 'node:fs';
+const lesen = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+const aus = process.env.COCKPIT_CODE_AUS === 'ja';
+const verhalten = lesen('verhalten.json');
+const art = aus ? (verhalten.aus ?? 'gut') : (verhalten[lesen('stand.json').nummer] ?? 'gut');
+console.log(JSON.stringify({ start: process.pid, aus, aufseher: process.env.COCKPIT_AUFSEHER }));
+process.on('disconnect', () => process.exit(1));
+if (art === 'stur') process.on('SIGTERM', () => console.log('SIGTERM gehört'));
+if (art === 'schema') process.exit(3);
+if (art === 'fehlstart') process.exit(7);
+process.send({ art: 'lebt' });
+if (art === 'schleife') for (;;);
+if (art === 'stumm') setInterval(() => process.send({ art: 'lebt' }), 50);
+else {
+  process.send({ art: 'bereit' }, () => {
+    console.log(JSON.stringify({ bereit: process.pid }));
+    if (art === 'absturz') process.exit(1);
+    if (art === 'haenger') for (;;);
+    setInterval(() => process.send({ art: 'lebt' }), 50);
+  });
+}
+`;
+
+interface Zeile {
+  readonly start?: number;
+  readonly bereit?: number;
+  readonly aus?: boolean;
+  readonly aufseher?: string;
+  readonly msg?: string;
+}
+
+function lebt(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function umschalten(ordner: string): Promise<string> {
+  const nummer = randomUUID();
+  await standSchreiben(ordner, { nummer, module: [] });
+  return nummer;
+}
+
+/** Startet den Aufseher und räumt nach dem Test auf (über dessen Kontext, denn die Tests laufen gleichzeitig); `verhalten` gilt für den ersten Stand, `aus` für ein Kind mit abgeschaltetem Code. */
+async function starten({ onTestFinished }: TestContext, verhalten: string, { aus = 'gut', umgebung = {}, zeiten = {} }: { aus?: string; umgebung?: Record<string, string>; zeiten?: Partial<typeof ZEITEN> } = {}) {
+  const ordner = leererOrdner();
+  const nummer = await umschalten(ordner);
+  writeFileSync(path.join(ordner, 'verhalten.json'), JSON.stringify({ [nummer]: verhalten, aus }));
+  writeFileSync(path.join(ordner, 'kind.mjs'), KIND);
+  const aufseher = path.join(ordner, 'aufseher.mjs');
+  writeFileSync(
+    aufseher,
+    `import { aufseherStarten } from ${JSON.stringify(pathToFileURL(path.resolve('src/server/aufseher.ts')).href)};
+aufseherStarten(${JSON.stringify(path.join(ordner, 'kind.mjs'))}, ${JSON.stringify({ ordner, zeiten: { ...ZEITEN, ...zeiten } })});`,
+  );
+  const prozess = spawn(process.execPath, ['--import', 'tsx', aufseher], { env: { PATH: process.env.PATH ?? '', ...umgebung }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let ausgabe = '';
+  prozess.stdout.on('data', (stueck: Buffer) => (ausgabe += stueck.toString()));
+  prozess.stderr.on('data', (stueck: Buffer) => (ausgabe += stueck.toString()));
+  const zeilen = (): Zeile[] => ausgabe.split('\n').filter((zeile) => zeile.startsWith('{')).map((zeile) => JSON.parse(zeile) as Zeile);
+  const starts = (): Zeile[] => zeilen().filter((zeile) => zeile.start !== undefined);
+  const bereite = (): Zeile[] => zeilen().filter((zeile) => zeile.bereit !== undefined);
+  const ende = once(prozess, 'exit').then(([code]) => code as number | null);
+  onTestFinished(() => {
+    prozess.kill('SIGKILL');
+    starts().map((zeile) => zeile.start ?? 0).filter(lebt).forEach((pid) => process.kill(pid, 'SIGKILL'));
+  });
+  const warten = async (bedingung: () => boolean): Promise<void> => {
+    const spaetestens = performance.now() + 10_000;
+    while (!bedingung()) {
+      if (performance.now() > spaetestens) {
+        throw new Error(`Nicht eingetreten. Ausgabe:
+${ausgabe}`);
+      }
+      await pause(20);
+    }
+  };
+  return { ordner, prozess, starts, bereite, ende, warten, ausgabe: () => ausgabe };
+}
+
+afterAll(codeOrdnerEntfernen);
+
+describe.concurrent('Aufseher', () => {
+  it('startet das Kind mit seiner Kennzeichnung und bei neuem Stand neu, ohne einen Absturz zu zählen', async (test) => {
+    const lauf = await starten(test, 'gut');
+    await lauf.warten(() => lauf.bereite().length === 1);
+    for (let anzahl = 2; anzahl <= 5; anzahl += 1) {
+      await umschalten(lauf.ordner);
+      await lauf.warten(() => lauf.bereite().length === anzahl);
+    }
+
+    expect(lauf.starts().every((zeile) => zeile.aus === false && zeile.aufseher === 'ja')).toBe(true);
+    expect(lauf.starts().slice(0, -1).some((zeile) => lebt(zeile.start ?? 0))).toBe(false);
+  });
+
+  it('lässt ein gesundes Kind in Ruhe, auch wenn stand.json kurz unlesbar ist', async (test) => {
+    const lauf = await starten(test, 'gut');
+    await lauf.warten(() => lauf.bereite().length === 1);
+    writeFileSync(path.join(lauf.ordner, 'stand.json'), '{"nummer":');
+    await pause(600);
+
+    expect(lauf.starts()).toHaveLength(1);
+    expect(lauf.ausgabe().match(/stand\.json ist nicht lesbar/g)).toHaveLength(1);
+  });
+
+  it('beendet eine Endlosschleife beim Laden und ist nach dem nächsten Standwechsel wieder bereit', async (test) => {
+    const lauf = await starten(test, 'schleife');
+    await lauf.warten(() => lauf.starts().length === 2);
+    expect(lauf.bereite()).toEqual([]);
+    await umschalten(lauf.ordner);
+    await lauf.warten(() => lauf.bereite().length === 1);
+
+    expect(lauf.starts().at(-1)?.aus).toBe(false);
+    expect(lebt(lauf.starts()[0]?.start ?? 0)).toBe(false);
+  });
+
+  it('beendet ein Kind, das sich meldet, aber nie bereit wird', async (test) => {
+    const lauf = await starten(test, 'stumm', { zeiten: { bereitMs: 1_000 } });
+    await lauf.warten(() => lauf.starts().length === 2);
+
+    expect(lauf.ausgabe()).toContain('nicht rechtzeitig bereit');
+  });
+
+  it('beendet einen Hänger im Betrieb und startet neu', async (test) => {
+    const lauf = await starten(test, 'haenger');
+    await lauf.warten(() => lauf.starts().length === 2);
+
+    expect(lebt(lauf.starts()[0]?.start ?? 0)).toBe(false);
+    expect(lauf.ausgabe()).toContain('antwortet nicht mehr');
+  });
+
+  it('startet nach dem dritten Absturz ohne Modulcode, bis sich der Stand ändert', async (test) => {
+    const lauf = await starten(test, 'absturz');
+    await lauf.warten(() => lauf.bereite().length === 4);
+    await pause(600);
+
+    expect(lauf.starts().map((zeile) => [zeile.aus, zeile.aufseher])).toEqual([...Array<unknown>(3).fill([false, 'ja']), [true, 'ohne-code']]);
+    await umschalten(lauf.ordner);
+    await lauf.warten(() => lauf.bereite().length === 5);
+    expect(lauf.starts().at(-1)).toMatchObject({ aus: false, aufseher: 'ja' });
+  });
+
+  it('endet mit dem Code des Kindes, wenn es auch ohne Modulcode nicht startet', async (test) => {
+    const lauf = await starten(test, 'absturz', { aus: 'fehlstart' });
+
+    expect(await lauf.ende).toBe(7);
+    expect(lauf.starts()).toHaveLength(4);
+  });
+
+  it('endet sofort, wenn der Code von Hand abgeschaltet ist und das Kind nicht startet', async (test) => {
+    const lauf = await starten(test, 'gut', { aus: 'fehlstart', umgebung: { COCKPIT_CODE_AUS: 'ja' } });
+
+    expect(await lauf.ende).toBe(7);
+    expect(lauf.starts()).toEqual([expect.objectContaining({ aus: true, aufseher: 'ja' })]);
+  });
+
+  it('endet mit 3, wenn das Schema nicht passt', async (test) => {
+    const lauf = await starten(test, 'schema');
+
+    expect(await lauf.ende).toBe(3);
+    expect(lauf.starts()).toHaveLength(1);
+  });
+
+  it.for(['SIGTERM', 'SIGINT'] as const)('beendet bei %s beide und startet nichts mehr', async (signal, test) => {
+    const lauf = await starten(test, 'gut');
+    await lauf.warten(() => lauf.bereite().length === 1);
+    lauf.prozess.kill(signal);
+
+    expect(await lauf.ende).toBe(0);
+    expect(lauf.starts()).toHaveLength(1);
+    expect(lebt(lauf.starts()[0]?.start ?? 0)).toBe(false);
+  });
+
+  it('beendet nach der Frist auch ein Kind, das SIGTERM überhört', async (test) => {
+    const lauf = await starten(test, 'stur');
+    await lauf.warten(() => lauf.bereite().length === 1);
+    lauf.prozess.kill('SIGTERM');
+
+    expect(await lauf.ende).toBe(0);
+    expect(lauf.ausgabe()).toContain('SIGTERM gehört');
+    expect(lebt(lauf.starts()[0]?.start ?? 0)).toBe(false);
+  });
+});

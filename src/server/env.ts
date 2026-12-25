@@ -93,6 +93,13 @@ export interface CockpitEnv {
    * falscher Form startet das Cockpit nicht.
    */
   readonly fremderCode?: readonly string[];
+  /**
+   * Der Ordner mit dem Code installierter Module (COPI-261, `COCKPIT_MODULVERZEICHNIS`), in den nur der Installer schreibt. Ohne ihn gibt es
+   * weder Modulcode noch Aufseher (`aufseher.ts`).
+   */
+  readonly modulverzeichnis?: string | undefined;
+  /** `COCKPIT_CODE_AUS=ja`: das Cockpit startet, ohne Modulcode zu laden. Nur der Wert `ja` gilt. */
+  readonly codeAus?: boolean;
 }
 
 /** Längster Instanzname: eine Beschriftung, kein Text. */
@@ -159,6 +166,8 @@ export function loadEnv(): CockpitEnv {
     pipelineGeheimnis: process.env.COCKPIT_PIPELINE_SECRET,
     cockpitSchluessel: process.env.COCKPIT_SCHLUESSEL,
     fremderCode: fremderCodeAus(process.env.COCKPIT_FREMDER_CODE),
+    modulverzeichnis: process.env.COCKPIT_MODULVERZEICHNIS?.trim() || undefined,
+    codeAus: process.env.COCKPIT_CODE_AUS === 'ja',
   };
 }
 

@@ -168,11 +168,11 @@ function textWerte(quelle: unknown): Record<string, string> {
   );
 }
 
-/** Höchstens `ZEITLIMIT_MS`; ein späteres Ergebnis oder eine spätere Ausnahme verfällt (`Promise.race` hört beides). */
-async function mitZeitlimit<T>(arbeit: () => Promise<T>): Promise<T> {
+/** Ein Ergebnis oder eine Ausnahme nach `hoechstensMs` verfällt (`Promise.race` hört beides). */
+export async function mitZeitlimit<T>(arbeit: () => Promise<T>, hoechstensMs = ZEITLIMIT_MS): Promise<T> {
   let uhr: NodeJS.Timeout | undefined;
   const zuSpaet = new Promise<never>((_erfuellen, ablehnen) => {
-    uhr = setTimeout(() => ablehnen(new ModulCodeFehler('Zeitlimit überschritten')), ZEITLIMIT_MS);
+    uhr = setTimeout(() => ablehnen(new ModulCodeFehler('Zeitlimit überschritten')), hoechstensMs);
   });
   try {
     return await Promise.race([Promise.resolve().then(arbeit), zuSpaet]);
@@ -181,14 +181,15 @@ async function mitZeitlimit<T>(arbeit: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Was vom Fehler ins Log darf. Der Wert kommt aus dem Modul: schon das Ansehen kann werfen. */
-function fehlerFuerLog(fehler: unknown): { readonly grund: string; readonly sqlstate?: string } {
+/** Was vom Fehler ins Log darf. Der Wert kommt aus dem Modul: schon das Ansehen kann werfen, und auch ein Klassenname kann Text tragen. */
+export function fehlerFuerLog(fehler: unknown): { readonly grund: string; readonly sqlstate?: string } {
   try {
     if (fehler instanceof ModulCodeFehler) {
       return { grund: fehler.message };
     }
     const code: unknown = (fehler as { code?: unknown } | null | undefined)?.code;
-    const grund = fehler instanceof Error ? String(fehler.constructor.name) : typeof fehler;
+    const name = fehler instanceof Error ? String(fehler.constructor.name) : typeof fehler;
+    const grund = /^[A-Za-z_$][\w$]{0,99}$/.test(name) ? name : 'unbekannt';
     return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? { grund, sqlstate: code } : { grund };
   } catch {
     return { grund: 'unbekannt' };
