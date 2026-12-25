@@ -166,6 +166,41 @@ describe.skipIf(!testDatenbankUrl)('Modul zur Miete (echte Datenbank)', () => {
     expect(modulRuht(await modul(), new Date(Date.now() + 2 * 60 * 60_000))).toBe(false);
   });
 
+  it('meldet die übrigen Module, auch wenn bei einem das Ablegen scheitert', async () => {
+    const zweites = manifestBeispiel({ kennung: 'zweitlager', ansicht: { ...manifest.ansicht, kennung: 'zweitlager' } });
+    await lizenz('miete', tag(-20));
+    await modulInstalliert(pool, zweites, '1.0.0', 'f'.repeat(64), HERKUNFT);
+    await pool.query(`INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis) VALUES ('zweitlager', 'miete', $1)`, [tag(-20)]);
+    let scheitern = true;
+    const gestoert = new Proxy(pool, {
+      get: (ziel, name) => {
+        const wert = Reflect.get(ziel, name) as unknown;
+        if (name === 'query') {
+          return (text: string, werte?: unknown[]) => {
+            if (scheitern && text.startsWith('UPDATE cockpit.modul_lizenz_meldung')) {
+              scheitern = false;
+              return Promise.reject(new Error('Ablegen gescheitert'));
+            }
+            return ziel.query(text, werte);
+          };
+        }
+        return typeof wert === 'function' ? (wert.bind(ziel) as unknown) : wert;
+      },
+    });
+    const fehler: unknown[] = [];
+    const still = (): void => undefined;
+
+    try {
+      await modulMieteMelden({ pool: gestoert, versand: undefined, jetzt: new Date(), log: { info: still, warn: still, error: (angaben: unknown) => void fehler.push(angaben) } } as never);
+      const gemeldet = await pool.query<{ modul: string }>(`SELECT DISTINCT daten->>'modul' AS modul FROM cockpit.ereignis WHERE schluessel = 'kern.modul-miete' ORDER BY 1`);
+
+      expect(gemeldet.rows.map((zeile) => zeile.modul)).toEqual([KENNUNG, 'zweitlager'].sort());
+      expect(fehler).toHaveLength(1);
+    } finally {
+      await pool.query(`DELETE FROM cockpit.modul WHERE kennung = 'zweitlager'`);
+    }
+  });
+
   it('meldet eine erneute Kündigung zum selben Datum wieder', async () => {
     await lizenz('miete', tag(30));
     await melden();

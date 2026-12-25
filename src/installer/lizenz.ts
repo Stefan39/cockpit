@@ -110,13 +110,13 @@ interface Abhaengigkeiten {
 
 /**
  * Dran ist es nach 6 Stunden, auf „Jetzt prüfen“ und, solange der letzte Erfolg älter ist, schon nach `wiederholenMs`. Ein
- * Zeitpunkt in der Zukunft (die Uhr ging vor) hält nichts an: `versucht_am` gilt dann als fällig, `gelesen_am` als alt und ein
- * solches `angefordert_am` als keins.
+ * Zeitpunkt in der Zukunft (die Uhr ging vor) hält nichts an: `versucht_am` gilt dann als fällig und `gelesen_am` als alt. Ein
+ * `angefordert_am` zählt ohne Toleranz erst, wenn seine Zeit erreicht ist: sonst löste es bis dahin bei jedem Takt aus.
  */
 async function faellig(kern: pg.Pool, wiederholenMs: number): Promise<boolean> {
   const ergebnis = await kern.query<{ faellig: boolean }>(
     `SELECT versucht_am IS NULL OR versucht_am > now() + $3 * interval '1 millisecond'
-         OR coalesce(angefordert_am > versucht_am AND angefordert_am <= now() + $3 * interval '1 millisecond', false)
+         OR coalesce(angefordert_am > versucht_am AND angefordert_am <= now(), false)
          OR versucht_am <= now() - interval '1 millisecond' *
               CASE WHEN gelesen_am BETWEEN now() - $1 * interval '1 millisecond' AND now() + $3 * interval '1 millisecond' THEN $1::bigint ELSE $2::bigint END AS faellig
        FROM cockpit.lizenz_pruefung`,

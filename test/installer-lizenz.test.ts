@@ -206,6 +206,23 @@ describe.skipIf(!testDatenbankUrl)('Lizenz im Installer (echte Datenbank)', () =
     expect(anfragen).toHaveLength(spalte === 'angefordert_am' ? 1 : 2);
   });
 
+  it('ruft bei einem „Jetzt prüfen“ kurz in der Zukunft erst ab, wenn die Zeit erreicht ist, und dann einmal', async () => {
+    const abh = abhaengigkeiten();
+    const takte = async (): Promise<number> => {
+      for (let takt = 0; takt < 3; takt += 1) {
+        await lizenzSchritt(abh, new Date());
+      }
+      return anfragen.length;
+    };
+    await lizenzSchritt(abh, new Date());
+    await e.pool.query(`UPDATE cockpit.lizenz_pruefung SET angefordert_am = now() + interval '2 minutes'`);
+    expect(await takte()).toBe(1);
+
+    // Drei Minuten später.
+    await e.pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = versucht_am - interval '3 minutes', angefordert_am = angefordert_am - interval '3 minutes'`);
+    expect(await takte()).toBe(2);
+  });
+
   it('hält eine Uhr, die bei einer Störung der Datenbank vorging, nicht an', async () => {
     const abh = abhaengigkeiten();
     abh.pausen.set('lizenz', Date.now() + 30 * 24 * 60 * 60_000);

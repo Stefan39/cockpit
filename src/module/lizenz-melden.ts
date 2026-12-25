@@ -53,6 +53,17 @@ async function melden(umgebung: MeldeUmgebung, kennung: string, stufe: Stufe): P
   });
 }
 
+/** Jeder Schritt für sich: ein gescheiterter hält die übrigen nicht auf und kommt im nächsten Takt wieder. */
+async function versuchen(umgebung: MeldeUmgebung, kennung: string, schritt: () => Promise<void>): Promise<void> {
+  try {
+    await schritt();
+  } catch (fehler) {
+    // Ohne die Meldung: sie könnte Daten enthalten.
+    const angaben = { modul: kennung, grund: fehler instanceof Error ? fehler.name : 'unbekannt' };
+    umgebung.log.error(angaben, 'Modulmiete: Meldung fehlgeschlagen');
+  }
+}
+
 export async function modulMieteMelden(umgebung: MeldeUmgebung): Promise<void> {
   const { module } = await aktiveModuleNachsichtig(umgebung.pool);
   for (const modul of module) {
@@ -61,19 +72,14 @@ export async function modulMieteMelden(umgebung: MeldeUmgebung): Promise<void> {
       continue;
     }
     const geltende = stufen(modul, umgebung.jetzt);
-    await ablegen(umgebung, modul.kennung, geltende);
+    await versuchen(umgebung, modul.kennung, () => ablegen(umgebung, modul.kennung, geltende));
     for (const stufe of geltende) {
-      // Je Meldung für sich: eine gescheiterte hält die übrigen nicht auf und kommt im nächsten Takt wieder.
-      try {
+      await versuchen(umgebung, modul.kennung, async () => {
         const id = await melden(umgebung, modul.kennung, stufe);
         if (id !== undefined) {
           zustellungStarten(umgebung, id);
         }
-      } catch (fehler) {
-        // Ohne die Meldung: sie könnte Daten enthalten.
-        const angaben = { modul: modul.kennung, grund: fehler instanceof Error ? fehler.name : 'unbekannt' };
-        umgebung.log.error(angaben, 'Modulmiete: Meldung fehlgeschlagen');
-      }
+      });
     }
   }
 }
