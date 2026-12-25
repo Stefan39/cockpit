@@ -16,11 +16,27 @@ import { einstellungenLesen, geheimnisseLesen } from '../einstellungen-speicher.
 import { modulEinstellungenAnsicht, type EinstellungWert } from '../einstellungen.js';
 import { ereignisArten, registryLesen } from '../manifest/registry.js';
 import type { ModulManifest } from '../manifest/schema.js';
+import { ModulCodeFehler } from './ansichten.js';
 
 const VERBINDUNGEN_HOECHSTENS = 3;
 const HOECHSTENS_MS = 10_000;
 
-/** Der Pool eines Moduls: wenige Verbindungen, und weder das Warten auf eine noch eine Abfrage oder offene Transaktion hängt. */
+/**
+ * Wirft `ModulCodeFehler`, wenn die Verbindung nicht die Rolle hat, die in der Adresse steht: Mit den Rechten einer anderen, etwa der des
+ * Kerns, läuft kein Modul. Jeder andere Fehler heißt nur, dass die Datenbank nicht antwortet.
+ */
+export async function rollePruefen(client: pg.ClientBase, adresse: string): Promise<void> {
+  const rolle = decodeURIComponent(new URL(adresse).username);
+  const antwort = await client.query<{ richtig: boolean }>('SELECT session_user = $1 AND current_user = $1 AS richtig', [rolle]);
+  if (antwort.rows[0]?.richtig !== true) {
+    throw new ModulCodeFehler(`Die Datenbank meldet das Modul nicht als Rolle ${rolle} an. Prüfen Sie DATABASE_URL.`);
+  }
+}
+
+/**
+ * Der Pool eines Moduls: wenige Verbindungen, und weder das Warten auf eine noch eine Abfrage oder offene Transaktion hängt. Eine Verbindung
+ * mit einer anderen Rolle als der in der Adresse gibt er nie heraus.
+ */
 export function codePoolBauen(connectionString: string, hoechstensMs = HOECHSTENS_MS): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
@@ -30,6 +46,8 @@ export function codePoolBauen(connectionString: string, hoechstensMs = HOECHSTEN
     // Antwortet der Server gar nicht mehr, gibt der Treiber selbst auf; knapp danach, damit sonst der Server abbricht.
     query_timeout: hoechstensMs + 1_000,
     idle_in_transaction_session_timeout: hoechstensMs,
+    // Läuft einmal je neuer Verbindung; der Pool wartet darauf und schließt sie, wenn es wirft.
+    onConnect: (client) => rollePruefen(client, connectionString),
   });
   // Eine abgebrochene freie Verbindung darf den Prozess nicht beenden; die nächste Abfrage meldet den Fehler.
   pool.on('error', () => undefined);

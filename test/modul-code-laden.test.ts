@@ -6,8 +6,9 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Paket } from '../src/installer/paket.js';
+import { adresseAlsRolle, InstallationsFehler } from '../src/installer/rollen.js';
 import { codeAbgeschaltet, codeModuleLaden, type CodeErgebnis, type LadeUmgebung } from '../src/module/code/laden.js';
 import { LEERER_STAND, ordnerPruefen, standLesen, standSchreiben, zugaengeLesen, zugaengeSchreiben, type CodeEintrag } from '../src/module/code/verzeichnis.js';
 import { KENNUNG } from './installer-hilfen.js';
@@ -15,6 +16,7 @@ import { codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen,
 
 const EINSTIEG = 'code/index.mjs';
 const PASSWORT = 'geheim-im-zugang';
+const ADRESSE_UNGEEIGNET = 'Die Adresse der Datenbank nimmt Rolle und Passwort des Moduls nicht an. Der Rechner gehört darin vor den Namen der Datenbank, nicht in einen Parameter.';
 const EIGENE = { besitzer: 'Stefan39', repo: 'modul', fremd: false };
 /** Ein Modul, das lädt; `modul()` gibt die Beschreibung nur weiter. */
 const GUT = `import { titel } from './teil.mjs';
@@ -224,6 +226,28 @@ describe('codeModuleLaden', () => {
       expect((await laden(verzeichnis, [paketAblegen(verzeichnis, gutesPaket())], { anmelden: scheitertMit(code) })).geladen).toHaveLength(1);
     });
 
+    it.each([
+      ['ohne Rechner', 'postgres:///cockpit?host=127.0.0.1&port=1&user=kern&password=kern-passwort'],
+      ['ohne Rechner vor dem @', 'postgres://kern:kern-passwort@/cockpit?host=127.0.0.1&port=1'],
+      ['als Socket', 'socket:/gibt/es/nicht?db=cockpit&user=kern&password=kern-passwort'],
+    ])('nimmt eine Adresse die Rolle des Moduls nicht an (%s), lädt es nicht mit der aus PGUSER', async (_name, databaseUrl) => {
+      vi.stubEnv('PGUSER', 'kern');
+      vi.stubEnv('PGPASSWORD', 'kern-passwort');
+      try {
+        const verzeichnis = leererOrdner();
+        await zugaengeAnlegen(verzeichnis);
+
+        const { geladen, gescheitert } = await laden(verzeichnis, [paketAblegen(verzeichnis, KENNZEICHEN)], { databaseUrl, anmelden: undefined });
+
+        expect(geladen).toEqual([]);
+        expect(gescheitert).toEqual([{ kennung: KENNUNG, grund: ADRESSE_UNGEEIGNET }]);
+        expect(ausgefuehrt()).toBeUndefined();
+        expect(() => adresseAlsRolle(databaseUrl, 'codemodul_code', PASSWORT)).toThrow(new InstallationsFehler(ADRESSE_UNGEEIGNET));
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('eine unerreichbare Datenbank hält es auch mit der echten Anmeldung nicht auf', async () => {
       const verzeichnis = leererOrdner();
       await zugaengeAnlegen(verzeichnis);
@@ -231,6 +255,11 @@ describe('codeModuleLaden', () => {
 
       expect((await laden(verzeichnis, [paketAblegen(verzeichnis, gutesPaket())], umgebung)).geladen).toHaveLength(1);
     });
+  });
+
+  it('nennt einen Namen aus dem Ordner nur einzeilig und gekürzt', async () => {
+    const grund = await grundNebenGutem(gutesPaket(), (ordner) => symlinkSync('/etc', path.join(ordner, `a\n${'x'.repeat(200)}`)));
+    expect(grund).toMatch(/^Der Ordner des Pakets enthält .*: a x+\.$/);
   });
 
   it.each([['{"geheim-im-zugang"', 'zugaenge.json ist nicht lesbar (kein gültiges JSON).'], ['[]', 'zugaenge.json hat nicht die erwartete Form.']])('nennt eine unlesbare zugaenge.json als eigenen Grund: %s', async (inhalt, grund) => {

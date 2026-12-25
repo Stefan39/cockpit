@@ -10,11 +10,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { MANIFEST_DATEI } from '../../installer/paket.js';
+import { kurzText } from '../../installer/kurztext.js';
 import { quelleLesen } from '../../installer/quelle.js';
-import { adresseAlsRolle, codeRolleZu } from '../../installer/rollen.js';
+import { adresseAlsRolle, codeRolleZu, InstallationsFehler } from '../../installer/rollen.js';
 import { kernFehler, manifestAusText, type ModulManifest } from '../manifest/schema.js';
 import { ModulCodeFehler } from './ansichten.js';
-import { codePoolBauen } from './kern-api.js';
+import { codePoolBauen, rollePruefen } from './kern-api.js';
 import { AUFSEHER_GRUND } from './meldung-speicher.js';
 import { fehlerFuerLog, mitZeitlimit, routenLesen, type CodeModul } from './routen.js';
 import { codeErlaubt, signaturPruefenModul } from './signatur.js';
@@ -104,20 +105,20 @@ function adresseBauen(databaseUrl: string, manifest: ModulManifest, { liste, feh
   if (zugang.rolle !== rolle) {
     throw new ModulCodeFehler(`Der Datenbankzugang in zugaenge.json gehört nicht zur Rolle ${rolle}.`);
   }
-  return adresseAlsRolle(databaseUrl, rolle, zugang.passwort);
+  try {
+    return adresseAlsRolle(databaseUrl, rolle, zugang.passwort);
+  } catch (fehler) {
+    throw fehler instanceof InstallationsFehler ? new ModulCodeFehler(fehler.message) : fehler;
+  }
 }
 
-/** Meldet sich an und fragt, als wer: Mit den Rechten einer anderen Rolle, etwa der des Kerns, läuft kein Modul. */
+/** Meldet sich an und prüft, als wer. */
 async function einmalAnmelden(adresse: string): Promise<void> {
   const client = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: ANMELDEN_HOECHSTENS_MS, query_timeout: ANMELDEN_HOECHSTENS_MS });
   client.on('error', () => undefined);
   try {
     await client.connect();
-    const rolle = new URL(adresse).username;
-    const antwort = await client.query<{ richtig: boolean }>('SELECT session_user = $1 AND current_user = $1 AS richtig', [rolle]).catch(() => undefined);
-    if (antwort?.rows[0]?.richtig !== true) {
-      throw new ModulCodeFehler(`Die Datenbank meldet das Modul nicht als Rolle ${rolle} an. Prüfen Sie DATABASE_URL.`);
-    }
+    await rollePruefen(client, adresse);
   } finally {
     // Nicht darauf warten: eine Datenbank, die nicht mehr antwortet, soll den Start nicht aufhalten.
     client.end().catch(() => undefined);
@@ -125,7 +126,8 @@ async function einmalAnmelden(adresse: string): Promise<void> {
 }
 
 /**
- * Nur eine Ablehnung (SQLSTATE-Klasse 28) oder eine andere Rolle hält das Modul auf. Ist die Datenbank nicht erreichbar oder voll, sagt das nichts über den Zugang.
+ * Nur eine Ablehnung (SQLSTATE-Klasse 28) oder eine andere Rolle hält das Modul auf. Ist die Datenbank nicht erreichbar oder voll oder bricht
+ * die Verbindung ab, sagt das nichts über den Zugang; die Rolle prüft dann der Pool (`codePoolBauen`).
  */
 async function anmeldungPruefen(adresse: string, anmelden = einmalAnmelden): Promise<void> {
   try {
@@ -179,7 +181,8 @@ async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugaenge: Z
   }
   const inhalt = await ordnerLesen(verzeichnis, eintrag);
   if (!inhalt.ok) {
-    throw new ModulCodeFehler(inhalt.grund);
+    // Er kann einen Dateinamen aus dem Ordner nennen.
+    throw new ModulCodeFehler(kurzText(inhalt.grund, 300));
   }
   const { ordner, dateien } = inhalt;
   const manifest = manifestLesen(dateien, eintrag);

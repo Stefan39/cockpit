@@ -198,6 +198,18 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     }
   }
 
+  /** Bis das nachgebaute Cockpit den Stand gemeldet hat, der jetzt gilt; danach meldet es von selbst nichts mehr. */
+  async function gemeldet(): Promise<CodeStand> {
+    const jetzt = await standLesen(ordner);
+    await expect.poll(async () => (await e.pool.query('SELECT 1 FROM cockpit.modul_code_meldung WHERE stand_nummer = $1 AND kennung IS NULL', [jetzt.nummer])).rowCount).toBeGreaterThan(0);
+    return jetzt;
+  }
+
+  /** Ein weiterer Start ohne neuen Stand. Er zählt als der jüngste, deshalb erst nach der Meldung des nachgebauten Cockpits. */
+  async function nochmalStarten(wie: Verhalten): Promise<void> {
+    await starten(await gemeldet(), wie);
+  }
+
   const protokollieren = (felder: object, meldung: string): void => void zeilen.push(`${meldung} ${JSON.stringify(felder)}`);
   const log: Log = { info: protokollieren, warn: protokollieren, error: protokollieren };
 
@@ -685,15 +697,14 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
 
     /** Ein neuer Start des Cockpits ohne neuen Stand, danach ein Abgleich. */
     async function neuStarten(wie: Verhalten): Promise<{ nummer: string; passwort: string | undefined }> {
-      await starten(await standLesen(ordner), wie);
+      await nochmalStarten(wie);
       return abgleichen();
     }
 
     /** Ein Abgleich; danach hat das Cockpit den Stand gemeldet, der jetzt gilt. */
     async function abgleichen(): Promise<{ nummer: string; passwort: string | undefined }> {
       await laufSchritt(abhaengigkeiten([]), new Date());
-      const { nummer } = await standLesen(ordner);
-      await expect.poll(async () => (await e.pool.query('SELECT 1 FROM cockpit.modul_code_meldung WHERE stand_nummer = $1 AND kennung IS NULL', [nummer])).rowCount).toBeGreaterThan(0);
+      const { nummer } = await gemeldet();
       return { nummer, passwort: (await zugang())?.passwort };
     }
 
@@ -725,7 +736,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       async function abgelehnt(): Promise<{ stand: CodeStand; pruefwert: unknown }> {
         await installieren([eins()], '1.0.0');
         await laufSchritt(abhaengigkeiten([]), new Date());
-        await starten(await standLesen(ordner), 'abgelehnt');
+        await nochmalStarten('abgelehnt');
         return { stand: await standLesen(ordner), pruefwert: await pruefwert() };
       }
 
@@ -774,13 +785,13 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
         expect((await stand()).map(({ kennung }) => kennung)).toEqual([KENNUNG, ZWEITE_KENNUNG]);
 
         const danach = await pruefwert();
-        await starten(await standLesen(ordner), 'abgelehnt');
+        await nochmalStarten('abgelehnt');
         await laufSchritt({ ...abh, code }, new Date(beginn + 6 * MINUTE));
         expect(await pruefwert()).toEqual(danach);
 
         // Der Vermerk ist weg, das Cockpit neu gestartet und wieder abgelehnt; nach der Pause hilft ein neues Passwort.
         expect((await stand())[0]).not.toHaveProperty('grund');
-        await starten(await standLesen(ordner), 'abgelehnt');
+        await nochmalStarten('abgelehnt');
         await laufSchritt({ ...abh, code }, new Date(beginn + 18 * MINUTE));
         expect(neuePasswoerter()).toBe(1);
         await anmeldungGilt();

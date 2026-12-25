@@ -4,11 +4,12 @@
  * Installation prüft `installer-code-datenbank.test.ts`. Läuft nur mit `TEST_DATABASE_URL`.
  */
 import { randomUUID } from 'node:crypto';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { datenbankEinspielen, installationPruefen, STANDARD_GRENZEN } from '../src/installer/einspielen.js';
 import { codeZugangErneuern, ModulRollen, modulRollenSperren, verbindenAlsErstellen } from '../src/installer/rollen.js';
-import { codeModuleLaden, type CodeErgebnis } from '../src/module/code/laden.js';
+import { codeModuleLaden, type CodeErgebnis, type LadeUmgebung } from '../src/module/code/laden.js';
 import { zugaengeSchreiben } from '../src/module/code/verzeichnis.js';
 import { adresseAls, einrichtungAnlegen, grundMigration, KENNUNG, listenView, paketBauen, registryLeeren, type Einrichtung, type PaketWunsch } from './installer-hilfen.js';
 import { codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen } from './modul-code-hilfen.js';
@@ -199,20 +200,26 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
   });
 
   describe('Modulcode läuft nie mit einer anderen Rolle', () => {
-    async function laden(abfrage: string, passwort?: string): Promise<CodeErgebnis> {
+    async function laden(databaseUrl: string, passwort?: string, zusatz: Partial<LadeUmgebung> = {}): Promise<CodeErgebnis> {
       const { rolle, passwort: echt } = await codeZugangErneuern(e.zugaenge.installer, s);
       const ordner = leererOrdner();
       await zugaengeSchreiben(ordner, new Map([[KENNUNG, { rolle, passwort: passwort ?? echt }]]));
       const paket = mitDateien(codePaket({ schema: s }), { 'code/index.mjs': "export default { routen: [{ methode: 'GET', pfad: '/', bearbeiten: async () => ({ art: 'nicht-gefunden' }) }] };" });
       const stand = { nummer: randomUUID(), module: [paketAblegen(ordner, paket)] };
-      return codeModuleLaden(ordner, stand, { databaseUrl: `${url ?? ''}${abfrage}`, fremderCode: ['beispiel/modul'], kern: '2.10.0' });
+      return codeModuleLaden(ordner, stand, { databaseUrl, fremderCode: ['beispiel/modul'], kern: '2.10.0', ...zusatz });
     }
 
     /** Rolle und Passwort des Kerns als Parameter: der Treiber zieht sie der Angabe davor vor. */
     const alsKern = (): string => {
       const { username, password } = new URL(url ?? '');
-      return `?user=${username}&password=${password}`;
+      return `${url ?? ''}?user=${username}&password=${password}`;
     };
+
+    /** Die Datenbank meldet jede Verbindung als Leserolle. */
+    async function alsLeser<T>(arbeit: (databaseUrl: string) => Promise<T>): Promise<T> {
+      await e.pool.query(`GRANT ${e.leserRolle} TO ${e.codeRolle}`);
+      return arbeit(`${url ?? ''}?options=${encodeURIComponent(`-c role=${e.leserRolle}`)}`).finally(() => e.pool.query(`REVOKE ${e.leserRolle} FROM ${e.codeRolle}`));
+    }
 
     beforeEach(async () => {
       await einspielen();
@@ -233,11 +240,61 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
     });
 
     it('meldet die Datenbank eine andere Rolle, lädt es nicht, und ein neues Passwort gälte nicht als Abhilfe', async () => {
-      await e.pool.query(`GRANT ${e.leserRolle} TO ${e.codeRolle}`);
-      const ergebnis = await laden(`?options=${encodeURIComponent(`-c role=${e.leserRolle}`)}`).finally(() => e.pool.query(`REVOKE ${e.leserRolle} FROM ${e.codeRolle}`));
+      const ergebnis = await alsLeser((databaseUrl) => laden(databaseUrl));
 
       expect(ergebnis.geladen).toEqual([]);
       expect(ergebnis.gescheitert).toEqual([{ kennung: KENNUNG, grund: `Die Datenbank meldet das Modul nicht als Rolle ${e.codeRolle} an. Prüfen Sie DATABASE_URL.` }]);
+    });
+
+    it('auch nicht, wenn die Datenbank beim Laden nicht erreichbar war: jede neue Verbindung des Pools wird geprüft', async () => {
+      await alsLeser(async (databaseUrl) => {
+        const { geladen } = await laden(databaseUrl, undefined, { anmelden: () => Promise.reject(new Error('nicht erreichbar')) });
+        const pool = geladen[0]?.pool;
+        try {
+          for (let mal = 0; mal < 4; mal += 1) {
+            await expect(pool?.query('SELECT 1')).rejects.toThrow(`nicht als Rolle ${e.codeRolle} an`);
+          }
+          await expect(pool?.connect()).rejects.toThrow(`nicht als Rolle ${e.codeRolle} an`);
+          expect(pool?.totalCount).toBe(0);
+        } finally {
+          await pool?.end();
+        }
+      });
+    });
+
+    it('bricht die Verbindung zwischen Anmeldung und Prüfung ab, gilt die Datenbank als nicht erreichbar, und das Modul lädt', async () => {
+      const ziel = new URL(url ?? '');
+      const { hostname, port } = ziel;
+      let abgebrochen = 0;
+      const weiche = createServer((von) => {
+        const nach = connect(Number(port || 5432), hostname);
+        von.on('data', (daten) => {
+          if (daten.includes('session_user')) {
+            abgebrochen += 1;
+            von.destroy();
+            nach.destroy();
+          } else {
+            nach.write(daten);
+          }
+        });
+        nach.pipe(von);
+        von.on('error', () => undefined);
+        nach.on('error', () => undefined);
+      });
+      await new Promise<void>((los) => weiche.listen(0, '127.0.0.1', los));
+      ziel.hostname = '127.0.0.1';
+      ziel.port = String((weiche.address() as AddressInfo).port);
+      try {
+        const { geladen, gescheitert } = await laden(ziel.toString());
+        expect([geladen.length, gescheitert, abgebrochen]).toEqual([1, [], 1]);
+
+        // Auch im Pool ist das ein Fehler der einen Abfrage, nicht das Ende des Prozesses.
+        await expect(geladen[0]?.pool.query('SELECT 1')).rejects.toThrow();
+        expect([geladen[0]?.pool.totalCount, abgebrochen]).toEqual([0, 2]);
+        await geladen[0]?.pool.end();
+      } finally {
+        weiche.close();
+      }
     });
 
     it('und der Installer meldet sich als Modulrolle an, auch wenn seine Adresse eine andere nennt', async () => {

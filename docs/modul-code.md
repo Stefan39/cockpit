@@ -130,7 +130,9 @@ Beim Start prüft das Cockpit für jedes Modul des Stands selbst, bevor dessen e
 
 Dann meldet es sich einmal als `<schema>_code` an. Lehnt die Datenbank das ab (SQLSTATE-Klasse 28), lädt es das Modul nicht und meldet
 `grund_art` = `anmeldung`; ist sie nur nicht erreichbar, geht es weiter. Nennt sie eine andere Rolle als `<schema>_code`, lädt es das Modul
-ebenfalls nicht, mit eigenem Grund und ohne neues Passwort. `user` und `password` als Parameter in `DATABASE_URL` gelten für Module nicht. Danach lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
+ebenfalls nicht, mit eigenem Grund und ohne neues Passwort. `user` und `password` als Parameter in `DATABASE_URL` gelten für Module nicht.
+Eine Adresse ohne Rechner vor dem Namen der Datenbank (`postgres:///…?host=…`, `socket:/…`) nimmt die Rolle des Moduls nicht an: Dann lädt es
+nicht. Dieselbe Prüfung der Rolle läuft auf jeder neuen Verbindung von `db`; mit einer anderen Rolle scheitert die Abfrage. Danach lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
 starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modul_code_meldung`: je Start eine Zeile je Modul
 (`geladen` oder `gescheitert` mit Grund) und eine mit `kennung` NULL, sobald das Cockpit lauscht. Ein unlesbarer Stand zählt als leer.
 
@@ -150,7 +152,7 @@ Kind, liest nur `stand.json`, hat keine Datenbankverbindung und lädt keinen Mod
 | `SIGTERM`, `SIGINT` | weitergeben: das Kind nimmt nichts mehr an, trennt nach 3 Sekunden offene Verbindungen und endet; nach 10 Sekunden `SIGKILL` |
 
 Sind Module geladen, beendet eine vergessene Ablehnung (`unhandledRejection`) das Cockpit nicht, eine unbehandelte Ausnahme schon. Im
-Log stehen von beiden die Art und höchstens zehn Zeilen des Aufrufstapels, nie der Text.
+Log stehen von beiden die Art und höchstens zehn Stellen des Aufrufstapels (Datei, Zeile, Spalte), nie der Text und nie Namen von Funktionen.
 
 Die Compose-Vorlagen geben dem Cockpit `stop_grace_period: 20s`, mehr als die 10 Sekunden des Aufsehers. Ohne die Zeile wartet Docker
 selbst nur 10 Sekunden und beendet dann beide.

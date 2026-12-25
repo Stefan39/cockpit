@@ -9,7 +9,9 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { isBuiltin } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatModulRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
@@ -202,23 +204,32 @@ export function fehlerFuerLog(fehler: unknown): { readonly grund: string; readon
 
 /** Was im Stapel vor dem Text steht, etwa `TypeError [ERR_X]: `. */
 const NAME = /^[\w$.]+(?: \[\w+\])?(?:: )?$/;
-/** Eine Zeile des Stapels mit einer Stelle im Code; der zweite Teil ist die Datei oder ein Modul von Node. */
-const AUFRUF = /^at (?:async )?(?:[^\n]+ \()?((?:file:\/\/)?\/[^()\n]+|node:[^()\n]+):\d+:\d+\)?$/;
-/** Eine Zeile des Stapels ohne Stelle; sie kommt nicht ins Log. */
+/** Eine Zeile des Stapels mit einer Stelle im Code: die Datei oder ein Modul von Node, dann Zeile und Spalte. */
+const AUFRUF = /^at (?:async )?(?:[^\n]+ \()?((?:file:\/\/)?\/[^()\n]+|node:[^()\n]+):(\d{1,7}:\d{1,7})\)?$/;
+/** Eine Zeile des Stapels ohne Stelle. */
 const AUFRUF_OHNE_STELLE = /^at [^\n]+ \((?:<anonymous>|native|index \d+)\)$/;
 
-function aufrufEcht(zeile: string): boolean {
-  const stelle = AUFRUF.exec(zeile)?.[1];
-  if (stelle === undefined) {
-    return AUFRUF_OHNE_STELLE.test(zeile);
+/**
+ * Was von einer Zeile des Stapels ins Log darf: nur Datei und Stelle, denn der Name davor kann aus einem Text stammen. Leer bei einem Aufruf,
+ * der keine nennt oder im Inneren von Node liegt; `undefined`, wenn die Zeile kein Aufruf ist oder die Datei fehlt.
+ */
+function aufrufLesen(zeile: string): string | undefined {
+  const [, stelle, position] = AUFRUF.exec(zeile) ?? [];
+  if (stelle === undefined || position === undefined) {
+    return AUFRUF_OHNE_STELLE.test(zeile) ? '' : undefined;
   }
-  return stelle.startsWith('node:') || existsSync(stelle.startsWith('file:') ? new URL(stelle) : stelle);
+  if (stelle.startsWith('node:')) {
+    return isBuiltin(stelle) ? `at ${stelle}:${position}` : '';
+  }
+  // Als Pfad: Eine Adresse könnte hinter `?` oder `#` noch Text tragen.
+  const datei = stelle.startsWith('file:') ? fileURLToPath(stelle) : stelle;
+  return existsSync(datei) ? `at ${datei}:${position}` : undefined;
 }
 
 /**
- * Die Aufrufe aus dem Stapel des Fehlers, ohne seinen Text. Der Stapel beginnt mit Name und Text, danach folgen nur Aufrufe. Ist es nicht
- * genau so, wurde `message` nachträglich geändert, und eine Zeile kann noch aus dem alten Text stammen: dann keine. Auch ein nur
- * gekürzter Text fällt so auf, denn jede Zeile muss eine Datei nennen, die es gibt.
+ * Die Stellen aus dem Stapel des Fehlers, ohne seinen Text und ohne Namen. Der Stapel beginnt mit Name und Text, danach folgen nur Aufrufe.
+ * Ist es nicht genau so, wurde `message` nachträglich geändert: dann keine. Ein nur gekürzter Text kann eine Zeile hinterlassen, die wie ein
+ * Aufruf aussieht; ins Log kommt auch davon nur eine Datei, die es gibt.
  */
 export function stapelFuerLog(fehler: unknown): string[] {
   try {
@@ -231,8 +242,8 @@ export function stapelFuerLog(fehler: unknown): string[] {
     if (beginn < 0 || !kopf.endsWith(message) || !NAME.test(kopf.slice(0, kopf.length - message.length))) {
       return [];
     }
-    const zeilen = stack.slice(beginn + 1).split('\n').map((zeile) => zeile.trim());
-    return zeilen.every(aufrufEcht) ? zeilen.filter((zeile) => AUFRUF.test(zeile)).slice(0, STAPEL_HOECHSTENS) : [];
+    const stellen = stack.slice(beginn + 1).split('\n').map((zeile) => aufrufLesen(zeile.trim()));
+    return stellen.every((stelle) => stelle !== undefined) ? stellen.filter((stelle) => stelle !== '').slice(0, STAPEL_HOECHSTENS) : [];
   } catch {
     return [];
   }

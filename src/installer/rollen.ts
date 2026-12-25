@@ -80,15 +80,23 @@ function scramPruefwert(passwort: string): string {
 
 /**
  * Dieselbe Adresse mit dieser Rolle. Der Treiber zieht `?user=` und `?password=` den Angaben vor dem `@` vor: Blieben sie stehen, meldete
- * sich das Modul als der an, dem die Adresse gehört.
+ * sich das Modul als der an, dem die Adresse gehört. Ohne Rechner in der Adresse (`postgres:///…`, `socket:/…`) nimmt `URL` keine Rolle an,
+ * und der Treiber fiele auf `PGUSER` zurück: Dann wirft es, ohne die Adresse zu nennen.
  */
 export function adresseAlsRolle(url: string, rolle: string, passwort: string): string {
-  const adresse = new URL(url);
-  adresse.username = rolle;
-  adresse.password = passwort;
-  adresse.searchParams.delete('user');
-  adresse.searchParams.delete('password');
-  return adresse.toString();
+  if (URL.canParse(url)) {
+    const adresse = new URL(url);
+    adresse.username = rolle;
+    adresse.password = passwort;
+    adresse.searchParams.delete('user');
+    adresse.searchParams.delete('password');
+    if (decodeURIComponent(adresse.username) === rolle && decodeURIComponent(adresse.password) === passwort) {
+      return adresse.toString();
+    }
+  }
+  throw new InstallationsFehler(
+    'Die Adresse der Datenbank nimmt Rolle und Passwort des Moduls nicht an. Der Rechner gehört darin vor den Namen der Datenbank, nicht in einen Parameter.',
+  );
 }
 
 /** Eine Verbindung derselben Datenbank als andere Rolle. Der Aufrufer prüft, wer wirklich angemeldet ist. */

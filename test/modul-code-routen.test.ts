@@ -103,15 +103,15 @@ describe('routenLesen', () => {
     const tief = (rest: number): Error => (rest === 0 ? new TypeError('sk-geheim\n    at sk-geheim (zeile:1:1)\nsk-geheim') : tief(rest - 1));
     const stapel = stapelFuerLog(tief(5));
 
-    expect(stapel[0]).toMatch(/^at tief .*modul-code-routen\.test\.ts:\d+:\d+/);
-    expect(stapel.every((zeile) => zeile.startsWith('at '))).toBe(true);
+    expect(stapel[0]).toMatch(/^at \/[^ ()]*modul-code-routen\.test\.ts:\d+:\d+$/);
+    expect(stapel.every((zeile) => /^at [^ ()]+$/.test(zeile))).toBe(true);
     expect(stapelFuerLog(Object.assign(new Error('x'), { stack: `Error: x${`\n    at a (${import.meta.url}:1:1)`.repeat(12)}` }))).toHaveLength(10);
     expect(stapel.join()).not.toContain('sk-geheim');
   });
 
   it('nennt den Stapel auch ohne Text und mit der Kennung eines Node-Fehlers', () => {
-    expect(stapelFuerLog(new Error())[0]).toMatch(/^at /);
-    expect(stapelFuerLog(Object.assign(new TypeError('x'), { stack: 'TypeError [ERR_X]: x\n    at new Promise (<anonymous>)\n    at async node:internal/a:1:2' }))).toEqual(['at async node:internal/a:1:2']);
+    expect(stapelFuerLog(new Error())[0]).toMatch(/^at \//);
+    expect(stapelFuerLog(Object.assign(new TypeError('x'), { stack: 'TypeError [ERR_X]: x\n    at new Promise (<anonymous>)\n    at async node:internal/a:1:2\n    at lesen (node:fs:3:4)' }))).toEqual(['at node:fs:3:4']);
   });
 
   /** Wie in Node, sobald jemand den Stapel gelesen hat: Er behält den Text, den der Fehler da hatte. */
@@ -124,6 +124,9 @@ describe('routenLesen', () => {
     ['nachträglich gekürzter Text', geaendert('x\n    at sk-geheim:1:1\n    at sk-geheim (zeile:1:1)', 'x')],
     ['nachträglich gekürzter Text mit einer Stelle im Code', geaendert('x\n    at sk-geheim (file:///gibt-es-nicht.js:1:1)', 'x')],
     ['nachträglich geänderter Text mit Stellen im Code', geaendert('Schritt x\n    at sk-geheim (file:///a.js:1:1)', 'x')],
+    ['gekürzter Text mit einem Namen wie von Node', geaendert('x\n    at node:sk-geheim:1:1\n    at a (node:internal/sk-geheim:1:1)', 'x')],
+    ['gekürzter Text mit einer Datei, die es gibt', geaendert(`x\n    at sk-geheim (${import.meta.filename}:1:1)`, 'x')],
+    ['gekürzter Text mit Zusätzen an einer Datei, die es gibt', geaendert(`x\n    at a (${import.meta.url}?sk-geheim:1:1)\n    at a (${import.meta.url}#sk-geheim:1:1)\n    at a (file:///sk-geheim/..${import.meta.filename}:1:1)`, 'x')],
     ['nachträglich geleerter Text', geaendert('at sk-geheim (file:///a.js:1:1)', '')],
     ['werfender Zugriff', Object.defineProperty(new Error('x'), 'stack', { get: () => { throw new Error('sk-geheim'); } })],
   ])('gibt auch dann nichts preis: %s', (_name, fehler) => {
