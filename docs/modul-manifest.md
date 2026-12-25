@@ -384,8 +384,8 @@ Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`.
 Modulcode läuft ohne Sandbox im Prozess des Cockpits und könnte dessen Umgebung, Datenbankzugang und die Zugänge anderer Module lesen.
 Wer hier zugelassen ist, dem vertrauen Sie also ganz.
 
-- **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. **Noch ist kein Schlüssel hinterlegt**, deshalb gilt
-  bis dahin keine Signatur. Hat die installierte Version `code`, braucht auch ein Update ohne `code` diese Signatur, sonst lehnt der
+- **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. Sein öffentlicher Schlüssel steht in
+  `src/module/code/signatur.ts`. Hat die installierte Version `code`, braucht auch ein Update ohne `code` diese Signatur, sonst lehnt der
   Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete ohne `code` brauchen keine.
 - **Fremde Repos**: nur, wenn der Server sie erlaubt: `COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes` in der Umgebung von
   `cockpit-installer` und `cockpit`. Groß- und Kleinschreibung ist gleich; in jeder anderen Form starten beide nicht. Eine

@@ -11,8 +11,13 @@ import type { ModulManifest } from '../manifest/schema.js';
 
 export const SIGNATUR_DATEI = 'cockpit-modul.sig';
 
-/** Die öffentlichen Schlüssel des Herausgebers (PEM, SPKI); eine Liste, damit ein Wechsel möglich ist. Noch keiner angelegt. */
-export const HERAUSGEBER_SCHLUESSEL: readonly string[] = [];
+/** Die öffentlichen Schlüssel des Herausgebers (PEM, SPKI); eine Liste, damit ein Wechsel möglich ist. */
+export const HERAUSGEBER_SCHLUESSEL: readonly string[] = [
+  `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAohWiNK9U9yKoUfx9lc8myBmf1jWEiyV/IqtMZucitOY=
+-----END PUBLIC KEY-----
+`,
+];
 
 export type SignaturErgebnis = 'gueltig' | 'keine' | 'ungueltig';
 

@@ -78,6 +78,7 @@ describe('signaturPruefenModul', () => {
   });
 
   it('hat als Schlüssel des Herausgebers nur öffentliche Ed25519-Schlüssel', () => {
+    expect(HERAUSGEBER_SCHLUESSEL).not.toHaveLength(0);
     for (const pem of HERAUSGEBER_SCHLUESSEL) {
       expect(pem).toMatch(/^-----BEGIN PUBLIC KEY-----/);
       expect(createPublicKey(pem).asymmetricKeyType).toBe('ed25519');
