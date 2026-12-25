@@ -54,7 +54,8 @@ fragt `psql`, in der Datei stehen sie nicht. Andere Rollennamen nimmt der Befehl
 **Ein vorhandenes Schema übergeben.** Meldet eine Installation, dass ein Schema oder eine Rolle nicht dem Installer gehört,
 führen Sie die Ausgabe von `installer-sql --schema <name>` aus (mehrfach möglich), aber **nur, wenn das Schema schon zu diesem
 Modul gehört**: Das Paket kann danach alles darin lesen, ändern und löschen. Schema, Tabellen, Folgen, Views, Funktionen,
-Typen und erweiterte Statistiken gehören danach `<schema>_modul`; eine vorhandene Rolle `<schema>_agent` kann der Installer dann verwalten. Vergebene
+Typen und erweiterte Statistiken gehören danach `<schema>_modul`; vorhandene Rollen `<schema>_agent` und `<schema>_code` kann
+der Installer dann verwalten. Vergebene
 Rechte an diesen Objekten bleiben, auch die eines bisherigen Eigentümers. Heißt die Rolle eines Agenten anders, bleibt sie
 unberührt. Das Skript bricht ganz ab, ohne etwas zu ändern, wenn
 

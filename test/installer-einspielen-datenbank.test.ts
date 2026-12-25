@@ -917,7 +917,7 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
         expect(await installationPruefen(e.pool, paketBauen(s))).toEqual({ ok: false, grund });
         expect(await installieren(paketBauen(s))).toMatchObject({ ok: false, grund });
         // Auch wenn die Rolle erst nach der Prüfung des Pakets entstand.
-        await expect(new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false).anlegen()).rejects.toThrow(/heißt wie eine Datenbankrolle/);
+        await expect(new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false, false).anlegen()).rejects.toThrow(/heißt wie eine Datenbankrolle/);
         expect((await e.pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [e.modulRolle])).rowCount).toBe(0);
       } finally {
         await e.pool.query(`DROP ROLE ${s}`);

@@ -482,7 +482,7 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
     });
 
     it('lässt Modul-, Agenten- und Leserolle nicht an die Sperre: sie verzögern den Installer nicht', async () => {
-      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, true);
+      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, true, false);
       await rollen.anlegen();
       const verbinden = verbindenAlsErstellen(e.installerUrl);
       const modul = await verbinden(e.modulRolle, await rollen.oeffnen());

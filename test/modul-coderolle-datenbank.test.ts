@@ -1,0 +1,170 @@
+/**
+ * Die Datenbankrolle `<schema>_code` für Modulcode (COPI-261, `src/installer/rollen.ts`) gegen eine echte PostgreSQL, mit den echten
+ * Rollen. Die Installation selbst weist ein Paket mit `code` noch ab; deshalb läuft hier die Ebene darunter, `datenbankEinspielen`, mit
+ * einem Vorhaben, dem der Test `code` mitgibt. Läuft nur mit `TEST_DATABASE_URL`.
+ */
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { datenbankEinspielen, installationPruefen, STANDARD_GRENZEN } from '../src/installer/einspielen.js';
+import { codeZugangErneuern, ModulRollen, modulRollenSperren } from '../src/installer/rollen.js';
+import { adresseAls, einrichtungAnlegen, listenView, paketBauen, registryLeeren, type Einrichtung, type PaketWunsch } from './installer-hilfen.js';
+import { testDatenbankUrl } from './testdatenbank.js';
+
+const url = testDatenbankUrl;
+
+describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
+  let e: Einrichtung;
+  let s: string;
+  let rechte: string;
+
+  beforeAll(async () => {
+    e = await einrichtungAnlegen(url ?? '');
+    s = e.schema;
+    rechte = `GRANT USAGE ON SCHEMA ${s} TO ${e.codeRolle}; GRANT SELECT, INSERT ON ${s}.zeile TO ${e.codeRolle};`;
+    await e.einrichten();
+  });
+
+  beforeEach(async () => {
+    await registryLeeren(e.pool);
+    await e.pool.query(`DROP SCHEMA IF EXISTS ${s}_zwei CASCADE`);
+    await e.schemaEntfernen();
+  });
+
+  afterAll(async () => {
+    await e.pool.query(`DROP SCHEMA IF EXISTS ${s}_zwei CASCADE`);
+    await e.abbauen();
+  });
+
+  /** Wie die Installation, sobald sie Code annimmt. */
+  async function einspielen(wunsch: PaketWunsch = {}, mitCode = true): Promise<void> {
+    const paket = paketBauen(s, { rechte, ...wunsch });
+    const vorhaben = await installationPruefen(e.pool, paket);
+    if (!vorhaben.ok) {
+      throw new Error(vorhaben.grund);
+    }
+    const inhalt = mitCode ? { ...vorhaben.inhalt, code: { signatur: 'keine' as const } } : vorhaben.inhalt;
+    await datenbankEinspielen(e.zugaenge, paket, { ...vorhaben, inhalt }, STANDARD_GRENZEN);
+  }
+
+  const rollen = (): ModulRollen => new ModulRollen(e.zugaenge.installer, s, e.leserRolle, false, true);
+
+  async function codeRolle(): Promise<unknown> {
+    const ergebnis = await e.pool.query('SELECT rolcanlogin, rolpassword IS NOT NULL AS passwort FROM pg_authid WHERE rolname = $1', [e.codeRolle]);
+    return ergebnis.rows[0];
+  }
+
+  async function alsCode<T>(passwort: string, arbeit: (client: pg.Client) => Promise<T>): Promise<T> {
+    const client = new pg.Client({ connectionString: adresseAls(url ?? '', e.codeRolle, passwort) });
+    await client.connect();
+    try {
+      return await arbeit(client);
+    } finally {
+      await client.end();
+    }
+  }
+
+  const wer = (passwort: string): Promise<unknown> => alsCode(passwort, async (client) => (await client.query<{ wer: string }>('SELECT current_user AS wer')).rows[0]?.wer);
+
+  it('legt die Rolle ohne Anmeldung an, und nur für ein Modul mit code', async () => {
+    await einspielen({ rechte: 'SELECT 1;' }, false);
+    expect(await codeRolle()).toBeUndefined();
+
+    await einspielen();
+
+    expect(await codeRolle()).toEqual({ rolcanlogin: false, passwort: false });
+  });
+
+  it('die Rolle liest und schreibt, was rechte.sql freigibt, und kommt an nichts sonst', async () => {
+    await einspielen();
+    await e.pool.query(`CREATE SCHEMA ${s}_zwei; CREATE TABLE ${s}_zwei.zeile (id text);`);
+
+    const { rolle, passwort } = await codeZugangErneuern(e.zugaenge.installer, s);
+
+    expect(rolle).toBe(e.codeRolle);
+    await alsCode(passwort, async (client) => {
+      await client.query(`INSERT INTO ${s}.zeile (id, titel) VALUES ('c', 'Vom Code')`);
+      expect((await client.query(`SELECT titel FROM ${s}.zeile ORDER BY id`)).rows).toEqual([{ titel: 'Vom Code' }, { titel: 'Erste' }]);
+      for (const sql of [`CREATE TABLE ${s}.eigen (a int)`, 'SELECT * FROM cockpit.modul', `SELECT * FROM ${s}_zwei.zeile`]) {
+        await expect(client.query(sql)).rejects.toThrow(/permission denied/);
+      }
+      await expect(client.query(`ALTER TABLE ${s}.zeile ADD COLUMN neu text`)).rejects.toThrow(/must be owner/);
+    });
+  });
+
+  it('ein neues Passwort ersetzt das alte', async () => {
+    await einspielen();
+    const erstes = (await codeZugangErneuern(e.zugaenge.installer, s)).passwort;
+    expect(await wer(erstes)).toBe(e.codeRolle);
+
+    const zweites = (await codeZugangErneuern(e.zugaenge.installer, s)).passwort;
+
+    await expect(wer(erstes)).rejects.toThrow(/password/);
+    expect(await wer(zweites)).toBe(e.codeRolle);
+  });
+
+  it('Update und Sperren der Modulrollen lassen Anmeldung und Passwort der laufenden Rolle stehen', async () => {
+    await einspielen();
+    const { passwort } = await codeZugangErneuern(e.zugaenge.installer, s);
+
+    await alsCode(passwort, async (client) => {
+      await einspielen({ version: '1.1.0' });
+      await modulRollenSperren(e.zugaenge.installer);
+
+      expect((await client.query(`SELECT titel FROM ${s}.zeile`)).rows).toEqual([{ titel: 'Erste' }]);
+    });
+    expect(await wer(passwort)).toBe(e.codeRolle);
+  });
+
+  it.each<[string, () => PaketWunsch, RegExp]>([
+    ['rechte.sql macht sie zum Mitglied der Modulrolle', () => ({ rechte: `${rechte} GRANT ${e.modulRolle} TO ${e.codeRolle};` }), /rechte\.sql/],
+    ['rechte.sql lässt sie im Schema anlegen', () => ({ rechte: `${rechte} GRANT CREATE ON SCHEMA ${s} TO ${e.codeRolle};` }), /darf im Schema .* anlegen/],
+    ['erst eine View-Datei lässt sie anlegen', () => ({ views: { v_modul_liste: `${listenView(s)} GRANT CREATE ON SCHEMA ${s} TO ${e.codeRolle};` } }), /darf im Schema .* anlegen/],
+  ])('die Installation scheitert: %s', async (_name, wunsch, grund) => {
+    await expect(einspielen(wunsch())).rejects.toThrow(grund);
+  });
+
+  it.each<[string, () => string, () => string, RegExp]>([
+    ['Mitglied der Modulrolle', () => `GRANT ${e.modulRolle} TO ${e.codeRolle}`, () => `REVOKE ${e.modulRolle} FROM ${e.codeRolle}`, /Mitglied einer anderen Rolle/],
+    ['Eigentum', () => `ALTER TABLE ${s}.zeile OWNER TO ${e.codeRolle}`, () => `ALTER TABLE ${s}.zeile OWNER TO ${e.modulRolle}`, /ihr gehören Objekte/],
+    [
+      'eine Tabelle, die PUBLIC lesen darf',
+      () => `CREATE SCHEMA ${s}_zwei; CREATE TABLE ${s}_zwei.offen (a int); GRANT USAGE ON SCHEMA ${s}_zwei TO PUBLIC; GRANT SELECT ON ${s}_zwei.offen TO PUBLIC`,
+      () => `DROP SCHEMA ${s}_zwei CASCADE`,
+      /_zwei\.offen/,
+    ],
+  ])('die Prüfung findet: %s', async (_name, herbeifuehren, zuruecknehmen, grund) => {
+    await einspielen();
+    await expect(rollen().codeRechtePruefen()).resolves.toBeUndefined();
+    await e.pool.query(herbeifuehren());
+    try {
+      await expect(rollen().codeRechtePruefen()).rejects.toThrow(grund);
+    } finally {
+      await e.pool.query(zuruecknehmen());
+    }
+  });
+
+  it('temporäre Tabellen des laufenden Codes halten ein Update nicht auf', async () => {
+    await einspielen();
+    const { passwort } = await codeZugangErneuern(e.zugaenge.installer, s);
+
+    await alsCode(passwort, async (client) => {
+      await client.query('CREATE TEMPORARY TABLE zwischen (a int)');
+
+      await expect(einspielen({ version: '1.1.0' })).resolves.toBeUndefined();
+    });
+  });
+
+  it('übernimmt eine vorhandene Rolle erst, wenn installer-sql sie dem Installer gegeben hat, und lässt ihre Anmeldung', async () => {
+    await e.pool.query(`CREATE ROLE ${e.codeRolle} LOGIN; CREATE SCHEMA ${s};`);
+    await expect(rollen().anlegen()).rejects.toThrow(new RegExp(`${e.codeRolle}.*gehört nicht dem Installer`));
+
+    await e.einrichten([s]);
+    await rollen().anlegen();
+
+    expect(await codeRolle()).toEqual({ rolcanlogin: true, passwort: false });
+  });
+
+  it('ohne Rolle gibt es keinen Zugang', async () => {
+    await expect(codeZugangErneuern(e.zugaenge.installer, s)).rejects.toThrow(/gibt es nicht/);
+  });
+});

@@ -274,7 +274,7 @@ const ROLLENNAMEN: readonly string[] = ['postgres', INSTALLER_ROLLE, LESER_ROLLE
  * (`"$user"`): ein Modul mit so einem Schema bekäme seine Funktionen in jeder Sitzung dieser Rolle ausgeführt.
  */
 export function heisstWieRolle(schema: string, rollen: ReadonlySet<string> = new Set()): boolean {
-  return /_(?:modul|agent)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
+  return /_(?:modul|agent|code)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
 }
 
 /** Ein installiertes Modul braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. */

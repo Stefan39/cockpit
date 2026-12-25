@@ -4,6 +4,8 @@
  *   - `<schema>_modul` besitzt das Schema. Ihr SQL ist fremder Code und läuft nur auf einer Verbindung, die sich als diese Rolle
  *     **angemeldet** hat; aus `SET ROLE` käme es mit `RESET ROLE` wieder heraus. Anmelden kann sie sich nur während eines Laufs.
  *   - `<schema>_agent` gibt es, wenn das Manifest einen Agenten mit `datenbank: true` nennt; anmelden kann er sich erst nach `agent-zugang`.
+ *   - `<schema>_code` gibt es, wenn das Manifest `code` nennt; als diese Rolle arbeitet der Code im laufenden Cockpit. Anmelden kann sie sich
+ *     erst, wenn `codeZugangErneuern` ihr ein Passwort gab. Das bleibt über Updates gültig: kein Lauf sperrt diese Rolle.
  *
  * Der Installer selbst fasst kein Objekt des Moduls an. Passwörter gehen nur als SCRAM-Prüfwert an die Datenbank, damit sie auch in
  * deren Log und in `pg_stat_activity` nie im Klartext stehen.
@@ -55,6 +57,10 @@ export function modulRolleZu(schema: string): string {
 
 export function agentRolleZu(schema: string): string {
   return `${schema}_agent`;
+}
+
+export function codeRolleZu(schema: string): string {
+  return `${schema}_code`;
 }
 
 function zufallsPasswort(): string {
@@ -147,9 +153,13 @@ function nichtVerwaltet(schema: string, was: string): InstallationsFehler {
   return new InstallationsFehler(`${was} Nur wenn das Schema schon zu diesem Modul gehört: als Superuser das SQL aus „installer-sql --schema ${schema}“ ausführen.`);
 }
 
-/** Setzt der Agentenrolle eines Moduls ein neues Passwort und gibt es zurück. Es steht sonst nirgends. */
-export async function agentPasswortSetzen(installer: pg.Pool, schema: string): Promise<{ readonly rolle: string; readonly passwort: string }> {
-  const rolle = agentRolleZu(schema);
+interface Zugang {
+  readonly rolle: string;
+  readonly passwort: string;
+}
+
+/** Setzt einer Rolle des Moduls ein neues Passwort und gibt es zurück. Es steht sonst nirgends. */
+async function zugangSetzen(installer: pg.Pool, schema: string, rolle: string): Promise<Zugang> {
   const passwort = zufallsPasswort();
   await alsInstaller(installer, async (client) => {
     const verwaltbar = await rolleVerwaltbar(client, rolle);
@@ -161,18 +171,95 @@ export async function agentPasswortSetzen(installer: pg.Pool, schema: string): P
   return { rolle, passwort };
 }
 
+export function agentPasswortSetzen(installer: pg.Pool, schema: string): Promise<Zugang> {
+  return zugangSetzen(installer, schema, agentRolleZu(schema));
+}
+
+/** Neuer Zugang für den Code eines Moduls; der bisherige gilt danach für keine neue Anmeldung mehr. */
+export function codeZugangErneuern(installer: pg.Pool, schema: string): Promise<Zugang> {
+  return zugangSetzen(installer, schema, codeRolleZu(schema));
+}
+
+/**
+ * Was einer Rolle des Moduls zu viel ist: sie darf nichts Besonderes, gehört keiner Rolle an, legt außerhalb ihres Schemas nichts an und
+ * kommt dort an keine Tabelle, View oder Folge, auch nicht über `PUBLIC`. Objekte einer Erweiterung zählen nicht, die sind oft für alle
+ * lesbar (`pg_stat_statements`).
+ */
+async function zuVielAusserhalb(client: pg.PoolClient, rolle: string, schema: string): Promise<string[]> {
+  const ergebnis = await client.query<{ besondere: boolean; mitglied: boolean; kern: boolean; oeffentlich: boolean; datenbank: boolean; anderswo: string | null }>(
+    `SELECT r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls AS besondere,
+            EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid) AS mitglied,
+            EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'cockpit' AND has_schema_privilege(r.oid, n.oid, 'USAGE, CREATE')) AS kern,
+            EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'public' AND has_schema_privilege(r.oid, n.oid, 'CREATE')) AS oeffentlich,
+            has_database_privilege(r.oid, current_database(), 'CREATE') AS datenbank,
+            (SELECT string_agg(f.name, ', ') FROM (
+               SELECT n.nspname || '.*' AS name FROM pg_namespace n
+                WHERE n.nspname NOT IN ($2, 'public', 'cockpit') AND n.nspname !~ '^pg_' AND has_schema_privilege(r.oid, n.oid, 'CREATE')
+               UNION ALL
+               SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname NOT IN ($2, 'information_schema') AND n.nspname !~ '^pg_' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+                  AND has_schema_privilege(r.oid, n.oid, 'USAGE')
+                  AND CASE c.relkind WHEN 'S' THEN has_sequence_privilege(r.oid, c.oid, 'USAGE, SELECT, UPDATE')
+                                     ELSE has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                                       OR has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') END
+                  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+               LIMIT 3) f) AS anderswo
+       FROM pg_roles r WHERE r.rolname = $1`,
+    [rolle, schema],
+  );
+  const stand = ergebnis.rows[0];
+  return [
+    stand?.besondere === false ? undefined : 'sie hat besondere Rechte (etwa CREATEDB)',
+    stand?.mitglied === true ? 'sie ist Mitglied einer anderen Rolle' : undefined,
+    stand?.kern === true ? 'sie hat Rechte am Schema cockpit' : undefined,
+    stand?.oeffentlich === true ? 'sie darf im Schema public anlegen (REVOKE CREATE ON SCHEMA public FROM PUBLIC)' : undefined,
+    stand?.datenbank === true ? 'sie darf Schemata anlegen' : undefined,
+    typeof stand?.anderswo === 'string' ? `sie kommt an andere Schemata (${stand.anderswo})` : undefined,
+  ].filter((grund) => grund !== undefined);
+}
+
+/**
+ * Was der Code-Rolle außerdem im eigenen Schema zu viel ist: ihr gehört nichts und sie legt nichts an. Temporäre Objekte des laufenden
+ * Codes zählen nicht.
+ */
+async function zuVielImSchema(client: pg.PoolClient, rolle: string, schema: string): Promise<string[]> {
+  const ergebnis = await client.query<{ anlegen: boolean; besitz: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = $2 AND has_schema_privilege(r.oid, n.oid, 'CREATE')) AS anlegen,
+            EXISTS (SELECT 1 FROM pg_shdepend d
+                     WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = r.oid AND d.deptype = 'o'
+                       AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+                       AND coalesce((pg_identify_object(d.classid, d.objid, 0)).schema, '') !~ '^pg_') AS besitz
+       FROM pg_roles r WHERE r.rolname = $1`,
+    [rolle, schema],
+  );
+  const stand = ergebnis.rows[0];
+  return [
+    stand?.anlegen === true ? `sie darf im Schema „${schema}“ anlegen` : undefined,
+    stand?.besitz === true ? 'ihr gehören Objekte' : undefined,
+  ].filter((grund) => grund !== undefined);
+}
+
+function zuVielPruefen(rolle: string, gruende: readonly string[]): void {
+  if (gruende.length > 0) {
+    throw new InstallationsFehler(`Die Rolle „${rolle}“ darf zu viel: ${gruende.join(', ')}.`);
+  }
+}
+
 export class ModulRollen {
   readonly modulRolle: string;
   private readonly agentRolle: string;
+  private readonly codeRolle: string;
 
   constructor(
     private readonly installer: pg.Pool,
     private readonly schema: string,
     private readonly leserRolle: string,
     private readonly mitAgent: boolean,
+    private readonly mitCode: boolean,
   ) {
     this.modulRolle = modulRolleZu(schema);
     this.agentRolle = agentRolleZu(schema);
+    this.codeRolle = codeRolleZu(schema);
   }
 
   /** Prüft, was schon da ist, und legt dann Rollen und Schema an: alles oder nichts. */
@@ -186,8 +273,16 @@ export class ModulRollen {
         await client.query(`CREATE ROLE ${escapeIdentifier(this.agentRolle)} NOLOGIN`);
         await this.verbindenErlauben(client, this.agentRolle);
       }
+      if (this.mitCode) {
+        // Eine vorhandene Rolle bleibt, wie sie ist: der laufende Code meldet sich mit ihr an.
+        if (!bestand.code) {
+          await client.query(`CREATE ROLE ${escapeIdentifier(this.codeRolle)} NOLOGIN`);
+        }
+        await this.verbindenErlauben(client, this.codeRolle);
+      }
       await this.verbindenErlauben(client, this.modulRolle);
-      await this.rechtePruefen(client);
+      // Bevor fremder Code als diese Rolle läuft.
+      zuVielPruefen(this.modulRolle, await zuVielAusserhalb(client, this.modulRolle, this.schema));
       await wechselErlauben(client, this.modulRolle);
       if (!bestand.schema) {
         await client.query(`CREATE SCHEMA ${escapeIdentifier(this.schema)} AUTHORIZATION ${escapeIdentifier(this.modulRolle)}`);
@@ -195,7 +290,7 @@ export class ModulRollen {
     });
   }
 
-  private async bestandPruefen(client: pg.PoolClient): Promise<{ modul: boolean; agent: boolean; schema: boolean }> {
+  private async bestandPruefen(client: pg.PoolClient): Promise<{ modul: boolean; agent: boolean; code: boolean; schema: boolean }> {
     if ((await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [this.schema])).rowCount !== 0) {
       throw new InstallationsFehler(`Das Schema „${this.schema}“ heißt wie eine Datenbankrolle. Das Modul braucht einen anderen Schemanamen.`);
     }
@@ -204,7 +299,13 @@ export class ModulRollen {
     }
     const modul = await rolleVerwaltbar(client, this.modulRolle);
     const agent = await rolleVerwaltbar(client, this.agentRolle);
-    const fremd = [modul === false ? this.modulRolle : undefined, agent === false ? this.agentRolle : undefined].find((rolle) => rolle !== undefined);
+    // Ein Modul ohne `code` kümmert sich um keine Rolle dieses Namens.
+    const code = this.mitCode ? await rolleVerwaltbar(client, this.codeRolle) : undefined;
+    const fremd = [
+      modul === false ? this.modulRolle : undefined,
+      agent === false ? this.agentRolle : undefined,
+      code === false ? this.codeRolle : undefined,
+    ].find((rolle) => rolle !== undefined);
     if (fremd !== undefined) {
       throw nichtVerwaltet(this.schema, `Die Rolle „${fremd}“ gibt es schon, sie gehört nicht dem Installer.`);
     }
@@ -226,7 +327,7 @@ export class ModulRollen {
     if (gefunden !== undefined && !(gefunden.eigen && gefunden.objekte)) {
       throw nichtVerwaltet(this.schema, `Das Schema „${this.schema}“ gibt es schon, es gehört nicht ganz der Rolle „${this.modulRolle}“.`);
     }
-    return { modul: modul !== undefined, agent: agent !== undefined, schema: gefunden !== undefined };
+    return { modul: modul !== undefined, agent: agent !== undefined, code: code !== undefined, schema: gefunden !== undefined };
   }
 
   /** Eine neue Rolle darf sich über `PUBLIC` verbinden; wer das entzogen hat, dessen Installer vergibt es einzeln. */
@@ -238,44 +339,14 @@ export class ModulRollen {
     }
   }
 
-  /**
-   * Bevor fremder Code als diese Rolle läuft: sie darf nichts anlegen und kommt an keine Tabelle, View oder Folge außerhalb ihres Schemas.
-   * Objekte einer Erweiterung zählen nicht, die sind oft für alle lesbar (`pg_stat_statements`).
-   */
-  private async rechtePruefen(client: pg.PoolClient): Promise<void> {
-    const ergebnis = await client.query<{ besondere: boolean; mitglied: boolean; kern: boolean; oeffentlich: boolean; datenbank: boolean; anderswo: string | null }>(
-      `SELECT r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls AS besondere,
-              EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid) AS mitglied,
-              EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'cockpit' AND has_schema_privilege(r.oid, n.oid, 'USAGE, CREATE')) AS kern,
-              EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'public' AND has_schema_privilege(r.oid, n.oid, 'CREATE')) AS oeffentlich,
-              has_database_privilege(r.oid, current_database(), 'CREATE') AS datenbank,
-              (SELECT string_agg(f.name, ', ') FROM (
-                 SELECT n.nspname || '.*' AS name FROM pg_namespace n
-                  WHERE n.nspname NOT IN ($2, 'public', 'cockpit') AND n.nspname !~ '^pg_' AND has_schema_privilege(r.oid, n.oid, 'CREATE')
-                 UNION ALL
-                 SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                  WHERE n.nspname NOT IN ($2, 'information_schema') AND n.nspname !~ '^pg_' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
-                    AND has_schema_privilege(r.oid, n.oid, 'USAGE')
-                    AND CASE c.relkind WHEN 'S' THEN has_sequence_privilege(r.oid, c.oid, 'USAGE, SELECT, UPDATE')
-                                       ELSE has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-                                         OR has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') END
-                    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
-                 LIMIT 3) f) AS anderswo
-         FROM pg_roles r WHERE r.rolname = $1`,
-      [this.modulRolle, this.schema],
-    );
-    const stand = ergebnis.rows[0];
-    const zuViel = [
-      stand?.besondere === false ? undefined : 'sie hat besondere Rechte (etwa CREATEDB)',
-      stand?.mitglied === true ? 'sie ist Mitglied einer anderen Rolle' : undefined,
-      stand?.kern === true ? 'sie hat Rechte am Schema cockpit' : undefined,
-      stand?.oeffentlich === true ? 'sie darf im Schema public anlegen (REVOKE CREATE ON SCHEMA public FROM PUBLIC)' : undefined,
-      stand?.datenbank === true ? 'sie darf Schemata anlegen' : undefined,
-      typeof stand?.anderswo === 'string' ? `sie kommt an andere Schemata (${stand.anderswo})` : undefined,
-    ].filter((grund) => grund !== undefined);
-    if (zuViel.length > 0) {
-      throw new InstallationsFehler(`Die Rolle „${this.modulRolle}“ darf zu viel: ${zuViel.join(', ')}.`);
+  /** Nach `sql/rechte.sql` und am Ende des Laufs: was die Code-Rolle inzwischen darf, vom Modul selbst oder über `PUBLIC`. */
+  async codeRechtePruefen(): Promise<void> {
+    if (!this.mitCode) {
+      return;
     }
+    await alsInstaller(this.installer, async (client) => {
+      zuVielPruefen(this.codeRolle, [...(await zuVielAusserhalb(client, this.codeRolle, this.schema)), ...(await zuVielImSchema(client, this.codeRolle, this.schema))]);
+    });
   }
 
   /**

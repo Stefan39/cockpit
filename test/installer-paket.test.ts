@@ -413,7 +413,7 @@ describe('paketPruefen', () => {
     ['Schema information_schema', ansicht({ fach: { schema: 'information_schema', mindestens: 1 } }), 'kein Fachschema'],
     ['Schema pg_*', ansicht({ fach: { schema: 'pg_toast', mindestens: 1 } }), 'kein Fachschema'],
     ['Schema heißt wie eine Rolle', ansicht({ fach: { schema: 'dienst', mindestens: 1 } }), 'heißt wie eine Datenbankrolle'],
-    ...['x_modul', 'x_agent', 'postgres', 'cockpit_installer', 'cockpit_leser'].map((schema): [string, Paket, string] => [`Schema ${schema}`, ansicht({ fach: { schema, mindestens: 1 } }), 'heißt wie eine Datenbankrolle']),
+    ...['x_modul', 'x_agent', 'x_code', 'postgres', 'cockpit_installer', 'cockpit_leser'].map((schema): [string, Paket, string] => [`Schema ${schema}`, ansicht({ fach: { schema, mindestens: 1 } }), 'heißt wie eine Datenbankrolle']),
     ['Lücke in den Nummern', ohne('sql/tickets/0002_frist.sql', { 'sql/tickets/0003_frist.sql': '' }), '0002 fehlt'],
     ['erste Nummer fehlt', ohne('sql/tickets/0001_vorgang.sql'), '0001 fehlt'],
     ['Nummer doppelt', paket({ ...dateienStandard(), 'sql/tickets/0002_b.sql': '' }), 'doppelt'],

@@ -1,7 +1,7 @@
 /**
  * Ein Modul-Paket einspielen (COPI-261): Modulrollen sperren (ein Absturz kann eine offen gelassen haben) → prüfen → Rollen und Schema →
- * offene Migrationen einzeln → `sql/rechte.sql` → Views, Leserechte und Katalogprüfung in einer Transaktion → dieselbe Prüfung nach dem
- * COMMIT → Modulrolle sperren → Registry und Antrag in einer Transaktion.
+ * offene Migrationen einzeln → `sql/rechte.sql` → Prüfung der Code-Rolle → Views, Leserechte und Katalogprüfung in einer Transaktion →
+ * dieselben Prüfungen nach dem COMMIT → Modulrolle sperren → Registry und Antrag in einer Transaktion.
  *
  * Bis zum Eintrag gilt das bisherige Modul. Bricht der Lauf ab, setzt derselbe Aufruf dort wieder an: eine Migration, die sich gebucht hat,
  * läuft nicht noch einmal, alles andere ist wiederholbar. Gesperrt wird vor dem Eintrag, damit kein Modul aktiv wird, dessen Rolle offen blieb.
@@ -241,10 +241,11 @@ async function antragPruefen(kern: pg.Pool, paket: Paket, vorhaben: Vorhaben, id
   }
 }
 
-async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: Vorhaben, grenzen: Grenzen): Promise<void> {
+/** Alles in der Datenbank, noch ohne Eintrag. Exportiert für die Tests der Code-Rolle, solange `modulInstallieren` Code abweist. */
+export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: Vorhaben, grenzen: Grenzen): Promise<void> {
   const leserRolle = zugaenge.leserRolle ?? LESER_ROLLE;
   const mitAgent = vorhaben.inhalt.manifest.agenten.some((agent) => agent.datenbank === true);
-  const rollen = new ModulRollen(zugaenge.installer, vorhaben.schema, leserRolle, mitAgent);
+  const rollen = new ModulRollen(zugaenge.installer, vorhaben.schema, leserRolle, mitAgent, vorhaben.inhalt.code !== undefined);
   await rollen.anlegen();
   const lauf = new ModulLauf(rollen, zugaenge.verbindenAls, vorhaben, herkunftZu(paket), grenzen);
   try {
@@ -332,6 +333,7 @@ class ModulLauf {
     if (rechte !== undefined) {
       await mitDatei(RECHTE_DATEI, () => this.verbunden((verbindung) => verbindung.datei(rechte)));
     }
+    await this.rollen.codeRechtePruefen();
   }
 
   /**
@@ -419,6 +421,7 @@ class ModulLauf {
         await this.viewsPruefen(db);
         await this.leserechtePruefen(db, leserRolle);
       });
+      await this.rollen.codeRechtePruefen();
     } catch (fehler) {
       await this.schemaSchliessen(leserRolle, fehler);
       throw fehler;

@@ -253,8 +253,8 @@ ein: SHA-256 über die nach Pfad sortierten Paare aus Pfad und SHA-256 des Inhal
 Das SQL eines Pakets läuft nie mit der Rolle des Cockpits, sondern angemeldet als `<schema>_modul`. Diese Rolle besitzt das
 Schema und darf sonst nichts. Für die Dateien heißt das:
 
-- **Der Name des Schemas** darf keiner Datenbankrolle gehören und nicht auf `_modul` oder `_agent` enden: PostgreSQL sucht
-  Funktionen und Tabellen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle heißt.
+- **Der Name des Schemas** darf keiner Datenbankrolle gehören und nicht auf `_modul`, `_agent` oder `_code` enden:
+  PostgreSQL sucht Funktionen und Tabellen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle heißt.
 - **Das Schema gibt es schon**, wenn `0001` läuft. `CREATE SCHEMA` darf die Rolle nicht, auch nicht mit `IF NOT EXISTS`.
 - **Rechte an die Rolle `cockpit` sind überflüssig:** Das Cockpit liest nur die Views, über seine Leserolle, und die Rechte
   dafür vergibt der Installer.
@@ -263,7 +263,8 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
   `0001` legt die Tabelle an. Bucht sich eine Datei nicht oder eine weitere Nummer dazu, scheitert der Lauf. Was gebucht
   ist, läuft nicht noch einmal. Migrationen müssen zur bisherigen Version passen: deren Views bestehen noch, wenn sie laufen.
 - **`sql/rechte.sql`** läuft bei jeder Installation und muss wiederholbar sein. Hier stehen die Rechte für `<schema>_agent`
-  (auch `USAGE` auf dem Schema). Eine offene Transaktion am Ende ist ein Fehler.
+  (auch `USAGE` auf dem Schema) und bei einem Modul mit `code` die für `<schema>_code`
+  ([Datenbankrolle für den Code](#datenbankrolle-für-den-code)). Eine offene Transaktion am Ende ist ein Fehler.
 - **View-Dateien** legen `<schema>.<view>` an, mit vollem Namen. Alle laufen in einer Transaktion des Installers, die sie nicht
   beenden dürfen. Zuvor entfernt der Installer alle Views im Schema, die mit `v_modul_` beginnen, auch solche aus einer
   Migration; eigene Hilfs-Views brauchen deshalb einen anderen Namen und bauen nicht auf `v_modul_*` auf. Angelegt wird in der
@@ -351,6 +352,24 @@ code:
 
 Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
 Datei liegt im Paket, der Ordner enthält mindestens eine.
+
+### Datenbankrolle für den Code
+
+Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` bekommt keine.
+
+- Der Installer legt die Rolle ohne Anmeldung an. Ein Passwort bekommt sie, wenn der Code zum ersten Mal eingerichtet wird; es
+  bleibt bei Updates gültig.
+- **Rechte vergibt das Modul selbst** in `sql/rechte.sql`, wie für `<schema>_agent`; der Installer vergibt keine an Tabellen:
+
+  ```sql
+  GRANT USAGE ON SCHEMA lager TO lager_code;
+  GRANT SELECT, INSERT, UPDATE ON lager.vorschlag TO lager_code;
+  ```
+
+- Nach `sql/rechte.sql` und am Ende der Installation prüft der Installer, was die Rolle darf, auch über `PUBLIC`. Sie darf keine
+  besonderen Rechte haben, keiner Rolle angehören (auch nicht `<schema>_modul`), nichts besitzen, nirgends anlegen (auch nicht im
+  eigenen Schema) und an nichts außerhalb ihres Schemas kommen, also weder an `cockpit` noch an andere Module. Temporäre
+  Tabellen zählen nicht. Sonst scheitert die Installation.
 
 ### Wer Code mitbringen darf
 
