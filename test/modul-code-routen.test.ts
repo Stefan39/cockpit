@@ -14,7 +14,7 @@ import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { modul, type KernApi, type ModulAnfrage, type ModulAntwort, type ModulRoute } from '../src/modul-api.js';
 import { codePoolBauen } from '../src/module/code/kern-api.js';
-import { routenLesen } from '../src/module/code/routen.js';
+import { fehlerFuerLog, routenLesen } from '../src/module/code/routen.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen } from './hilfen.js';
 import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner, codeOrdnerEntfernen, formularFelder } from './modul-code-hilfen.js';
@@ -88,6 +88,17 @@ describe('routenLesen', () => {
     expect(routenLesen(manifest, routen)).toEqual({ ok: false, grund: expect.stringMatching(grund) as unknown });
   });
 
+  it.each([
+    ['Lager.Fehler_2$', 'Lager.Fehler_2$'],
+    ['x'.repeat(60), 'x'.repeat(60)],
+    ['x'.repeat(61), 'unbekannt'],
+    ['Schlüssel sk-geheim', 'unbekannt'],
+  ])('nennt von einem Fehler der Klasse %s im Log „%s“', (name, grund) => {
+    class Fehler extends Error {}
+    Object.defineProperty(Fehler, 'name', { value: name });
+    expect(fehlerFuerLog(new Fehler('x'))).toEqual({ grund });
+  });
+
   it('modul() gibt die Beschreibung unverändert zurück', () => {
     const beschreibung = { routen: [] };
     expect(modul(beschreibung)).toBe(beschreibung);
@@ -125,6 +136,9 @@ class KlassenRoute {
 }
 
 const ZWEI = 'codezwei';
+/** Ein Modul ohne `GET /` und eines, dessen `GET /` ein Recht verlangt. */
+const OHNE_START = 'codeohne';
+const START_MIT_RECHT = 'coderecht';
 
 const LISTE = `<p>Liste <%= it.name %></p>
 <form method="post" action="<%= it.pfad('/neu') %>"><%~ it.formular('/neu') %></form>
@@ -155,10 +169,11 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
     { methode: 'POST', pfad: '/:id/aendern', recht: 'pflegen', bearbeiten: merken },
   ];
 
-  const codeZwei = () => {
+  const manifestMit = (kennung: string) => {
     const ansicht = codeManifest().ansicht;
-    return codeManifest({ kennung: ZWEI, ansicht: { ...ansicht, kennung: ZWEI } });
+    return codeManifest({ kennung, ansicht: { ...ansicht, kennung } });
   };
+  const weitereModule = (kennung: string, routen: readonly ModulRoute[]) => ({ manifest: manifestMit(kennung), ordner: codeOrdner({ liste: LISTE }), routen, pool: modulPool, summe: SUMME });
 
   async function holen(url: string) {
     return app.inject({ method: 'GET', url, headers: { host: HOST } });
@@ -199,7 +214,12 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
         logStrom: strom,
         codeModule: [
           { manifest: codeManifest(), ordner: codeOrdner({ liste: LISTE, haengt: '<% await it.nie %>' }), routen: [...ROUTEN, new KlassenRoute(merken) as ModulRoute], pool: modulPool, summe: SUMME },
-          { manifest: codeZwei(), ordner: codeOrdner({ liste: LISTE }), routen: ROUTEN, pool: modulPool, summe: SUMME },
+          weitereModule(ZWEI, ROUTEN),
+          weitereModule(OHNE_START, [{ methode: 'GET', pfad: '/:id', bearbeiten: merken }]),
+          weitereModule(START_MIT_RECHT, [
+            { methode: 'GET', pfad: '/', recht: 'sehen', bearbeiten: merken },
+            { methode: 'GET', pfad: '/:id', bearbeiten: merken },
+          ]),
         ],
       },
     );
@@ -221,7 +241,9 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
       await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, $2, $3, true, $4)`, [person.id, person.name, `${person.id}@example.org`, person.rolle]);
     }
     await codeModulEintragen(pool, codeManifest(), SUMME);
-    await codeModulEintragen(pool, codeZwei(), SUMME, ZWEI);
+    for (const kennung of [ZWEI, OHNE_START, START_MIT_RECHT]) {
+      await codeModulEintragen(pool, manifestMit(kennung), SUMME, kennung);
+    }
   });
 
   afterAll(async () => {
@@ -364,10 +386,23 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
       expect(aufrufe).toEqual([]);
     });
 
-    it('führt „Zurück“ auf die Modulseite, wenn die Startseite der Seiten nicht erreichbar ist', async () => {
+    const zurueckZiel = async (kennung: string): Promise<string | undefined> => {
       antwort = () => Promise.reject(new Error('x'));
-      expect((await holen(`${BASIS}/1`)).body).toContain(`<a href="${BASIS}" class="knopf`);
-      expect((await holen(`/module/${ZWEI}/seiten/1`)).body).toContain(`<a href="/module/${ZWEI}/seiten" class="knopf`);
+      return /<a href="([^"]*)" class="knopf knopf-sekundaer">Zurück/.exec((await holen(`/module/${kennung}/seiten/1`)).body)?.[1];
+    };
+
+    it('führt „Zurück“ auf die Startseite der Seiten, wenn das Konto sie öffnen darf', async () => {
+      expect(await zurueckZiel(CODE_KENNUNG)).toBe(BASIS);
+      expect(await zurueckZiel(START_MIT_RECHT)).toBe(`/module/${START_MIT_RECHT}/seiten`);
+    });
+
+    it('führt „Zurück“ ohne GET / auf die Modulseite', async () => {
+      expect(await zurueckZiel(OHNE_START)).toBe(`/module/${OHNE_START}`);
+    });
+
+    it('führt „Zurück“ ohne das Recht der Startseite auf die Modulseite', async () => {
+      wer = DORA;
+      expect(await zurueckZiel(START_MIT_RECHT)).toBe(`/module/${START_MIT_RECHT}`);
     });
 
     it('nimmt die Bestätigung für genau diesen Pfad an', async () => {

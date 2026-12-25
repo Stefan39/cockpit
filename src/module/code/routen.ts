@@ -189,7 +189,8 @@ export function fehlerFuerLog(fehler: unknown): { readonly grund: string; readon
     }
     const code: unknown = (fehler as { code?: unknown } | null | undefined)?.code;
     const name = fehler instanceof Error ? String(fehler.constructor.name) : typeof fehler;
-    const grund = /^[A-Za-z_$][\w$]{0,99}$/.test(name) ? name : 'unbekannt';
+    // Der Klassenname stammt vom Modul: nur kurz und ohne freie Zeichen ins Log.
+    const grund = /^[A-Za-z0-9_$.]{1,60}$/.test(name) ? name : 'unbekannt';
     return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? { grund, sqlstate: code } : { grund };
   } catch {
     return { grund: 'unbekannt' };

@@ -5,6 +5,7 @@
  * Läuft nur mit `TEST_DATABASE_URL`. Niemals gegen eine Kundendatenbank laufen lassen.
  */
 import { randomBytes } from 'node:crypto';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
@@ -217,6 +218,80 @@ describe.skipIf(!datenbankUrl)('Modulcode: Kern-API (echte Datenbank)', () => {
         expect(kurz.totalCount).toBe(0);
         expect(await db.query('SELECT 1 AS eins')).toEqual({ rows: [{ eins: 1 }] });
       });
+    });
+
+    it('bricht auch ein COMMIT ab, das auf nie abgewartete Abfragen wartet, und nennt den Ausgang unbekannt', async () => {
+      const db = modulDatenbank(modulPool, 500);
+      const beginn = Date.now();
+      await expect(
+        db.transaktion(async (tx) => {
+          await tx.query('INSERT INTO public.codemodul_zeile (titel) VALUES ($1)', ['a']);
+          for (let lauf = 0; lauf < 5; lauf += 1) {
+            void tx.query('SELECT pg_sleep(0.8)');
+          }
+        }),
+      ).rejects.toThrow('nicht bekannt');
+      expect(Date.now() - beginn).toBeLessThan(2_000);
+      expect(modulPool.totalCount).toBe(modulPool.idleCount);
+      await warten(1_000);
+      expect((await pool.query('SELECT 1 FROM public.codemodul_zeile')).rowCount).toBe(0);
+    });
+
+    /** Ein Pool mit einer Verbindung, bei der die genannte Anweisung nie beantwortet wird. */
+    function stumm(anweisung: string) {
+      const release = vi.fn();
+      const query = (sql: string): Promise<unknown> => (sql === anweisung ? new Promise(() => undefined) : Promise.resolve({ rows: [] }));
+      const client = { query, on: vi.fn(), off: vi.fn(), release };
+      return { release, db: modulDatenbank({ connect: () => Promise.resolve(client) } as unknown as pg.Pool, KURZ) };
+    }
+
+    it.each([
+      ['BEGIN', 'zu lange'],
+      ['COMMIT', 'nicht bekannt'],
+    ])('wartet nicht ewig auf %s', async (anweisung, meldung) => {
+      const { db, release } = stumm(anweisung);
+      await expect(db.transaktion(() => Promise.resolve(1))).rejects.toThrow(meldung);
+      expect(release).toHaveBeenCalledWith(expect.any(Error));
+    });
+
+    it('wartet nicht ewig auf ROLLBACK und behält den ursprünglichen Fehler', async () => {
+      const { db, release } = stumm('ROLLBACK');
+      await expect(db.transaktion(() => Promise.reject(new Error('der eigentliche Grund')))).rejects.toThrow('der eigentliche Grund');
+      expect(release).toHaveBeenCalledWith(expect.any(Error));
+    });
+
+    it('wartet bei totem Netzweg nicht ewig auf eine Abfrage', async () => {
+      const ziel = new URL(datenbankUrl ?? '');
+      let tot = false;
+      const verbindungen: Socket[] = [];
+      // Ein Zwischenstück, das ab `tot` nichts mehr an Postgres weiterreicht.
+      const weiche = createServer((von) => {
+        const nach = connect(Number(ziel.port || 5432), ziel.hostname);
+        verbindungen.push(von, nach);
+        von.on('data', (daten) => {
+          if (!tot) {
+            nach.write(daten);
+          }
+        });
+        nach.pipe(von);
+        von.on('error', () => undefined);
+        nach.on('error', () => undefined);
+      });
+      await new Promise<void>((los) => weiche.listen(0, '127.0.0.1', los));
+      const umweg = new URL(ziel);
+      umweg.hostname = '127.0.0.1';
+      umweg.port = String((weiche.address() as AddressInfo).port);
+      const kurz = codePoolBauen(umweg.toString(), KURZ);
+      try {
+        await kurz.query('SELECT 1');
+        tot = true;
+        await expect(modulDatenbank(kurz).query('SELECT 1')).rejects.toThrow('timeout');
+        expect(Number(kurz.options.query_timeout)).toBeGreaterThan(Number(kurz.options.statement_timeout));
+      } finally {
+        verbindungen.forEach((verbindung) => verbindung.destroy());
+        await kurz.end();
+        weiche.close();
+      }
     });
 
     it('wartet nicht ewig auf eine freie Verbindung', async () => {

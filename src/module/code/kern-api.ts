@@ -27,6 +27,8 @@ export function codePoolBauen(connectionString: string, hoechstensMs = HOECHSTEN
     max: VERBINDUNGEN_HOECHSTENS,
     connectionTimeoutMillis: hoechstensMs,
     statement_timeout: hoechstensMs,
+    // Antwortet der Server gar nicht mehr, gibt der Treiber selbst auf; knapp danach, damit sonst der Server abbricht.
+    query_timeout: hoechstensMs + 1_000,
     idle_in_transaction_session_timeout: hoechstensMs,
   });
   // Eine abgebrochene freie Verbindung darf den Prozess nicht beenden; die nächste Abfrage meldet den Fehler.
@@ -88,19 +90,32 @@ async function inModulTransaktion<T>(pool: pg.Pool, hoechstensMs: number, arbeit
       gehoert(offen ? zeilen<Z>(client, sql, werte) : Promise.reject(new KernApiFehler('Die Transaktion ist beendet.'))),
   };
   const uhr = setTimeout(() => verwerfen(new KernApiFehler('Die Transaktion hat zu lange gedauert.')), hoechstensMs);
+  // Die Frist gilt auch für BEGIN, COMMIT und ROLLBACK: Sie warten hinter allem, was der Code nicht abgewartet hat.
+  const mitAbbruch = <W>(versprechen: Promise<W>): Promise<W> => Promise.race([versprechen, abbruch]);
+  const abschliessen = async (): Promise<pg.QueryResult> => {
+    try {
+      return await mitAbbruch(client.query('COMMIT'));
+    } catch (fehler) {
+      // Eine Antwort des Servers (mit `severity`) heißt: nicht gespeichert. Ohne sie weiß es niemand.
+      if (defekt === undefined && (fehler as { severity?: string }).severity !== undefined) {
+        throw fehler;
+      }
+      defekt ??= fehler as Error;
+      throw new KernApiFehler('Das Speichern wurde abgebrochen; ob die Transaktion gespeichert wurde, ist nicht bekannt.', { cause: fehler });
+    }
+  };
   try {
-    await client.query('BEGIN');
-    const wert = await Promise.race([Promise.resolve().then(() => arbeit(db)), abbruch]);
+    await mitAbbruch(client.query('BEGIN'));
+    const wert = await mitAbbruch(Promise.resolve().then(() => arbeit(db)));
     offen = false;
-    clearTimeout(uhr);
-    if ((await client.query('COMMIT')).command === 'ROLLBACK') {
+    if ((await abschliessen()).command === 'ROLLBACK') {
       throw new KernApiFehler('Die Transaktion wurde zurückgenommen: eine Abfrage darin ist gescheitert und der Code hat den Fehler abgefangen.');
     }
     return wert;
   } catch (fehler) {
     offen = false;
     if (defekt === undefined) {
-      await client.query('ROLLBACK').catch((grund: Error) => (defekt = grund));
+      await mitAbbruch(client.query('ROLLBACK')).catch((grund: Error) => (defekt ??= grund));
     }
     throw fehler;
   } finally {
