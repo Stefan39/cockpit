@@ -18,6 +18,7 @@ import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { instanzAngaben, paketVersionLesen } from '../src/status/instanz.js';
+import { codePaket } from './modul-code-hilfen.js';
 import { einrichtungAnlegen, githubNachbauen, grundMigration, KENNUNG, listenView, migration, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -127,6 +128,18 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
         schritte: { version_vorher: null, migrationen: [`sql/${s}/0001_schritt.sql`, `sql/${s}/0002_schritt.sql`], views: ['v_modul_anzahl', 'v_modul_liste'], agentenrolle: `${s}_agent` },
       });
       expect((await e.pool.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [s])).rowCount).toBe(0);
+    });
+
+    it('lehnt ein Modul mit Code erst nach seinen Prüfungen ab, weil die Instanz dafür nicht eingerichtet ist', async () => {
+      const paket = codePaket({ schema: s });
+      const pruefen = async (fremderCode: readonly string[], version: string): Promise<unknown> => {
+        const id = await pruefungNeu(version);
+        await laufSchritt({ ...abhaengigkeiten(githubNachbauen([paket])), fremderCode }, new Date());
+        return pruefungLesen(e.pool, id);
+      };
+
+      expect(await pruefen([], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: 'Code aus fremden Quellen erlaubt nur der Server: COCKPIT_FREMDER_CODE.' });
+      expect(await pruefen(['beispiel/modul'], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(/^Diese Instanz ist für Module mit Code nicht eingerichtet\. Siehe Betreuer-Handbuch/) as string });
     });
 
     it('installiert einen freigegebenen Antrag, und die Seite des Moduls antwortet', async () => {
@@ -469,7 +482,7 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
     });
 
     it('lässt Modul-, Agenten- und Leserolle nicht an die Sperre: sie verzögern den Installer nicht', async () => {
-      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, true);
+      const rollen = new ModulRollen(e.zugaenge.installer, s, e.leserRolle, true, false);
       await rollen.anlegen();
       const verbinden = verbindenAlsErstellen(e.installerUrl);
       const modul = await verbinden(e.modulRolle, await rollen.oeffnen());
@@ -494,7 +507,9 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
         [[e.modulRolle, e.agentRolle, e.leserRolle, e.installerRolle]],
       );
       expect(rechte.rows.map((zeile: { darf: boolean }) => zeile.darf)).toEqual([false, false, false, false]);
-      expect((await e.pool.query(`SELECT relacl FROM pg_class WHERE oid = 'cockpit.installer_sperre'::regclass`)).rows).toEqual([{ relacl: null }]);
+      // Nicht `relacl IS NULL`: Vergibt und entzieht eine andere Testdatei Rechte an allen Tabellen, steht dort danach der Eigentümer.
+      const fremde = await e.pool.query(`SELECT 1 FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = 'cockpit.installer_sperre'::regclass AND a.grantee <> c.relowner`);
+      expect(fremde.rowCount).toBe(0);
     });
 
     it('hält die Sperre ohne Snapshot und Transaktionsnummer, auch nach der Lebenszeichen-Abfrage', async () => {

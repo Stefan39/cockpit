@@ -41,7 +41,7 @@ export const JUENGSTER_ZUGRIFF = `
    ORDER BY modul_kennung, id DESC`;
 
 /** Die aktiven Module mit dem jüngsten Betreuer-Zugriff (`betreuer_zugriff`), nach Kennung: eine Quelle für `aktiveModule` und die Registry. */
-export const AKTIVE_MODULE_MIT_ZUGRIFF_SQL = `SELECT m.kennung, m.version::int AS version, m.block, m.manifest, m.eingespielt_am, m.paket_version, m.view_schema, z.stufe AS betreuer_zugriff
+export const AKTIVE_MODULE_MIT_ZUGRIFF_SQL = `SELECT m.kennung, m.version::int AS version, m.block, m.manifest, m.eingespielt_am, m.paket_version, m.inhalt_summe, m.view_schema, z.stufe AS betreuer_zugriff
        FROM cockpit.modul m
        LEFT JOIN (${JUENGSTER_ZUGRIFF}) z ON z.modul_kennung = m.kennung
       WHERE m.aktiv = true

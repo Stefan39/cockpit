@@ -27,6 +27,8 @@ services:
   cockpit:
     image: ghcr.io/stefan39/cockpit@<DIGEST>
     restart: unless-stopped
+    # Länger als die 10 Sekunden, nach denen der Aufseher ein Cockpit beendet, das nicht von selbst endet.
+    stop_grace_period: 20s
     networks:
       - frontend
       - backend
@@ -67,13 +69,21 @@ services:
       COCKPIT_SCHLUESSEL: "${COCKPIT_SCHLUESSEL}"
       # Leserolle für die Views installierter Module (COPI-261). Leer, solange kein Installer eingerichtet ist.
       COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
+      # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
+      # Modulcode (COPI-261): der Ordner, aus dem das Cockpit ihn lädt. `COCKPIT_CODE_AUS=ja` startet es ohne ihn.
+      COCKPIT_MODULVERZEICHNIS: "/module"
+      COCKPIT_CODE_AUS: "${COCKPIT_CODE_AUS:-}"
+    volumes:
+      # Nur lesend: Schreiben darf allein der Installer.
+      - cockpit-module:/module:ro
     # Kein `ports`-Eintrag — Caddy erreicht den Dienst nur über das
     # `frontend`-Netz (Architektur-Vorschlag Abschnitt 3).
 
   # Der Installer für Module (COPI-261), freiwillig: Er startet nur mit `COMPOSE_PROFILES=installer` in der `.env`; ohne die Zeile
   # ändert sich an der Instanz nichts. Einrichten: docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“.
-  # Dasselbe Image und derselbe Digest wie `cockpit`. Kein Port, kein Docker-Socket, keine Volumes; er bekommt weder
-  # Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
+  # Dasselbe Image und derselbe Digest wie `cockpit`. Kein Port, kein Docker-Socket, als einziges Volume
+  # das der Module; er bekommt weder Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
   cockpit-installer:
     image: ghcr.io/stefan39/cockpit@<DIGEST>
     profiles: ["installer"]
@@ -97,3 +107,13 @@ services:
       DATABASE_URL: "${COCKPIT_DATABASE_URL}"
       COCKPIT_INSTALLER_URL: "${COCKPIT_INSTALLER_URL:-}"
       COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
+      # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
+      COCKPIT_MODULVERZEICHNIS: "/module"
+    volumes:
+      - cockpit-module:/module
+
+# Gehört auf die oberste Ebene der Compose-Datei, neben `services:`. Darin liegen der Code installierter Module und die Datenbankzugänge
+# dieses Codes.
+volumes:
+  cockpit-module:

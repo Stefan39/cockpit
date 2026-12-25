@@ -8,7 +8,7 @@ import { kernEreignisSpeichern, zustellungStarten, type MeldeUmgebung } from '..
 import { alsGemeldetVermerken, ungemeldeteLesen, type Ungemeldet } from '../installer/quelle-stand-speicher.js';
 
 /** Ereignisdaten sind Kennungen: ohne Punkt und höchstens 40 Zeichen. `1.2.0` steht als `1_2_0`. */
-function alsKennung(wert: string): string {
+export function alsKennung(wert: string): string {
   return wert.replaceAll('.', '_').slice(0, 40);
 }
 

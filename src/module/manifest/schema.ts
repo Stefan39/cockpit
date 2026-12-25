@@ -11,8 +11,8 @@
  * **Keine Secrets im Manifest.** Eine Einstellung vom Typ `secret` hat nie einen `standard`; der Wert kommt zur
  * Laufzeit vom Betreiber, nie aus dem Paket.
  *
- * **Kein Code in Etappe 1.** Das Feld `code` ist reserviert und wird immer abgelehnt: ausführbare Module brauchen den
- * Installer (ab Cockpit 2.x). Deklarative Module (Ansichten über SQL-Views) gehen ohne.
+ * **Code** (COPI-261): `code` nennt, was ein Modul an eigenem Code mitbringt. Hier wird nur die Angabe geprüft; ob die
+ * Dateien da sind und der Code erlaubt ist, prüft der Installer (`installer/paket.ts`, `code/signatur.ts`).
  *
  * **Manifest oder Block.** `istManifestDokument` unterscheidet beide am obersten Schlüssel `manifest: 1`; ein Block
  * trägt ihn nie (`block.ts` kennt das Feld nicht, ein Block mit `manifest` wäre dort ein unbekanntes Feld).
@@ -23,6 +23,7 @@ import { satisfies as semverErfuellt, valid as semverGueltig, validRange as semv
 import { RECHTE } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, DOMAIN_LISTE_ERWARTET, domainListe, domainVerweise, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
+import { paketPfad } from '../modul-vorlagen.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
 export const MANIFEST_FORMAT = 1;
@@ -63,6 +64,25 @@ const RELATIVER_PFAD = z
   .refine((pfad) => !pfad.startsWith('/') && !pfad.includes('\\') && !pfad.split('/').includes('..'), {
     message: 'erwartet: ein relativer Pfad im Paket, ohne „..“, ohne führenden „/“.',
   });
+
+/** Die Fassung der Kern-API, gegen die ein Modul mit Code geschrieben ist. */
+export const KERN_API = 1;
+
+const KERN_API_MELDUNG = 'Diese Fassung der Kern-API kennt das Cockpit nicht.';
+
+/** Ein Pfad in `code` steht so da, wie die Datei im Archiv heißt: wer ihn liest, muss ihn nicht erst glätten. */
+const CODE_PFAD = RELATIVER_PFAD.refine((pfad) => paketPfad(pfad) === pfad, { message: 'erwartet: ein Pfad ohne „.“ und ohne leere Teile (auch ohne „/“ am Ende).' });
+
+function pfadAuf(endung: string) {
+  return CODE_PFAD.refine((pfad) => pfad.endsWith(endung), { message: `erwartet: ein Pfad auf ${endung}` });
+}
+
+const CODE_SCHEMA = z.strictObject({
+  api: z.literal(KERN_API, { error: (issue) => (issue.input === undefined ? `fehlt, erwartet: ${String(KERN_API)}.` : KERN_API_MELDUNG) }),
+  einstieg: pfadAuf('.mjs'),
+  ansichten: CODE_PFAD.optional(),
+  stil: pfadAuf('.css').optional(),
+});
 
 /** Die Quelle des Moduls: eine https- oder git+https-Adresse. */
 const QUELLE = z.string().refine(
@@ -190,7 +210,7 @@ export const MANIFEST_SCHEMA = z
     bietet: z.array(FAEHIGKEIT_SCHEMA).max(10).optional(),
     migrationen: RELATIVER_PFAD.optional(),
     ansicht: ANSICHT_SCHEMA.optional(),
-    code: z.unknown().optional(),
+    code: CODE_SCHEMA.optional(),
   })
   .superRefine((manifest, ctx) => {
     const melden = (pfad: (string | number)[], message: string): void => {
@@ -198,9 +218,6 @@ export const MANIFEST_SCHEMA = z
     };
     if (manifest.kennung === KERN_KENNUNG) {
       melden(['kennung'], KERN_KENNUNG_MELDUNG);
-    }
-    if (manifest.code !== undefined) {
-      melden(['code'], 'Code-Module brauchen den Installer (ab Cockpit 2.x).');
     }
     if (manifest.ansicht !== undefined && manifest.ansicht.kennung !== manifest.kennung) {
       melden(['ansicht', 'kennung'], `Die Kennung des Blocks („${manifest.ansicht.kennung}“) muss der des Manifests („${manifest.kennung}“) gleichen.`);
@@ -373,7 +390,7 @@ function fehlerBeschreiben(fehler: z.ZodError): string {
       continue;
     }
     // Eigene Meldungen (`custom`, `refine`, eigener Text an `regex`) stehen im Wortlaut; die englischen Standardtexte von zod nie.
-    const eigen = issue.code === 'custom' || (issue.code === 'invalid_format' && issue.message !== undefined && /[„“]|erwartet/.test(issue.message));
+    const eigen = issue.code === 'custom' || pfad === 'code.api' || (issue.code === 'invalid_format' && issue.message !== undefined && /[„“]|erwartet/.test(issue.message));
     const meldung = eigen ? issue.message : standardMeldung(issue);
     teile.add(pfad === '' ? meldung : `${pfad}: ${meldung}`);
   }

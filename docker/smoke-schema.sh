@@ -54,13 +54,14 @@ INSTALLER_URL=$(mit_rolle "smoke_inst_$$")
 LESER_URL=$(mit_rolle "smoke_leser_$$")
 # Neben dem laufenden Cockpit ist dessen Port belegt.
 OHNE_PORT=$(echo "$OPTIONEN" | sed -E 's/(^| )(-p|--publish) [^ ]+//g')
-HELFER=$(cd "$(dirname "$0")" && pwd)/smoke-installer.mjs
+HELFER=$(cd "$(dirname "$0")" && pwd)
 EINGERICHTET=""
 
-# Ein Kommando im Image mit den Zugängen des Installers und dem eingehängten Helfer.
+# Ein Kommando im Image mit den Zugängen des Installers und den eingehängten Helfern.
 im_installer() {
   # shellcheck disable=SC2086
-  docker run -i --rm $OHNE_PORT -v "$HELFER:/app/smoke-installer.mjs:ro" -e DATABASE_URL="$DB" -e NODE_ENV=production \
+  docker run -i --rm $OHNE_PORT -v "$HELFER/smoke-installer.mjs:/app/smoke-installer.mjs:ro" -v "$HELFER/smoke-hilfen.mjs:/app/smoke-hilfen.mjs:ro" \
+    -e DATABASE_URL="$DB" -e NODE_ENV=production \
     -e COCKPIT_INSTALLER_URL="$INSTALLER_URL" -e COCKPIT_LESER_URL="$LESER_URL" -e SMOKE_SCHEMA="$SCHEMA" "$IMAGE" "$@"
 }
 

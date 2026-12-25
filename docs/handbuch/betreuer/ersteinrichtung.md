@@ -57,6 +57,8 @@ Image ändert daran nichts, und ohne sie scheitern die Schritte unten. Die Vorla
          COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
    ```
 
+   Dazu das Volume für [Module mit Code](#volume-für-module-mit-code), denn der Block in Schritt 3 nennt es auch.
+
 3. Den ganzen Block `cockpit-installer:` aus der Vorlage unter `services:` einfügen, neben `cockpit`. Heißen die Netze bei Ihnen
    anders als `frontend` und `backend`, nehmen Sie die von `cockpit`.
 4. `<DIGEST>` im neuen Block durch den Digest ersetzen, den `cockpit` schon hat. **Überall steht derselbe:** in beiden `image:`-Zeilen
@@ -72,9 +74,103 @@ Image ändert daran nichts, und ohne sie scheitern die Schritte unten. Die Vorla
    Die erste Zeile gibt nichts aus, die zweite nennt nur einen einzigen Digest, die dritte zählt `2`. `config` ohne `--quiet` zeigt
    auch Passwörter: Geben Sie diese Ausgabe nicht weiter.
 
-In Coolify ändern Sie die Compose-Datei des Service genauso: die Zeile unter `cockpit`, den Block mit entfernten Kommentarzeichen, der
+In Coolify ändern Sie die Compose-Datei des Service genauso: die Zeile und das Volume unter `cockpit`, den Block mit entfernten Kommentarzeichen, der
 Digest an vier Stellen (`cockpit-migrieren`, `cockpit`, `COCKPIT_IMAGE_DIGEST`, `cockpit-installer`). Speichern genügt, ausgerollt wird
 erst in Schritt 4.
+
+### Volume für Module mit Code
+
+Der Installer und das Cockpit teilen sich das Volume `cockpit-module` (COPI-261): Der Installer legt darin geprüften Code ab, das
+Cockpit liest ihn nur. Ohne Volume lehnt der Installer Module mit Code ab, alles andere geht wie bisher. Eine ältere
+Compose-Datei bekommt diese Ergänzungen:
+
+```yaml
+services:
+  cockpit:
+    stop_grace_period: 20s
+    environment:
+      COCKPIT_MODULVERZEICHNIS: "/module"
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
+      COCKPIT_CODE_AUS: "${COCKPIT_CODE_AUS:-}"
+    volumes:
+      - cockpit-module:/module:ro
+  cockpit-installer:
+    environment:
+      COCKPIT_MODULVERZEICHNIS: "/module"
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
+    volumes:
+      - cockpit-module:/module
+volumes:
+  cockpit-module:
+```
+
+Im Cockpit steht `:ro`, im Installer nicht. Der letzte Abschnitt liegt auf der obersten Ebene; gibt es dort schon `volumes:`, kommt
+nur `cockpit-module:` dazu. Das Volume gehört von selbst dem Benutzer `cockpit` des Images. Darin stehen auch die
+Datenbankzugänge des Modulcodes: Geben Sie seinen Inhalt nicht weiter. `docker compose down -v` löscht es; der
+Installer füllt es dann aus den eingetragenen Quellen wieder, solange es sie noch gibt, und vergibt neue Zugänge ([Abgleich](../../modul-code.md#abgleich)).
+Beim ersten Mal schreibt er einen leeren Stand, und das Cockpit startet einmal neu.
+
+**Bestehende Instanz, Schritt für Schritt:**
+
+1. Die `compose.yaml` kopieren (Rückweg) und die Zeilen oben an den genannten Stellen ergänzen. Die ganze Vorlage ist
+   [`docker/compose.fragment.yaml`](../../../docker/compose.fragment.yaml), für Coolify
+   [`docker/compose.coolify.yaml`](../../../docker/compose.coolify.yaml).
+2. `stop_grace_period: 20s` nicht vergessen: Ohne die Zeile wartet Docker beim Anhalten nur 10 Sekunden und bricht das Cockpit dann ab.
+3. `docker compose config --quiet` gibt nichts aus, wenn die Datei stimmt.
+4. `docker compose up -d`. **In Coolify** die Compose-Datei des Service ändern, speichern und neu ausrollen („Redeploy“).
+5. Als Betreuer **Verwaltung → Module** öffnen: Dort steht nach spätestens einer Minute „Module mit Code: bereit“.
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „Module mit Code: bereit“ | Der Installer hat in das Volume geschrieben, und das Cockpit hat es gelesen. |
+| „… nicht eingerichtet. Dem Cockpit fehlt das Modulverzeichnis …“ | Beim Dienst `cockpit` fehlt `COCKPIT_MODULVERZEICHNIS`. |
+| „… nicht eingerichtet. Das Modulverzeichnis ist da, aber …“ | Beim Dienst `cockpit-installer` fehlt die Variable oder das Volume, er läuft nicht, oder beide haben verschiedene Volumes. |
+
+Die Zeile sieht nur die Betreuung.
+
+**Module aus fremden Quellen** dürfen erst Code mitbringen, wenn Sie das Repo erlauben, bei `cockpit` **und** `cockpit-installer`
+gleich, in der `.env` oder in Coolify als Umgebungsvariable:
+
+```dotenv
+COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes
+```
+
+Danach `docker compose up -d`. Der Wert kommt nur an, wenn die Zeile `COCKPIT_FREMDER_CODE` von oben bei beiden Diensten steht. Der
+Eintrag heißt volles Vertrauen: Der Code läuft im Cockpit und könnte dessen Zugangsdaten lesen. Der Betriebs-Admin muss außerdem bei
+jeder Installation und jedem Update zustimmen. Erlaubt ist nur ein Name: Streichen Sie den Eintrag, wenn das Repo umgezogen ist oder den
+Besitzer gewechselt hat, denn den frei gewordenen Namen könnte jemand anderes übernehmen.
+
+Ohne diese Zeilen läuft die Instanz unverändert weiter, nur ohne Module mit Code. Mit ihnen besteht das Cockpit aus zwei Prozessen,
+einem kleinen Aufseher und dem eigentlichen Cockpit ([Laden und Aufseher](../../modul-code.md#laden-und-aufseher)). Prüfen:
+
+```bash
+docker compose exec cockpit ls -ld /module
+docker compose exec cockpit touch /module/probe
+```
+
+Die erste Zeile nennt `cockpit cockpit`, die zweite scheitert mit `Read-only file system`.
+
+### Störung bei einem Modul mit Code
+
+Das Cockpit startet auch dann, wenn der Code eines Moduls nicht lädt. **Verwaltung → Module** nennt den Grund, die Glocke meldet „Modul
+mit Code gestört“.
+
+| Was passiert | Was Sie tun |
+| --- | --- |
+| Eine neue Version lädt nicht oder bringt das Cockpit zum Absturz, während der Installer sie einspielt | nichts: Er nimmt sie zurück, der Grund steht am Antrag |
+| Das Cockpit hängt später im Code eines Moduls | nichts: Nach 30 Sekunden ohne Lebenszeichen beendet der Aufseher es und startet neu |
+| Drei Abstürze in fünf Minuten | Das Cockpit läuft ohne Modulcode weiter („Code abgeschaltet“). Eine korrigierte Version installieren; das schaltet den Code wieder ein. Ein Neustart des Containers schaltet ihn auch ein, dann aber mit demselben Fehler |
+| Sie wollen den Code selbst abschalten | `COCKPIT_CODE_AUS=ja` in der `.env`, dann `docker compose up -d cockpit`; in Coolify die Variable setzen und neu ausrollen. Zum Einschalten die Zeile wieder entfernen |
+
+Den Verlauf zeigen `docker compose logs cockpit` (Zeilen mit `Aufseher:` und `Modulcode`) und diese Abfrage:
+
+```sql
+SELECT gemeldet_am, kennung, status, grund FROM cockpit.modul_code_meldung WHERE kennung IS NOT NULL ORDER BY id DESC LIMIT 20;
+```
+
+**Nach dem Zurückspielen einer Sicherung** gleicht der Installer das Volume mit der Datenbank ab und holt fehlenden Code aus den
+eingetragenen Quellen. Steht nach einigen Minuten noch „Code nicht geladen“, etwa weil die Rolle des Moduls auf dem neuen Server fehlt
+oder das Repo die Version nicht mehr hat, installieren Sie das Modul neu.
 
 ### 1. Passwörter und Adressen in die `.env`
 

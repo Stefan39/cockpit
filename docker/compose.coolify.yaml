@@ -28,6 +28,8 @@ services:
   cockpit:
     image: ghcr.io/stefan39/cockpit@<DIGEST>
     restart: unless-stopped
+    # Länger als die 10 Sekunden, nach denen der Aufseher ein Cockpit beendet, das nicht von selbst endet.
+    stop_grace_period: 20s
     depends_on:
       cockpit-migrieren:
         condition: service_completed_successfully
@@ -51,13 +53,21 @@ services:
       COCKPIT_SCHLUESSEL: ${COCKPIT_SCHLUESSEL}
       # Leserolle für die Views installierter Module (COPI-261). Leer, solange kein Installer eingerichtet ist.
       COCKPIT_LESER_URL: ${COCKPIT_LESER_URL:-}
+      # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
+      COCKPIT_FREMDER_CODE: ${COCKPIT_FREMDER_CODE:-}
+      # Modulcode (COPI-261): der Ordner, aus dem das Cockpit ihn lädt. `COCKPIT_CODE_AUS=ja` startet es ohne ihn.
+      COCKPIT_MODULVERZEICHNIS: /module
+      COCKPIT_CODE_AUS: ${COCKPIT_CODE_AUS:-}
+    volumes:
+      # Nur lesend: Schreiben darf allein der Installer.
+      - cockpit-module:/module:ro
     # Kein `ports`-Eintrag: Traefik (coolify-proxy) erreicht den Dienst über das Netz des Service.
     networks:
       - agenten
 
   # Der Installer für Module (COPI-261), freiwillig: zum Einschalten die Zeilen des Blocks entkommentieren. Er steht auskommentiert
   # hier, damit eine Instanz ohne ihn keinen Container bekommt, gleich wie Coolify Compose-Profile behandelt. Einrichten:
-  # docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“. Kein Port, kein Docker-Socket, keine Volumes.
+  # docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“. Kein Port, kein Docker-Socket, als einziges Volume das der Module.
   # cockpit-installer:
   #   image: ghcr.io/stefan39/cockpit@<DIGEST>
   #   command: ["node", "dist/installer/index.js"]
@@ -75,8 +85,16 @@ services:
   #     DATABASE_URL: ${COCKPIT_DATABASE_URL}
   #     COCKPIT_INSTALLER_URL: ${COCKPIT_INSTALLER_URL}
   #     COCKPIT_LESER_URL: ${COCKPIT_LESER_URL}
+  #     COCKPIT_FREMDER_CODE: ${COCKPIT_FREMDER_CODE:-}
+  #     COCKPIT_MODULVERZEICHNIS: /module
+  #   volumes:
+  #     - cockpit-module:/module
   #   networks:
   #     - agenten
+
+# Der Code installierter Module und die Datenbankzugänge dieses Codes.
+volumes:
+  cockpit-module:
 
 # Das Netz des Agenten-Stacks: dort heißen Postgres `postgres` und n8n `n8n`. Fest deklariert, damit es jeden Deploy
 # übersteht (ein von Hand angehängtes Netz überlebt keinen). Nie das Netz `coolify`: dort heißt Coolifys eigene

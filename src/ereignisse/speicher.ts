@@ -8,6 +8,7 @@
  * Ausgang hält `zustellStandSetzen` fest, und nur für eine noch offene Zeile mit dem Versuch, den man beansprucht hat.
  */
 import type { Abfrager } from '../auth/protokoll.js';
+import { AUFSEHER_GRUND } from '../module/code/meldung-speicher.js';
 import type { EreignisDaten } from './ausloesen.js';
 import { GLOCKE_SCHLUESSEL } from './kern-ereignisse.js';
 
@@ -56,19 +57,30 @@ export async function glockenEreignisseLesen(db: Abfrager, benutzerId: string, h
 }
 
 /**
- * Die Modul-Ereignisse für die Glocke dieses Kontos (COPI-260, E6), dazu `kern.modul-update` (COPI-261), neueste zuerst: Schwere `achtung` oder `stoerung`, ausgelöst
+ * Die Modul-Ereignisse für die Glocke dieses Kontos (COPI-260, E6), dazu die Ereignisse des Kerns aus `GLOCKE_RECHT_ZIELE` (COPI-261), neueste zuerst: Schwere `achtung` oder `stoerung`, ausgelöst
  * seit `seit`, und entweder an dieses Konto (`betrifft`) oder an niemanden Bestimmten. Ob das Konto sie sehen darf (Modul sichtbar,
  * Recht der Ereignisart), prüft der Aufrufer mit dem Zugang (`glocke.ts`); hier nur die Vorauswahl, begrenzt auf `hoechstens`
- * (Teilindex `ereignis_glocke_modul`, Migration 0083; die Bedingung steht darum wörtlich wie dort, nicht als Parameter).
- * `info` geht nur an Kanäle und Wege.
+ * (Teilindex `ereignis_glocke_modul`, Migration 0087; die Bedingung steht darum wörtlich wie dort, nicht als Parameter).
+ * `info` geht nur an Kanäle und Wege. Gestörter Modulcode steht dort nur, solange das gemeldete Paket aktiv ist, dessen jüngste
+ * Meldung denselben Grund nennt und es nicht dazwischen geladen hat; für das Laden vor Abstürzen gilt dieselbe Ausnahme wie in
+ * `status/modul-code-melden.ts`.
  */
 export async function modulGlockenEreignisseLesen(db: Abfrager, benutzerId: string, seit: Date, hoechstens: number): Promise<GespeichertesEreignis[]> {
   const ergebnis = await db.query<EreignisZeile>(
     `SELECT ${SPALTEN} FROM cockpit.ereignis e
-      WHERE (e.schluessel NOT LIKE 'kern.%' OR e.schluessel = 'kern.modul-update') AND e.schwere IN ('achtung', 'stoerung')
+      WHERE (e.schluessel NOT LIKE 'kern.%' OR e.schluessel IN ('kern.modul-update', 'kern.modul-code-gestoert')) AND e.schwere IN ('achtung', 'stoerung')
         AND e.ausgeloest_am >= $2 AND (e.betrifft = $1 OR e.betrifft IS NULL)
+        AND CASE WHEN e.schluessel = 'kern.modul-code-gestoert' THEN EXISTS (
+              SELECT 1 FROM cockpit.modul_code_meldung m
+                JOIN cockpit.modul a ON a.kennung = m.kennung AND a.aktiv AND a.inhalt_summe = m.inhalt_summe
+                JOIN LATERAL (SELECT grund, stand_nummer FROM cockpit.modul_code_meldung WHERE kennung = m.kennung AND inhalt_summe = m.inhalt_summe
+                               ORDER BY id DESC LIMIT 1) l ON l.grund = m.grund
+               WHERE m.id = (e.daten->>'meldung')::bigint
+                 AND ((m.grund = $4 AND l.stand_nummer = m.stand_nummer)
+                      OR NOT EXISTS (SELECT 1 FROM cockpit.modul_code_meldung g WHERE g.kennung = m.kennung AND g.id > m.id AND g.status = 'geladen')))
+            ELSE true END
       ORDER BY e.ausgeloest_am DESC, e.id DESC LIMIT $3`,
-    [benutzerId, seit, hoechstens],
+    [benutzerId, seit, hoechstens, AUFSEHER_GRUND],
   );
   return ergebnis.rows.map(ereignisAus);
 }

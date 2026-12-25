@@ -27,6 +27,7 @@ import { installerZustand, type InstallerZustand } from '../../installer/install
 import { pruefungAnfragen, pruefungAnfragenEinmal, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
 import { paketStaendeLesen, suchenAnfordern } from '../../installer/quelle-stand-speicher.js';
 import { quelleLesen } from '../../installer/quelle.js';
+import { codeZustand, verzeichnisZustand, type CodeLauf } from '../../module/code/zustand.js';
 import { einstellungenLesen } from '../../module/einstellungen-speicher.js';
 import { modulEinstellungenAnsicht } from '../../module/einstellungen.js';
 import { INSTALLATION_STATUS_TEXT, paketAnsicht, type PruefungSchritte } from '../../module/installation-ansicht.js';
@@ -54,6 +55,8 @@ export interface VerwaltungModuleAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  /** Was dieser Start vom Code der Module geladen hat; ohne Modulverzeichnis `undefined`. */
+  readonly codeLauf: CodeLauf | undefined;
 }
 
 const ZWECK = 'modul-installieren';
@@ -93,6 +96,7 @@ const FEHLER = {
   fremd: 'Module aus fremden Quellen installiert nur ein Betriebs-Admin.',
   frisch: 'Bitte melden Sie sich neu an und bestätigen Sie dann noch einmal: die Anmeldung ist älter als 15 Minuten.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte prüfen Sie die Seite und bestätigen Sie noch einmal.',
+  haekchenCode: 'Bitte setzen Sie das Häkchen „Ich vertraue diesem Herausgeber.“: Ohne diese Zustimmung wird kein eigener Code aus einer fremden Quelle installiert.',
   haekchen: 'Bitte setzen Sie das Häkchen: das Modul stammt aus einer fremden Quelle.',
   nichtGeprueft: 'Diese Prüfung lässt sich nicht installieren. Bitte lassen Sie das Paket neu prüfen.',
   benutzt: 'Zu dieser Prüfung gibt es schon einen Antrag. Für einen neuen lassen Sie das Paket noch einmal prüfen.',
@@ -168,7 +172,7 @@ export function moduleSeiten(app: FastifyInstance, zugangLesen: ZugangLesen) {
 }
 
 export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungModuleAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, codeLauf } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
@@ -270,6 +274,8 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
         installerText: INSTALLER_TEXT[installer],
         paket: manifest === undefined ? undefined : paketAnsicht(manifest, schritte, bisher),
         unveraendert,
+        code: codeHinweis(manifest, pruefung, schritte) ?? (bisher?.code === undefined ? undefined : CODE_HINWEIS.entfaellt),
+        mitCode: manifest?.code !== undefined,
         kaputt: ungueltig.find((kennung) => kennung === manifest?.kennung),
         umstellbar: darfModusUmstellen(zugang),
         antrag: antragAnsicht(zugang, lage),
@@ -321,7 +327,15 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       hinweis: request.query.antrag === 'zurueckgezogen' ? 'Antrag zurückgezogen.' : undefined,
       fehler: request.query.antrag === 'nicht-zurueckgezogen' ? FEHLER.nichtZurueck : undefined,
       ungueltig,
-      module: await Promise.all(heil.map(async (modul) => ({ ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)), ...(await einrichtenAnsicht(pool, modul)) }))),
+      // Wie der Zustand des Servers sonst auch: nur für die Technik.
+      verzeichnis: hatRecht(zugang, 'technik_sehen') ? await verzeichnisZustand(pool, codeLauf) : undefined,
+      module: await Promise.all(
+        heil.map(async (modul) => ({
+          ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)),
+          code: modul.manifest?.code === undefined ? undefined : codeZustand(codeLauf, modul.kennung, modul.inhaltSumme),
+          ...(await einrichtenAnsicht(pool, modul)),
+        })),
+      ),
       antraege: antraege
         .filter((antrag) => istOffen(antrag) || antrag.status === 'fehlgeschlagen')
         .map((antrag) => ({ ...antrag, stand: INSTALLATION_STATUS_TEXT[antrag.status] })),
@@ -377,7 +391,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       return nachVersuch(reply, zugang, lage, { status: 403, fehler: FEHLER.bestaetigung });
     }
     if (pruefung.fremd !== false && formular['vertraut'] !== 'ja') {
-      return nachVersuch(reply, zugang, lage, { status: 400, fehler: FEHLER.haekchen });
+      return nachVersuch(reply, zugang, lage, { status: 400, fehler: manifest.code === undefined ? FEHLER.haekchen : FEHLER.haekchenCode });
     }
     const erwartet: AntragModus = istAntragModus(formular['modus']) ? formular['modus'] : 'rueckfrage';
     let ergebnis;
@@ -440,6 +454,20 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     request.log.info({ eingriff: lage.antrag.id }, 'Modul-Installation zurückgezogen');
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(lage.pruefung.id)}`, 303);
   });
+}
+
+const CODE_HINWEIS = {
+  eigen: 'Dieses Modul bringt eigenen Code mit. Die Signatur ist gültig. Nach der Installation startet das Cockpit kurz neu.',
+  fremd: 'Dieses Modul bringt eigenen Code aus einer fremden Quelle mit. Er kann alles lesen, was das Cockpit lesen kann, auch Zugangsdaten. Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.',
+  entfaellt: 'Die installierte Version bringt eigenen Code mit, diese nicht mehr. Nach der Installation startet das Cockpit kurz neu.',
+} as const;
+
+/** Was zum Code eines Pakets zu sagen ist. Ob es welchen hat, sagt das Manifest; ohne Befund einer gültigen Signatur gilt er als fremd. */
+function codeHinweis(manifest: ModulManifest | undefined, { fremd }: PruefungDaten, { code }: PruefungSchritte): string | undefined {
+  if (manifest?.code === undefined) {
+    return undefined;
+  }
+  return fremd === false && code?.signatur === 'gueltig' ? CODE_HINWEIS.eigen : CODE_HINWEIS.fremd;
 }
 
 /** Ein aktives Modul in der Liste; verlinkt ist nur, was das Konto sehen darf. */

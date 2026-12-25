@@ -16,7 +16,8 @@ import { menueEintraege } from '../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
 import { registryJeAnfrage } from './registry-je-anfrage.js';
 
-export function zugangLesenMitNavigation(basis: ZugangLesen, pool: pg.Pool): ZugangLesen {
+/** `geladenerCode`: die Inhaltssummen der Pakete, deren Code dieser Prozess geladen hat (`menueEintraege`). */
+export function zugangLesenMitNavigation(basis: ZugangLesen, pool: pg.Pool, geladenerCode?: ReadonlySet<string>): ZugangLesen {
   return async (request): Promise<Zugang> => {
     const zugang = await basis(request);
     if (ohneSeitenrahmen(request) || !angemeldetMitFaktor(zugang)) {
@@ -24,7 +25,7 @@ export function zugangLesenMitNavigation(basis: ZugangLesen, pool: pg.Pool): Zug
     }
     try {
       const [stand, einstellungen] = await Promise.all([registryJeAnfrage(request, pool), navEinstellungenLesen(pool)]);
-      const gruppen = navGruppenBilden(menueEintraege(stand, zugang), zugang.erweiterungen ?? [], einstellungen);
+      const gruppen = navGruppenBilden(menueEintraege(stand, zugang, geladenerCode), zugang.erweiterungen ?? [], einstellungen);
       return { ...zugang, navigation: { gruppen } };
     } catch (fehler) {
       request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Navigation: Gruppen konnten nicht gelesen werden');

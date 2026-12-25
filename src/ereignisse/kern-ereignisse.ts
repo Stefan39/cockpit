@@ -1,5 +1,5 @@
 /**
- * Die acht Ereignisse des Kerns (COPI-259, F4; zwei davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
+ * Die neun Ereignisse des Kerns (COPI-259, F4; drei davon seit COPI-261): was sie auslöst, wer die Mail bekommt und wie die Glocke sie nennt. Der
  * Katalog selbst (Name, Schwere) steht im Kern-Manifest (`module/manifest/kern.ts`); hier steht, was daraus folgt.
  *
  * Module lösen ihre eigenen Ereignisse über `POST /intern/ereignis` aus (COPI-260, `intern/ereignis.ts`), nie eines des Kerns.
@@ -7,7 +7,7 @@
 import { KERN_MANIFEST } from '../module/manifest/kern.js';
 import type { EreignisArt } from '../module/manifest/registry.js';
 
-export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'modul-update' | 'freigabe-offen';
+export type KernEreignis = 'anmeldung-neu' | 'betreuer-neu' | 'faktor-geaendert' | 'admin-vertretung' | 'agent-token-neu' | 'update-verfuegbar' | 'modul-update' | 'modul-code-gestoert' | 'freigabe-offen';
 
 export type KernSchluessel = `kern.${KernEreignis}`;
 
@@ -68,7 +68,10 @@ export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern
  * Ereignisse des Kerns, die wie die der Module 7 Tage in der Glocke stehen, bei jedem Konto mit dem Recht der Ereignisart, und
  * wohin sie führen. Die Abfrage dazu (`modulGlockenEreignisseLesen`) nennt die Schlüssel wörtlich, wie ihr Teilindex.
  */
-export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = { 'kern.modul-update': '/verwaltung/system/updates/module' };
+export const GLOCKE_RECHT_ZIELE: Readonly<Record<string, string>> = {
+  'kern.modul-update': '/verwaltung/system/updates/module',
+  'kern.modul-code-gestoert': '/verwaltung/system/module',
+};
 
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -86,12 +89,19 @@ function modulVersion({ modul, version }: Readonly<Record<string, string | numbe
   return typeof modul !== 'string' || teile === null ? undefined : `${modul} ${teile.slice(1, 4).join('.')}${teile[4] === undefined ? '' : ' (Vorabversion)'}`;
 }
 
+function titelZusatz(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  if (schluessel === 'kern.modul-update') {
+    return modulVersion(daten);
+  }
+  return schluessel === 'kern.modul-code-gestoert' && typeof daten.modul === 'string' ? daten.modul : undefined;
+}
+
 /**
  * Der Titel eines Ereignisses (Glocke, Push, Kanal): der zur `aktion`, sonst `name` (der Name der Ereignisart). Ohne Fachdaten;
- * nur ein Modul-Update nennt zusätzlich Kennung und Version.
+ * nur ein Modul-Update nennt zusätzlich Kennung und Version, gestörter Modulcode die Kennung.
  */
 export function ereignisTitel(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, name: string): string {
-  const zusatz = schluessel === 'kern.modul-update' ? modulVersion(daten) : undefined;
+  const zusatz = titelZusatz(schluessel, daten);
   return zusatz === undefined ? (AKTION_TITEL[schluessel]?.[String(daten.aktion)] ?? name) : `${name}: ${zusatz}`;
 }
 

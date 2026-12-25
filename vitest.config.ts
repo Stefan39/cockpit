@@ -18,6 +18,8 @@ export default defineConfig({
     // Ein großzügiges Limit verhindert rote Läufe ohne Fehler; hängende Tests fallen weiter auf.
     testTimeout: 15_000,
     hookTimeout: 15_000,
+    // Aus demselben Grund: der Standard von einer Sekunde reicht `expect.poll` auf einem ausgelasteten Rechner nicht.
+    expect: { poll: { timeout: 10_000 } },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

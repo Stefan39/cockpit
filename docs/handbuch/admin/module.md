@@ -54,19 +54,49 @@ Danach zeigt dieselbe Seite den Stand: wartet auf Freigabe, freigegeben, wird in
 Modul) oder fehlgeschlagen mit dem Grund. Solange der Antrag auf die Freigabe wartet (oder direkt freigegeben ist und noch
 nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen offenen Antrag, Installation oder Update.
 
+**Bringt das Modul eigenen Code mit,** sagt die Prüfseite das unter „Eigener Code“:
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „… Die Signatur ist gültig. …“ | Das Paket stammt vom Herausgeber des Cockpits und wurde nicht verändert. Sie können es installieren. |
+| „… aus einer fremden Quelle … auch Zugangsdaten. …“ | Der Code läuft ohne Schranke im Cockpit. Installieren Sie ihn nur, wenn Sie dem Herausgeber wirklich vertrauen, und setzen Sie dann das Häkchen „Ich vertraue diesem Herausgeber.“ Ohne Häkchen entsteht kein Antrag, und es gilt nur für diese eine Version: Bei jedem Update entscheiden Sie neu. |
+| ein Grund statt der Angaben, etwa zur Signatur oder zur Erlaubnis | Das Paket ist abgelehnt und lässt sich nicht installieren. Fremde Quellen mit Code muss erst Ihr Betreuer auf dem Server erlauben. |
+
+Bei Installation und Update startet das Cockpit kurz neu und ist für einige Sekunden nicht erreichbar. Bleibt die Seite stehen, laden Sie sie nach einer Minute neu.
+Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
+Version, und die Seite nennt den Grund. Steht dort, dass die Views schon die neuen sind, installieren Sie die vorige Version noch
+einmal: Das stellt ihre Views wieder her.
+
 Bestätigt wird immer die **neueste Prüfung** eines Moduls, und jede nur einmal. Nach einem Fehlschlag oder dem Zurückziehen
 lassen Sie das Paket neu prüfen (**Neu prüfen**). Prüfen Sie eine Version, die schon unverändert installiert ist, sagt die
 Seite das; noch einmal installieren stellt ihre Views und Rechte wieder her.
 
 **Was ein Modul lesen kann.** Es schreibt nur in seinem eigenen Bereich der Datenbank, und die eigenen Daten des Cockpits
 kann es nicht lesen. Die installierten Module teilen sich aber die Leserolle für ihre Views: Ein böswilliges Modul könnte
-lesen, was andere installierte Module anzeigen.
+lesen, was andere installierte Module anzeigen. Für ein Modul mit eigenem Code gilt diese Trennung nicht: Es läuft im Cockpit und
+könnte alles lesen, was das Cockpit lesen kann.
 
 Ein Modul, das eingespielt wurde, ohne Quelle im Manifest, lässt sich nicht durch ein Paket ersetzen.
 
 **Kaputtes Modul.** Passt die gespeicherte Beschreibung eines Moduls nicht zum Cockpit, steht es unter „Installierte Module“ mit
 „Das Manifest dieses Moduls ist ungültig.“ Ersetzen lässt es sich weiter: Paket prüfen und installieren. Die Prüfseite kann dann
 nicht mit dem installierten Stand vergleichen und markiert keine Rechte als neu.
+
+### Läuft der Code eines Moduls? (COPI-261)
+
+Bei einem Modul mit eigenem Code nennt **Verwaltung → Module** unter „Eigener Code“ den Stand:
+
+| Anzeige | Bedeutung | Was Sie tun |
+| --- | --- | --- |
+| „Code läuft“ | alles in Ordnung | nichts |
+| „Code nicht geladen: …“ | Das Cockpit konnte den Code nicht starten; dahinter steht der Grund. | Das Modul noch einmal prüfen lassen und installieren. Hilft das nicht, geben Sie den Text an Ihren Betreuer. |
+| „Code abgeschaltet“ | Entweder hat Ihr Betreuer den Code aller Module auf dem Server abgeschaltet, oder das Cockpit hat es nach drei Abstürzen in fünf Minuten selbst getan. Welches von beiden, steht darunter. | Nach Abstürzen eine korrigierte Version des zuletzt geänderten Moduls installieren, sonst den Betreuer fragen. |
+
+Solange der Code nicht läuft, fehlen die Menüeinträge des Moduls. Seine Daten bleiben, und das Cockpit samt der übrigen Module arbeitet
+weiter. Scheitert der Code beim Start des Cockpits oder schaltet es ihn ab, steht in der Glocke „Modul mit Code gestört“, bei jedem, der
+Module installieren darf; je Grund einmal, und sie verschwindet von selbst, sobald der Code wieder läuft oder das Modul keinen mehr hat.
+Fehlt der Code auf dem Server ganz, etwa weil das Modulverzeichnis entfernt wurde, meldet die Glocke nichts: Dann steht es nur unter
+„Eigener Code“. Unter [Kanäle](kanaele.md) können Sie sich die Meldung auch schicken lassen.
 
 ### Module einrichten (COPI-261)
 

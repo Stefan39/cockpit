@@ -54,7 +54,8 @@ fragt `psql`, in der Datei stehen sie nicht. Andere Rollennamen nimmt der Befehl
 **Ein vorhandenes Schema übergeben.** Meldet eine Installation, dass ein Schema oder eine Rolle nicht dem Installer gehört,
 führen Sie die Ausgabe von `installer-sql --schema <name>` aus (mehrfach möglich), aber **nur, wenn das Schema schon zu diesem
 Modul gehört**: Das Paket kann danach alles darin lesen, ändern und löschen. Schema, Tabellen, Folgen, Views, Funktionen,
-Typen und erweiterte Statistiken gehören danach `<schema>_modul`; eine vorhandene Rolle `<schema>_agent` kann der Installer dann verwalten. Vergebene
+Typen und erweiterte Statistiken gehören danach `<schema>_modul`; vorhandene Rollen `<schema>_agent` und `<schema>_code` kann
+der Installer dann verwalten. Vergebene
 Rechte an diesen Objekten bleiben, auch die eines bisherigen Eigentümers. Heißt die Rolle eines Agenten anders, bleibt sie
 unberührt. Das Skript bricht ganz ab, ohne etwas zu ändern, wenn
 
@@ -80,6 +81,9 @@ und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
 genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur der
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
 Bedienung (auch ein fehlendes `DATABASE_URL`).
+
+**Signieren (`modul-signieren`).** Nur für Herausgeber von Modulen, die eigenen Code haben oder ihn gerade aufgeben, auf dem eigenen Rechner: siehe
+[Signatur](../../modul-manifest.md#signatur).
 
 **`modul-freigabe` entfällt (COPI-259).** Den Betreuer-Zugriff auf ein Fachmodul setzt der Betriebs-Admin unter Verwaltung › Betrieb und Daten › Betreuung; auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) tut das der Betreuer dort selbst. Der alte Befehl antwortet mit Exit-Code 2 und einem Hinweis darauf.
 

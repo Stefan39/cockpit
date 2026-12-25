@@ -27,7 +27,7 @@ describe('installer-sql: Bedienung', () => {
   it('liest --schema mehrfach und lehnt alles andere ab', () => {
     expect(befehlLesen(['installer-sql'])).toEqual({ befehl: 'installer-sql', schemata: [] });
     expect(befehlLesen(['installer-sql', '--schema', 'tickets', '--schema', 'kunden', '--schema', 'tickets'])).toEqual({ befehl: 'installer-sql', schemata: ['tickets', 'kunden'] });
-    for (const schema of ['x_modul', 'x_agent', 'postgres', 'cockpit_leser', 'cockpit', 'public', 'pg_x', 'information_schema', 'Gross', "a'b", 'a'.repeat(42), '']) {
+    for (const schema of ['x_modul', 'x_agent', 'x_code', 'postgres', 'cockpit_leser', 'cockpit', 'public', 'pg_x', 'information_schema', 'Gross', "a'b", 'a'.repeat(42), '']) {
       expect(befehlLesen(['installer-sql', '--schema', schema])).toHaveProperty('fehler');
     }
     expect(befehlLesen(['module-auflisten', '--schema', 'tickets'])).toHaveProperty('fehler');

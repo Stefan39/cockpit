@@ -6,7 +6,8 @@
  * und Leeren scheitern. Weil sich ein Eintrag nie mehr entfernen lässt, gilt
  * Datensparsamkeit **schon beim Schreiben** — `pruefeEreignis` lässt nur
  * Kennungen und feste Begriffe zu, nie eine Adresse, ein Token, ein Passwort
- * oder eine IP. Das ist der einzige Weg ins Protokoll; die Anwendung schreibt
+ * oder eine IP. Einzige Ausnahme: der Text einer `modul_meldung` (COPI-261), den
+ * ein Modul selbst verantwortet. Das ist der einzige Weg ins Protokoll; die Anwendung schreibt
  * nirgends per SQL an der Funktion vorbei.
  *
  * Wo die Anwendung ohnehin eine eigene Transaktion hat (Einladung anlegen und
@@ -21,6 +22,7 @@
  * Abmeldung ab (Verfügbarkeit vor Vollständigkeit).
  */
 import type pg from 'pg';
+import { freitextZeichenGueltig } from '../module/freitext.js';
 
 /**
  * Die bekannten Ereignisse; muss mit der Tabelle `cockpit.protokoll_art` übereinstimmen (seit Migration 0019,
@@ -110,6 +112,8 @@ export const PROTOKOLL_ARTEN = [
   // COPI-261, Migration 0083: eine Einstellung eines Moduls gesetzt oder zurückgesetzt, die Suche nach neuen Versionen angestoßen.
   'modul_einstellung_geaendert',
   'modul_pruefung_angefordert',
+  // COPI-261, Migration 0084: eine Meldung aus dem Code eines Moduls (Kern-API `protokoll`).
+  'modul_meldung',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];
@@ -173,6 +177,8 @@ const EINZELHEITEN_SCHLUESSEL = [
   // Moduleinstellung (COPI-261): die Kennungen aus dem Manifest, nie der Wert.
   'modul',
   'einstellung',
+  // Meldung eines Moduls (COPI-261): der einzige Freitext, nur bei `modul_meldung`, eine Zeile bis 200 Zeichen.
+  'text',
 ] as const;
 
 export type EinzelheitenSchluessel = (typeof EINZELHEITEN_SCHLUESSEL)[number];
@@ -203,6 +209,15 @@ const KENNUNG = /^[A-Za-z0-9_-]{1,40}$/;
 /** `modul` und `einstellung` sind Kennungen aus einem Manifest und dürfen so lang sein wie dort erlaubt. */
 const MANIFEST_KENNUNG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const MANIFEST_SCHLUESSEL: readonly string[] = ['modul', 'einstellung'];
+
+const MELDUNG_HOECHSTENS = 200;
+
+/** Der Text einer `modul_meldung`: nicht leer, eine Zeile, ohne Steuer- und unsichtbare Zeichen, höchstens 200 Zeichen. */
+function meldungstextPruefen(art: ProtokollArt, wert: unknown): void {
+  if (art !== 'modul_meldung' || typeof wert !== 'string' || wert.trim() === '' || [...wert].length > MELDUNG_HOECHSTENS || !freitextZeichenGueltig(wert, false)) {
+    abgewiesen('Text ist keine Modul-Meldung');
+  }
+}
 
 /** Ob `wert` eine Kennung ist (Regel des Protokolls): Buchstaben, Ziffern, `_` und `-`, höchstens 40 Zeichen. */
 export function istKennung(wert: string): boolean {
@@ -236,7 +251,9 @@ export function pruefeEreignis(ereignis: Ereignis): void {
     if (!(EINZELHEITEN_SCHLUESSEL as readonly string[]).includes(schluessel)) {
       abgewiesen('unbekannter Schlüssel');
     }
-    if (typeof wert === 'string') {
+    if (schluessel === 'text') {
+      meldungstextPruefen(ereignis.art, wert);
+    } else if (typeof wert === 'string') {
       if (!(MANIFEST_SCHLUESSEL.includes(schluessel) && MANIFEST_KENNUNG.test(wert))) {
         kennungPruefen(wert, 'Einzelheit');
       }

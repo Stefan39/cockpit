@@ -7,7 +7,7 @@
  * können, scheiterten danach still; das Skript bricht vorher ab und nennt sie. Vergebene Rechte bleiben, und ein bisheriger Eigentümer ohne Superuser behält den Zugriff auf seine Objekte.
  */
 import pg from 'pg';
-import { agentRolleZu, INSTALLER_ROLLE, LESER_ROLLE, modulRolleZu } from './rollen.js';
+import { agentRolleZu, codeRolleZu, INSTALLER_ROLLE, LESER_ROLLE, modulRolleZu } from './rollen.js';
 
 const { escapeIdentifier, escapeLiteral } = pg;
 
@@ -97,7 +97,7 @@ DO $installer$
 DECLARE
     ziel      constant text := ${escapeLiteral(schema)};
     modul     constant text := ${escapeLiteral(modulRolleZu(schema))};
-    agent     constant text := ${escapeLiteral(agentRolleZu(schema))};
+    weitere   text;
     installer constant text := ${escapeLiteral(installer)};
     gefunden  text;
     o         record;
@@ -133,9 +133,11 @@ BEGIN
         EXECUTE format('CREATE ROLE %I NOLOGIN', modul);
     END IF;
     EXECUTE format('GRANT %I TO %I WITH ADMIN TRUE, INHERIT FALSE, SET TRUE', modul, installer);
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = agent) THEN
-        EXECUTE format('GRANT %I TO %I WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', agent, installer);
-    END IF;
+    FOREACH weitere IN ARRAY ARRAY[${[agentRolleZu(schema), codeRolleZu(schema)].map((rolle) => escapeLiteral(rolle)).join(', ')}] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = weitere) THEN
+            EXECUTE format('GRANT %I TO %I WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', weitere, installer);
+        END IF;
+    END LOOP;
 
     FOR o IN
         SELECT r.rolname AS alt, r.rolsuper FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE n.nspname = ziel AND r.rolname <> modul

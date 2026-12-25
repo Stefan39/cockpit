@@ -3,7 +3,7 @@
   Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
   `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
   `neuPruefen`), `unveraendert`, `kaputt` (Kennung, wenn das installierte Modul eine kaputte Zeile hat), `umstellbar`,
-  `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
+  `code` (Satz zum eigenen Code, auch wenn ein Update ihn weglässt), `mitCode` (das Paket hat welchen), `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
   Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
 */%>
 <div class="seite-schmal umbrechen">
@@ -45,7 +45,7 @@
   <% } else if ((it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') && it.installer !== 'verbunden') { %>
   <%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
   <% } else if (it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') { %>
-  <p class="bereich-satz">Die Seite lädt sich von selbst neu.</p>
+  <p class="bereich-satz">Die Seite lädt sich von selbst neu.<% if (it.code) { %> Das Cockpit startet dabei kurz neu. Bleibt die Seite stehen oder zeigt sie einen Fehler, laden Sie sie nach einer Minute noch einmal.<% } %></p>
   <% } %>
   <% if (it.antrag.modul) { %>
   <p><a href="<%= it.antrag.modul %>" class="knopf knopf-primaer">Modul öffnen</a></p>
@@ -82,6 +82,12 @@
     <div><dt>Commit</dt><dd><code><%= it.pruefung.commit %></code></dd></div>
   </dl>
 </section>
+<% if (it.code && !it.antrag) { %>
+<section class="bereich" aria-labelledby="code-titel">
+  <h2 id="code-titel" class="bereich-name">Eigener Code</h2>
+  <%~ include('partials/hinweis', { art: 'info', text: it.code }) %>
+</section>
+<% } %>
 <section class="bereich" aria-labelledby="rechte-titel">
   <h2 id="rechte-titel" class="bereich-name">Rechte</h2>
   <ul class="punkte">
@@ -125,7 +131,7 @@
   <h2 id="installieren-titel" class="bereich-name">Installieren</h2>
   <p class="bereich-satz">Legen Sie vorher eine Sicherung der Datenbank an.</p>
   <% if (it.pruefung.fremd) { %>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen. Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.' }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen.' + (it.mitCode ? '' : ' Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.') }) %>
   <% } %>
   <%~ include('partials/freigabe-ankuendigung', {
     modus: it.bestaetigen.modus,
@@ -140,7 +146,7 @@
     <input type="hidden" name="bis" value="<%= it.bestaetigen.bis %>" />
     <input type="hidden" name="token" value="<%= it.bestaetigen.token %>" />
     <% if (it.pruefung.fremd) { %>
-    <label class="warn-bestaetigen" for="vertraut"><input type="checkbox" id="vertraut" name="vertraut" value="ja" required /> <span>Ich vertraue dieser Quelle und will das Modul installieren.</span></label>
+    <label class="warn-bestaetigen" for="vertraut"><input type="checkbox" id="vertraut" name="vertraut" value="ja" required /> <span><%= it.mitCode ? 'Ich vertraue diesem Herausgeber.' : 'Ich vertraue dieser Quelle und will das Modul installieren.' %></span></label>
     <% } %>
     <div class="knopf-reihe">
       <%~ include('partials/knopf', { text: it.bestaetigen.modus === 'direkt' ? 'Freigeben und installieren' : 'Installation beantragen' }) %>

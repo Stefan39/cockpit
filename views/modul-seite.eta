@@ -1,0 +1,7 @@
+<% layout('layout', { nav: it.nav, zusatzStil: it.stil }) %>
+<%/*
+  Eine Seite eines Moduls mit Code (COPI-261, `src/module/code/routen.ts`). Angaben: `titel` (vom Modul, maskiert), `stil`
+  (Adresse seines Stylesheets) und `inhalt`: das fertige HTML seiner Vorlage, die ihre Werte selbst maskiert.
+*/%>
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad }) %>
+<%~ it.inhalt %>

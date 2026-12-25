@@ -10,8 +10,8 @@ sondern als gelöscht markiert** — auch wenn ein Konto entfernt wird.
 - **Die Datenbank sichert es:** `cockpit.nie_loeschen()` weist jedes `DELETE` an den Nachweistabellen ab (Chat, Konten,
   Einladungen, Adressänderungen, Wiederherstellung, Erststart- und API-Token, Wachen, Befunde, Agenten, Instanz,
   Eingriffe, Archiv der Zugangsmittel, Vermerke des E-Mail-Zweitkanals, Modul-Registry, Betreuer-Zugriff, die Queue der
-  Entwicklungspipeline samt Audit und Verbrauch, Einstellungen, Vorlagen und Quellenstand der Module; Migrationen `0024`,
-  `0025`, `0027`, `0028`, `0048`, `0051`, `0083`). Eine Nachricht ist nach dem Schreiben unveränderlich, eine Löschmarke endgültig.
+  Entwicklungspipeline samt Audit und Verbrauch, Einstellungen, Vorlagen und Quellenstand der Module, Meldungen zum Modulcode; Migrationen `0024`,
+  `0025`, `0027`, `0028`, `0048`, `0051`, `0083`, `0085`). Eine Nachricht ist nach dem Schreiben unveränderlich, eine Löschmarke endgültig.
 - **Konten** (`geloescht_am`, `geloescht_von`, `geloescht_email`): beim Entfernen, beim 72-h-Verfall und beim
   zurückgenommenen Erststart wird der Zugang entwertet und die Adresse durch `geloescht-<id>@geloescht.invalid` ersetzt.
   Keine Anmeldung, Einladung oder Adressprüfung findet das Konto mehr; die Adresse lässt sich neu einladen. Dazu gibt

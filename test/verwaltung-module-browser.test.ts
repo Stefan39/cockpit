@@ -5,6 +5,7 @@
  * Läuft nur mit `TEST_DATABASE_URL` und einem Chromium für Playwright (wie `dashboard-raster-browser.test.ts`).
  * `MODUL_BILD_ORDNER` speichert zusätzlich je Seite, Breite und Darstellung ein Bild.
  */
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -14,12 +15,13 @@ import pg from 'pg';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserPfadAus } from '../scripts/handbuch-bilder.js';
-import type { Zugang } from '../src/auth/berechtigung.js';
+import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { installerMelden } from '../src/installer/installer-speicher.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { einstellungenSpeichern, einstellungenStand } from '../src/module/einstellungen-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { ereignisseAbraeumen } from './hilfen.js';
+import { CODE } from './modul-code-hilfen.js';
 import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert, pruefungGeprueft } from './modul-installation-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -33,6 +35,7 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
   let browser: Browser;
   let basis: string;
   let pruefung: number;
+  let rolle: Rolle = 'betriebs_admin';
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: testDatenbankUrl });
@@ -51,7 +54,7 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
       { kennung: 'helfer', name: 'Lagerhelfer', zweck: 'Trägt Bestände ein und meldet, was zur Neige geht.', datenbank: true, vorlagen: ['n8n/bestand.n8n.json', `${LANG}.md`] },
       { kennung: 'a'.repeat(60), name: LANG.slice(0, 40), zweck: LANG.slice(0, 120) },
     ];
-    const manifest = manifestBeispiel({ quelle, herausgeber: LANG.slice(0, 80), einstellungen, agenten });
+    const manifest = manifestBeispiel({ quelle, herausgeber: LANG.slice(0, 80), einstellungen, agenten, code: CODE });
     await modulInstalliert(pool, manifest);
     await pool.query('DELETE FROM cockpit.api_token');
     await pool.query(`INSERT INTO cockpit.modul_vorlage (inhalt_summe, pfad, inhalt) VALUES ($1, 'n8n/bestand.n8n.json', '{}') ON CONFLICT DO NOTHING`, ['f'.repeat(64)]);
@@ -61,15 +64,18 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
     await pool.query(`UPDATE cockpit.api_token SET zuletzt_benutzt_am = now() - interval '5 minutes' WHERE agent_kennung = 'helfer'`);
     const gespeichert = await einstellungenSpeichern(pool, { modul: KENNUNG, konto: 'konto-1', stand: await einstellungenStand(pool, KENNUNG), aenderungen: [{ einstellung: 'leise', wert: true }, { einstellung: 'schluessel', geheimnis: Buffer.from('x') }] });
     expect(gespeichert).toBe(true);
-    pruefung = await pruefungGeprueft(pool, { quelle, manifest, versionVorher: '0.9.0' });
+    pruefung = await pruefungGeprueft(pool, { quelle, manifest, versionVorher: '0.9.0', signatur: 'keine' });
+    const stand = { nummer: randomUUID(), module: [{ kennung: KENNUNG, version: '0.9.0', inhaltSumme: 'f'.repeat(64) }] };
+    const codeLauf = { stand, ergebnis: { geladen: [], gescheitert: [{ kennung: KENNUNG, grund: LANG.repeat(5) }] } };
     const zugangLesen = (): Promise<Zugang> =>
-      Promise.resolve({ angemeldet: true, rolle: 'betriebs_admin', zweiterFaktorAktiv: true, benutzerId: 'konto-1', angemeldetSeit: new Date() });
+      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'konto-1', angemeldetSeit: new Date() });
     app = buildApp(
       { nodeEnv: 'test' },
       {
         pool,
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
         zugangLesen,
+        codeLauf,
         logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }),
       },
     );
@@ -115,6 +121,12 @@ describe.skipIf(!testDatenbankUrl || !browserDa)('Module in der Verwaltung im Br
       expect(antwort?.status(), name).toBe(200);
       await breitePruefen(seite, `${name}-${String(breite)}-${colorScheme}`);
     }
+    // Nur die Betreuung sieht den Stand des Modulverzeichnisses.
+    rolle = 'betreuer';
+    await seite.goto(`${basis}/verwaltung/system/module`, { waitUntil: 'networkidle' });
+    expect(await seite.content()).toContain('Module mit Code: nicht eingerichtet');
+    await breitePruefen(seite, `module-betreuer-${String(breite)}-${colorScheme}`);
+    rolle = 'betriebs_admin';
     await seite.goto(`${basis}/verwaltung/system/module/${KENNUNG}/einrichten`);
     const formular = seite.locator(`form[action$="/agent/helfer/token"]`);
     const bisher = await formular.locator('input[name="bisher"]').inputValue();

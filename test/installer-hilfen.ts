@@ -22,6 +22,7 @@ export interface Einrichtung {
   readonly schema: string;
   readonly modulRolle: string;
   readonly agentRolle: string;
+  readonly codeRolle: string;
   readonly installerRolle: string;
   readonly leserRolle: string;
   readonly installerUrl: string;
@@ -73,7 +74,7 @@ export async function einrichtungAnlegen(url: string): Promise<Einrichtung> {
   installer.on('error', () => undefined);
   const verbinden = verbindenAlsErstellen(installerUrl);
   const passwoerter: string[] = [];
-  const modulRollen = [`${schema}_modul`, `${schema}_agent`];
+  const modulRollen = [`${schema}_modul`, `${schema}_agent`, `${schema}_code`];
 
   const schemaEntfernen = async (): Promise<void> => {
     await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
@@ -83,6 +84,7 @@ export async function einrichtungAnlegen(url: string): Promise<Einrichtung> {
     schema,
     modulRolle: `${schema}_modul`,
     agentRolle: `${schema}_agent`,
+    codeRolle: `${schema}_code`,
     installerRolle: namen.installer,
     leserRolle: namen.leser,
     installerUrl,

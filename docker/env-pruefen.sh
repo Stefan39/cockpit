@@ -67,4 +67,10 @@ for paar in COCKPIT_KOORDINATOR_URL:COCKPIT_KOORDINATOR_SECRET COCKPIT_VAPID_PUB
   [ "$hat_b" = 1 ] && [ "$hat_a" = 0 ] && printf 'Warnung: %s: %s ist gesetzt, %s fehlt.\n' "$datei" "$b" "$a" >&2
 done
 
+# Ohne Modulverzeichnis lädt das Cockpit ohnehin keinen Modulcode (COPI-261).
+case "$gesetzt" in
+  *" COCKPIT_MODULVERZEICHNIS "*) ;;
+  *" COCKPIT_CODE_AUS "*) printf 'Warnung: %s: COCKPIT_CODE_AUS ist gesetzt, COCKPIT_MODULVERZEICHNIS fehlt.\n' "$datei" >&2 ;;
+esac
+
 exit "$fehler"

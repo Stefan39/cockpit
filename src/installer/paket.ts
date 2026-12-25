@@ -5,9 +5,9 @@
  * Geholt wird der Tag `v<version>`, aufgelöst zu einem Commit (api.github.com), und das Archiv genau dieses Commits
  * (codeload.github.com). `inhaltSumme` steht für den Inhalt aller Dateien, nicht für die Bytes des Archivs.
  */
-import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { Parser } from 'tar/core';
+import { codeErlaubt, signaturPruefenModul, summeBilden, type SignaturErgebnis } from '../module/code/signatur.js';
 import { genannteVorlagen, paketPfad } from '../module/modul-vorlagen.js';
 import { istSemver, kernFehler, manifestAusText, type ModulManifest } from '../module/manifest/schema.js';
 import { INSTALLER_ROLLE, LESER_ROLLE } from './rollen.js';
@@ -143,7 +143,7 @@ class Sammlung {
   }
 }
 
-function archivLesen(tar: Buffer): ReadonlyMap<string, Buffer> {
+export function archivLesen(tar: Buffer): ReadonlyMap<string, Buffer> {
   const sammlung = new Sammlung();
   const parser = new Parser({ strict: true });
   parser.push(tar);
@@ -162,15 +162,6 @@ function archivLesen(tar: Buffer): ReadonlyMap<string, Buffer> {
     throw fehler instanceof PaketFehler ? fehler : abgelehnt('Das Archiv ist beschädigt.');
   }
   return sammlung.dateien;
-}
-
-function sha256(daten: string | Buffer): string {
-  return createHash('sha256').update(daten).digest('hex');
-}
-
-function summeBilden(dateien: ReadonlyMap<string, Buffer>): string {
-  const zeilen = [...dateien.keys()].sort().map((pfad) => `${pfad}\0${sha256(dateien.get(pfad) ?? '')}\n`);
-  return sha256(zeilen.join(''));
 }
 
 function alsText(dateien: ReadonlyMap<string, Buffer>): ReadonlyMap<string, string> {
@@ -218,6 +209,12 @@ export interface PruefUmgebung {
   readonly belegteSchemata: ReadonlyMap<string, string>;
   /** Alle Rollen des Datenbankservers (`pg_roles`). */
   readonly rollen: ReadonlySet<string>;
+  /** `COCKPIT_FREMDER_CODE`; ohne Angabe keines. */
+  readonly fremderCode?: readonly string[];
+  /** Die Kennungen der aktiven Module mit `code`; ohne Angabe keine. */
+  readonly mitCodeInstalliert?: ReadonlySet<string>;
+  /** Ohne Angabe `HERAUSGEBER_SCHLUESSEL`; nur für Tests. */
+  readonly herausgeberSchluessel?: readonly string[];
 }
 
 export interface PaketInhalt {
@@ -229,6 +226,8 @@ export interface PaketInhalt {
   readonly rechte?: string;
   /** Pfad im Paket → Text, nur was die Agenten im Manifest nennen. */
   readonly vorlagen: ReadonlyMap<string, string>;
+  /** Nur bei einem Modul mit `code`, und nur, wenn er erlaubt ist. */
+  readonly code?: { readonly signatur: Exclude<SignaturErgebnis, 'ungueltig'> };
 }
 
 export type PaketErgebnis = ({ readonly ok: true } & PaketInhalt) | { readonly ok: false; readonly grund: string };
@@ -277,7 +276,7 @@ const ROLLENNAMEN: readonly string[] = ['postgres', INSTALLER_ROLLE, LESER_ROLLE
  * (`"$user"`): ein Modul mit so einem Schema bekäme seine Funktionen in jeder Sitzung dieser Rolle ausgeführt.
  */
 export function heisstWieRolle(schema: string, rollen: ReadonlySet<string> = new Set()): boolean {
-  return /_(?:modul|agent)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
+  return /_(?:modul|agent|code)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
 }
 
 /** Ein installiertes Modul braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. */
@@ -391,6 +390,37 @@ function vorlagenSammeln({ roh }: Paket, manifest: ModulManifest): ReadonlyMap<s
   return vorlagen;
 }
 
+/** Jede Datei, die `code` nennt, liegt im Paket. */
+function codeDateienPruefen({ roh, pfade }: Paket, code: NonNullable<ModulManifest['code']>): void {
+  for (const datei of [code.einstieg, code.stil]) {
+    if (datei !== undefined && !roh.has(datei)) {
+      throw abgelehnt(`Die Datei „${datei}“ fehlt: das Manifest nennt sie unter code.`);
+    }
+  }
+  const { ansichten } = code;
+  if (ansichten !== undefined && !pfade.some((pfad) => pfad.startsWith(`${ansichten}/`))) {
+    throw abgelehnt(`Der Ordner „${ansichten}“ fehlt: das Manifest nennt ihn unter code.`);
+  }
+}
+
+function codePruefen(paket: Paket, manifest: ModulManifest, { fremderCode = [], mitCodeInstalliert, herausgeberSchluessel }: PruefUmgebung): Pick<PaketInhalt, 'code'> {
+  const signatur = signaturPruefenModul(paket, manifest, herausgeberSchluessel);
+  if (manifest.code === undefined) {
+    // Sonst nähme ein unsigniertes Paket einem eigenen Modul den Code und ersetzte dabei Views und Migrationen.
+    if (!paket.quelle.fremd && mitCodeInstalliert?.has(manifest.kennung) === true && signatur !== 'gueltig') {
+      throw abgelehnt('Die installierte Version dieses Moduls hat eigenen Code. Auch ein Update ohne Code braucht deshalb eine gültige Signatur des Herausgebers.');
+    }
+    return {};
+  }
+  codeDateienPruefen(paket, manifest.code);
+  const erlaubnis = codeErlaubt(paket.quelle, signatur, fremderCode);
+  if (!erlaubnis.ok) {
+    throw abgelehnt(erlaubnis.grund);
+  }
+  // Eine ungültige Signatur erlaubt `codeErlaubt` nie.
+  return { code: { signatur: signatur === 'gueltig' ? 'gueltig' : 'keine' } };
+}
+
 function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
@@ -401,7 +431,9 @@ function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
     throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
   }
   const rechte = paket.dateien.get(RECHTE_DATEI);
-  return { manifest, migrationen, views: viewsSammeln(paket, manifest), vorlagen: vorlagenSammeln(paket, manifest), ...(rechte === undefined ? {} : { rechte }) };
+  const views = viewsSammeln(paket, manifest);
+  const vorlagen = vorlagenSammeln(paket, manifest);
+  return { manifest, migrationen, views, vorlagen, ...(rechte === undefined ? {} : { rechte }), ...codePruefen(paket, manifest, umgebung) };
 }
 
 export function paketPruefen(paket: Paket, umgebung: PruefUmgebung): PaketErgebnis {

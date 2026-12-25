@@ -231,10 +231,17 @@ jobs:
           SMOKE_VERSION="0.0.0-ci+${GITHUB_SHA:0:7}" sh docker/smoke-schema.sh cockpit:ci "postgres://cockpit:cockpit@${SMOKE_NETZ}-db:5432/cockpit" \
             --network "$SMOKE_NETZ" -p "127.0.0.1:${SMOKE_PORT}:3000"
 
+      # Module mit eigenem Code (COPI-261): Cockpit mit Aufseher, Installer und das Volume dazwischen. Knapp zwei Minuten, davon
+      # 90 Sekunden Beobachtung durch den Installer.
+      - name: Smoke-Test — Module mit Code
+        if: ${{ steps.umfang.outputs.docker == 'true' }}
+        run: SMOKE_NAME="$SMOKE_NETZ-code" sh docker/smoke-code.sh cockpit:ci
+
       # Auf dem Self-hosted-Runner bleibt sonst jeder Lauf als Container und Netz liegen.
       - name: Smoke-Test aufräumen
         if: ${{ always() }}
         run: |
-          docker rm -f "$SMOKE_NETZ-db" >/dev/null 2>&1 || true
-          docker network rm "$SMOKE_NETZ" >/dev/null 2>&1 || true
+          docker rm -f "$SMOKE_NETZ-db" "$SMOKE_NETZ-code" "$SMOKE_NETZ-code-db" "$SMOKE_NETZ-code-installer" >/dev/null 2>&1 || true
+          docker volume rm "$SMOKE_NETZ-code-module" >/dev/null 2>&1 || true
+          docker network rm "$SMOKE_NETZ" "$SMOKE_NETZ-code" >/dev/null 2>&1 || true
           docker image rm cockpit:ci >/dev/null 2>&1 || true

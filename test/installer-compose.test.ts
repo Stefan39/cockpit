@@ -8,8 +8,10 @@ interface Dienst {
   readonly command?: string[];
   readonly profiles?: string[];
   readonly environment: Record<string, string>;
+  readonly volumes?: string[];
   readonly healthcheck?: { disable?: boolean };
   readonly exclude_from_hc?: boolean;
+  readonly stop_grace_period?: string;
 }
 
 const lesen = (datei: string): string => readFileSync(`docker/${datei}`, 'utf8');
@@ -24,16 +26,26 @@ describe.each<[string, () => string]>([
 ])('%s', (_datei, text) => {
   const { cockpit, 'cockpit-installer': installer } = dienste(text());
 
-  it('startet den Installer aus demselben Image mit eigenem Kommando, ohne Port, Socket oder Volume', () => {
+  it('startet den Installer aus demselben Image mit eigenem Kommando, ohne Port', () => {
     expect(installer?.image).toBe(cockpit?.image);
     expect(installer?.command).toEqual(['node', 'dist/installer/index.js']);
     expect(Object.keys(installer ?? {})).not.toEqual(expect.arrayContaining(['ports']));
-    expect(Object.keys(installer ?? {})).not.toEqual(expect.arrayContaining(['volumes']));
     expect(installer?.healthcheck).toEqual({ disable: true });
   });
 
-  it('gibt dem Installer nur die Datenbankzugänge, dem Cockpit nur den der Leserolle', () => {
-    expect(Object.keys(installer?.environment ?? {}).sort()).toEqual(['COCKPIT_INSTALLER_URL', 'COCKPIT_LESER_URL', 'DATABASE_URL', 'NODE_ENV']);
+  it('lässt dem Aufseher mehr Zeit als die 10 Sekunden, nach denen er das Cockpit beendet', () => {
+    expect(cockpit?.stop_grace_period).toBe('20s');
+  });
+
+  it('teilt nur das Modulverzeichnis, im Cockpit nur lesend, und gibt keinem den Docker-Socket', () => {
+    expect(cockpit?.volumes).toEqual(['cockpit-module:/module:ro']);
+    expect(installer?.volumes).toEqual(['cockpit-module:/module']);
+    expect([cockpit, installer].map((dienst) => dienst?.environment.COCKPIT_MODULVERZEICHNIS)).toEqual(['/module', '/module']);
+    expect((parse(text()) as { volumes: object }).volumes).toEqual({ 'cockpit-module': null });
+  });
+
+  it('gibt dem Installer nur Datenbankzugänge und Modulverzeichnis, dem Cockpit nur den der Leserolle', () => {
+    expect(Object.keys(installer?.environment ?? {}).sort()).toEqual(['COCKPIT_FREMDER_CODE', 'COCKPIT_INSTALLER_URL', 'COCKPIT_LESER_URL', 'COCKPIT_MODULVERZEICHNIS', 'DATABASE_URL', 'NODE_ENV']);
     expect(cockpit?.environment).toHaveProperty('COCKPIT_LESER_URL');
     expect(cockpit?.environment).not.toHaveProperty('COCKPIT_INSTALLER_URL');
   });

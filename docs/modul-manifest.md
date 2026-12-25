@@ -1,6 +1,6 @@
 # Das Modul-Manifest
 
-Stand: 24.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
+Stand: 25.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
 Manifest (üblicherweise `cockpit-modul.yaml` im Wurzelverzeichnis des Pakets). Das Manifest bündelt, was ein Modul dem
 Cockpit gibt: Navigationsgruppe, Menüeinträge, Widgets für die Übersicht, Einstellungen, eigene Rechte, Agenten-Vorlagen,
 Ereignisse, Fachmigrationen und optional den bisherigen `cockpit:`-Block als `ansicht` ([Modul-Vertrag](modul-vertrag.md)).
@@ -45,7 +45,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
 | `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
-| `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
+| `code` | nein | Objekt, siehe [Module mit Code](#module-mit-code) | Eigener Code des Moduls |
 
 ### `gruppe`
 
@@ -253,8 +253,8 @@ ein: SHA-256 über die nach Pfad sortierten Paare aus Pfad und SHA-256 des Inhal
 Das SQL eines Pakets läuft nie mit der Rolle des Cockpits, sondern angemeldet als `<schema>_modul`. Diese Rolle besitzt das
 Schema und darf sonst nichts. Für die Dateien heißt das:
 
-- **Der Name des Schemas** darf keiner Datenbankrolle gehören und nicht auf `_modul` oder `_agent` enden: PostgreSQL sucht
-  Funktionen und Tabellen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle heißt.
+- **Der Name des Schemas** darf keiner Datenbankrolle gehören und nicht auf `_modul`, `_agent` oder `_code` enden:
+  PostgreSQL sucht Funktionen und Tabellen ohne Schemaangabe zuerst im Schema, das wie die angemeldete Rolle heißt.
 - **Das Schema gibt es schon**, wenn `0001` läuft. `CREATE SCHEMA` darf die Rolle nicht, auch nicht mit `IF NOT EXISTS`.
 - **Rechte an die Rolle `cockpit` sind überflüssig:** Das Cockpit liest nur die Views, über seine Leserolle, und die Rechte
   dafür vergibt der Installer.
@@ -263,7 +263,8 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
   `0001` legt die Tabelle an. Bucht sich eine Datei nicht oder eine weitere Nummer dazu, scheitert der Lauf. Was gebucht
   ist, läuft nicht noch einmal. Migrationen müssen zur bisherigen Version passen: deren Views bestehen noch, wenn sie laufen.
 - **`sql/rechte.sql`** läuft bei jeder Installation und muss wiederholbar sein. Hier stehen die Rechte für `<schema>_agent`
-  (auch `USAGE` auf dem Schema). Eine offene Transaktion am Ende ist ein Fehler.
+  (auch `USAGE` auf dem Schema) und bei einem Modul mit `code` die für `<schema>_code`
+  ([Datenbankrolle für den Code](#datenbankrolle-für-den-code)). Eine offene Transaktion am Ende ist ein Fehler.
 - **View-Dateien** legen `<schema>.<view>` an, mit vollem Namen. Alle laufen in einer Transaktion des Installers, die sie nicht
   beenden dürfen. Zuvor entfernt der Installer alle Views im Schema, die mit `v_modul_` beginnen, auch solche aus einer
   Migration; eigene Hilfs-Views brauchen deshalb einen anderen Namen und bauen nicht auf `v_modul_*` auf. Angelegt wird in der
@@ -328,6 +329,97 @@ gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version
 Modul von Hand eingespielt, zählt die Version in dessen Manifest, und dieselbe Version darf es übernehmen. Dieselbe Version mit
 demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, aber keine Migration.
 
+## Module mit Code
+
+Ein Modul kann mit `code` eigenen Code mitbringen. Installieren kann es nur der Installer, und nur auf einer Instanz mit
+[Volume für Module mit Code](handbuch/betreuer/ersteinrichtung.md#volume-für-module-mit-code); sonst lehnt er es schon bei der Prüfung
+mit „Diese Instanz ist für Module mit Code nicht eingerichtet.“ ab. `modul-einspielen` nimmt ein Manifest mit `code` nicht an. Was der
+Code zur Laufzeit darf (Seiten, Kern-API) und wie Installation und Rücknahme ablaufen, steht unter [Modulcode](modul-code.md).
+
+```yaml
+code:
+  api: 1
+  einstieg: code/index.mjs
+  ansichten: code/ansichten
+  stil: code/stil.css
+```
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `api` | ja | genau `1` | Fassung der Kern-API; eine andere wird mit „Diese Fassung der Kern-API kennt das Cockpit nicht.“ abgelehnt |
+| `einstieg` | ja | relativer Pfad wie bei `migrationen`, endet auf `.mjs` | Das Modul, das geladen wird |
+| `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
+| `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
+
+Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
+Datei liegt im Paket, der Ordner enthält mindestens eine.
+
+### Datenbankrolle für den Code
+
+Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` bekommt keine.
+
+- Der Installer legt die Rolle ohne Anmeldung an. Ein Passwort bekommt sie, wenn der Code zum ersten Mal eingerichtet wird; es
+  bleibt bei Updates gültig. Hat eine neue Version keinen `code` mehr, sperrt er die Rolle.
+- **Rechte vergibt das Modul selbst** in `sql/rechte.sql`, wie für `<schema>_agent`; der Installer vergibt keine an Tabellen:
+
+  ```sql
+  GRANT USAGE ON SCHEMA lager TO lager_code;
+  GRANT SELECT, INSERT, UPDATE ON lager.vorschlag TO lager_code;
+  ```
+
+- Nach `sql/rechte.sql` und am Ende der Installation prüft der Installer, was die Rolle darf, auch über `PUBLIC`. Sie darf keine
+  besonderen Rechte haben, keiner Rolle angehören (auch nicht `<schema>_modul`), nichts besitzen, nirgends anlegen (auch nicht im
+  eigenen Schema) und an keine Tabelle, View oder Folge außerhalb ihres Schemas kommen, also weder an `cockpit` noch an andere
+  Module. Temporäre Tabellen zählen nicht. Sonst scheitert die Installation.
+- **Ausnahme Funktionen:** Funktionen anderer Schemata prüft der Installer nicht. Eine `SECURITY DEFINER`-Funktion eines anderen
+  Moduls erreicht die Rolle aber nur, wenn dieses `USAGE` auf seinem Schema vergibt.
+- **`GRANT ALL` auf Tabellen wird abgelehnt**, denn es enthält `TRIGGER`, und damit liefe Code der Rolle mit den Rechten dessen,
+  der in die Tabelle schreibt, auch als `<schema>_modul`. Nennen Sie die Rechte einzeln: `SELECT`, `INSERT`, `UPDATE`, `DELETE`
+  (auch mit `ON ALL TABLES IN SCHEMA`), für Folgen `USAGE`.
+- Vor jeder Installation nimmt der Installer `<schema>_code` `CREATE` am Schema und `TRIGGER` auf dessen Tabellen weg, damit ein
+  gescheitertes Update die bisherige Version nicht aufhält. Alle anderen Rechte bleiben.
+
+### Wer Code mitbringen darf
+
+Modulcode läuft ohne Sandbox im Prozess des Cockpits und könnte dessen Umgebung, Datenbankzugang und die Zugänge anderer Module lesen.
+Wer hier zugelassen ist, dem vertrauen Sie also ganz.
+
+- **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. Sein öffentlicher Schlüssel steht in
+  `src/module/code/signatur.ts`. Hat die installierte Version `code`, braucht auch ein Update ohne `code` diese Signatur, sonst lehnt der
+  Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete ohne `code` brauchen keine.
+- **Fremde Repos**: nur, wenn der Server sie erlaubt: `COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes` in der Umgebung von
+  `cockpit-installer` und `cockpit`. Groß- und Kleinschreibung ist gleich; in jeder anderen Form starten beide nicht. Eine
+  Signatur braucht es dort nicht. Liegt aber eine `cockpit-modul.sig` im Paket, die nicht vom Herausgeber des Cockpits stammt,
+  wird das Paket abgelehnt. Der Eintrag vertraut einem Namen, nicht einer Person: Streichen Sie ihn, wenn das Repo umgezogen ist oder den
+  Besitzer gewechselt hat, denn den frei gewordenen Namen könnte jemand anderes übernehmen.
+
+### Signatur
+
+`cockpit-modul.sig` im Wurzelverzeichnis ist eine Ed25519-Signatur (base64) über den Text
+`cockpit-modul\n<kennung>\n<version>\n<summe>` (ohne Zeilenende). `<summe>` ist die Prüfsumme des Inhalts wie unter
+[Paketaufbau](#paketaufbau-installer), aber ohne die Datei `cockpit-modul.sig`.
+
+Auch ein Manifest ohne `code` lässt sich so unterschreiben: nötig für das Update, mit dem ein eigenes Modul seinen Code aufgibt.
+
+Erzeugt wird sie auf dem Rechner des Herausgebers, in einem Checkout des Cockpits (braucht `git`, keine Datenbank; geben Sie
+absolute Pfade an):
+
+```bash
+npm run cli -- modul-signieren schluessel /pfad/herausgeber.pem
+npm run cli -- modul-signieren /pfad/modul-repo --schluessel /pfad/herausgeber.pem
+```
+
+Der erste Befehl legt einmalig `herausgeber.pem` (privat, mit Passphrase, AES-256, nur für Sie lesbar) und
+`herausgeber.pem.pub` (öffentlich) an und überschreibt nichts. Der private Schlüssel gehört in kein Repo. Der zweite
+unterschreibt den Stand von `HEAD` und läuft nur in der Wurzel eines Repos ohne uncommittete Änderungen. Danach:
+`cockpit-modul.sig` committen und erst dann den Tag `v<version>` setzen. Jede spätere Änderung macht die Signatur ungültig.
+
+**Grenzen.** Unterschrieben wird, was `git archive` auf Ihrem Rechner liefert; es muss Byte für Byte dem Archiv von GitHub
+gleichen. Globale Attributdateien (`core.attributesFile`, die des Systems) beachtet der Befehl deshalb nicht. Er lehnt ab,
+wenn `.git/info/attributes` Einträge hat oder eine committete `.gitattributes` `export-subst` oder `filter=` (auch Git LFS)
+nutzt. Alles andere, etwa eine Git-Version, die ein Attribut anders auslegt als GitHub, sieht er nicht: Dann ist die
+Signatur trotz Erfolgsmeldung beim Prüfen ungültig.
+
 ## Der Kern als Manifest
 
 Der Kern beschreibt seinen Beitrag selbst im gleichen Vokabular (`src/module/manifest/kern.ts`). Er geht nie durch die
@@ -337,7 +429,7 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
 | Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
-| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
+| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `modul-code-gestoert` (`stoerung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
 
 Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
 Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).
@@ -389,7 +481,7 @@ Abschnitt „Manifest statt Block".
 
 ## Was in 1.9 noch nicht geht
 
-- **`code`** wird erkannt und abgelehnt („Code-Module brauchen den Installer (ab Cockpit 2.x)"). Deklarative Module
+- **`code`** lehnt 1.9 ab. Was heute damit geschieht, steht unter [Module mit Code](#module-mit-code); deklarative Module
   (Ansichten über SQL-Views) gehen ohne.
 - **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
 - **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene
