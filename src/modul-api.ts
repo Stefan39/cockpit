@@ -38,6 +38,116 @@ export interface KernApi {
   ereignis(kennung: string, daten: Readonly<Record<string, string | number | boolean>>): Promise<void>;
   /** Höchstens 200 Zeichen in einer Zeile; Modul und Konto setzt der Kern. */
   protokoll(text: string): Promise<void>;
+  /** Nur mit `code.liest: [pipeline]`. */
+  readonly pipeline?: PipelineLesen;
+}
+
+export type JobStatus = 'queued' | 'leased' | 'done' | 'failed' | 'parked';
+
+export interface PipelineJob {
+  readonly id: string;
+  readonly ticketKey: string;
+  readonly repo: string;
+  readonly kind: 'implement' | 'rework' | 'review:codex' | 'review:gemini' | 'review:copilot';
+  readonly provider: 'claude' | 'codex' | 'gemini' | 'copilot';
+  readonly status: JobStatus;
+  readonly priority: number;
+  /** `YYYY-MM-DD` oder `null`. */
+  readonly dueDate: string | null;
+  readonly attempt: number;
+  readonly maxAttempts: number;
+  readonly leaseOwner: string | null;
+  readonly leaseUntil: Date | null;
+  readonly payload: Record<string, unknown>;
+  readonly result: Record<string, unknown> | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface JobEreignis {
+  readonly eventId: string | null;
+  readonly runner: string | null;
+  readonly ts: Date;
+  readonly type: string;
+  readonly data: Record<string, unknown>;
+}
+
+export interface OffeneFreigabe {
+  readonly jobId: string;
+  readonly ticketKey: string;
+  readonly repo: string;
+  readonly titel: string | null;
+  readonly pr: unknown;
+  readonly prUrl: unknown;
+  readonly headSha: unknown;
+  readonly runden: number | null;
+  readonly angefragtAm: Date;
+}
+
+export interface AnbieterZeile {
+  readonly provider: PipelineJob['provider'];
+  readonly state: 'ok' | 'exhausted' | 'disabled';
+  readonly until: Date | null;
+  readonly updatedAt: Date;
+}
+
+/** Summen über mehrere Läufe; Kosten sind `null`, wenn keine Zeile einen Wert hatte. */
+export interface VerbrauchSumme {
+  readonly laeufe: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheTokens: number;
+  readonly costEurNotional: number | null;
+  readonly costEurReal: number | null;
+  readonly durationS: number | null;
+}
+
+export interface VerbrauchZeile {
+  readonly ticketKey: string;
+  readonly tool: string;
+  readonly model: string | null;
+  readonly summe: VerbrauchSumme;
+}
+
+/** Minuten, die je Freigabe und je Eskalation zum erfassten Aufwand kommen; je 0 bis 240. */
+export interface Pauschalen {
+  readonly freigabeMin: number;
+  readonly eskalationMin: number;
+}
+
+export interface TicketKalkulation {
+  readonly ticketKey: string;
+  readonly aufgabentyp: 'bugfix' | 'feature' | 'skript' | 'wordpress-plugin' | 'datenkonvertierung' | 'doku' | null;
+  readonly stack: readonly string[];
+  readonly geaenderteZeilen: number | null;
+  readonly minutenErfasst: number;
+  readonly freigaben: number;
+  readonly eskalationen: number;
+  readonly minutenPauschale: number;
+  readonly minutenGesamt: number;
+  readonly reviewRunden: number;
+  readonly nacharbeitRunden: number;
+  readonly konfliktRunden: number;
+  readonly ergebnis: 'gemergt' | 'abgebrochen' | 'eskaliert' | 'offen';
+  readonly costEurNotional: number | null;
+  readonly costEurReal: number | null;
+}
+
+/**
+ * Die Pipeline, rein lesend. Jeder Aufruf braucht bei der laufenden Anfrage das Recht `technik_sehen`; ohne es wirft er, und
+ * die Seite endet in der neutralen 404.
+ */
+export interface PipelineLesen {
+  /** Neueste zuerst; ohne `anzahl` alle des Status. `letzteMeldung` ist die Art des jüngsten Ereignisses. */
+  jobs(filter: { status?: JobStatus; anzahl?: number; ab?: number }): Promise<(PipelineJob & { letzteMeldung: string | null })[]>;
+  job(id: string): Promise<{ job: PipelineJob; ereignisse: JobEreignis[] } | undefined>;
+  freigaben(): Promise<OffeneFreigabe[]>;
+  anbieter(): Promise<AnbieterZeile[]>;
+  /** Läufe ab `von` bis vor `bis`, höchstens 400 Tage; je Ticket, Werkzeug und Modell, dazu die Gesamtsumme. */
+  verbrauch(zeitraum: { von: Date; bis: Date }): Promise<{ zeilen: VerbrauchZeile[]; gesamt: VerbrauchSumme }>;
+  tickets(pauschalen: Pauschalen): Promise<TicketKalkulation[]>;
+  /** Der jüngste Kurs; `null`, wenn keiner bekannt ist. */
+  usdJeEur(): Promise<number | null>;
 }
 
 export function modul<T extends { readonly routen: readonly ModulRoute[] }>(beschreibung: T): T {

@@ -101,6 +101,7 @@ der Kern unter `/module/<kennung>/seiten/stil.css` aus und bindet es auf den Sei
 | `einstellungen()` | die eigenen Werte samt Standardwerten und Secrets; Ungesetztes fehlt. Ohne `COCKPIT_SCHLUESSEL` gilt ein Secret als nicht gesetzt |
 | `ereignis(kennung, daten)` | eine Art aus `ereignisse`; für `daten` gilt dasselbe wie bei `POST /intern/ereignis` |
 | `protokoll(text)` | ein Eintrag `modul_meldung`: eine Zeile bis 200 Zeichen; Modul und Konto setzt der Kern |
+| `pipeline` | nur mit `code.liest: [pipeline]`: [Lesefunktionen der Pipeline](#lesefunktionen-der-pipeline) |
 
 Den Pool des Kerns, die Sitzung, die Umgebung, die Anwendung und die Passwörter anderer Module gibt die Kern-API nicht heraus. **Eine
 Sandbox ist das nicht:** Modulcode läuft im Prozess des Cockpits und könnte sie dort trotzdem lesen, auch `DATABASE_URL` und
@@ -167,6 +168,30 @@ Für ein Modul [ohne `ansicht`](modul-manifest.md#module-ohne-ansicht) entfällt
 - In der Registry hat es keinen Block und kein View-Schema; als Paket installiert ist es wie jedes andere an der `paket_version` zu
   erkennen. Abgleich, aufgehobene Pakete und Miete gelten unverändert.
 - Ruht es, sind seine Seiten gesperrt; „Zurück“ führt zur Liste der Module. Die Warnung davor steht auf seinen Seiten.
+
+## Lesefunktionen der Pipeline
+
+Mit `code: { liest: [pipeline] }` im Manifest hat `kern` zusätzlich `pipeline`, die Entwicklungs-Pipeline rein lesend; ohne die
+Angabe fehlt es ganz. Die Prüfseite sagt: „Dieses Modul liest die Daten der Entwicklungs-Pipeline.“ Die Typen stehen in
+`@stefan39/cockpit/modul-api` (`PipelineLesen`).
+
+| Funktion | Ergebnis | Grenzen der Eingaben |
+| --- | --- | --- |
+| `jobs({ status?, anzahl?, ab? })` | Jobs, neueste zuerst, mit `letzteMeldung` (Art des jüngsten Ereignisses) | `status` einer der fünf Werte; `anzahl` 1 bis 10 000, ohne sie alle; `ab` 0 bis 1 000 000 |
+| `job(id)` | der Job mit seinen Ereignissen, sonst `undefined` | eine UUID; alles andere findet nichts |
+| `freigaben()` | offene Freigaben, älteste zuerst | |
+| `anbieter()` | Zustand je Anbieter | |
+| `verbrauch({ von, bis })` | je Ticket, Werkzeug und Modell, dazu `gesamt`; reale Kosten nur bei Abrechnung über die API | zwei `Date`, ab `von` bis vor `bis`, höchstens 400 Tage |
+| `tickets({ freigabeMin, eskalationMin })` | Kalkulation je Ticket | zwei ganze Zahlen von 0 bis 240 |
+| `usdJeEur()` | der jüngste Wechselkurs, sonst `null` | |
+
+- **Recht.** Jeder Aufruf prüft, ob das Konto der laufenden Anfrage `technik_sehen` hat (Betreuung und Betreiber). Ohne das Recht
+  wirft er, und die Seite endet in der neutralen 404, auch wenn der Code den Fehler abfängt. `code.rollen` und die Freigabe an den
+  Betreuer gelten davor wie sonst: Wer das Modul nicht sieht, ruft nichts auf.
+- **Nur während der Anfrage.** Außerhalb eines Handlers, etwa aus einem Zeitgeber oder mit einem aufbewahrten `kern.pipeline`
+  nach der Antwort, wirft jeder Aufruf.
+- **Kein Weg zur Datenbank.** Der Code bekommt nur die Ergebnisse. `payload`, `result` und die Ereignisdaten sind die Angaben, die
+  Koordinator und Runner gemeldet haben: Fremdtext, in Vorlagen maskiert ausgeben.
 
 ## Was die Oberfläche zeigt
 

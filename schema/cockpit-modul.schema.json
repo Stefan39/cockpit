@@ -451,6 +451,16 @@
               "betrieb_mitarbeiter"
             ]
           }
+        },
+        "liest": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pipeline"
+            ]
+          }
         }
       },
       "required": [

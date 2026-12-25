@@ -68,6 +68,10 @@ Manche Module bringen nur eigene Seiten mit und keine eigenen Daten. Die Prüfse
 Views und keine Migrationen; wer das Modul sieht, steht wie sonst bei „Sichtbar für“. Ein Update kann aus so einem Modul keines mit
 deklarierter Ansicht machen und umgekehrt.
 
+Steht auf der Prüfseite „Dieses Modul liest die Daten der Entwicklungs-Pipeline.“, bekommt der Code des Moduls die Jobs, ihren
+Verlauf, Freigaben, Anbieter, Verbrauch und Kalkulation zum Lesen. Seiten, die davon etwas zeigen, sieht nur, wer die Technik sehen
+darf (Betreuung und Betreiber); alle anderen bekommen „Seite nicht gefunden“.
+
 Bei Installation und Update startet das Cockpit kurz neu und ist für einige Sekunden nicht erreichbar. Bleibt die Seite stehen, laden Sie sie nach einer Minute neu.
 Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
 Version, und die Seite nennt den Grund. Steht dort, dass die Views schon die neuen sind, installieren Sie die vorige Version noch

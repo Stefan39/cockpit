@@ -28,6 +28,7 @@ import { modulEingriffErlaubt, modulLizenzHinweis } from '../sichtbarkeit.js';
 import type { ViewZugang } from '../view-zugang.js';
 import { ansichtenBauen, ModulCodeFehler, type AnsichtHelfer } from './ansichten.js';
 import { kernApiBauen } from './kern-api.js';
+import { inAufruf, type PipelineAufruf } from './lesen-pipeline.js';
 
 /** Ein geladenes und geprüftes Modul. */
 export interface CodeModul {
@@ -364,11 +365,22 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
       }
       formular = felder;
     }
+    const aufruf: PipelineAufruf = { zugang, offen: true, verweigert: false };
+    /** Ohne das Recht einer Lesefunktion gibt es die Seite nicht, was auch immer der Code daraus gemacht hat. */
+    const verweigert = async (): Promise<FastifyReply> => {
+      request.log.warn({ modul: kennung }, 'Modulcode: Recht für eine Lesefunktion fehlt');
+      await nichtGefunden(app, reply);
+      return reply;
+    };
     try {
       const anfrage: ModulAnfrage = { parameter, abfrage: textWerte(request.query), formular, konto: { id: konto, name: await kontoName(umgebung.pool, konto) } };
-      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await route.bearbeiten(anfrage, kern(konto, request.log)), helfer(konto, aktuell)));
-      return await senden(reply);
+      const antworten = (): Promise<ModulAntwort> => inAufruf(aufruf, () => route.bearbeiten(anfrage, kern(konto, request.log)));
+      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await antworten(), helfer(konto, aktuell)));
+      return aufruf.verweigert ? await verweigert() : await senden(reply);
     } catch (fehler) {
+      if (aufruf.verweigert) {
+        return verweigert();
+      }
       request.log.error({ modul: kennung, route: `${route.methode} ${route.pfad}`, ...fehlerFuerLog(fehler) }, 'Modulcode: Anfrage gescheitert');
       return modulHinweisSenden(app, reply, zugang, 500, FEHLER_TEXT, zurueck(zugang, ziel));
     }

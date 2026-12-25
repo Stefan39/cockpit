@@ -1,7 +1,7 @@
 /**
  * Die Kern-API, die der Code eines Moduls bekommt (COPI-261, Typen in `modul-api.ts`). Sie gibt weder den Pool des Kerns noch
  * Sitzung, Umgebung oder die Anwendung heraus: `db` läuft auf dem Pool des Moduls (Rolle `<schema>_code`), alles andere sind
- * einzelne Funktionen, deren Modul und Konto der Kern festlegt.
+ * einzelne Funktionen, deren Modul und Konto der Kern festlegt. Die Lesefunktionen der Pipeline gibt es nur mit `code.liest`.
  *
  * Ein Secret, das `einstellungen()` herausgegeben hat, nimmt `ereignis` und `protokoll` nicht mehr an; das Protokoll ließe sich
  * nicht berichtigen.
@@ -17,6 +17,7 @@ import { modulEinstellungenAnsicht, type EinstellungWert } from '../einstellunge
 import { ereignisArten, registryLesen } from '../manifest/registry.js';
 import type { ModulManifest } from '../manifest/schema.js';
 import { ModulCodeFehler } from './ansichten.js';
+import { gehoert, pipelineLesen } from './lesen-pipeline.js';
 
 const VERBINDUNGEN_HOECHSTENS = 3;
 const HOECHSTENS_MS = 10_000;
@@ -75,15 +76,6 @@ type Abfragen = Pick<pg.Pool, 'query'>;
 async function zeilen<T>(db: Abfragen, sql: string, werte?: readonly unknown[]): Promise<{ rows: T[] }> {
   const ergebnis = await db.query(sql, werte === undefined ? undefined : [...werte]);
   return { rows: ergebnis.rows as T[] };
-}
-
-/**
- * Wer ein `await` vergisst, soll nicht den Prozess beenden: die Ablehnung gilt als gehört, der Aufrufer bekommt dasselbe
- * Versprechen.
- */
-function gehoert<T>(versprechen: Promise<T>): Promise<T> {
-  versprechen.catch(() => undefined);
-  return versprechen;
 }
 
 /**
@@ -219,7 +211,10 @@ export function kernApiBauen(modul: { readonly manifest: ModulManifest; readonly
     await protokollSchreiben(umgebung.pool, { art: 'modul_meldung', akteur: konto, einzelheiten: { modul: kennung, text } });
   }
 
+  const pipeline = manifest.code?.liest?.includes('pipeline') === true ? { pipeline: pipelineLesen(umgebung.pool) } : {};
+
   return (konto: string, log: KernApiLog): KernApi => ({
+    ...pipeline,
     // Der Typ nennt `db` fest, damit Module mit ansicht nicht jeden Aufruf prüfen müssen (`api: 1`).
     ...(db as { db: KernApi['db'] }),
     einstellungen: () => gehoert(einstellungen(log)),

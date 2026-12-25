@@ -417,6 +417,7 @@ code:
 | `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
 | `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
 | `rollen` | ohne `ansicht` ja, mit `ansicht` verboten | Liste wie `rollen` der `ansicht` | Wer Seiten und Menü sieht |
+| `liest` | nein | Liste, derzeit nur `pipeline` | [Lesefunktionen des Kerns](modul-code.md#lesefunktionen-der-pipeline) für den Code; die Prüfseite nennt sie |
 
 Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
 Datei liegt im Paket, der Ordner enthält mindestens eine.

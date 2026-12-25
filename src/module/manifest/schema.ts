@@ -84,6 +84,8 @@ const CODE_SCHEMA = z.strictObject({
   stil: pfadAuf('.css').optional(),
   // Wer Seiten und Menü sieht, wenn keine `ansicht` mit `rollen` da ist (COPI-261, H5); neben `ansicht` nicht erlaubt.
   rollen: z.array(z.enum(ALLE_ROLLEN)).min(1).optional(),
+  // Lesefunktionen des Kerns, die der Code bekommt (H6); die Prüfseite nennt sie.
+  liest: z.array(z.enum(['pipeline'])).min(1).optional(),
 });
 
 /** Die Quelle des Moduls: eine https- oder git+https-Adresse. */

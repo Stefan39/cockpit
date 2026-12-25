@@ -44,6 +44,7 @@ function rechteSaetze(manifest: ModulManifest, agentenrolle: string | null | und
     ...(schema === undefined ? [] : [`Eigener Datenbankbereich „${schema}“: ${grenze}`]),
     ...(agent === undefined || !agentenrolle ? [] : [`Der Agent „${agent.name}“ arbeitet mit der eigenen Datenbankrolle ${agentenrolle} in diesem Bereich.`]),
     ...(rollen === undefined ? [] : [`Sichtbar für: ${rollen.map((rolle) => ROLLEN_NAMEN[rolle]).join(', ')}`]),
+    ...(manifest.code?.liest?.includes('pipeline') === true ? ['Dieses Modul liest die Daten der Entwicklungs-Pipeline.'] : []),
     ...manifest.rechte.map((recht) => `Modulrecht „${recht.name}“: ${recht.beschreibung}`),
     ...manifest.ereignisse.map((ereignis) => `Darf Meldungen schicken: „${ereignis.name}“ (${SCHWERE_TEXT[ereignis.schwere]})`),
     ...(block?.auftraege ?? []).map((auftrag) => `Darf ein anderes Modul beauftragen: ${auftrag.an}`),

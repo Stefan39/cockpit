@@ -466,6 +466,15 @@ export async function jobLesen(pool: pg.Pool, id: string): Promise<{ job: Pipeli
   };
 }
 
+/** Die Art des jüngsten Ereignisses je Job; Jobs ohne Ereignis fehlen. */
+export async function letzteMeldungen(pool: pg.Pool, ids: readonly string[]): Promise<Map<string, string>> {
+  const gelesen = await pool.query<{ job_id: string; type: string }>(
+    'SELECT DISTINCT ON (job_id) job_id, type FROM cockpit.pipeline_job_event WHERE job_id = ANY($1::uuid[]) ORDER BY job_id, id DESC',
+    [ids],
+  );
+  return new Map(gelesen.rows.map((zeile) => [zeile.job_id, zeile.type]));
+}
+
 /** Jobs für die Liste, neueste zuerst; Filter sind optional, `limit` begrenzt die Anzahl, `offset` überspringt die ersten. Ohne Verlauf. */
 export async function jobsLesen(pool: pg.Pool, filter: { status?: JobStatus | undefined; ticketKey?: string | undefined; limit: number; offset?: number | undefined }): Promise<PipelineJob[]> {
   const bedingungen: string[] = [];
