@@ -555,6 +555,7 @@ describe('Update mit einem Klick (COPI-140)', () => {
     expect(cockpit('bereit')).toBe('Wird automatisch installiert, im nächsten Wartungsfenster (dienstags 7–9 Uhr).');
     expect(cockpit('heute')).toBe('Wird automatisch installiert, frühestens morgen: heute gab es schon einen automatischen Antrag.');
     expect(cockpit('ziel')).toContain('Automatik für dieses Ziel gesperrt');
+    expect(cockpit('hauptversion')).toBe('Neue Hauptversion: Die Automatik installiert sie nicht. Installieren nur von Hand.');
     expect(modulBereich({ automatik: 'bereit' }).update?.automatik).toBe('Wird automatisch installiert.');
   });
 

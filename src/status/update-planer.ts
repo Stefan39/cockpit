@@ -8,7 +8,8 @@
  *
  *   * **Cockpit-Image:** nur im Wartungsfenster Dienstag 07:00–09:00 (Europe/Berlin, wie im Vertrag mit dem Agenten; je
  *     Instanz `COCKPIT_WARTUNGSFENSTER=jederzeit`, dann ohne Fenster und ohne Tagesgrenze, COPI-235), nur
- *     mit Ziel-Version (der Erfolgsbeleg, 0020) und bekanntem laufendem Digest (der Weg zurück), nie auf den laufenden.
+ *     mit Ziel-Version (der Erfolgsbeleg, 0020) und bekanntem laufendem Digest (der Weg zurück), nie auf den laufenden und nie auf
+ *     eine höhere Hauptversion (COPI-261); die installiert nur ein Mensch.
  *   * **Module:** jederzeit, je aktivem Modul mit Herkunft unter `module/<kennung>.cockpit.yaml`, nie auf den Commit,
  *     der schon eingespielt ist.
  *
@@ -42,7 +43,7 @@ import {
 } from './update-antrag-speicher.js';
 import { betreuerGueltigSql } from '../auth/betreuer-gueltig.js';
 import { gemeldetesZielLesen } from './versionen-speicher.js';
-import { commitPasst, herkunftCommit, herkunftUnterModule, modulVersionsWache, VERSIONS_WACHE } from './versionen.js';
+import { automatikVersionErlaubt, commitPasst, herkunftCommit, herkunftUnterModule, modulVersionsWache, VERSIONS_WACHE } from './versionen.js';
 
 /** Ein Lauf je Minute: das Wartungsfenster ist zwei Stunden lang, ein Modul-Update soll nicht lange warten. */
 export const PLANER_TAKT_MS = 60_000;
@@ -107,8 +108,12 @@ async function cockpitPlanen(pool: pg.Pool, jetzt: Date, fenster: Wartungsfenste
   }
   const gemeldet = await gemeldetesZielLesen(pool, VERSIONS_WACHE, 'cockpit');
   const ziel = zielDigestAus(gemeldet?.ziel);
-  const laufend = (await instanzLesen(pool))?.digest;
-  if (ziel === undefined || gemeldet?.version === undefined || laufend === undefined || ziel === laufend || (await offenerAntragVorhanden(pool))) {
+  const instanz = await instanzLesen(pool);
+  const laufend = instanz?.digest;
+  if (ziel === undefined || gemeldet?.version === undefined || !automatikVersionErlaubt(instanz?.version, gemeldet.version)) {
+    return undefined;
+  }
+  if (laufend === undefined || ziel === laufend || (await offenerAntragVorhanden(pool))) {
     return undefined;
   }
   const wofuer = { modul: undefined, ziel };

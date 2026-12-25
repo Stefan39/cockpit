@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { freigabeModusSetzen, type FreigabeBereich, type FreigabeModus } from '../src/status/freigabe-modus.js';
+import { betreuerVersionenLesen } from '../src/status/versionen-speicher.js';
 import { instanzMelden } from '../src/status/instanz-speicher.js';
 import { modulUpdateBeantragen } from '../src/status/update-antrag-speicher.js';
 import { automatikKontoLesen, updatePlanerLaufen } from '../src/status/update-planer.js';
@@ -397,6 +398,27 @@ describe.skipIf(!datenbankUrl)('Update-Planer (COPI-142, echte Datenbank)', () =
       ]);
       const vorher = await pool.query<{ digest_vorher: string }>('SELECT digest_vorher FROM cockpit.eingriff');
       expect(vorher.rows[0]?.digest_vorher).toBe(LAUFEND);
+    });
+
+    it('beantragt nie eine höhere Hauptversion (COPI-261): gemeldet 3.0.0 bei laufender 2.x', async () => {
+      await instanzMelden(pool, { version: '2.12.0+0123456', digest: LAUFEND }, new Date());
+      await modus('cockpit', 'automatisch');
+      await cockpitMeldet({ version: '3.0.0' });
+
+      expect(await updatePlanerLaufen(pool, IM_FENSTER)).toEqual([]);
+      expect(await updatePlanerLaufen(pool, IM_FENSTER, 'jederzeit')).toEqual([]);
+      expect(await antraege()).toEqual([]);
+      expect((await betreuerVersionenLesen(pool, IM_FENSTER)).automatik).toBe('hauptversion');
+    });
+
+    it('beantragt die kleinere Stufe derselben Hauptversion (2.13.0 bei laufender 2.x)', async () => {
+      await instanzMelden(pool, { version: '2.12.0+0123456', digest: LAUFEND }, new Date());
+      await modus('cockpit', 'automatisch');
+      await cockpitMeldet({ version: '2.13.0' });
+
+      await updatePlanerLaufen(pool, IM_FENSTER);
+
+      expect(await antraege()).toEqual([expect.objectContaining({ art: 'cockpit-image', ziel_version: '2.13.0' })]);
     });
 
     it('stellt außerhalb des Wartungsfensters nichts', async () => {

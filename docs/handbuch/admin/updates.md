@@ -168,6 +168,8 @@ weiterhin nur vom Admin-Agenten; Slack meldet nur das Ergebnis.
   das den Bereich auf „automatisch" gestellt hat (nur solange es ein aktiver Betreuer ist).
 - **Wann:** das Cockpit-Image nur **dienstags 07:00–09:00** (Europe/Berlin, das Wartungsfenster aus dem Vertrag), nur mit
   Ziel-Version und bekanntem laufendem Digest; Module jederzeit, nur mit Herkunft unter `module/`.
+- **Keine neue Hauptversion:** Ist die Hauptversion des gemeldeten Cockpit-Ziels höher als die laufende (etwa 3.0.0 bei
+  2.x), stellt das Cockpit keinen Antrag (COPI-261). Die Karte sagt das; installiert wird sie von Hand.
 - **Schleifenschutz:** höchstens ein automatischer Antrag je Cockpit bzw. Modul und Kalendertag. Kein neuer für ein Ziel,
   auf das ein Antrag `fehlgeschlagen` ist (gleich ob von Hand oder automatisch) oder dessen automatischer Antrag
   zurückgezogen wurde — bis die Wache ein anderes Ziel meldet. Ein hängender Antrag ist offen und verhindert jeden neuen;

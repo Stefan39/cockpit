@@ -31,6 +31,7 @@
  * **Freigabemodus (COPI-141):** Ein direkt freigegebener Antrag (`freigabe_modus = direkt`) lässt sich zurückziehen, bis
  * der Agent ihn startet; der letzte Antrag zeigt, wie er freigegeben wurde.
  */
+import semver from 'semver';
 import { datumText } from '../chat/ansicht.js';
 import { EINGRIFF_STATUS, haengt, OFFENE_STATUS, type EingriffStatus } from './eingriff.js';
 import type { AntragModus } from './freigabe-modus.js';
@@ -87,9 +88,10 @@ export interface WachenDaten {
 /**
  * Was der Planer im Modus `automatisch` mit dem gemeldeten Update täte (COPI-142): `bereit` — er stellt den Antrag (beim
  * Cockpit im nächsten Wartungsfenster); `heute` — heute gab es schon einen automatischen Antrag; `ziel` — für dieses Ziel
- * ist ein Antrag gescheitert oder ein automatischer zurückgezogen worden, die Automatik versucht es nicht mehr.
+ * ist ein Antrag gescheitert oder ein automatischer zurückgezogen worden, die Automatik versucht es nicht mehr; `hauptversion` —
+ * das Cockpit-Ziel hat eine höhere Hauptversion als die laufende, die installiert die Automatik nie (COPI-261).
  */
-export type AutomatikStand = 'bereit' | 'heute' | 'ziel';
+export type AutomatikStand = 'bereit' | 'heute' | 'ziel' | 'hauptversion';
 
 /** Ein Modul-Antrag, wie ihn die Betreuersicht liest (COPI-106). */
 export interface ModulAntragDaten {
@@ -275,6 +277,16 @@ export interface BetreuerVersionen {
   readonly module: readonly ModulBereich[];
 }
 
+/**
+ * Ob die Automatik den Kern von `laufend` auf `gemeldet` heben darf (COPI-261, ADR 0003): nie auf eine höhere Hauptversion.
+ * Lässt sich eine der beiden nicht lesen, ebenfalls nicht.
+ */
+export function automatikVersionErlaubt(laufend: string | undefined, gemeldet: string): boolean {
+  const von = semver.parse(laufend);
+  const nach = semver.parse(gemeldet);
+  return von !== null && nach !== null && nach.major <= von.major;
+}
+
 /** Die Versions-Wache eines Moduls. */
 export function modulVersionsWache(kennung: string): string {
   return `version-modul-${kennung}`;
@@ -391,6 +403,8 @@ function automatikSatz(stand: AutomatikStand | undefined, art: 'cockpit' | 'modu
       return 'Wird automatisch installiert, frühestens morgen: heute gab es schon einen automatischen Antrag.';
     case 'ziel':
       return 'Automatik für dieses Ziel gesperrt: ein Update darauf ist gescheitert oder wurde zurückgezogen. Installieren nur noch von Hand.';
+    case 'hauptversion':
+      return 'Neue Hauptversion: Die Automatik installiert sie nicht. Installieren nur von Hand.';
     default:
       return undefined;
   }

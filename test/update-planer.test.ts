@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { imWartungsfenster } from '../src/status/update-planer.js';
+import { automatikVersionErlaubt } from '../src/status/versionen.js';
 
 describe('Wartungsfenster (COPI-142)', () => {
   it.each([
@@ -25,5 +26,20 @@ describe('Wartungsfenster (COPI-142)', () => {
     ['2026-10-20T22:30:00Z', false, 'Mi 00:30'],
   ])('%s → %s (%s Berlin)', (zeit, erwartet) => {
     expect(imWartungsfenster(new Date(zeit))).toBe(erwartet);
+  });
+});
+
+describe('Hauptversionen des Kerns nie automatisch (COPI-261, ADR 0003)', () => {
+  it.each([
+    ['2.12.0+0123456', '3.0.0', false],
+    ['2.12.0+0123456', '3.0.0-rc.1', false],
+    ['2.12.0+0123456', '2.13.0', true],
+    ['2.12.0', '2.12.1', true],
+    ['3.0.0', '2.13.0', true],
+    ['unbekannt', '2.13.0', false],
+    [undefined, '2.13.0', false],
+    ['2.12.0', 'unbekannt', false],
+  ])('laufend %s, gemeldet %s → %s', (laufend, gemeldet, erlaubt) => {
+    expect(automatikVersionErlaubt(laufend, gemeldet)).toBe(erlaubt);
   });
 });
