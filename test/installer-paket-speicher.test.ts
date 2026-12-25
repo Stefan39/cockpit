@@ -37,20 +37,23 @@ herausgeber.oeffentlich = PAAR.oeffentlich;
 const HOST = 'module.example.com';
 const url = testDatenbankUrl;
 
+/** Ein eigener Name: Der Abgleich setzt der Rolle `<schema>_code` ein neues Passwort, und Rollen gelten für alle Datenbanken des Servers. */
+const SCHEMA = 'paketspeicher';
+
 /** Ein Paket mit Code, wie es vom Herausgeber kommt. */
 function signiert(wunsch: CodeWunsch = {}): Paket {
-  const paket = unterschreiben(codePaket(wunsch), PAAR.privat);
+  const paket = unterschreiben(codePaket({ schema: SCHEMA, ...wunsch }), PAAR.privat);
   return { ...paket, inhaltSumme: summeBilden(paket.roh) };
 }
 
 function unsigniert(wunsch: CodeWunsch = {}): Paket {
-  const paket = codePaket(wunsch);
+  const paket = codePaket({ schema: SCHEMA, ...wunsch });
   return { ...paket, inhaltSumme: summeBilden(paket.roh) };
 }
 
 /** Wie `signiert`, mit diesen Dateien statt oder neben den eigenen. */
 function signiertMit(dateien: Readonly<Record<string, string>>): Paket {
-  const paket = unterschreiben(mitDateien(codePaket(), dateien), PAAR.privat);
+  const paket = unterschreiben(mitDateien(codePaket({ schema: SCHEMA }), dateien), PAAR.privat);
   return { ...paket, inhaltSumme: summeBilden(paket.roh) };
 }
 
@@ -113,7 +116,7 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
 
     it.each<[string, () => Paket]>([
       ['ohne Signatur', () => unsigniert()],
-      ['mit falscher Signatur', () => unterschreiben(codePaket(), schluesselPaar().privat)],
+      ['mit falscher Signatur', () => unterschreiben(codePaket({ schema: SCHEMA }), schluesselPaar().privat)],
       ['ohne Code', () => signiert({ manifest: { code: undefined } })],
     ])('speichert nichts %s', async (_name, bauen) => {
       const paket = bauen();
@@ -200,7 +203,7 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
       if (!gelesen.ok) {
         throw new Error(gelesen.grund);
       }
-      await codeModulEintragen(pool, gelesen.manifest, paket.inhaltSumme, 'codemodul', herkunft);
+      await codeModulEintragen(pool, gelesen.manifest, paket.inhaltSumme, SCHEMA, herkunft);
     }
 
     async function abgleichen(pakete: readonly Paket[], zusatz: Partial<Bezug> = {}): Promise<void> {
