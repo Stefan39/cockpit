@@ -11,6 +11,7 @@ interface Dienst {
   readonly volumes?: string[];
   readonly healthcheck?: { disable?: boolean };
   readonly exclude_from_hc?: boolean;
+  readonly stop_grace_period?: string;
 }
 
 const lesen = (datei: string): string => readFileSync(`docker/${datei}`, 'utf8');
@@ -30,6 +31,10 @@ describe.each<[string, () => string]>([
     expect(installer?.command).toEqual(['node', 'dist/installer/index.js']);
     expect(Object.keys(installer ?? {})).not.toEqual(expect.arrayContaining(['ports']));
     expect(installer?.healthcheck).toEqual({ disable: true });
+  });
+
+  it('lässt dem Aufseher mehr Zeit als die 10 Sekunden, nach denen er das Cockpit beendet', () => {
+    expect(cockpit?.stop_grace_period).toBe('20s');
   });
 
   it('teilt nur das Modulverzeichnis, im Cockpit nur lesend, und gibt keinem den Docker-Socket', () => {

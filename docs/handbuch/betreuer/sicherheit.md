@@ -189,6 +189,9 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
 
 Was die Trennung **nicht** leistet:
 
+- Der Code eines Moduls läuft ohne Sandbox im Prozess des Cockpits. Die Rolle `<schema>_code` begrenzt nur, was er über die Kern-API in
+  der Datenbank darf; böswilliger Code könnte die Umgebung des Cockpits, dessen Datenbankzugang und die Zugänge anderer Module lesen.
+  Eine gültige Signatur oder ein Eintrag in `COCKPIT_FREMDER_CODE` heißt deshalb volles Vertrauen.
 - Alle installierten Module teilen sich `cockpit_leser`. Eine bösartige View kann darüber lesen, was andere installierte Module
   in ihren Views zeigen; schreiben oder auf Tabellen zugreifen kann sie nicht.
 - Ein Paket kann Large Objects anlegen (`lo_create`). Sie liegen außerhalb jedes Schemas, gehören `<schema>_modul`, und der

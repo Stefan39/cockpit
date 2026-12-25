@@ -27,6 +27,8 @@ services:
   cockpit:
     image: ghcr.io/stefan39/cockpit@<DIGEST>
     restart: unless-stopped
+    # Länger als die 10 Sekunden, nach denen der Aufseher ein Cockpit beendet, das nicht von selbst endet.
+    stop_grace_period: 20s
     networks:
       - frontend
       - backend

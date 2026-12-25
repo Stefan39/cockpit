@@ -87,6 +87,7 @@ Compose-Datei bekommt diese Ergänzungen:
 ```yaml
 services:
   cockpit:
+    stop_grace_period: 20s
     environment:
       COCKPIT_MODULVERZEICHNIS: "/module"
       COCKPIT_CODE_AUS: "${COCKPIT_CODE_AUS:-}"

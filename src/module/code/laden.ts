@@ -30,6 +30,14 @@ export interface LadeUmgebung {
   readonly schluessel?: readonly string[];
   /** Je Modul; nur für Tests anders als 10 Sekunden. */
   readonly hoechstensMs?: number;
+  /** Läuft vor jedem Modul zu Ende, bevor etwas davon geladen wird. */
+  readonly vorModul?: () => Promise<void>;
+}
+
+interface Zugaenge {
+  readonly liste: ReadonlyMap<string, CodeZugang>;
+  /** Warum die Datei nicht lesbar ist. */
+  readonly fehler?: string;
 }
 
 export interface CodeErgebnis {
@@ -65,9 +73,10 @@ function erlaubnisPruefen(manifest: ModulManifest, roh: ReadonlyMap<string, Uint
 }
 
 /** `DATABASE_URL` mit der Rolle des Moduls; eine andere Rolle nimmt der Kern nicht, auch wenn sie in der Datei steht. */
-function adresseBauen(databaseUrl: string, manifest: ModulManifest, zugang: CodeZugang | undefined): string {
+function adresseBauen(databaseUrl: string, manifest: ModulManifest, { liste, fehler }: Zugaenge): string {
+  const zugang = liste.get(manifest.kennung);
   if (zugang === undefined) {
-    throw new ModulCodeFehler('Der Datenbankzugang des Moduls fehlt in zugaenge.json.');
+    throw new ModulCodeFehler(fehler ?? 'Der Datenbankzugang des Moduls fehlt in zugaenge.json.');
   }
   const schema = manifest.ansicht?.fach?.schema;
   if (schema === undefined) {
@@ -83,7 +92,12 @@ function adresseBauen(databaseUrl: string, manifest: ModulManifest, zugang: Code
   return adresse.toString();
 }
 
-/** Führt den Einstieg aus und liest seine Routen. Ab hier kann jeder Zugriff werfen. */
+/**
+ * Führt den Einstieg aus und liest seine Routen. Ab hier kann jeder Zugriff werfen.
+ *
+ * Geprüft ist nur der Ordner des Pakets. Node löst einen Import wie `import 'x'` und die nächste `package.json` aber nach oben hin auf, also
+ * auch außerhalb. Ein Modul muss deshalb vollständig gebündelt sein: nur `node:`-Module und eigene Dateien (`docs/modul-code.md`).
+ */
 async function einstiegLaden(manifest: ModulManifest, datei: string, hoechstensMs: number): Promise<CodeModul['routen']> {
   let geladen: { readonly default?: unknown };
   try {
@@ -111,7 +125,7 @@ async function einstiegLaden(manifest: ModulManifest, datei: string, hoechstensM
   return routen.routen;
 }
 
-async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugang: CodeZugang | undefined, umgebung: LadeUmgebung): Promise<CodeModul> {
+async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugaenge: Zugaenge, umgebung: LadeUmgebung): Promise<CodeModul> {
   const inhalt = await ordnerLesen(verzeichnis, eintrag);
   if (!inhalt.ok) {
     throw new ModulCodeFehler(inhalt.grund);
@@ -123,19 +137,22 @@ async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugang: Cod
   if (einstieg === undefined || !dateien.has(einstieg)) {
     throw new ModulCodeFehler('Das Paket enthält keinen Einstieg für Code (code.einstieg).');
   }
-  const adresse = adresseBauen(umgebung.databaseUrl, manifest, zugang);
+  const adresse = adresseBauen(umgebung.databaseUrl, manifest, zugaenge);
   const routen = await einstiegLaden(manifest, path.join(ordner, einstieg), umgebung.hoechstensMs ?? LADEN_HOECHSTENS_MS);
   return { manifest, ordner, routen, pool: codePoolBauen(adresse), summe: eintrag.inhaltSumme };
 }
 
 /** Lädt die Module des Stands nacheinander. Die Pools der geladenen schließt der Aufrufer. */
 export async function codeModuleLaden(verzeichnis: string, stand: CodeStand, umgebung: LadeUmgebung): Promise<CodeErgebnis> {
-  const zugaenge = await zugaengeLesen(verzeichnis);
+  let unlesbar: string | undefined;
+  const liste = await zugaengeLesen(verzeichnis, (text) => (unlesbar = text));
+  const zugaenge: Zugaenge = { liste, ...(unlesbar === undefined ? {} : { fehler: unlesbar }) };
   const ergebnis: CodeErgebnis = { geladen: [], gescheitert: [] };
   for (const eintrag of stand.module) {
     const { kennung } = eintrag;
+    await umgebung.vorModul?.();
     try {
-      ergebnis.geladen.push(await modulLaden(verzeichnis, eintrag, zugaenge.get(kennung), umgebung));
+      ergebnis.geladen.push(await modulLaden(verzeichnis, eintrag, zugaenge, umgebung));
     } catch (fehler) {
       const grund = fehler instanceof ModulCodeFehler ? fehler.message : `Das Modul ließ sich nicht laden (${fehlerFuerLog(fehler).grund}).`;
       ergebnis.gescheitert.push({ kennung, grund });

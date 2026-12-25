@@ -115,9 +115,12 @@ export function standSchreiben(ordner: string, stand: CodeStand): Promise<void> 
   return jsonSchreiben(ordner, STAND_DATEI, stand);
 }
 
-/** Die Zugänge nach Kennung; was fehlt oder unlesbar ist, fehlt auch hier. */
-export async function zugaengeLesen(ordner: string): Promise<ReadonlyMap<string, CodeZugang>> {
-  const daten = await jsonLesen(ordner, ZUGAENGE_DATEI, () => undefined);
+/** Die Zugänge nach Kennung; was fehlt oder unlesbar ist, fehlt auch hier. `melden` sagt, warum die ganze Datei nichts nützt. */
+export async function zugaengeLesen(ordner: string, melden: Melden = () => undefined): Promise<ReadonlyMap<string, CodeZugang>> {
+  const daten = await jsonLesen(ordner, ZUGAENGE_DATEI, melden);
+  if (daten !== undefined && !istObjekt(daten)) {
+    melden(`${ZUGAENGE_DATEI} hat nicht die erwartete Form.`);
+  }
   const zugaenge = new Map<string, CodeZugang>();
   for (const [kennung, zugang] of istObjekt(daten) ? Object.entries(daten) : []) {
     if (istObjekt(zugang) && typeof zugang.rolle === 'string' && typeof zugang.passwort === 'string') {

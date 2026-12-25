@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { buildApp } from './app.js';
-import { aufseherStarten, bereitMelden, istKind, lebenszeichenStarten, vomAufseherAbgeschaltet } from './aufseher.js';
+import { aufseherStarten, bereitMelden, istKind, ladenMelden, lebenszeichenStarten, standMelden, vomAufseherAbgeschaltet } from './aufseher.js';
 import type { Erweiterung } from './erweiterungen.js';
 import { basisUrl, loadEnv, type CockpitEnv } from './env.js';
 import { jsonLog } from './json-log.js';
@@ -29,7 +29,7 @@ import { pipelineAusUmgebung } from '../pipeline/signatur.js';
 import { ZWEITKANAL_FRIST_MINUTEN_STANDARD, ZWEITKANAL_TAKT_MS, zweitkanalLaufen } from '../chat/zweitkanal.js';
 import { codeAbgeschaltet, codeModuleLaden, type CodeErgebnis } from '../module/code/laden.js';
 import { lauschenMelden, moduleMelden, type CodeStart } from '../module/code/meldung-speicher.js';
-import { fehlerFuerLog } from '../module/code/routen.js';
+import { fehlerFuerLog, stapelFuerLog } from '../module/code/routen.js';
 import { standLesen } from '../module/code/verzeichnis.js';
 import { LESER_ZU_VIELE_RECHTE, leserPoolErstellen, leserPruefen } from '../module/view-zugang.js';
 import { mailversandAusEnv } from '../mail/versand.js';
@@ -43,6 +43,9 @@ import { PLANER_TAKT_MS, updatePlanerLaufen } from '../status/update-planer.js';
  * unterscheidbar von einem Absturz (1). Der Container endet, die Meldung steht auf stderr.
  */
 const EXIT_SCHEMA_NICHT_AUF_STAND = 3;
+
+/** So lange dürfen offene Anfragen beim Beenden noch laufen; der Aufseher wartet 10 Sekunden. Der Chat-Strom endete von selbst nie. */
+const OFFENE_ANFRAGEN_MS = 3_000;
 
 /**
  * Als **Erstes**, vor jeder anderen Abfrage: ohne Schema oder mit ausstehender Migration startet das
@@ -66,14 +69,20 @@ interface GeladenerCode {
   readonly ergebnis: CodeErgebnis;
 }
 
+/** Der Modulcode und die Warnung der Schemaprüfung, die davor lief: danach entscheidet ihr Exit-Code nichts mehr. */
+interface KindStart extends GeladenerCode {
+  readonly schemaWarnung: string | undefined;
+}
+
 /**
  * Mit Modulcode im Prozess: Eine vergessene Ablehnung beendet das Cockpit nicht, eine Ausnahme schon, und der Aufseher startet neu. Im Log
- * steht nur die Art des Fehlers, denn sein Text kann aus einem Modul kommen.
+ * stehen nur die Art des Fehlers und sein Aufrufstapel, denn sein Text kann aus einem Modul kommen.
  */
 function fehlerAbfangen(): void {
-  process.on('unhandledRejection', (fehler) => jsonLog.error(fehlerFuerLog(fehler), 'Modulcode: unbehandelte Ablehnung'));
+  const beschreiben = (fehler: unknown) => ({ ...fehlerFuerLog(fehler), stapel: stapelFuerLog(fehler) });
+  process.on('unhandledRejection', (fehler) => jsonLog.error(beschreiben(fehler), 'Modulcode: unbehandelte Ablehnung'));
   process.on('uncaughtException', (fehler) => {
-    jsonLog.error(fehlerFuerLog(fehler), 'Modulcode: unbehandelte Ausnahme, das Cockpit endet');
+    jsonLog.error(beschreiben(fehler), 'Modulcode: unbehandelte Ausnahme, das Cockpit endet');
     process.exit(1);
   });
 }
@@ -81,6 +90,7 @@ function fehlerAbfangen(): void {
 async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis: string): Promise<GeladenerCode> {
   const verzeichnis = path.resolve(modulverzeichnis);
   const stand = await standLesen(verzeichnis, (grund) => jsonLog.error({ grund }, 'Modulcode: Stand der Module fehlerhaft'));
+  await standMelden(stand.nummer);
   const start = { id: randomUUID(), stand };
   if (env.codeAus) {
     const grund = vomAufseherAbgeschaltet()
@@ -91,7 +101,8 @@ async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis:
   if (stand.module.length > 0) {
     fehlerAbfangen();
   }
-  return { start, ergebnis: await codeModuleLaden(verzeichnis, stand, { databaseUrl, fremderCode: env.fremderCode ?? [], kern: kernVersion() }) };
+  const umgebung = { databaseUrl, fremderCode: env.fremderCode ?? [], kern: kernVersion(), vorModul: ladenMelden };
+  return { start, ergebnis: await codeModuleLaden(verzeichnis, stand, umgebung) };
 }
 
 /**
@@ -100,8 +111,9 @@ async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis:
 async function alsKindStarten(env: CockpitEnv, databaseUrl: string, modulverzeichnis: string, erweiterungen: readonly Erweiterung[]): Promise<void> {
   lebenszeichenStarten();
   const pool = new pg.Pool({ connectionString: databaseUrl });
-  await schemaPruefen(pool);
-  cockpitAufbauen(env, databaseUrl, pool, erweiterungen, await codeLaden(env, databaseUrl, modulverzeichnis));
+  const schemaWarnung = await schemaPruefen(pool);
+  const code = await codeLaden(env, databaseUrl, modulverzeichnis);
+  cockpitAufbauen(env, databaseUrl, pool, erweiterungen, { ...code, schemaWarnung });
 }
 
 /**
@@ -137,7 +149,30 @@ export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void
   aufseherStarten(einstieg, { ordner: path.resolve(modulverzeichnis) });
 }
 
-function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, erweiterungen: readonly Erweiterung[], code?: GeladenerCode): void {
+/** Im Kind: Auf das Signal des Aufsehers schließt sich die Anwendung, dann endet der Prozess. Hängt das, beendet ihn der Aufseher. */
+function beiSignalSchliessen(app: ReturnType<typeof buildApp>): void {
+  let endet = false;
+  async function schliessen(): Promise<void> {
+    setTimeout(() => app.server.closeAllConnections(), OFFENE_ANFRAGEN_MS);
+    try {
+      await app.close();
+      app.log.info('Cockpit beendet');
+    } catch (fehler) {
+      app.log.error(fehlerFuerLog(fehler), 'Cockpit nicht sauber beendet');
+    }
+    process.exit(0);
+  }
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(signal, () => {
+      if (!endet) {
+        endet = true;
+        void schliessen();
+      }
+    });
+  }
+}
+
+function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, erweiterungen: readonly Erweiterung[], code?: KindStart): void {
   const codeModule = code?.ergebnis.geladen ?? [];
   // Der Logger entsteht erst mit der App: Hinweise zum Geheimnis (Datei angelegt, kein Speichern möglich)
   // werden gesammelt und gleich nach dem Aufbau der App geschrieben.
@@ -207,6 +242,10 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     app.addHook('onClose', async () => {
       await Promise.all(codeModule.map((modul) => modul.pool.end()));
     });
+  }
+
+  if (code !== undefined) {
+    beiSignalSchliessen(app);
   }
 
   for (const hinweis of geheimnisHinweise) {
@@ -363,7 +402,7 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
   }
 
   async function schemaSicherstellen(): Promise<void> {
-    const warnung = await schemaPruefen(pool);
+    const warnung = code === undefined ? await schemaPruefen(pool) : code.schemaWarnung;
     if (warnung !== undefined) {
       app.log.warn(warnung);
     }

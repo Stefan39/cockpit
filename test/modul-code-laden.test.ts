@@ -61,7 +61,7 @@ async function zugaengeAnlegen(verzeichnis: string): Promise<void> {
 }
 
 /** Lädt das Paket neben einem zweiten, das in Ordnung ist, und nennt den Grund, aus dem das erste fehlt. */
-async function grundNebenGutem(paket: Paket, aendern: (ordner: string, verzeichnis: string) => void = () => undefined, zusatz: Partial<LadeUmgebung> = {}): Promise<string> {
+async function grundNebenGutem(paket: Paket, aendern: (ordner: string, verzeichnis: string) => void = () => undefined, zusatz: Partial<LadeUmgebung> = {}, geladene = ['zweites']): Promise<string> {
   const verzeichnis = leererOrdner();
   await zugaengeAnlegen(verzeichnis);
   const eintrag = paketAblegen(verzeichnis, paket);
@@ -70,8 +70,8 @@ async function grundNebenGutem(paket: Paket, aendern: (ordner: string, verzeichn
 
   const { geladen, gescheitert } = await laden(verzeichnis, [eintrag, zweites], zusatz);
 
-  expect(geladen.map((modul) => modul.manifest.kennung)).toEqual(['zweites']);
-  expect(gescheitert.map((eintrag) => eintrag.kennung)).toEqual([KENNUNG]);
+  expect(geladen.map((modul) => modul.manifest.kennung)).toEqual(geladene);
+  expect(gescheitert.map((eintrag) => eintrag.kennung)).toEqual([KENNUNG, 'zweites'].filter((kennung) => !geladene.includes(kennung)));
   expect(gescheitert[0]?.grund).not.toContain(PASSWORT);
   return gescheitert[0]?.grund ?? '';
 }
@@ -190,6 +190,25 @@ describe('codeModuleLaden', () => {
     await zugaengeSchreiben(verzeichnis, new Map([[KENNUNG, { rolle: 'cockpit_installer', passwort: PASSWORT }]]));
     expect((await laden(verzeichnis, [eintrag])).gescheitert[0]?.grund).toBe('Der Datenbankzugang in zugaenge.json gehört nicht zur Rolle codemodul_code.');
     expect(ausgefuehrt()).toBeUndefined();
+  });
+
+  it.each([['{"geheim-im-zugang"', 'zugaenge.json ist nicht lesbar (kein gültiges JSON).'], ['[]', 'zugaenge.json hat nicht die erwartete Form.']])('nennt eine unlesbare zugaenge.json als eigenen Grund: %s', async (inhalt, grund) => {
+    expect(await grundNebenGutem(gutesPaket(), (_ordner, verzeichnis) => writeFileSync(path.join(verzeichnis, 'zugaenge.json'), inhalt), {}, [])).toBe(grund);
+  });
+
+  it('meldet sich vor jedem Modul, bevor dessen Code läuft', async () => {
+    const verzeichnis = leererOrdner();
+    await zugaengeAnlegen(verzeichnis);
+    const eintraege = [paketAblegen(verzeichnis, mitDateien(gutesPaket(), { [EINSTIEG]: 'globalThis.modulcodeGelaufen = true;' })), paketAblegen(verzeichnis, zweitesPaket(), 'zweites')];
+    const gelaufen: unknown[] = [];
+
+    try {
+      await laden(verzeichnis, eintraege, { vorModul: () => Promise.resolve(void gelaufen.push(ausgefuehrt())) });
+    } finally {
+      delete (globalThis as { modulcodeGelaufen?: unknown }).modulcodeGelaufen;
+    }
+
+    expect(gelaufen).toEqual([undefined, true]);
   });
 
   it('nennt für jedes Modul denselben Grund, wenn der Code abgeschaltet ist', () => {

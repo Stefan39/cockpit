@@ -47,6 +47,8 @@ export interface CodeModulUmgebung {
 }
 
 const ZEITLIMIT_MS = 10_000;
+/** Zeilen des Aufrufstapels im Log. */
+const STAPEL_HOECHSTENS = 10;
 
 /** Der Zweck der signierten Bestätigung. */
 const ZWECK = 'modul-code';
@@ -194,6 +196,24 @@ export function fehlerFuerLog(fehler: unknown): { readonly grund: string; readon
     return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? { grund, sqlstate: code } : { grund };
   } catch {
     return { grund: 'unbekannt' };
+  }
+}
+
+/**
+ * Die Aufrufe aus dem Stapel des Fehlers, ohne seinen Text: Der steht am Anfang des Stapels und wird abgeschnitten, und danach zählen nur
+ * Zeilen `at …` mit einer Stelle im Code.
+ */
+export function stapelFuerLog(fehler: unknown): string[] {
+  try {
+    const { stack, message } = fehler as { stack?: unknown; message?: unknown };
+    if (typeof stack !== 'string' || typeof message !== 'string') {
+      return [];
+    }
+    const nachText = stack.includes(message) ? stack.slice(stack.indexOf(message) + message.length) : stack;
+    const zeilen = nachText.split('\n').map((zeile) => zeile.trim());
+    return zeilen.filter((zeile) => /^at .+:\d+:\d+\)?$/.test(zeile)).slice(0, STAPEL_HOECHSTENS);
+  } catch {
+    return [];
   }
 }
 

@@ -14,7 +14,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -306,6 +306,7 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
 
       expect(await meldungen(nummer)).toEqual([{ kennung: KENNUNG, status: 'geladen', grund: null }]);
       await expect.poll(prozess.stdout).toContain('unbehandelte Ablehnung');
+      expect(prozess.stdout()).toMatch(/"stapel":\["at [^"]*code\/index\.mjs/);
       expect(await gesundAbwarten(port, prozess)).toBe(200);
       const [kind] = lauschende(prozess);
       expect(kind).not.toBe(prozess.kind.pid);
@@ -346,6 +347,50 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
         { kennung: KENNUNG, status: 'gescheitert', grund: 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.' },
       ]);
       expect(await gesundAbwarten(port, prozess)).toBe(200);
+    });
+
+    it('schaltet auch ein Modul ab, dessen Code mit 3 endet', async () => {
+      const nummer = await umschalten(ablegen(`process.exit(3);`));
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+
+      expect((await meldungen(nummer))[0]?.grund).toContain('nach drei Abstürzen');
+      expect(await gesundAbwarten(port, prozess)).toBe(200);
+      expect(prozess.stderr()).not.toContain('COCKPIT STARTET NICHT');
+    });
+
+    it('endet ohne Datenbank sofort, statt Abstürze zu zählen', async () => {
+      await umschalten(ablegen(GUT));
+      const prozess = await starten(await freierPort(), umgebung({ DATABASE_URL: `postgres://niemand@127.0.0.1:${String(await freierPort())}/cockpit` }));
+
+      expect(await prozess.beendet(30_000)).toBe(1);
+      expect(prozess.stderr().match(/COCKPIT STARTET NICHT/g)).toHaveLength(1);
+      expect(prozess.stdout()).not.toContain('Abstürze');
+    });
+
+    it('schließt bei SIGTERM die Anwendung, auch wenn eine Verbindung offen bleibt', async () => {
+      await umschalten(ablegen(`${GUT}process.on('exit', (code) => console.log('Ende mit', code));`));
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+      await gesundAbwarten(port, prozess);
+      const offen = connect(port, '127.0.0.1');
+      offen.on('error', () => undefined);
+      await new Promise<void>((weiter) => offen.write('GET /gesund HTTP/1.1\r\nHost: x\r\n', () => weiter()));
+      prozess.kind.kill('SIGTERM');
+
+      expect(await prozess.beendet(15_000)).toBe(0);
+      expect(prozess.stdout()).toContain('Cockpit beendet');
+      expect(prozess.stdout()).toContain('Ende mit 0');
+      offen.destroy();
+    });
+
+    it('warnt auch im Kind einmal, wenn die Datenbank neuer ist als das Image', async () => {
+      await datenbank.neuerPool().query(`INSERT INTO cockpit.schema_migrations (id) VALUES ('9999_aus_der_zukunft')`);
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+      await gesundAbwarten(port, prozess);
+
+      expect(prozess.stdout().match(/9999_aus_der_zukunft/g)).toHaveLength(1);
     });
 
     it('startet mit einem unlesbaren Stand ohne Module und sagt es im Log', async () => {

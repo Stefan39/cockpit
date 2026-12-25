@@ -13,28 +13,47 @@ import { afterAll, describe, expect, it, type TestContext } from 'vitest';
 import { standSchreiben } from '../src/module/code/verzeichnis.js';
 import { codeOrdnerEntfernen, leererOrdner } from './modul-code-hilfen.js';
 
-const ZEITEN = { taktMs: 25, stilleMs: 1_000, bereitMs: 10_000, fristMs: 300, pauseMs: 20 };
+const ZEITEN = { taktMs: 25, stilleMs: 5_000, bereitMs: 10_000, fristMs: 300, pauseMs: 20 };
 
-const KIND = `import { readFileSync } from 'node:fs';
-const lesen = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+/** Für Tests, in denen ein Kind hängt; überall sonst hat ein ausgelasteter Rechner länger Zeit. */
+const HAENGT = { stilleMs: 1_000 };
+
+const KIND = `import { readFileSync, writeFileSync } from 'node:fs';
+const datei = (name) => new URL(name, import.meta.url);
+const nummerLesen = () => { try { return JSON.parse(readFileSync(datei('stand.json'), 'utf8')).nummer; } catch { return ''; } };
+const senden = (nachricht) => new Promise((fertig) => process.send(nachricht, fertig));
 const aus = process.env.COCKPIT_CODE_AUS === 'ja';
-const verhalten = lesen('verhalten.json');
-const art = aus ? (verhalten.aus ?? 'gut') : (verhalten[lesen('stand.json').nummer] ?? 'gut');
+const verhalten = JSON.parse(readFileSync(datei('verhalten.json'), 'utf8'));
+const art = aus ? verhalten.aus : (verhalten[nummerLesen()] ?? 'gut');
 console.log(JSON.stringify({ start: process.pid, aus, aufseher: process.env.COCKPIT_AUFSEHER }));
 process.on('disconnect', () => process.exit(1));
 if (art === 'stur') process.on('SIGTERM', () => console.log('SIGTERM gehört'));
 if (art === 'schema') process.exit(3);
 if (art === 'fehlstart') process.exit(7);
-process.send({ art: 'lebt' });
+if (art === 'wechsel') writeFileSync(datei('stand.json'), JSON.stringify({ nummer: verhalten.naechster, module: [] }));
+if (art === 'defekt') writeFileSync(datei('stand.json'), '{"nummer":');
+await senden({ art: 'stand', nummer: nummerLesen() });
+// Auch Modulcode kann senden; der Aufseher muss das aushalten.
+await senden(null);
+if (!aus) await senden({ art: 'laden' });
+if (art === 'erst-absturz') {
+  writeFileSync(datei('verhalten.json'), JSON.stringify({ ...verhalten, [nummerLesen()]: 'wechsel', nachWechsel: 'absturz' }));
+  process.exit(1);
+}
+if (art === 'exit-3') process.exit(3);
 if (art === 'schleife') for (;;);
-if (art === 'stumm') setInterval(() => process.send({ art: 'lebt' }), 50);
-else {
-  process.send({ art: 'bereit' }, () => {
-    console.log(JSON.stringify({ bereit: process.pid }));
-    if (art === 'absturz') process.exit(1);
-    if (art === 'haenger') for (;;);
-    setInterval(() => process.send({ art: 'lebt' }), 50);
-  });
+if (art === 'langsam') {
+  for (let modul = 0; modul < 5; modul += 1) {
+    await new Promise((weiter) => setTimeout(weiter, 700));
+    await senden({ art: 'laden' });
+  }
+}
+setInterval(() => process.send({ art: 'lebt' }), 50);
+if (art !== 'stumm') {
+  await senden({ art: 'bereit' });
+  console.log(JSON.stringify({ bereit: process.pid }));
+  if (art === 'absturz' || art === 'defekt' || verhalten.nachWechsel === 'absturz' && !aus) process.exit(1);
+  if (art === 'haenger') for (;;);
 }
 `;
 
@@ -61,11 +80,11 @@ async function umschalten(ordner: string): Promise<string> {
   return nummer;
 }
 
-/** Startet den Aufseher und räumt nach dem Test auf (über dessen Kontext, denn die Tests laufen gleichzeitig); `verhalten` gilt für den ersten Stand, `aus` für ein Kind mit abgeschaltetem Code. */
-async function starten({ onTestFinished }: TestContext, verhalten: string, { aus = 'gut', umgebung = {}, zeiten = {} }: { aus?: string; umgebung?: Record<string, string>; zeiten?: Partial<typeof ZEITEN> } = {}) {
+/** Startet den Aufseher und räumt nach dem Test auf (über dessen Kontext, denn die Tests laufen gleichzeitig); `verhalten` gilt für den ersten Stand, `aus` für ein Kind mit abgeschaltetem Code, `weitere` für andere Nummern. */
+async function starten({ onTestFinished }: TestContext, verhalten: string, { aus = 'gut', weitere = {}, umgebung = {}, zeiten = {} }: { aus?: string; weitere?: Record<string, string>; umgebung?: Record<string, string>; zeiten?: Partial<typeof ZEITEN> } = {}) {
   const ordner = leererOrdner();
   const nummer = await umschalten(ordner);
-  writeFileSync(path.join(ordner, 'verhalten.json'), JSON.stringify({ [nummer]: verhalten, aus }));
+  writeFileSync(path.join(ordner, 'verhalten.json'), JSON.stringify({ [nummer]: verhalten, aus, ...weitere }));
   writeFileSync(path.join(ordner, 'kind.mjs'), KIND);
   const aufseher = path.join(ordner, 'aufseher.mjs');
   writeFileSync(
@@ -124,7 +143,7 @@ describe.concurrent('Aufseher', () => {
   });
 
   it('beendet eine Endlosschleife beim Laden und ist nach dem nächsten Standwechsel wieder bereit', async (test) => {
-    const lauf = await starten(test, 'schleife');
+    const lauf = await starten(test, 'schleife', { zeiten: HAENGT });
     await lauf.warten(() => lauf.starts().length === 2);
     expect(lauf.bereite()).toEqual([]);
     await umschalten(lauf.ordner);
@@ -142,7 +161,7 @@ describe.concurrent('Aufseher', () => {
   });
 
   it('beendet einen Hänger im Betrieb und startet neu', async (test) => {
-    const lauf = await starten(test, 'haenger');
+    const lauf = await starten(test, 'haenger', { zeiten: HAENGT });
     await lauf.warten(() => lauf.starts().length === 2);
 
     expect(lebt(lauf.starts()[0]?.start ?? 0)).toBe(false);
@@ -179,6 +198,58 @@ describe.concurrent('Aufseher', () => {
 
     expect(await lauf.ende).toBe(3);
     expect(lauf.starts()).toHaveLength(1);
+  });
+
+  it('zählt ein Ende vor dem Laden von Modulcode nie als Absturz und endet mit dem Code des Kindes', async (test) => {
+    const lauf = await starten(test, 'fehlstart');
+
+    expect(await lauf.ende).toBe(7);
+    expect(lauf.starts()).toHaveLength(1);
+    expect(lauf.ausgabe()).not.toContain('abgestürzt');
+  });
+
+  it('zählt Exit 3 nach dem Beginn des Ladens als Absturz', async (test) => {
+    const lauf = await starten(test, 'exit-3');
+    await lauf.warten(() => lauf.bereite().length === 1);
+
+    expect(lauf.starts().map((zeile) => zeile.aus)).toEqual([false, false, false, true]);
+  });
+
+  it('gibt jedem Modul die Zeit bis zur Bereitschaft neu', async (test) => {
+    const lauf = await starten(test, 'langsam', { zeiten: { bereitMs: 2_000 } });
+    await lauf.warten(() => lauf.bereite().length === 1);
+
+    expect(lauf.starts()).toHaveLength(1);
+  });
+
+  it('übernimmt die Nummer, die das Kind geladen hat, auch wenn er selbst noch die alte gelesen hatte', async (test) => {
+    const lauf = await starten(test, 'wechsel', { weitere: { naechster: randomUUID() } });
+    await lauf.warten(() => lauf.bereite().length === 1);
+    await pause(600);
+
+    expect(lauf.starts()).toHaveLength(1);
+  });
+
+  it('beginnt mit einer Nummer, die erst das Kind meldet, neu zu zählen', async (test) => {
+    const lauf = await starten(test, 'erst-absturz', { weitere: { naechster: randomUUID() } });
+    await lauf.warten(() => lauf.starts().some((zeile) => zeile.aus === true));
+
+    // Einmal mit dem alten Stand, dann dreimal mit dem neuen.
+    expect(lauf.starts().map((zeile) => zeile.aus)).toEqual([false, false, false, false, true]);
+  });
+
+  it('lädt den Code wieder, wenn erst das Kind ohne Modulcode den neuen Stand sieht', async (test) => {
+    const lauf = await starten(test, 'absturz', { aus: 'wechsel', weitere: { naechster: randomUUID() } });
+    await lauf.warten(() => lauf.starts().length === 5);
+
+    expect(lauf.starts().map((zeile) => zeile.aus)).toEqual([false, false, false, true, false]);
+  });
+
+  it('zählt weiter, wenn stand.json bei einem Neustart unlesbar ist', async (test) => {
+    const lauf = await starten(test, 'defekt', { weitere: { '': 'absturz' } });
+    await lauf.warten(() => lauf.starts().some((zeile) => zeile.aus === true));
+
+    expect(lauf.starts().map((zeile) => zeile.aus)).toEqual([false, false, false, true]);
   });
 
   it.for(['SIGTERM', 'SIGINT'] as const)('beendet bei %s beide und startet nichts mehr', async (signal, test) => {

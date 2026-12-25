@@ -9,6 +9,10 @@ Installation folgt, bis dahin legt der Installer keinen Code ab und es wird kein
 Die Typen und `modul()` kommen aus `@stefan39/cockpit/modul-api`. Zur Laufzeit findet ein Modul das Paket des Kerns nicht: es
 bündelt `modul()` mit.
 
+**Ein Modul ist vollständig gebündelt:** Sein Code importiert nur `node:`-Module und eigene Dateien über relative Pfade innerhalb des
+Pakets. Einen Import wie `import 'x'` und die nächste `package.json` sucht Node auch oberhalb des Paketordners, also außerhalb dessen,
+was das Cockpit geprüft hat.
+
 ```ts
 import { modul } from '@stefan39/cockpit/modul-api';
 
@@ -55,7 +59,7 @@ Hinweisseite (403). Der Handler läuft erst, wenn alles passt.
 ## Anfrage und Antwort
 
 `anfrage` enthält `parameter`, `abfrage`, `formular` (bei `GET` leer) und `konto` (`id`, `name`), alle Werte als Text; bei
-wiederholten Feldern gilt der letzte. Kopfzeilen, Cookies, Sitzung und Umgebung bekommt der Code nicht.
+wiederholten Feldern gilt der letzte. Kopfzeilen, Cookies und Sitzung stehen nicht darin.
 
 | Antwort | Wirkung |
 | --- | --- |
@@ -93,12 +97,15 @@ der Kern unter `/module/<kennung>/seiten/stil.css` aus und bindet es auf den Sei
 | Aufruf | Bedeutung |
 | --- | --- |
 | `db.query(sql, werte?)` | auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen; auf eine Verbindung und je Abfrage wird höchstens 10 Sekunden gewartet |
-| `db.transaktion(arbeit)` | eine Transaktion von höchstens 10 Sekunden; wirft `arbeit`, wird sie zurückgenommen. Fängt `arbeit` einen Abfragefehler selbst ab, wirft `transaktion`, denn gespeichert ist nichts. Nach dem Ende nimmt ihr `db` nichts mehr an |
+| `db.transaktion(arbeit)` | eine Transaktion von höchstens 10 Sekunden; wirft `arbeit`, wird sie zurückgenommen. Fängt `arbeit` einen Abfragefehler selbst ab, wirft `transaktion`, denn gespeichert ist nichts. Nach dem Ende nimmt ihr `db` nichts mehr an. Trifft die Frist oder ein Verbindungsverlust das Speichern selbst (`COMMIT`), sagt der Fehler, dass das Ergebnis nicht bekannt ist: erst prüfen, ob gespeichert wurde, dann wiederholen |
 | `einstellungen()` | die eigenen Werte samt Standardwerten und Secrets; Ungesetztes fehlt. Ohne `COCKPIT_SCHLUESSEL` gilt ein Secret als nicht gesetzt |
 | `ereignis(kennung, daten)` | eine Art aus `ereignisse`; für `daten` gilt dasselbe wie bei `POST /intern/ereignis` |
 | `protokoll(text)` | ein Eintrag `modul_meldung`: eine Zeile bis 200 Zeichen; Modul und Konto setzt der Kern |
 
-Der Pool des Kerns, die Sitzung, die Umgebung und die Anwendung selbst sind nicht erreichbar.
+Den Pool des Kerns, die Sitzung, die Umgebung, die Anwendung und die Passwörter anderer Module gibt die Kern-API nicht heraus. **Eine
+Sandbox ist das nicht:** Modulcode läuft im Prozess des Cockpits und könnte sie dort trotzdem lesen, auch `DATABASE_URL` und
+`zugaenge.json`. Die Rolle `<schema>_code` schützt vor Versehen, nicht vor böswilligem Code. Eine gültige Signatur oder ein Eintrag in
+`COCKPIT_FREMDER_CODE` heißt deshalb: volles Vertrauen in den Herausgeber.
 
 Ein Secret, das `einstellungen()` geliefert hat, nehmen `ereignis` und `protokoll` nicht an. Das Protokoll wird nie geändert oder
 gelöscht: keine personenbezogenen Daten und nichts Vertrauliches hineinschreiben.
@@ -119,7 +126,7 @@ Beim Start prüft das Cockpit für jedes Modul des Stands selbst, bevor dessen e
 1. Der Ordner enthält nur Dateien und Ordner, keine Verknüpfungen, und die Summe über alle Dateien ist `inhaltSumme`.
 2. Das Manifest nennt dieselbe Kennung und Version, und `kern` passt zu diesem Cockpit.
 3. Die Signatur gilt oder der Server erlaubt die Quelle ([Wer Code mitbringen darf](modul-manifest.md#wer-code-mitbringen-darf)).
-4. `zugaenge.json` nennt einen Zugang für genau die Rolle `<schema>_code`.
+4. `zugaenge.json` ist lesbar und nennt einen Zugang für genau die Rolle `<schema>_code`.
 
 Dann lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
 starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modul_code_meldung`: je Start eine Zeile je Modul
@@ -131,12 +138,16 @@ Kind, liest nur `stand.json`, hat keine Datenbankverbindung und lädt keinen Mod
 | Anlass | Was er tut |
 | --- | --- |
 | neue `nummer` in `stand.json` | Neustart des Kindes, binnen etwa 2 Sekunden erkannt |
-| kein Lebenszeichen seit 30 Sekunden (Endlosschleife), nach 90 Sekunden nicht bereit | beenden und neu starten |
-| Absturz | Neustart nach 1 Sekunde, beim zweiten Mal nach 3 |
-| dritter Absturz in fünf Minuten, Hänger zählen mit | Neustart mit `COCKPIT_CODE_AUS=ja`, bis `stand.json` eine neue Nummer trägt oder der Container neu startet |
-| das Kind startet auch ohne Modulcode nicht (etwa Datenbank weg) | er endet mit dessen Exit-Code, Docker startet den Container neu |
-| Exit 3: das Schema passt nicht | er endet mit 3 |
-| `SIGTERM`, `SIGINT` | weitergeben, nach 10 Sekunden `SIGKILL`, dann Ende |
+| kein Lebenszeichen seit 30 Sekunden (Endlosschleife), nach 90 Sekunden nicht bereit (gerechnet ab dem Start und neu ab jedem Modul) | beenden; zählt wie ein Absturz |
+| Ende, bevor das erste Modul geladen wurde, auch ohne installierte Module oder mit `COCKPIT_CODE_AUS=ja` (etwa Datenbank weg, Exit 3: das Schema passt nicht) | kein Absturz: er endet mit demselben Exit-Code, und Docker startet den Container neu, wie ohne Aufseher |
+| Absturz: jedes unerwartete Ende danach, auch mit Exit 3 | Neustart nach 1 Sekunde, beim zweiten Mal nach 3 |
+| dritter Absturz in fünf Minuten | Neustart mit `COCKPIT_CODE_AUS=ja`, bis `stand.json` eine neue Nummer trägt oder der Container neu startet |
+| das Kind startet danach auch ohne Modulcode nicht | er endet mit dessen Exit-Code, Docker startet den Container neu |
+| `stand.json` nicht lesbar | das laufende Cockpit bleibt; gezählte Abstürze und ein abgeschalteter Code bleiben auch |
+| `SIGTERM`, `SIGINT` | weitergeben: das Kind nimmt nichts mehr an, trennt nach 3 Sekunden offene Verbindungen und endet; nach 10 Sekunden `SIGKILL` |
 
 Sind Module geladen, beendet eine vergessene Ablehnung (`unhandledRejection`) das Cockpit nicht, eine unbehandelte Ausnahme schon. Im
-Log steht von beiden nur die Art, nie der Text.
+Log stehen von beiden die Art und höchstens zehn Zeilen des Aufrufstapels, nie der Text.
+
+Die Compose-Vorlagen geben dem Cockpit `stop_grace_period: 20s`, mehr als die 10 Sekunden des Aufsehers. Ohne die Zeile wartet Docker
+selbst nur 10 Sekunden und beendet dann beide.

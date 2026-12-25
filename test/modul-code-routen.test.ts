@@ -14,7 +14,7 @@ import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { modul, type KernApi, type ModulAnfrage, type ModulAntwort, type ModulRoute } from '../src/modul-api.js';
 import { codePoolBauen } from '../src/module/code/kern-api.js';
-import { fehlerFuerLog, routenLesen } from '../src/module/code/routen.js';
+import { fehlerFuerLog, routenLesen, stapelFuerLog } from '../src/module/code/routen.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen } from './hilfen.js';
 import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner, codeOrdnerEntfernen, formularFelder } from './modul-code-hilfen.js';
@@ -97,6 +97,25 @@ describe('routenLesen', () => {
     class Fehler extends Error {}
     Object.defineProperty(Fehler, 'name', { value: name });
     expect(fehlerFuerLog(new Fehler('x'))).toEqual({ grund });
+  });
+
+  it('nennt vom Stapel eines Fehlers höchstens zehn Aufrufe und nie seinen Text', () => {
+    const tief = (rest: number): Error => (rest === 0 ? new TypeError('sk-geheim\n    at sk-geheim (zeile:1:1)\nsk-geheim') : tief(rest - 1));
+    const stapel = stapelFuerLog(tief(5));
+
+    expect(stapel[0]).toMatch(/^at tief .*modul-code-routen\.test\.ts:\d+:\d+/);
+    expect(stapel.every((zeile) => zeile.startsWith('at '))).toBe(true);
+    expect(stapelFuerLog(Object.assign(new Error('x'), { stack: `Error: x${'\n    at a (b:1:1)'.repeat(12)}` }))).toHaveLength(10);
+    expect(stapel.join()).not.toContain('sk-geheim');
+  });
+
+  it.each([
+    ['geworfener Text', 'at sk-geheim'],
+    ['kein Stapel', Object.assign(new Error('x'), { stack: undefined })],
+    ['nachträglich geänderter Text', Object.assign(new Error('at sk-geheim\n    at sk-geheim'), { message: 'x' })],
+    ['werfender Zugriff', Object.defineProperty(new Error('x'), 'stack', { get: () => { throw new Error('sk-geheim'); } })],
+  ])('gibt auch dann nichts preis: %s', (_name, fehler) => {
+    expect(stapelFuerLog(fehler).join()).not.toContain('sk-geheim');
   });
 
   it('modul() gibt die Beschreibung unverändert zurück', () => {
