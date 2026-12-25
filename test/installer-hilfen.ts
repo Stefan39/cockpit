@@ -200,7 +200,7 @@ export function paketBauen(schema: string, wunsch: PaketWunsch = {}): Paket {
   }
   const roh = new Map([...[...dateien].map(([pfad, text]) => [pfad, Buffer.from(text)] as const), ...Object.entries(wunsch.vorlagen ?? {})]);
   const inhaltSumme = createHash('sha256').update(JSON.stringify([...roh])).digest('hex');
-  return { quelle: { besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, roh, pfade: [...roh.keys()] };
+  return { quelle: { art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, roh, pfade: [...roh.keys()] };
 }
 
 /** Der Antrag zu einem Paket, bestätigt und in Arbeit, wie ihn der Dienst übergibt. */

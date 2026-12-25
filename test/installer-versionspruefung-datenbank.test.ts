@@ -94,6 +94,32 @@ describe.skipIf(!url)('Update-Prüfung (echte Datenbank)', () => {
   const anfordern = () => pool.query('UPDATE cockpit.modul_quelle_stand SET angefordert_am = now()');
 
   describe('der Schritt des Installers', () => {
+    it('nimmt Pakete aus der privaten Quelle auf und fragt sie mit dem Lizenzschlüssel', async () => {
+      const kopf: unknown[] = [];
+      const privat: typeof fetch = (eingabe, optionen) => {
+        anfragen.push(String(eingabe));
+        kopf.push(optionen?.headers);
+        return Promise.resolve(Response.json([{ ref: 'refs/tags/v1.2.0' }]));
+      };
+      await modul('lager', { herkunft: `module.example.com/herausgeber/lager@${COMMIT}` });
+      const zugang = { host: 'module.example.com', schluessel: 'kunde:probewert' };
+
+      expect(await laufSchritt({ ...abhaengigkeiten(), holen: privat, zugang }, new Date())).toBe('versionen');
+
+      expect(anfragen).toEqual(['https://module.example.com/api/v1/repos/herausgeber/lager/git/refs/tags/v']);
+      expect(kopf).toEqual([{ 'user-agent': 'cockpit-installer', authorization: 'token probewert' }]);
+      expect(await stand()).toMatchObject({ quelle: 'module.example.com/herausgeber/lager', neueste_version: '1.2.0', fehler: null });
+    });
+
+    it('nennt ohne Lizenzschlüssel, warum es ein privates Paket nicht fragt', async () => {
+      await modul('lager', { herkunft: `module.example.com/herausgeber/lager@${COMMIT}` });
+
+      expect(await schritt()).toBe('versionen');
+
+      expect(anfragen).toEqual([]);
+      expect(await stand()).toMatchObject({ fehler: 'Für Module aus privaten Quellen fehlt der Lizenzschlüssel auf dem Server (COCKPIT_LIZENZSCHLUESSEL).' });
+    });
+
     it('findet die neueste Version und hält Quelle und Zeitpunkte fest', async () => {
       await modul('lager', { version: '0.9.0' });
       github.set('lager', ['v0.9.0', 'v0.10.0', 'v1', 'vorlage-1', 'v2.0.0-rc.1']);

@@ -213,12 +213,34 @@ ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Age
 Ab Cockpit 2.8 kann der Installer ein deklaratives Modul aus einem **öffentlichen Repo auf github.com** holen. Angegeben
 wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besitzer>/<repo>.git`) und eine Version; ohne
 Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
-`Stefan39`, alle anderen als fremd.
+`Stefan39`, alle anderen als fremd. Repos der [privaten Quelle](#private-quelle) sind nie fremd.
 
 **Neue Versionen** findet der Installer an den Tags des Repos, aus dem das installierte Paket kam (Cockpit 2.10, COPI-261): Es zählt
 nur `v<version>` mit einer SemVer-Version wie im Manifest (höchstens 100 Zeichen), die echt neuer ist als die installierte;
 `v1`, `vorlage-1` oder eine Build-Angabe (`+…`) zählen nicht. Vorabversionen (`v2.0.0-rc.1`) zählen nur, wenn selbst eine
 Vorabversion installiert ist. Gemeldet wird `kern.modul-update`; installiert wird nichts von selbst.
+
+### Private Quelle
+
+Ab Cockpit 2.13 kommt ein Modul auch von **einem** Server mit Forgejo 16, mit Lizenzschlüssel. Ihn nennt der Server der Instanz:
+
+| Umgebungswert | Wer ihn bekommt | Form |
+| --- | --- | --- |
+| `COCKPIT_PRIVATE_QUELLE` | `cockpit` und `cockpit-installer` | `https://<server>`, ohne Pfad, Port und Zugangsdaten, nicht `github.com` |
+| `COCKPIT_LIZENZSCHLUESSEL` | nur `cockpit-installer` | `<kunde>:<zugang>` |
+
+Der Installer nimmt beide Werte oder keinen, sonst startet er nicht. Die Adresse eines Moduls ist dann
+`https://module.example.com/<besitzer>/<repo>` (auch mit `git+` und `.git`), mit denselben Grenzen wie bei GitHub, und `quelle` im
+Manifest nennt sie. Tag, Commit, Archiv, Prüfsumme und Paketaufbau gelten wie bei GitHub; die Herkunft ist
+`module.example.com/<besitzer>/<repo>@<commit>`.
+
+- **Jedes Paket braucht eine gültige [Signatur](#signatur) des Herausgebers, auch ohne `code`.**
+- An den Server geht nur `<zugang>`, nur im Kopf `Authorization` und nur an genau diesen Host über `https`. Eine Weiterleitung auf
+  einen anderen Host, Port oder ein anderes Protokoll lehnt der Installer ab. An GitHub geht nie ein Zugang.
+- Der Schlüssel steht in keiner Meldung, keinem Log, keiner Adresse und nicht in der Datenbank. Das Cockpit kennt ihn nicht.
+- Fehlt das Recht, das Repo oder die Version, lautet der Grund immer: „Das Modul ist mit diesem Lizenzschlüssel nicht
+  erreichbar. Prüfen Sie Schlüssel, Quelle und Version.“
+- Forgejo braucht einen Zugang mit dem Recht `read:repository`, begrenzt auf die Repos des Kunden.
 
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
@@ -386,7 +408,9 @@ Wer hier zugelassen ist, dem vertrauen Sie also ganz.
 
 - **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. Sein öffentlicher Schlüssel steht in
   `src/module/code/signatur.ts`. Hat die installierte Version `code`, braucht auch ein Update ohne `code` diese Signatur, sonst lehnt der
-  Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete ohne `code` brauchen keine.
+  Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete von GitHub ohne `code` brauchen keine.
+- **[Private Quelle](#private-quelle)**: jedes Paket nur mit gültiger Signatur, auch ohne `code`. `COCKPIT_FREMDER_CODE` gilt dort
+  nicht.
 - **Fremde Repos**: nur, wenn der Server sie erlaubt: `COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes` in der Umgebung von
   `cockpit-installer` und `cockpit`. Groß- und Kleinschreibung ist gleich; in jeder anderen Form starten beide nicht. Eine
   Signatur braucht es dort nicht. Liegt aber eine `cockpit-modul.sig` im Paket, die nicht vom Herausgeber des Cockpits stammt,
@@ -415,7 +439,7 @@ unterschreibt den Stand von `HEAD` und läuft nur in der Wurzel eines Repos ohne
 `cockpit-modul.sig` committen und erst dann den Tag `v<version>` setzen. Jede spätere Änderung macht die Signatur ungültig.
 
 **Grenzen.** Unterschrieben wird, was `git archive` auf Ihrem Rechner liefert; es muss Byte für Byte dem Archiv von GitHub
-gleichen. Globale Attributdateien (`core.attributesFile`, die des Systems) beachtet der Befehl deshalb nicht. Er lehnt ab,
+gleichen (bei der privaten Quelle dem von Forgejo). Globale Attributdateien (`core.attributesFile`, die des Systems) beachtet der Befehl deshalb nicht. Er lehnt ab,
 wenn `.git/info/attributes` Einträge hat oder eine committete `.gitattributes` `export-subst` oder `filter=` (auch Git LFS)
 nutzt. Alles andere, etwa eine Git-Version, die ein Attribut anders auslegt als GitHub, sieht er nicht: Dann ist die
 Signatur trotz Erfolgsmeldung beim Prüfen ungültig.

@@ -26,7 +26,7 @@ import { CodeWechsel, verzeichnisBeschreibbar, type CodeUmgebung } from './code-
 import { kurzText } from './kurztext.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
-import { istQuelle } from './quelle.js';
+import { herkunftText, istQuelle } from './quelle.js';
 import { codeRolleZu, InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung } from './rollen.js';
 import { mitVermerk } from './view-vermerk.js';
 
@@ -157,8 +157,8 @@ async function mitDatei<T>(datei: string, arbeit: () => Promise<T>): Promise<T> 
   }
 }
 
-function herkunftZu({ quelle, commit }: Paket): string {
-  return `github.com/${quelle.besitzer}/${quelle.repo}@${commit}`;
+function herkunftZu({ quelle, version, commit }: Paket): string {
+  return herkunftText(quelle, version, commit);
 }
 
 /**

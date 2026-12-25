@@ -1,6 +1,7 @@
 /**
  * Der Einstieg des Installers (`node dist/installer/index.js`, COPI-261): Umgebung und Voraussetzungen prüfen, dann der Dienst
- * (`dienst.ts`). Kein Port, keine fremden Programme; ins Netz geht er nur zu GitHub (`paket.ts`).
+ * (`dienst.ts`). Kein Port, keine fremden Programme; ins Netz geht er nur zu GitHub und, falls
+ * eingerichtet, zur privaten Quelle (`paket.ts`).
  *
  * Exit 0 nach einem Stoppsignal, 3 wenn das Schema `cockpit` nicht auf dem Stand des Images ist, sonst 1.
  */
@@ -12,6 +13,7 @@ import { jsonLog as log } from '../server/json-log.js';
 import { gemeldeteVersion } from '../status/instanz.js';
 import { installerDienst } from './dienst.js';
 import { rollenAusAdressen } from './einrichten-sql.js';
+import { privaterZugangAus, type PrivaterZugang } from './forgejo.js';
 import { kurzText } from './kurztext.js';
 import { installerRechtePruefen } from './rollen.js';
 
@@ -27,8 +29,17 @@ function umgebung(name: string): string {
 }
 
 function fremderCode(): readonly string[] {
+  return oderAbbrechen(() => fremderCodeAus(process.env.COCKPIT_FREMDER_CODE));
+}
+
+function privaterZugang(): PrivaterZugang | undefined {
+  return oderAbbrechen(() => privaterZugangAus(process.env.COCKPIT_PRIVATE_QUELLE, process.env.COCKPIT_LIZENZSCHLUESSEL));
+}
+
+/** Eine falsche Angabe hält den Start mit ihrem Grund an. */
+function oderAbbrechen<T>(lesen: () => T): T {
   try {
-    return fremderCodeAus(process.env.COCKPIT_FREMDER_CODE);
+    return lesen();
   } catch (fehler) {
     return abbrechen((fehler as Error).message);
   }
@@ -49,6 +60,7 @@ async function starten(signal: AbortSignal): Promise<void> {
   const kernUrl = umgebung('DATABASE_URL');
   const rollen = rollenAusAdressen(installerUrl, umgebung('COCKPIT_LESER_URL'));
   const erlaubterCode = fremderCode();
+  const zugang = privaterZugang();
   if ('fehler' in rollen) {
     abbrechen(rollen.fehler);
   }
@@ -70,6 +82,7 @@ async function starten(signal: AbortSignal): Promise<void> {
     version: gemeldeteVersion(),
     signal,
     fremderCode: erlaubterCode,
+    zugang,
     modulverzeichnis: modulverzeichnis === undefined ? undefined : path.resolve(modulverzeichnis),
   });
 }

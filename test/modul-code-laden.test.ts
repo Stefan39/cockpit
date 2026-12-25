@@ -17,7 +17,7 @@ import { codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen,
 const EINSTIEG = 'code/index.mjs';
 const PASSWORT = 'geheim-im-zugang';
 const ADRESSE_UNGEEIGNET = 'Die Adresse der Datenbank nimmt Rolle und Passwort des Moduls nicht an. Der Rechner gehört darin vor den Namen der Datenbank, nicht in einen Parameter.';
-const EIGENE = { besitzer: 'Stefan39', repo: 'modul', fremd: false };
+const EIGENE = { art: 'github', host: 'github.com', besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
 /** Ein Modul, das lädt; `modul()` gibt die Beschreibung nur weiter. */
 const GUT = `import { titel } from './teil.mjs';
 export default { routen: [{ methode: 'GET', pfad: '/', bearbeiten: async () => ({ art: 'seite', titel, ansicht: 'liste' }) }] };
@@ -96,6 +96,20 @@ describe('codeModuleLaden', () => {
     expect(modul?.routen.map((route) => `${route.methode} ${route.pfad}`)).toEqual(['GET /']);
     const adresse = new URL(modul?.pool.options.connectionString ?? '');
     expect([adresse.username, adresse.password, adresse.pathname]).toEqual(['codemodul_code', PASSWORT, '/cockpit']);
+  });
+
+  it('lädt ein Modul aus der privaten Quelle nur mit Signatur und nur, wenn der Server die Quelle nennt', async () => {
+    const { privat, oeffentlich } = schluesselPaar();
+    const quelle = 'https://module.example.com/herausgeber/modul';
+    const unsigniert = mitDateien(codePaket({ manifest: { quelle } }), { [EINSTIEG]: GUT, 'code/teil.mjs': TEIL });
+    const signiert = unterschreiben(unsigniert, privat);
+    const umgebung = { schluessel: [oeffentlich], privateQuelle: 'module.example.com' };
+    const verzeichnis = leererOrdner();
+    await zugaengeAnlegen(verzeichnis);
+
+    expect((await laden(verzeichnis, [paketAblegen(verzeichnis, signiert)], umgebung)).geladen).toHaveLength(1);
+    expect(await grundNebenGutem(unsigniert, undefined, umgebung)).toContain('gültige Signatur');
+    expect(await grundNebenGutem(signiert, undefined, { schluessel: [oeffentlich] })).toContain('github.com');
   });
 
   it('lädt ein eigenes Modul nur mit gültiger Signatur', async () => {

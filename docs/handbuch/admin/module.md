@@ -29,7 +29,9 @@ Dafür muss auf dem Server der **Installer** laufen (Betreuer-Handbuch,
 
 So fügen Sie ein Modul hinzu:
 
-1. **Modul hinzufügen** wählen, die Adresse des öffentlichen Repos auf github.com und die Version eingeben, **Paket prüfen**.
+1. **Modul hinzufügen** wählen, die Adresse des öffentlichen Repos auf github.com und die Version eingeben, **Paket prüfen**. Haben Sie eine Lizenz und hat Ihr
+   Betreuer die [private Modulquelle](../betreuer/ersteinrichtung.md#private-modulquelle-mit-lizenzschlüssel) eingerichtet, geht hier
+   auch deren Adresse; das Feld nennt sie.
 2. Warten. Die Seite lädt sich selbst neu und zeigt dann Name, Version, Herausgeber, Lizenz, Commit, Quelle, die Rechte
    (bei einem Update sind neue markiert), Einstellungen, Agenten, Views und die Migrationen im Paket. Name, Herausgeber und
    Lizenz sind Angaben des Pakets; das Cockpit prüft sie nicht.
@@ -46,7 +48,7 @@ und lassen Sie das Paket neu prüfen.
 
 ![Ein geprüftes Modul vor dem Installieren](../bilder/admin-modul-pruefung-desktop.png)
 
-**Fremde Quellen** (alles außerhalb von `github.com/Stefan39/`) installiert nur ein Betriebs-Admin, und nur mit dem Häkchen
+**Fremde Quellen** (alles außerhalb von `github.com/Stefan39/` und der privaten Modulquelle) installiert nur ein Betriebs-Admin, und nur mit dem Häkchen
 „Ich vertraue dieser Quelle“: Die Datenbank-Skripte des Moduls laufen auf Ihrer Instanz, und seine Views könnten lesen, was andere
 installierte Module anzeigen. Auf der Betreiber-Instanz darf das auch der Betreuer.
 

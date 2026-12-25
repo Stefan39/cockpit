@@ -28,6 +28,8 @@ export interface LadeUmgebung {
   /** Die Adresse des Kerns; Rolle und Passwort kommen aus `zugaenge.json`. */
   readonly databaseUrl: string;
   readonly fremderCode: readonly string[];
+  /** Der Host aus `COCKPIT_PRIVATE_QUELLE`; ohne Angabe nur GitHub. */
+  readonly privateQuelle?: string | undefined;
   /** Die Version dieses Cockpits. */
   readonly kern: string;
   /** Ohne Angabe `HERAUSGEBER_SCHLUESSEL`; nur für Tests. */
@@ -76,12 +78,12 @@ function manifestLesen(dateien: ReadonlyMap<string, Uint8Array>, eintrag: CodeEi
   return manifest;
 }
 
-function erlaubnisPruefen(manifest: ModulManifest, roh: ReadonlyMap<string, Uint8Array>, { fremderCode, kern, schluessel }: LadeUmgebung): void {
+function erlaubnisPruefen(manifest: ModulManifest, roh: ReadonlyMap<string, Uint8Array>, { fremderCode, privateQuelle, kern, schluessel }: LadeUmgebung): void {
   const unpassend = kernFehler(manifest, kern);
   if (unpassend !== undefined) {
     throw new ModulCodeFehler(unpassend);
   }
-  const quelle = quelleLesen(manifest.quelle ?? '');
+  const quelle = quelleLesen(manifest.quelle ?? '', privateQuelle);
   if (!quelle.ok) {
     throw new ModulCodeFehler(quelle.grund);
   }

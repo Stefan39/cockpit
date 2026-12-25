@@ -174,7 +174,7 @@ describe('modul-signieren', () => {
     expect(await laufen(aufruf)).toMatchObject({ code: 0, stderr: '' });
     committen();
 
-    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
+    const paket = await paketHolen({ art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
 
     expect(paket.roh.has(SIGNATUR_DATEI)).toBe(true);
     expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
@@ -189,7 +189,7 @@ describe('modul-signieren', () => {
 
     expect(await laufen(['modul-signieren', repo, '--schluessel', schluessel])).toMatchObject({ code: 0, stderr: '' });
     committen();
-    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
+    const paket = await paketHolen({ art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
 
     expect(manifestVon(paket).code).toBeUndefined();
     expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
@@ -227,7 +227,7 @@ describe('modul-signieren', () => {
     expect(await unterschreibenLassen()).toMatchObject({ code: 0 });
     git('config', '--unset', 'core.attributesFile');
     committen();
-    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
+    const paket = await paketHolen({ art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
 
     expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
   });

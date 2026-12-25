@@ -122,3 +122,15 @@ der Admin-Agent mit `cockpit-update` oder, auf Servern mit Docker Compose, das S
 einer von beiden ([Nachtrag zu ADR 0002](0002-freigabe-direkt.md)). Das Skript läuft auf dem Server, nicht in einem Container: Weder Cockpit noch Installer
 bekommen den Docker-Socket. Es hält den Installer vor der Migration an und startet ihn danach mit demselben Image. Scheitert ein Update nach der
 Migration, läuft das alte Cockpit auf der neueren Datenbank weiter, und der Installer ruht bis zum nächsten gelungenen Update.
+
+## Nachtrag 25.12.2026 (COPI-261, Etappe 4d: Private Quelle mit Lizenzschlüssel)
+
+- **Neben GitHub genau eine private Quelle je Instanz:** ein Server mit Forgejo 16 (`COCKPIT_PRIVATE_QUELLE`). Tag, Commit, Archiv,
+  Prüfsumme und Paketprüfung sind dieselben; die Herkunft nennt den Host der Quelle. Ohne die neuen Werte ändert sich nichts.
+- **Der Lizenzschlüssel `<kunde>:<zugang>` steht nur auf dem Server, beim Installer.** Er wird nicht in der Oberfläche eingegeben und
+  steht in keinem Log, keiner Meldung und nicht in der Datenbank. An den Server geht nur `<zugang>`, als Kopf, nur an diesen Host
+  über `https`, nach jeder Weiterleitung neu geprüft. Das Cockpit kennt nur die Adresse.
+- **Jedes Paket aus der privaten Quelle braucht die Signatur des Herausgebers, auch ohne Code.** Wer den Server der Quelle übernimmt,
+  kann so keine eigenen Skripte ausliefern. Als fremd gilt die Quelle deshalb nicht.
+- **Ein Schlüssel je Kunde:** Er liest nur dessen Module und dessen Lizenzdatei. Forgejo 16 begrenzt einen Zugang dafür auf
+  ausgewählte Repos; fehlt das Recht, antwortet es wie bei einem fehlenden Repo (404).

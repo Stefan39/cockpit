@@ -57,6 +57,8 @@ export interface VerwaltungModuleAbhaengigkeiten {
   readonly jetzt: () => Date;
   /** Was dieser Start vom Code der Module geladen hat; ohne Modulverzeichnis `undefined`. */
   readonly codeLauf: CodeLauf | undefined;
+  /** Der Host aus `COCKPIT_PRIVATE_QUELLE`; ohne Angabe nur GitHub. */
+  readonly privateQuelle?: string | undefined;
 }
 
 const ZWECK = 'modul-installieren';
@@ -172,7 +174,7 @@ export function moduleSeiten(app: FastifyInstance, zugangLesen: ZugangLesen) {
 }
 
 export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungModuleAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, codeLauf } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, codeLauf, privateQuelle } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
@@ -300,7 +302,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
 
   async function hinzufuegenSeite(reply: FastifyReply, zugang: Zugang, status = 200, eingabe: { quelle?: string; version?: string; fehler?: string } = {}): Promise<FastifyReply> {
     const installer = await installerZustand(pool, jetzt());
-    return senden(reply, zugang, 'verwaltung-modul-hinzufuegen.eta', { titel: 'Modul hinzufügen', installer, installerText: INSTALLER_TEXT[installer], ...eingabe }, status);
+    return senden(reply, zugang, 'verwaltung-modul-hinzufuegen.eta', { titel: 'Modul hinzufügen', installer, installerText: INSTALLER_TEXT[installer], privateQuelle, ...eingabe }, status);
   }
 
   /** Konto und Prüfung eines POSTs auf eine Prüfseite; sonst ist die neutrale 404 schon gesendet. */
@@ -331,7 +333,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
       verzeichnis: hatRecht(zugang, 'technik_sehen') ? await verzeichnisZustand(pool, codeLauf) : undefined,
       module: await Promise.all(
         heil.map(async (modul) => ({
-          ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)),
+          ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung), privateQuelle),
           code: modul.manifest?.code === undefined ? undefined : codeZustand(codeLauf, modul.kennung, modul.inhaltSumme),
           ...(await einrichtenAnsicht(pool, modul)),
         })),
@@ -355,7 +357,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     if ((await installerZustand(pool, jetzt())) !== 'verbunden') {
       return hinzufuegenSeite(reply, zugang, 409);
     }
-    const gelesen = quelleLesen(quelle);
+    const gelesen = quelleLesen(quelle, privateQuelle);
     const fehler = gelesen.ok ? (istSemver(version) ? undefined : FEHLER.version) : gelesen.grund;
     if (fehler !== undefined) {
       return hinzufuegenSeite(reply, zugang, 400, { quelle, version, fehler });
@@ -471,9 +473,9 @@ function codeHinweis(manifest: ModulManifest | undefined, { fremd }: PruefungDat
 }
 
 /** Ein aktives Modul in der Liste; verlinkt ist nur, was das Konto sehen darf. */
-function installiertAnsicht(zugang: Zugang, modul: AktivesModul, herkunft: string | undefined) {
+function installiertAnsicht(zugang: Zugang, modul: AktivesModul, herkunft: string | undefined, privateQuelle: string | undefined) {
   const quelle = modul.installiert ? modul.manifest?.quelle : undefined;
-  const gelesen = quelle === undefined ? undefined : quelleLesen(quelle);
+  const gelesen = quelle === undefined ? undefined : quelleLesen(quelle, privateQuelle);
   return {
     name: modul.manifest?.name ?? modul.block.menuename,
     version: modul.paketVersion ?? `Stand ${String(modul.version)}`,

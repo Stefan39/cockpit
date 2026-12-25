@@ -22,9 +22,10 @@ import { BEOBACHTEN_MS } from '../module/code/zeiten.js';
 import { manifestAusText } from '../module/manifest/schema.js';
 import { INSTALLATION_ART } from '../status/eingriff.js';
 import { kurzText } from './kurztext.js';
+import type { PrivaterZugang } from './forgejo.js';
 import type { Log } from './lauf.js';
 import { MANIFEST_DATEI, PaketFehler, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
-import { istQuelle, quelleLesen } from './quelle.js';
+import { herkunftLesen, istQuelle } from './quelle.js';
 import { codeRolleSperren, codeRolleZu, codeZugangErneuern, InstallationsFehler } from './rollen.js';
 import { fremdeViewsGelten } from './view-vermerk.js';
 
@@ -409,13 +410,13 @@ async function mitOrdnerGrund(ordner: string, eintrag: CodeEintrag): Promise<Cod
 /** Ein aktives Modul mit Code, wie es die Registry nennt. */
 interface InstallierterCode extends CodeEintrag {
   readonly schema: string;
-  /** `https://github.com/<besitzer>/<repo>`. */
+  /** `<host>/<besitzer>/<repo>`, wie in der Herkunft. */
   readonly quelle: string;
 }
 
 async function installierteLesen(kern: Abfrager, log: Log): Promise<readonly InstallierterCode[]> {
   const ergebnis = await kern.query<InstallierterCode>(
-    `SELECT kennung, paket_version AS version, inhalt_summe AS "inhaltSumme", view_schema AS schema, 'https://' || split_part(herkunft, '@', 1) AS quelle
+    `SELECT kennung, paket_version AS version, inhalt_summe AS "inhaltSumme", view_schema AS schema, split_part(herkunft, '@', 1) AS quelle
        FROM cockpit.modul WHERE aktiv AND manifest ? 'code' AND paket_version IS NOT NULL AND inhalt_summe IS NOT NULL AND view_schema IS NOT NULL ORDER BY kennung`,
   );
   return ergebnis.rows.filter((modul) => {
@@ -437,6 +438,8 @@ export interface Bezug {
   readonly holen: typeof fetch;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode: readonly string[];
+  /** Die private Quelle; ohne Angabe nur GitHub. */
+  readonly zugang?: PrivaterZugang | undefined;
   /** Ob für dieses Modul gerade weder Code geholt noch ein abgelehnter Zugang erneuert wird. */
   readonly ruht: (kennung: string) => boolean;
   /** Es ging nicht; wie lange er ruht, hängt daran, ob es bald gehen kann. */
@@ -444,20 +447,20 @@ export interface Bezug {
 }
 
 /** Holt das Paket noch einmal und legt es ab, wenn es genau das installierte ist und sein Code hier noch erlaubt ist. */
-async function wiederAblegen({ ordner, abbruch }: CodeUmgebung, modul: InstallierterCode, { holen, fremderCode }: Bezug): Promise<void> {
+async function wiederAblegen({ ordner, abbruch }: CodeUmgebung, modul: InstallierterCode, { holen, fremderCode, zugang }: Bezug): Promise<void> {
   const ablehnen = (grund: string): never => {
     throw new PaketFehler('abgelehnt', grund);
   };
-  const quelle = quelleLesen(modul.quelle);
+  const quelle = herkunftLesen(modul.quelle, zugang?.host);
   if (!quelle.ok) {
     return ablehnen(quelle.grund);
   }
-  // Was auch mit gültiger Signatur nicht erlaubt ist, muss GitHub nicht liefern.
+  // Was auch mit gültiger Signatur nicht erlaubt ist, muss niemand liefern.
   const vorab = codeErlaubt(quelle, 'gueltig', fremderCode);
   if (!vorab.ok) {
     return ablehnen(vorab.grund);
   }
-  const paket = await paketHolen(quelle, modul.version, holen);
+  const paket = await paketHolen(quelle, modul.version, holen, zugang);
   if (paket.inhaltSumme !== modul.inhaltSumme) {
     return ablehnen(`Der Inhalt hinter dem Tag v${modul.version} ist nicht mehr der installierte.`);
   }

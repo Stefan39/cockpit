@@ -13,13 +13,13 @@ import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { codeAbgleichen, type CodeUmgebung } from './code-ablage.js';
 import { installationPruefen, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
-import { tagsHolen } from './github.js';
+import type { PrivaterZugang } from './forgejo.js';
 import { installerMelden } from './installer-speicher.js';
 import { kurzText } from './kurztext.js';
-import { PaketFehler, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
+import { PaketFehler, paketHolen, tagsHolen, type Paket, type PaketFehlerArt } from './paket.js';
 import { pruefungAbschliessen, type PruefungErgebnis } from './pruefung-speicher.js';
 import { erfolgVermerken, faelligesModulLesen, fehlerVermerken, versuchVermerken } from './quelle-stand-speicher.js';
-import { quelleLesen } from './quelle.js';
+import { herkunftLesen, quelleLesen } from './quelle.js';
 import { agentRolleZu, modulRollenSperren } from './rollen.js';
 import { neuesteVersion } from './versionen.js';
 
@@ -64,6 +64,8 @@ export interface LaufAbhaengigkeiten {
   readonly grenzen?: Grenzen;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode?: readonly string[];
+  /** `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL`; ohne Angabe nur GitHub. */
+  readonly zugang?: PrivaterZugang | undefined;
   /** Ohne Modulverzeichnis gibt es keine Module mit Code. */
   readonly code?: CodeUmgebung | undefined;
 }
@@ -96,7 +98,7 @@ async function standSicherstellen(abh: LaufAbhaengigkeiten, jetzt: Date): Promis
 }
 
 async function jetztAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<void> {
-  const { code, zugaenge, holen, fremderCode = [], log } = abh;
+  const { code, zugaenge, holen, fremderCode = [], zugang, log } = abh;
   if (code === undefined) {
     return;
   }
@@ -105,6 +107,7 @@ async function jetztAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<v
     await codeAbgleichen(zugaenge, code, {
       holen,
       fremderCode,
+      zugang,
       ruht: (kennung) => ruht(abh, nachfuellen(kennung), jetzt),
       ruhenLassen: (kennung, art) => void abh.pausen.set(nachfuellen(kennung), jetzt.getTime() + NACHFUELLEN_MS[art]),
     });
@@ -179,11 +182,11 @@ async function scheitern(abh: LaufAbhaengigkeiten, id: number, grund: string, je
 
 /** Holt das Paket zu Quelle und Version; wirft `PaketFehler`. */
 async function holenZu(abh: LaufAbhaengigkeiten, adresse: string, version: string): Promise<Paket> {
-  const quelle = quelleLesen(adresse);
+  const quelle = quelleLesen(adresse, abh.zugang?.host);
   if (!quelle.ok) {
     throw new PaketFehler('abgelehnt', quelle.grund);
   }
-  return paketHolen(quelle, version, abh.holen);
+  return paketHolen(quelle, version, abh.holen, abh.zugang);
 }
 
 async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluessel: string, jetzt: Date): Promise<LaufErgebnis> {
@@ -312,11 +315,11 @@ async function versionenBearbeiten(abh: LaufAbhaengigkeiten): Promise<LaufErgebn
   await versuchVermerken(kern, modul);
   const { kennung } = modul;
   try {
-    const quelle = quelleLesen(`https://${modul.quelle}`);
+    const quelle = herkunftLesen(modul.quelle, abh.zugang?.host);
     if (!quelle.ok) {
       throw new PaketFehler('abgelehnt', quelle.grund);
     }
-    const neueste = neuesteVersion(await tagsHolen(quelle, abh.holen), modul.version);
+    const neueste = neuesteVersion(await tagsHolen(quelle, abh.holen, undefined, abh.zugang), modul.version);
     await erfolgVermerken(kern, kennung, neueste);
     abh.log.info({ modul: kennung, neueste: neueste ?? null }, 'Nach neuen Versionen gesucht');
   } catch (fehler) {

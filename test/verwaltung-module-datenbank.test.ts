@@ -39,6 +39,8 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
   let app: FastifyInstance;
   let rolle: Rolle;
   let betreiber: boolean;
+  let privateQuelle: string | undefined;
+  let angemeldet: () => Promise<Zugang>;
   let angemeldetVorMs: number;
   let zusatz: Recht[];
 
@@ -86,12 +88,18 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     await installerMelden(pool, '2.8.0');
     rolle = 'betriebs_admin';
     betreiber = false;
+    privateQuelle = undefined;
     angemeldetVorMs = 0;
     zusatz = [];
     const zugang = (): Promise<Zugang> =>
       Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, betreiberInstanz: betreiber, ...(zusatz.length > 0 ? { rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: betreiber, zusatz }) } : {}), angemeldetSeit: new Date(Date.now() - angemeldetVorMs) });
+    await appBauen(zugang);
+  });
+
+  async function appBauen(zugang: () => Promise<Zugang> = angemeldet): Promise<void> {
+    angemeldet = zugang;
     app = buildApp(
-      { nodeEnv: 'test' },
+      { nodeEnv: 'test', privateQuelle },
       {
         pool,
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
@@ -100,7 +108,7 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       },
     );
     await app.ready();
-  });
+  }
 
   afterEach(async () => {
     await app.close();
@@ -138,6 +146,20 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
   });
 
   describe('Hinzufügen', () => {
+    it('nimmt eine Adresse der privaten Quelle, wenn der Server eine nennt, und sagt es am Feld', async () => {
+      const adresse = 'https://module.example.com/herausgeber/modul';
+      expect((await post(HINZUFUEGEN, { quelle: adresse, version: '1.0.0' })).statusCode).toBe(400);
+      expect((await get(HINZUFUEGEN)).body).not.toContain('module.example.com');
+
+      await app.close();
+      privateQuelle = 'module.example.com';
+      await appBauen();
+
+      expect((await get(HINZUFUEGEN)).body).toContain('https://module.example.com/besitzer/modul');
+      expect((await post(HINZUFUEGEN, { quelle: adresse, version: '1.0.0' })).statusCode).toBe(303);
+      expect(await pruefungen()).toBe(1);
+    });
+
     it('legt die Prüfung an und leitet auf ihre Seite', async () => {
       const marke = await protokollMarke(pool);
 

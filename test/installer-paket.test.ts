@@ -12,7 +12,7 @@ import { tarBlock, type Eintrag } from './tar-hilfen.js';
 
 const COMMIT = 'a'.repeat(40);
 const TAG_OBJEKT = 'b'.repeat(40);
-const QUELLE = { besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
+const QUELLE = { art: 'github', host: 'github.com', besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
 const API = 'https://api.github.com/repos/Stefan39/modul';
 const ARCHIV = `https://codeload.github.com/Stefan39/modul/tar.gz/${COMMIT}`;
 

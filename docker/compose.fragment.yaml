@@ -73,6 +73,8 @@ services:
       COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
       # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
       COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
+      # Private Modulquelle (https://<server>); ohne Wert nur GitHub.
+      COCKPIT_PRIVATE_QUELLE: "${COCKPIT_PRIVATE_QUELLE:-}"
       # Modulcode (COPI-261): der Ordner, aus dem das Cockpit ihn lädt. `COCKPIT_CODE_AUS=ja` startet es ohne ihn.
       COCKPIT_MODULVERZEICHNIS: "/module"
       COCKPIT_CODE_AUS: "${COCKPIT_CODE_AUS:-}"
@@ -100,7 +102,7 @@ services:
     depends_on:
       cockpit:
         condition: service_healthy
-    # `backend` zur Datenbank, `frontend` für den Weg nach draußen zu github.com.
+    # `backend` zur Datenbank, `frontend` für den Weg nach draußen zu github.com (und zur privaten Modulquelle).
     networks:
       - frontend
       - backend
@@ -111,6 +113,10 @@ services:
       COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
       # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
       COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
+      # Private Modulquelle (https://<server>); ohne Wert nur GitHub.
+      COCKPIT_PRIVATE_QUELLE: "${COCKPIT_PRIVATE_QUELLE:-}"
+      # Lizenzschlüssel `<kunde>:<zugang>`: nur der Installer bekommt ihn.
+      COCKPIT_LIZENZSCHLUESSEL: "${COCKPIT_LIZENZSCHLUESSEL:-}"
       COCKPIT_MODULVERZEICHNIS: "/module"
     volumes:
       - cockpit-module:/module

@@ -18,6 +18,7 @@ import { migrationsstand, zeitgrenzenAbschalten } from '../datenbank/migrationen
 import { instanzLesen } from '../status/instanz-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { STANDARD_GRENZEN, type Grenzen, type Zugaenge } from './einspielen.js';
+import type { PrivaterZugang } from './forgejo.js';
 import { kurzText } from './kurztext.js';
 import { installerMelden } from './installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from './lauf.js';
@@ -50,6 +51,8 @@ export interface DienstOptionen {
   readonly grenzen?: Grenzen;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode?: readonly string[];
+  /** `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL`. */
+  readonly zugang?: PrivaterZugang | undefined;
   /** `COCKPIT_MODULVERZEICHNIS`; ohne Angabe nimmt der Installer keine Module mit Code an. */
   readonly modulverzeichnis?: string | undefined;
 }
@@ -244,6 +247,7 @@ async function schritte(o: DienstOptionen, { zugaenge, gekappt }: Verbindungen, 
     pausen: new Map(),
     grenzen: o.grenzen ?? STANDARD_GRENZEN,
     fremderCode: o.fremderCode ?? [],
+    zugang: o.zugang,
     code: o.modulverzeichnis === undefined ? undefined : { ordner: o.modulverzeichnis, log: o.log, abbruch: gekappt },
   };
   const schritt = async (): Promise<void> => {

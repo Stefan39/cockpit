@@ -423,7 +423,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
   });
 
   it('ein eigenes Modul mit Code verliert ihn nicht durch ein Paket ohne Signatur, weder bei der Prüfung noch bei der Installation', async () => {
-    const quelle = { besitzer: 'Stefan39', repo: 'modul', fremd: false };
+    const quelle = { art: 'github', host: 'github.com', besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
     const manifest = manifestAusText(codePaket({ schema: s, quelle }).dateien.get('cockpit-modul.yaml') ?? '');
     await codeModulEintragen(e.pool, manifest.ok ? manifest.manifest : ({} as ModulManifest), 'a'.repeat(64), s);
     const ohneCode = codePaket({ schema: s, quelle, version: '1.1.0', manifest: { code: undefined } });
@@ -946,7 +946,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       it.each([
         ['Kennung', { kennung: 'anderes' }],
         ['Version', { version: '1.0.1' }],
-        ['Quelle', { quelle: 'https://github.com/beispiel/umgezogen' }],
+        ['Quelle', { quelle: 'github.com/beispiel/umgezogen' }],
       ])('eine andere %s im Manifest wird abgelehnt', async (_name, zeile) => {
         await installieren([eins()], '1.0.0');
         rmSync(path.join(ordner, KENNUNG), { recursive: true });

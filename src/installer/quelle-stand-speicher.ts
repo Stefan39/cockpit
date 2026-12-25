@@ -1,6 +1,6 @@
 /**
  * Der Stand der Suche nach neuen Versionen in `cockpit.modul_quelle_stand` (COPI-261, H3, Migration 0083): je Modul eine Zeile. Gesucht
- * wird nur für aktive Module, die als Paket von github.com kamen; ein Stand gilt nur für die Quelle, aus der er stammt. Alle
+ * wird nur für aktive Module, die als Paket kamen, von GitHub oder der privaten Quelle; ein Stand gilt nur für die Quelle, aus der er stammt. Alle
  * Zeitpunkte setzt und vergleicht die Datenbank.
  *
  * Ein Versuch gilt als gelungen, wenn `geprueft_am` nicht älter ist als `versucht_am`; `versucht_am` steht schon vor der Anfrage, ein
@@ -15,15 +15,15 @@ import { nochNeuer } from './versionen.js';
 const NACH_ERFOLG = '6 hours';
 const NACH_FEHLER = '1 hour';
 
-/** Die aktiven Pakete von GitHub, mit ihrer Quelle. */
+/** Die aktiven Pakete, mit ihrer Quelle: die Herkunft eines Pakets ist `<host>/<besitzer>/<repo>@<commit>`. */
 const PAKETE = `SELECT kennung, paket_version AS version, split_part(herkunft, '@', 1) AS quelle FROM cockpit.modul
-                 WHERE aktiv AND paket_version IS NOT NULL AND herkunft LIKE 'github.com/%'`;
+                 WHERE aktiv AND paket_version IS NOT NULL AND herkunft ~ '^[a-z0-9-]+([.][a-z0-9-]+)+/[^/@]+/[^/@]+@'`;
 
 export interface FaelligesModul {
   readonly kennung: string;
   /** Die installierte Version. */
   readonly version: string;
-  /** `github.com/<besitzer>/<repo>`. */
+  /** `<host>/<besitzer>/<repo>`. */
   readonly quelle: string;
 }
 
@@ -105,7 +105,7 @@ export async function alsGemeldetVermerken(db: Abfrager, { kennung, neueste }: U
 export interface PaketStand {
   readonly kennung: string;
   readonly installiert: string;
-  /** `github.com/<besitzer>/<repo>`. */
+  /** `<host>/<besitzer>/<repo>`. */
   readonly quelle: string;
   /** Die gefundene Version, wenn sie neuer ist als die installierte. */
   readonly neueste: string | undefined;

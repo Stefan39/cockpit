@@ -100,7 +100,7 @@ async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis:
   if (stand.module.length > 0) {
     fehlerAbfangen();
   }
-  const umgebung = { databaseUrl, fremderCode: env.fremderCode ?? [], kern: kernVersion(), vorModul: ladenMelden };
+  const umgebung = { databaseUrl, fremderCode: env.fremderCode ?? [], privateQuelle: env.privateQuelle, kern: kernVersion(), vorModul: ladenMelden };
   return { start, ergebnis: await codeModuleLaden(verzeichnis, stand, umgebung) };
 }
 
