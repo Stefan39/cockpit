@@ -26,6 +26,9 @@ docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
 - Beide Dateien gehören zusammen, sind vertraulich und liegen außerhalb des Servers. Notieren Sie dazu den Digest des laufenden
   Images. Die `.env` sichern Sie getrennt, denn ohne `BETTER_AUTH_SECRET` und `COCKPIT_SCHLUESSEL` sind Teile der Daten wertlos.
 - Der Installer darf dabei laufen. Steht gerade eine Installation auf „wird installiert“, warten Sie ihr Ende ab.
+- **Die Pakete der Module stecken in der Sicherung.** Der Installer hebt in der Datenbank je Modul mit Code die Archive des aktiven und
+  des vorigen Stands auf, wenn der Herausgeber sie unterschrieben hat ([Modulcode](../../modul-code.md#aufgehobene-pakete)). Der Dump
+  wächst dadurch um höchstens 10 MB je solchem Modul (zweimal 5 MB); gepackt sind die Archive schon, kleiner werden sie im Dump nicht.
 
 ## Zurückspielen
 
@@ -77,5 +80,6 @@ Sicherung darin geschrieben haben.
    wieder ein freigegebener Antrag, führt das Skript ihn nach dem Einschalten aus. Dann:
    `sudo mv /root/cockpit-aktualisieren /etc/cron.d/`.
 8. Bei [Modulen mit eigenem Code](ersteinrichtung.md#störung-bei-einem-modul-mit-code) unter Verwaltung → Module nachsehen. Das Volume
-   `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
+   `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu: unterschriebene Pakete aus der Datenbank, also auch nach dem
+   Ende einer Lizenz oder ohne die Quelle, alle anderen aus ihrer Quelle. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
    das Modul noch einmal.

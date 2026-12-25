@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import path from 'node:path';
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aufMeldungWarten, codeAbgleichen, codeAblegen, standUmschalten, type Bezug } from '../src/installer/code-ablage.js';
 import { installerDienst } from '../src/installer/dienst.js';
 import { installationPruefen, modulInstallieren, type Zugaenge } from '../src/installer/einspielen.js';
@@ -17,13 +17,28 @@ import type { Paket } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
 import { lauschenMelden, moduleMelden } from '../src/module/code/meldung-speicher.js';
 import { BEOBACHTEN_MS, STILLE_MS } from '../src/module/code/zeiten.js';
+import type * as Signatur from '../src/module/code/signatur.js';
 import { summeBilden } from '../src/module/code/signatur.js';
 import { ordnerPruefen, standLesen, standSchreiben, zugaengeLesen, zugaengeSchreiben, type CodeStand } from '../src/module/code/verzeichnis.js';
 import { manifestAusText, type ModulManifest } from '../src/module/manifest/schema.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { adresseAls, antragAnlegen, einrichtungAnlegen, githubNachbauen, grundMigration, KENNUNG, listenView, migration, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
-import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen, type CodeWunsch } from './modul-code-hilfen.js';
+import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen, schluesselPaar, unterschreiben, type CodeWunsch } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
+
+/** Nur für diesen Test: geprüft wird gegen den hier erzeugten Schlüssel, wo keiner mitgegeben wird. */
+const herausgeber = vi.hoisted(() => ({ oeffentlich: '' }));
+vi.mock('../src/module/code/signatur.js', async (original) => {
+  const echt = await original<typeof Signatur>();
+  return {
+    ...echt,
+    signaturPruefenModul: (...[paket, manifest, schluessel]: Parameters<typeof echt.signaturPruefenModul>) =>
+      echt.signaturPruefenModul(paket, manifest, schluessel ?? [herausgeber.oeffentlich]),
+  };
+});
+
+const PAAR = schluesselPaar();
+herausgeber.oeffentlich = PAAR.oeffentlich;
 
 const url = testDatenbankUrl;
 const QUELLE = 'https://github.com/beispiel/modul';
@@ -541,6 +556,58 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       expect(ergebnis).toBe('fehlgeschlagen');
       expect((await antrag(id))?.fehlerGrund).toMatch(/Der vorige Stand ist wieder eingestellt, aber vom Cockpit nicht bestätigt; die Migrationen bleiben eingespielt\.$/);
       expect(zeilen.join('\n')).toContain('Der vorige Stand meldet sich nicht');
+    });
+  });
+
+  describe('Pakete aufheben', () => {
+    const DREI = (): string => migration(s, 3, `ALTER TABLE ${s}.zeile ADD COLUMN mehr text;`);
+    const signiert = (paket: Paket): Paket => unterschreiben(paket, PAAR.privat);
+    const pakete = (): Paket[] => [
+      signiert(eins()),
+      signiert(zwei()),
+      signiert(zwei({ version: '1.2.0', migrationen: [grundMigration(s), ZWEITE(), DREI()] })),
+    ];
+    const aufgehoben = async (): Promise<string[]> =>
+      (await e.pool.query<{ platz: string; version: string }>('SELECT platz, version FROM cockpit.modul_paket WHERE kennung = $1 ORDER BY platz', [KENNUNG])).rows.map(
+        (zeile) => `${zeile.platz}:${zeile.version}`,
+      );
+
+    beforeEach(async () => {
+      await e.pool.query('TRUNCATE cockpit.modul_paket');
+    });
+
+    it('nach zwei Updates liegen genau zwei Pakete, und aus ihnen kommt der Code ohne die Quelle zurück', async () => {
+      for (const version of ['1.0.0', '1.1.0', '1.2.0']) {
+        expect((await installieren(pakete(), version)).ergebnis).toBe('installiert');
+      }
+      expect(await aufgehoben()).toEqual(['aktiv:1.2.0', 'voriger:1.1.0']);
+
+      rmSync(path.join(ordner, KENNUNG), { recursive: true });
+      await laufSchritt(abhaengigkeiten([]), new Date());
+
+      expect(await ordnerPruefen(ordner, eintragZu(pakete()[2] ?? eins()))).toBe(true);
+    });
+
+    it('nach einer Rücknahme ist der aktive Stand der alte', async () => {
+      await installieren(pakete(), '1.0.0');
+      verhalten = (neu) => (neu.module[0]?.version === '1.1.0' ? { grund: 'kaputt' } : 'geladen');
+
+      expect((await installieren(pakete(), '1.1.0')).ergebnis).toBe('fehlgeschlagen');
+
+      expect(await aufgehoben()).toEqual(['aktiv:1.0.0']);
+    });
+
+    it('speichert im selben Schritt wie den Eintrag: scheitert der, bleibt der alte Stand', async () => {
+      await installieren(pakete(), '1.0.0');
+      await e.pool.query(`CREATE FUNCTION public.paket_test_abbruch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Antrag gesperrt'; END $$`);
+      await e.pool.query(`CREATE TRIGGER paket_test_abbruch BEFORE UPDATE ON cockpit.eingriff FOR EACH ROW WHEN (NEW.status = 'erledigt') EXECUTE FUNCTION public.paket_test_abbruch()`);
+      try {
+        expect((await installieren(pakete(), '1.1.0')).ergebnis).toBe('fehlgeschlagen');
+      } finally {
+        await e.pool.query('DROP TRIGGER paket_test_abbruch ON cockpit.eingriff; DROP FUNCTION public.paket_test_abbruch()');
+      }
+
+      expect([await aktiv(), await aufgehoben()]).toEqual(['1.0.0', ['aktiv:1.0.0']]);
     });
   });
 

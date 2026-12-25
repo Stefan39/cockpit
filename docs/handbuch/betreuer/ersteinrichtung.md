@@ -169,9 +169,10 @@ Den Verlauf zeigen `docker compose logs cockpit` (Zeilen mit `Aufseher:` und `Mo
 SELECT gemeldet_am, kennung, status, grund FROM cockpit.modul_code_meldung WHERE kennung IS NOT NULL ORDER BY id DESC LIMIT 20;
 ```
 
-**Nach dem Zurückspielen einer Sicherung** gleicht der Installer das Volume mit der Datenbank ab und holt fehlenden Code aus den
-eingetragenen Quellen. Steht nach einigen Minuten noch „Code nicht geladen“, etwa weil die Rolle des Moduls auf dem neuen Server fehlt
-oder das Repo die Version nicht mehr hat, installieren Sie das Modul neu.
+**Nach dem Zurückspielen einer Sicherung** gleicht der Installer das Volume mit der Datenbank ab. Fehlenden Code nimmt er aus den
+[aufgehobenen Paketen](../../modul-code.md#aufgehobene-pakete), sonst aus den eingetragenen Quellen. Steht nach einigen Minuten noch
+„Code nicht geladen“, etwa weil die Rolle des Moduls auf dem neuen Server fehlt oder zu einem unsignierten Modul das Repo die Version
+nicht mehr hat, installieren Sie das Modul neu.
 
 ### Private Modulquelle mit Lizenzschlüssel
 

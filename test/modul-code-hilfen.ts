@@ -12,6 +12,7 @@ import type { CodeEintrag } from '../src/module/code/verzeichnis.js';
 import { manifestPruefen, type ModulManifest } from '../src/module/manifest/schema.js';
 import { modulEintragen, modulPruefen } from '../src/module/modul-speicher.js';
 import { KENNUNG, paketBauen, type PaketWunsch } from './installer-hilfen.js';
+import { archivBauen } from './tar-hilfen.js';
 
 export const CODE_KENNUNG = 'codemodul';
 
@@ -41,17 +42,21 @@ export function codePaket({ quelle, ohne, schema = 'codemodul', ...wunsch }: Cod
   return quelle === undefined ? paket : { ...paket, quelle };
 }
 
+function mitInhalt(paket: Paket, roh: ReadonlyMap<string, Uint8Array>): Paket {
+  return { ...paket, roh, pfade: [...roh.keys()], archiv: archivBauen(roh) };
+}
+
 /** Legt `cockpit-modul.sig` in das Paket, wie `modul-signieren` sie erzeugt. */
 export function unterschreiben(paket: Paket, privat: string, text = `cockpit-modul\n${KENNUNG}\n${paket.version}\n${summeOhneSignatur(paket.roh)}`): Paket {
   const inhalt = Buffer.from(`${sign(null, Buffer.from(text), privat).toString('base64')}\n`);
   const roh = new Map([...paket.roh, [SIGNATUR_DATEI, inhalt]]);
-  return { ...paket, roh, pfade: [...roh.keys()] };
+  return mitInhalt(paket, roh);
 }
 
 /** Dasselbe Paket mit diesen Dateien statt oder neben den eigenen. */
 export function mitDateien(paket: Paket, dateien: Readonly<Record<string, string>>): Paket {
   const roh = new Map([...paket.roh, ...Object.entries(dateien).map(([pfad, text]) => [pfad, Buffer.from(text)] as const)]);
-  return { ...paket, roh, pfade: [...roh.keys()] };
+  return mitInhalt(paket, roh);
 }
 
 /** Legt das Paket in das Modulverzeichnis, wie es der Installer tut, und nennt den Eintrag für `stand.json`. */

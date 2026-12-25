@@ -2,7 +2,7 @@
  * Ein Modul-Paket einspielen (COPI-261): Modulrollen sperren (ein Absturz kann eine offen gelassen haben) → prüfen → Rollen und Schema →
  * offene Migrationen einzeln → `sql/rechte.sql` → Prüfung der Code-Rolle → bei Modulen mit Code: ablegen, Zugang, umschalten und auf die
  * Meldung des Cockpits warten (`code-ablage.ts`) → Views, Leserechte und Katalogprüfung in einer Transaktion → dieselben Prüfungen nach
- * dem COMMIT → Modulrolle sperren → Registry und Antrag in einer Transaktion.
+ * dem COMMIT → Modulrolle sperren → Registry, aufgehobenes Paket und Antrag in einer Transaktion.
  *
  * Bis zum Eintrag gilt das bisherige Modul. Bricht der Lauf ab, setzt derselbe Aufruf dort wieder an: eine Migration, die sich gebucht hat,
  * läuft nicht noch einmal, alles andere ist wiederholbar. Scheitert er nach dem Umschalten, gilt wieder der vorige Code. Gesperrt wird
@@ -25,6 +25,7 @@ import { kernVersion } from '../status/instanz.js';
 import { CodeWechsel, verzeichnisBeschreibbar, type CodeUmgebung } from './code-ablage.js';
 import { kurzText } from './kurztext.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
+import { paketEintrag, paketMerken } from './paket-speicher.js';
 import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { herkunftText, istQuelle } from './quelle.js';
 import { codeRolleZu, InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung } from './rollen.js';
@@ -594,7 +595,7 @@ function lueckenlos(versionen: readonly number[]): boolean {
   return versionen.every((version, stelle) => version === stelle + 1);
 }
 
-/** Registry, Vorlagen, Antrag und Protokoll gelten zusammen oder gar nicht. */
+/** Registry, Vorlagen, aufgehobenes Paket, Antrag und Protokoll gelten zusammen oder gar nicht. */
 async function eintragen(kern: pg.Pool, paket: Paket, { inhalt, modul, schema }: Vorhaben, eingriffId: number): Promise<void> {
   await inTransaktion(kern, async (client) => {
     const { kennung } = modul.block;
@@ -617,6 +618,9 @@ async function eintragen(kern: pg.Pool, paket: Paket, { inhalt, modul, schema }:
     }
     // Auch bei unverändertem Inhalt: eine Installation von vor Cockpit 2.10 hat noch keine.
     await vorlagenAblegen(client, paket.inhaltSumme, inhalt.vorlagen);
+    if (inhalt.code !== undefined) {
+      await paketMerken(client, paketEintrag(kennung, paket));
+    }
     const erledigt = await client.query(`UPDATE cockpit.eingriff SET status = 'erledigt' WHERE id = $1 AND art = $2 AND status = 'laeuft'`, [eingriffId, INSTALLATION_ART]);
     if (erledigt.rowCount !== 1) {
       abbruch('Der Antrag ist keine laufende Installation.');

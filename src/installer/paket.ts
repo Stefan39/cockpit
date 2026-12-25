@@ -49,6 +49,8 @@ export interface Paket {
   readonly roh: ReadonlyMap<string, Uint8Array>;
   /** Alle Dateien des Pakets, auch die ohne Text in `dateien`. */
   readonly pfade: readonly string[];
+  /** Das gepackte Archiv, so wie geholt. */
+  readonly archiv: Uint8Array;
 }
 
 /** Woher ein Paket dieser Quelle kommt; wirft `PaketFehler`, wenn zur privaten Quelle der Lizenzschlüssel fehlt. */
@@ -68,7 +70,7 @@ export async function tagsHolen(quelle: Quelle, holen: typeof fetch, zeitMs: num
   return paketQuelle(quelle, zugang).tags({ holen, signal: AbortSignal.timeout(zeitMs) });
 }
 
-function auspacken(gepackt: Buffer): Buffer {
+function auspacken(gepackt: Uint8Array): Buffer {
   try {
     return gunzipSync(gepackt, { maxOutputLength: ENTPACKT_HOECHSTENS });
   } catch (fehler) {
@@ -145,6 +147,11 @@ export function archivLesen(tar: Buffer): ReadonlyMap<string, Buffer> {
   return sammlung.dateien;
 }
 
+/** Die Dateien eines gepackten Archivs, mit allen Grenzen; wirft `PaketFehler`. */
+export function archivEntpacken(gepackt: Uint8Array): ReadonlyMap<string, Buffer> {
+  return archivLesen(auspacken(gepackt));
+}
+
 function alsText(dateien: ReadonlyMap<string, Buffer>): ReadonlyMap<string, string> {
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   const texte = new Map<string, string>();
@@ -169,8 +176,13 @@ export async function paketHolen(quelle: Quelle, version: string, holen: typeof 
   const netz: Netz = { holen, signal: AbortSignal.timeout(ZEIT_MS) };
   const herkunft = paketQuelle(quelle, zugang);
   const commit = await herkunft.commit(netz, `v${version}`);
-  const dateien = archivLesen(auspacken(await herkunft.archiv(netz, commit)));
-  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), roh: dateien, pfade: [...dateien.keys()] };
+  return paketAusArchiv(quelle, version, commit, await herkunft.archiv(netz, commit));
+}
+
+/** Das Paket zu einem Archiv, ob eben geholt oder aufgehoben; wirft `PaketFehler`. */
+export function paketAusArchiv(quelle: Quelle, version: string, commit: string, archiv: Uint8Array): Paket {
+  const dateien = archivEntpacken(archiv);
+  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), roh: dateien, pfade: [...dateien.keys()], archiv };
 }
 
 export interface Migration {

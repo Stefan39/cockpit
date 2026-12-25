@@ -182,7 +182,7 @@ Ein Paket mit `code` nimmt der Installer nur an, wenn er ein beschreibbares Modu
 5. Auf die Meldung des Cockpits zu genau dieser `nummer` warten, höchstens 2 Minuten: Modul geladen, Cockpit lauscht, und in den 45 Sekunden
    danach kein zweiter Start. Lehnt die Datenbank die Anmeldung des Moduls ab, bekommt es einmal ein neues Passwort, und Schritt 4 beginnt
    noch einmal.
-6. Views ersetzen, Modul eintragen, Antrag erledigt.
+6. Views ersetzen, Modul eintragen, Paket aufheben ([Aufgehobene Pakete](#aufgehobene-pakete)), Antrag erledigt.
 
 **Was das für ein Modul heißt:** Bis zum Umschalten merkt das laufende Cockpit nichts. Der bisherige Code arbeitet also schon mit den
 neuen Migrationen, und neuer Code lädt, während noch die alten Views gelten. Migrationen müssen deshalb zum vorigen Code passen, und
@@ -224,10 +224,26 @@ Antrag vergleicht der Installer beides. Umgeschaltet, also neu gestartet, wird n
 | --- | --- |
 | `stand.json` fehlt | aus der Registry neu schreiben, ohne Module mit Code als leeren Stand; beginnt gerade eine Installation, vorher. Auch der erste leere Stand startet das Cockpit einmal neu |
 | `stand.json` oder `zugaenge.json` beschädigt | aus der Registry neu aufbauen; für die Zugänge gibt es neue Passwörter |
-| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Auch Kennung, Version und Quelle im Manifest müssen der Registry gleichen. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf |
+| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | zuerst das [aufgehobene Paket](#aufgehobene-pakete) ablegen; gibt es keins oder besteht es die Prüfung nicht, das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Auch Kennung, Version und Quelle im Manifest müssen der Registry gleichen. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf. Die Pause gilt nur für die Quelle, nicht für das aufgehobene Paket |
+| der Ordner stimmt, aber zu einem unterschriebenen Paket ist keins aufgehoben (installiert vor Cockpit 2.13) | das Paket einmal aus der Quelle holen und aufheben. Geht das nicht, bleibt das Modul, wie es ist, und der nächste Versuch folgt nach derselben Pause |
 | die Datenbank lehnte beim letzten Start die Anmeldung des Moduls ab (Passwort geändert, Datenbank ohne die Passwörter der Rollen wiederhergestellt) | einmal ein neues Passwort. Hilft es nicht oder gibt es die Rolle nicht mehr, bleibt das Modul aus, bis es neu installiert wird. Lässt sich das Verzeichnis nicht beschreiben, bleibt das alte Passwort, und der nächste Versuch folgt nach 15 Minuten; die übrigen Module hält das nicht auf |
 | Kennung oder Prüfsumme in der Registry haben nicht die erwartete Form | ins Log schreiben; das Modul kommt nicht in den Stand, und es entsteht kein Pfad daraus |
 | ein Eintrag oder Zugang gehört zu keinem installierten Modul mit Code | streichen, Rolle sperren |
 | zu dem Modul läuft gerade ein Antrag | nichts, das macht der Lauf |
 
 Alte Ordner räumt der Abgleich nicht auf, das macht die nächste Installation.
+
+### Aufgehobene Pakete
+
+Der Installer hebt in `cockpit.modul_paket` die Archive auf, so wie er sie geholt hat: je Modul mit Code den aktiven und den vorigen
+Stand, je höchstens 5 MB. Damit kommt der Code nach einem Restore auch dann zurück, wenn eine Lizenz beendet oder die Quelle nicht
+erreichbar ist; ob ein gemietetes Modul ruht, entscheidet davon unabhängig die [Lizenz](handbuch/admin/module.md#lizenz-kauf-und-miete-copi-261).
+
+- Gespeichert wird in derselben Transaktion wie der Eintrag des Moduls. Scheitert die Installation, bleibt der bisherige Stand
+  `aktiv`; dieselbe Version noch einmal verdrängt den vorigen nicht.
+- **Nur mit gültiger Signatur des Herausgebers**, geprüft am Archiv selbst, beim Speichern und beim Holen. Ein Eintrag in
+  `COCKPIT_FREMDER_CODE` reicht dafür nicht: Fremde Module ohne Signatur kommen weiter nur aus ihrer Quelle.
+- Die Tabelle gehört der Rolle des Cockpits, ihr Inhalt gilt deshalb als fremd. Kennung, Version und Prüfsumme müssen zum aktiven
+  Eintrag des Moduls passen, und das Paket besteht dieselben Prüfungen wie ein geholtes (Entpacken mit Grenzen, Manifest, Quelle,
+  Erlaubnis für Code). Besteht es sie nicht, steht das im Log, und der Installer fragt die Quelle.
+- Modulrollen dürfen die Tabelle nicht lesen. Gelöscht wird nie, die beiden Plätze werden überschrieben.
