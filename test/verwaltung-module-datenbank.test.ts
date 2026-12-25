@@ -761,4 +761,96 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       expect(seite).not.toContain('action="/einstellungen/modul-update"');
     });
   });
+
+  describe('Lizenz aus der privaten Quelle', () => {
+    const HERKUNFT = `module.example.com/herausgeber/lager@${'a'.repeat(40)}`;
+    const LIZENZ = `${MODULE}/lizenz`;
+    const tag = (vorTagen: number): string => new Date(Date.now() - vorTagen * 86_400_000).toISOString().slice(0, 10);
+
+    async function stand(art: 'kauf' | 'miete', bis: string | null = null, genannt: string[] = [KENNUNG], fehler: string | null = null): Promise<void> {
+      await pool.query('INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis) VALUES ($1, $2, $3)', [KENNUNG, art, bis]);
+      await pool.query(
+        `INSERT INTO cockpit.lizenz_pruefung (versucht_am, gelesen_am, genannt, fehler) VALUES (now() - interval '2 minutes', now() - interval '2 minutes', $1, $2)`,
+        [genannt, fehler],
+      );
+    }
+
+    beforeEach(async () => {
+      await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
+      privateQuelle = 'module.example.com';
+      await app.close();
+      await appBauen();
+      await modulInstalliert(pool, manifestBeispiel(), '1.0.0', 'f'.repeat(64), HERKUNFT);
+    });
+
+    afterAll(async () => {
+      await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
+    });
+
+    it.each([
+      ['gekauft', 'kauf', null, 'Gekauft.'],
+      ['gemietet', 'miete', null, 'Gemietet.'],
+    ] as const)('zeigt je Modul den Stand: %s', async (_fall, art, bis, text) => {
+      await stand(art, bis);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain(text);
+      expect(seite).toContain('Zuletzt gelesen');
+      expect(seite).toContain(`action="${LIZENZ}"`);
+    });
+
+    it('nennt ein abgelaufenes Mietende mit dem Herausgeber', async () => {
+      await stand('miete', tag(20));
+
+      expect((await get(MODULE)).body).toContain('Zum Verlängern wenden Sie sich an Beispiel GmbH.');
+    });
+
+    it('zeigt eine Störung und ein Modul, das die Datei nicht mehr nennt', async () => {
+      await stand('miete', null, [], 'Die Lizenzdatei ist ungültig.');
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain('Die Lizenzdatei ist ungültig.');
+      expect(seite).toContain('Die Lizenzdatei nennt dieses Modul nicht. Der letzte Stand bleibt.');
+    });
+
+    it('sagt, solange nie gelesen wurde, genau das', async () => {
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain('Noch nicht gelesen.');
+      expect(seite).not.toContain('nennt dieses Modul nicht');
+    });
+
+    it('zeigt ohne private Quelle und ohne Modul von dort nichts davon', async () => {
+      await installationenAbraeumen(pool);
+      privateQuelle = undefined;
+      await app.close();
+      await appBauen();
+      await modulInstalliert(pool, manifestBeispiel(), '1.0.0', 'f'.repeat(64), `github.com/beispiel/lager@${'a'.repeat(40)}`);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).not.toContain('Lizenz');
+    });
+
+    it('merkt „Jetzt prüfen“ einmal vor und hält es im Protokoll fest', async () => {
+      await stand('miete');
+      const marke = await protokollMarke(pool);
+
+      expect((await post(LIZENZ)).headers.location).toBe(`${MODULE}?lizenz=vorgemerkt`);
+      expect((await post(LIZENZ)).headers.location).toBe(`${MODULE}?lizenz=schon`);
+
+      expect((await pool.query('SELECT 1 FROM cockpit.lizenz_pruefung WHERE angefordert_am > versucht_am')).rowCount).toBe(1);
+      expect((await protokollSeit(pool, marke)).map((eintrag) => eintrag.art)).toEqual(['modul_lizenz_angefordert']);
+      expect((await get(`${MODULE}?lizenz=vorgemerkt`)).body).toContain('Die Prüfung der Lizenz ist vorgemerkt.');
+    });
+
+    it('lässt „Jetzt prüfen“ nur mit Recht und eigener Herkunft zu', async () => {
+      expect((await post(LIZENZ, {}, { host: HOST, origin: 'https://boese.example' })).statusCode).toBe(403);
+      rolle = 'betrieb_mitarbeiter';
+      expect((await post(LIZENZ)).statusCode).toBe(403);
+      expect((await pool.query('SELECT 1 FROM cockpit.lizenz_pruefung')).rowCount).toBe(0);
+    });
+  });
 });

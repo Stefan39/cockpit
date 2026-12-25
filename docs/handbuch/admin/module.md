@@ -84,6 +84,22 @@ Ein Modul, das eingespielt wurde, ohne Quelle im Manifest, lässt sich nicht dur
 „Das Manifest dieses Moduls ist ungültig.“ Ersetzen lässt es sich weiter: Paket prüfen und installieren. Die Prüfseite kann dann
 nicht mit dem installierten Stand vergleichen und markiert keine Rechte als neu.
 
+### Lizenz: Kauf und Miete (COPI-261)
+
+Ein Modul aus der privaten Modulquelle ist gekauft oder gemietet. Was gilt, steht in Ihrer Lizenzdatei; das Cockpit zeigt es unter
+**Verwaltung → Module** je Modul in der Zeile „Lizenz“:
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „Gekauft.“ | Das Modul läuft ohne Ende. |
+| „Gemietet.“ | Die Miete läuft. |
+| „Miete endet am …“ | Gekündigt; bis dahin ist bezahlt. |
+| „Miete endete am … Ab dem … ruht das Modul.“ | 14 Tage Nachfrist. |
+| „Die Lizenz konnte seit dem … nicht geprüft werden. Ab dem … ruht das Modul.“ | Seit mindestens 30 Tagen wurde die Datei nicht gelesen. Fragen Sie Ihren Betreuer. |
+
+Die Datei wird alle 6 Stunden gelesen; **Jetzt prüfen** im Abschnitt „Lizenz“ holt das sofort nach, etwa nach einer Verlängerung.
+Dort steht auch, wann zuletzt gelesen wurde und warum es gerade nicht geht. Eine Störung ändert am Stand nichts.
+
 ### Läuft der Code eines Moduls? (COPI-261)
 
 Bei einem Modul mit eigenem Code nennt **Verwaltung → Module** unter „Eigener Code“ den Stand:

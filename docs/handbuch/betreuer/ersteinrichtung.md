@@ -186,8 +186,12 @@ COCKPIT_LIZENZSCHLUESSEL=<kunde>:<zugang>
 
 Der Schlüssel ist ein Passwort: Er gehört in kein Repo, kein Ticket und keine Mail. Auf der Oberfläche des Cockpits wird er nicht
 eingegeben. Die Compose-Datei reicht die Adresse an `cockpit` und `cockpit-installer`, den Schlüssel nur an den Installer. Kommt der
-Schlüssel trotzdem beim Cockpit an, etwa über eine `env_file` für alle Dienste, entfernt es ihn beim Start und warnt im Log. Eine
-ältere Datei bekommt diese Zeilen:
+Schlüssel trotzdem beim Cockpit an, etwa über eine `env_file` für alle Dienste, entfernt es ihn beim Start und warnt im Log. Das
+ist nur ein Notbehelf, denn Modulcode könnte ihn dort weiter lesen. Erscheint die Warnung, nehmen Sie den Schlüssel aus der
+Umgebung des Cockpits.
+
+Der Zugang braucht auch Lesezugriff auf Ihr Lizenz-Repo auf demselben Server: Der Installer liest daraus, was gekauft oder
+gemietet ist ([Lizenzdatei](../../modul-manifest.md#lizenzdatei)). Eine ältere Datei bekommt diese Zeilen:
 
 ```yaml
 services:

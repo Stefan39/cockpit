@@ -114,6 +114,8 @@ export const PROTOKOLL_ARTEN = [
   'modul_pruefung_angefordert',
   // COPI-261, Migration 0084: eine Meldung aus dem Code eines Moduls (Kern-API `protokoll`).
   'modul_meldung',
+  // COPI-261, Migration 0089: „Jetzt prüfen“ für die Lizenzdatei angestoßen.
+  'modul_lizenz_angefordert',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];

@@ -10,7 +10,7 @@
  * läuft, endet damit nicht; die Sitzung einer Modulrolle beendet erst `modulRollenSperren` zu Beginn der nächsten Amtszeit.
  *
  * Passen Datenbank oder Cockpit nicht mehr zu seinem Image (`hindernisLesen`), nimmt er keine Arbeit an und meldet sich nicht,
- * auch nicht vor der ersten Prüfung.
+ * auch nicht vor der ersten Prüfung. Nur die Lizenzdatei liest er trotzdem (`lizenz.ts`).
  */
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
@@ -22,6 +22,7 @@ import type { PrivaterZugang } from './forgejo.js';
 import { kurzText } from './kurztext.js';
 import { installerMelden } from './installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from './lauf.js';
+import { lizenzSchritt } from './lizenz.js';
 import { modulRollenSperren, verbindenAlsErstellen } from './rollen.js';
 
 const TAKT_MS = 5000;
@@ -252,6 +253,8 @@ async function schritte(o: DienstOptionen, { zugaenge, gekappt }: Verbindungen, 
   };
   const schritt = async (): Promise<void> => {
     try {
+      // Vor der Prüfung der Hindernisse: auf einer neueren Datenbank ruhte sonst nach 60 Tagen ein bezahltes Modul.
+      await lizenzSchritt(abh, new Date()).catch((fehler: unknown) => o.log.warn({ grund: grundAus(fehler) }, 'Installer: Lizenz nicht gelesen'));
       if (await darfArbeiten(o, zugaenge.kern, stand)) {
         await laufSchritt(abh, new Date());
       }

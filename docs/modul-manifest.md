@@ -237,11 +237,34 @@ Manifest nennt sie. Tag, Commit, Archiv, Prüfsumme und Paketaufbau gelten wie b
 - **Jedes Paket braucht eine gültige [Signatur](#signatur) des Herausgebers, auch ohne `code`.**
 - An den Server geht nur `<zugang>`, nur im Kopf `Authorization` und nur an genau diesen Host über `https`. Eine Weiterleitung auf
   einen anderen Host, Port oder ein anderes Protokoll lehnt der Installer ab. An GitHub geht nie ein Zugang.
-- Der Schlüssel steht in keiner Meldung, keinem Log, keiner Adresse und nicht in der Datenbank. Das Cockpit kennt ihn nicht: Steht er trotzdem in seiner Umgebung, entfernt es ihn
-  beim Start, vor dem Laden von Modulcode, und warnt ohne den Wert.
+- Der Schlüssel steht in keiner Meldung, keinem Log, keiner Adresse und nicht in der Datenbank. Das Cockpit braucht ihn nicht: Steht er trotzdem in seiner Umgebung, entfernt es ihn
+  beim Start aus `process.env` und warnt ohne den Wert. Das ist nur ein Notbehelf: `/proc/<pid>/environ` bleibt unverändert, und
+  Modulcode mit derselben UID kann den Wert dort weiter lesen. Der Schlüssel gehört deshalb gar nicht erst in die Umgebung des Cockpits.
 - Fehlt das Recht, das Repo oder die Version, lautet der Grund immer: „Das Modul ist mit diesem Lizenzschlüssel nicht
   erreichbar. Prüfen Sie Schlüssel, Quelle und Version.“
-- Forgejo braucht einen Zugang mit dem Recht `read:repository`, begrenzt auf die Repos des Kunden.
+- Forgejo braucht einen Zugang mit dem Recht `read:repository`, begrenzt auf die Repos des Kunden und sein Lizenz-Repo.
+
+#### Lizenzdatei
+
+Was gekauft oder gemietet ist, steht in `lizenz.yaml` im Repo `lizenzen/<kunde>` auf demselben Server; `<kunde>` ist der Teil des
+Schlüssels vor dem Doppelpunkt.
+
+```yaml
+module:
+  pipeline: { art: kauf }
+  crm: { art: miete }                    # läuft
+  funnel: { art: miete, bis: 2027-03-31 } # gekündigt, letzter bezahlter Tag
+```
+
+Die Datei wird streng geprüft: nur `module`, je Modul-Kennung `art` (`kauf` oder `miete`) und bei Miete wahlweise `bis`
+(`JJJJ-MM-TT`), höchstens 64 KiB. `bis` bei `kauf` ist ein Fehler. Sie ist nicht signiert.
+
+- Nur der Installer liest sie: beim Start, alle 6 Stunden und auf „Jetzt prüfen“, auch wenn er wegen einer neueren Datenbank sonst
+  ruht.
+- Prüfen und Installieren eines Pakets aus der privaten Quelle verlangen einen Eintrag, sonst: „Für dieses Modul steht keine Lizenz
+  in Ihrer Lizenzdatei.“ Ein ruhendes Modul bekommt kein Update.
+- Eine Störung (401, 403, 404, Netzfehler, kaputte Datei) oder ein nicht mehr genanntes Modul ist nie ein Lizenzende: Der letzte
+  Stand bleibt, nur sein Zeitpunkt rückt nicht vor. Die Störung steht unter Verwaltung → Module.
 
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis

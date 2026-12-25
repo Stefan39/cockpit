@@ -19,6 +19,8 @@ import { hatModulRecht, hatRecht, RECHTE, type Recht, type Zugang } from '../../
 import type { Abfrager } from '../../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from '../betreuer-zugriff.js';
 import { blockOhneManifestPruefen, modulBlockPruefen, type ModulBlock } from '../block.js';
+import { lizenzFeld, type LizenzZeile } from '../lizenz-speicher.js';
+import type { ModulLizenz } from '../lizenz.js';
 import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { modulOrt, type ModulOrt } from '../view-zugang.js';
 import { manifestAusBlock } from './aus-block.js';
@@ -44,6 +46,8 @@ export interface RegistriertesModul {
   readonly installiert: boolean;
   /** Die Inhaltssumme des installierten Pakets, wie `AktivesModul.inhaltSumme`. */
   readonly inhaltSumme?: string;
+  /** Nur bei einem Modul aus der privaten Quelle, wie `AktivesModul.lizenz`. */
+  readonly lizenz?: ModulLizenz;
 }
 
 export interface RegistryStand {
@@ -59,6 +63,7 @@ interface Zeile {
   betreuer_zugriff: string | null;
   inhalt_summe: string | null;
   view_schema: string | null;
+  lizenz: LizenzZeile | null;
 }
 
 type ZeileErgebnis = { readonly ok: true; readonly modul: RegistriertesModul } | { readonly ok: false; readonly grund: string };
@@ -72,7 +77,7 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
     return { ok: false, grund: block.grund };
   }
   const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
-  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }) };
+  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }), ...lizenzFeld(zeile.lizenz) };
   if (zeile.manifest === null) {
     const ohneManifest = blockOhneManifestPruefen(block.block);
     return ohneManifest === undefined ? { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } } : { ok: false, grund: ohneManifest };

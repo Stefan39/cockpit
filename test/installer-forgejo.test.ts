@@ -79,6 +79,7 @@ function forgejo(paket: Pick<Paket, 'roh' | 'version'>, anders: Record<string, (
     [`${API}/git/refs/tags/v`]: () => Response.json([ref]),
     [`${API}/git/refs/tags/v${paket.version}`]: () => Response.json([{ ref: `refs/tags/v${paket.version}-rc.1`, object: { type: 'commit', sha: 'f'.repeat(40) } }, ref]),
     [`${API}/archive/${COMMIT}.tar.gz`]: () => new Response(new Uint8Array(archiv(paket))),
+    [`https://${HOST}/api/v1/repos/lizenzen/${KUNDE}/raw/lizenz.yaml`]: () => new Response(`module:\n  ${KENNUNG}: { art: kauf }\n`),
     ...anders,
   };
   const holen: typeof fetch = (eingabe, optionen) => {

@@ -189,6 +189,8 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/updates/agenten': 'geschuetzt',
   // Updates, Reiter Module (COPI-261): Recht und Herkunft prüft der Handler.
   'POST /verwaltung/system/updates/module/suchen': 'geschuetzt',
+  // Lizenzdatei „Jetzt prüfen“ (COPI-261): Recht und Herkunft prüft der Handler.
+  'POST /verwaltung/system/module/lizenz': 'geschuetzt',
   'POST /verwaltung/system/updates/module/:kennung/pruefen': 'geschuetzt',
   'GET /verwaltung/betrieb/betreuung': 'geschuetzt',
   'GET /verwaltung/system/betreuung': 'geschuetzt',

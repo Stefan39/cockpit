@@ -28,6 +28,8 @@ import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
 import { blockOhneManifestPruefen, domainsEinsetzen, domainVerweise, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type AufgeloesterBlock, type ModulBlock } from './block.js';
 import { einstellungenJeModul } from './einstellungen-speicher.js';
+import { lizenzFeld, type LizenzZeile } from './lizenz-speicher.js';
+import type { ModulLizenz } from './lizenz.js';
 import { modulEinstellungenAnsicht } from './einstellungen.js';
 import { fachVersionPruefen } from './fach-migration.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
@@ -287,6 +289,8 @@ export interface AktivesModul {
   readonly betreuerZugriff: BetreuerZugriff;
   /** Das eingespielte Manifest (COPI-258); bei einer Bestandszeile vor 1.9.0 nicht gesetzt (siehe `manifest/registry.ts`). */
   readonly manifest?: ModulManifest;
+  /** Nur bei Modulen aus der privaten Quelle (COPI-261): der letzte Stand der Lizenz. */
+  readonly lizenz?: ModulLizenz;
 }
 
 interface AktivZeile {
@@ -299,6 +303,7 @@ interface AktivZeile {
   readonly paket_version: string | null;
   readonly inhalt_summe: string | null;
   readonly view_schema: string | null;
+  readonly lizenz: LizenzZeile | null;
 }
 
 type ModulMitRohblock = Omit<AktivesModul, 'block'> & { readonly block: ModulBlock };
@@ -321,6 +326,7 @@ function modulAusZeile(zeile: AktivZeile): GeleseneZeile {
     ...modulOrt(zeile.view_schema),
     ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
     ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }),
+    ...lizenzFeld(zeile.lizenz),
   };
   // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
   const manifest = zeile.manifest === null ? undefined : manifestPruefen(zeile.manifest);

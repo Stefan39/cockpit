@@ -2,7 +2,7 @@
 <%/*
   Verwaltung → System → Module (COPI-261). Angaben: `installer` (`verbunden`, `fehlt`, `nie`) und `installerText`, `hinweis`, `fehler`,
   `module` (je `name`, `version`, `herkunft`, `art`, `href`, `einrichten`, `fehlt`: Namen der fehlenden Pflichtwerte) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
-  `pruefungId`), `verzeichnis` und je Modul `code` (`module/code/zustand.ts`: `text`, `hinweis`, `bereit` bzw. `laeuft`), `ungueltig` (Kennungen aktiver Module mit kaputter Zeile). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
+  `pruefungId`), `lizenz` (`gelesen`, `fehler`; nur mit privater Quelle) und je Modul von dort `lizenz` (`text`, `stoert`, `hinweis`), `verzeichnis` und je Modul `code` (`module/code/zustand.ts`: `text`, `hinweis`, `bereit` bzw. `laeuft`), `ungueltig` (Kennungen aktiver Module mit kaputter Zeile). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
 */%>
 <div class="seite-schmal umbrechen">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
@@ -20,6 +20,18 @@
 <% } %>
 <% if (it.verzeichnis) { %>
 <p class="bereich-satz"><%= it.verzeichnis.text %><% if (it.verzeichnis.hinweis) { %>. <%= it.verzeichnis.hinweis %><% } %></p>
+<% } %>
+<% if (it.lizenz) { %>
+<section class="seiten-abschnitt" aria-labelledby="lizenz-titel">
+  <h2 id="lizenz-titel">Lizenz</h2>
+  <p class="bereich-satz">Der Installer liest die Lizenzdatei alle 6 Stunden. <%= it.lizenz.gelesen %></p>
+  <% if (it.lizenz.fehler) { %>
+  <%~ include('partials/hinweis', { art: 'fehler', text: it.lizenz.fehler }) %>
+  <% } %>
+  <form method="post" action="/verwaltung/system/module/lizenz">
+    <%~ include('partials/knopf', { text: 'Jetzt prüfen', art: 'sekundaer' }) %>
+  </form>
+</section>
 <% } %>
 <% if (it.antraege.length > 0) { %>
 <section class="seiten-abschnitt" aria-labelledby="antraege-titel">
@@ -61,10 +73,16 @@
         <% if (modul.code) { %>
         <div><dt>Eigener Code</dt><dd<% if (!modul.code.laeuft) { %> class="wert-rot"<% } %>><%= modul.code.text %></dd></div>
         <% } %>
+        <% if (modul.lizenz) { %>
+        <div><dt>Lizenz</dt><dd<% if (modul.lizenz.stoert) { %> class="wert-rot"<% } %>><%= modul.lizenz.text %></dd></div>
+        <% } %>
         <% if (modul.fehlt && modul.fehlt.length > 0) { %>
         <div><dt>Es fehlt</dt><dd><%= modul.fehlt.join(', ') %></dd></div>
         <% } %>
       </dl>
+      <% if (modul.lizenz && modul.lizenz.hinweis) { %>
+      <p class="bereich-satz"><%= modul.lizenz.hinweis %></p>
+      <% } %>
       <% if (modul.code && modul.code.hinweis) { %>
       <p class="bereich-satz"><%= modul.code.hinweis %></p>
       <% } %>
