@@ -119,7 +119,8 @@ describe.skipIf(!testDatenbankUrl)('Modul zur Miete (echte Datenbank)', () => {
   it('meldet Ende, sieben Tage vorher und das Ruhen je genau einmal', async () => {
     // Letzter bezahlter Tag in 10 Tagen: das Modul ruht in 25 Tagen.
     await lizenz('miete', tag(10));
-    const in_ = (tage: number): Date => new Date(Date.now() + tage * TAG_MS);
+    // Heute zählt die echte Uhrzeit, sonst läge das Einspielen in der Zukunft; später der Mittag, unabhängig von der Zeitumstellung.
+    const in_ = (tage: number): Date => (tage === 0 ? new Date() : new Date(`${tag(tage)}T12:00:00Z`));
     const frisch = async (jetzt: Date): Promise<void> => {
       await pool.query('UPDATE cockpit.modul_lizenz SET gelesen_am = $1', [jetzt]);
       await pool.query('UPDATE cockpit.lizenz_pruefung SET gelesen_am = $1', [jetzt]);
