@@ -111,6 +111,9 @@ Erreichbarkeit rot, Zertifikat überfällig (gelb), der Rest grün — dazwische
 ein paar gelbe/rote Episoden. Alle Kennungen tragen das Präfix `demo-`: ein
 erneuter Lauf räumt vorher nur diese eigenen Zeilen ab, nichts sonst.
 
+Wer die Demodaten mit Cockpit 2.12 eingespielt hat, baut die Dev-Datenbank vor Migration 0091 neu auf (`./dev reset`,
+`./dev up`, `./dev demo`): Das Demo-Paket hatte damals kein View-Schema, und daran scheitert die Migration.
+
 `./dev vorschau` startet den echten Server (`buildApp`) gegen die Dev-
 Datenbank, aber mit einer eingesetzten Sitzung statt eines Logins — dieselbe
 Technik wie in den Datenbank-Tests (`sitzungLesen`/`zugangLesen`,

@@ -66,7 +66,8 @@ nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen o
 
 Manche Module bringen nur eigene Seiten mit und keine eigenen Daten. Die Prüfseite nennt dann keinen Datenbankbereich, keine
 Views und keine Migrationen; wer das Modul sieht, steht wie sonst bei „Sichtbar für“. Ein Update kann aus so einem Modul keines mit
-deklarierter Ansicht machen und umgekehrt.
+deklarierter Ansicht machen und umgekehrt. Läuft der Code eines solchen Moduls nicht, sagt seine Seite „Sein Code ist nicht geladen“;
+den Grund nennt Verwaltung → Module.
 
 Steht auf der Prüfseite „Dieses Modul liest die Daten der Entwicklungs-Pipeline.“, bekommt der Code des Moduls die Jobs, ihren
 Verlauf, Freigaben, Anbieter, Verbrauch und Kalkulation zum Lesen. Seiten, die davon etwas zeigen, sieht nur, wer die Technik sehen

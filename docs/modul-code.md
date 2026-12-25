@@ -167,17 +167,21 @@ Für ein Modul [ohne `ansicht`](modul-manifest.md#module-ohne-ansicht) entfällt
   den vorigen Code wieder ein; Migrationen, die bleiben könnten, gibt es nicht.
 - In der Registry hat es keinen Block und kein View-Schema; als Paket installiert ist es wie jedes andere an der `paket_version` zu
   erkennen. Abgleich, aufgehobene Pakete und Miete gelten unverändert.
+- Es braucht eine Route `GET /`, sonst lädt sein Code nicht. Ist der Code nicht geladen oder aktiv ein anderes Paket als das
+  geladene, antwortet `/module/<kennung>/seiten` allen, die das Modul sehen, mit `503` „Sein Code ist nicht geladen“.
+- Nimmt der Kern sein Manifest nicht an, fehlt nur dieses Modul; Verwaltung → Module nennt es.
 - Ruht es, sind seine Seiten gesperrt; „Zurück“ führt zur Liste der Module. Die Warnung davor steht auf seinen Seiten.
 
 ## Lesefunktionen der Pipeline
 
-Mit `code: { liest: [pipeline] }` im Manifest hat `kern` zusätzlich `pipeline`, die Entwicklungs-Pipeline rein lesend; ohne die
+Ab Cockpit 2.13 gilt: Mit `code: { liest: [pipeline] }` im Manifest hat `kern` zusätzlich `pipeline`, die Entwicklungs-Pipeline rein lesend; ohne die
 Angabe fehlt es ganz. Die Prüfseite sagt: „Dieses Modul liest die Daten der Entwicklungs-Pipeline.“ Die Typen stehen in
 `@stefan39/cockpit/modul-api` (`PipelineLesen`).
 
 | Funktion | Ergebnis | Grenzen der Eingaben |
 | --- | --- | --- |
-| `jobs({ status?, anzahl?, ab? })` | Jobs, neueste zuerst, mit `letzteMeldung` (Art des jüngsten Ereignisses) | `status` einer der fünf Werte; `anzahl` 1 bis 10 000, ohne sie alle; `ab` 0 bis 1 000 000 |
+| `jobs({ status?, anzahl?, ab? })` | Jobs, neueste zuerst, mit `letzteMeldung` (Art des jüngsten Ereignisses) | `status` einer der fünf Werte; `anzahl` 1 bis 10 000, ohne sie 100; `ab` 0 bis 1 000 000 |
+| `anzahl({ status? })` | wie viele Jobs es gibt, ohne Grenze | `status` wie oben |
 | `job(id)` | der Job mit seinen Ereignissen, sonst `undefined` | eine UUID; alles andere findet nichts |
 | `freigaben()` | offene Freigaben, älteste zuerst | |
 | `anbieter()` | Zustand je Anbieter | |
@@ -190,8 +194,18 @@ Angabe fehlt es ganz. Die Prüfseite sagt: „Dieses Modul liest die Daten der E
   Betreuer gelten davor wie sonst: Wer das Modul nicht sieht, ruft nichts auf.
 - **Nur während der Anfrage.** Außerhalb eines Handlers, etwa aus einem Zeitgeber oder mit einem aufbewahrten `kern.pipeline`
   nach der Antwort, wirft jeder Aufruf.
-- **Kein Weg zur Datenbank.** Der Code bekommt nur die Ergebnisse. `payload`, `result` und die Ereignisdaten sind die Angaben, die
-  Koordinator und Runner gemeldet haben: Fremdtext, in Vorlagen maskiert ausgeben.
+- **Kein Weg zur Datenbank.** Der Code bekommt nur die Ergebnisse.
+- **Nicht über Anfragen hinweg zwischenspeichern.** Das Recht prüft der Kern beim Lesen, nicht beim Anzeigen: Was ein Modul in
+  einer Variablen aufbewahrt und in einer späteren Anfrage ausgibt, sieht auch, wer `technik_sehen` nicht hat.
+
+Ein Job ist schmal: `id`, `ticketKey`, `repo`, `kind`, `status`, `attempt`, `maxAttempts`, `leaseUntil`, `createdAt`,
+`updatedAt` und `titel` (`payload.titel`, wenn es Text ist, höchstens 300 Zeichen). `payload`, `result` und den Lease-Inhaber
+gibt es nicht. Ein Ereignis hat `runner`, `ts`, `type` und `data`. `titel`, `runner` und `data` sind die Angaben, die Koordinator
+und Runner gemeldet haben: Fremdtext, in Vorlagen maskiert ausgeben.
+
+Ohne `anzahl` liefert `jobs` nur die neuesten 100. Wer alle eines Status braucht, nennt `anzahl` (höchstens 10 000 je Aufruf,
+weiter mit `ab`). Den ältesten eines Status liefert `jobs({ status, anzahl: 1, ab: (await anzahl({ status })) - 1 })`, sofern es
+einen gibt.
 
 ## Was die Oberfläche zeigt
 

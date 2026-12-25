@@ -416,15 +416,16 @@ code:
 | `einstieg` | ja | relativer Pfad wie bei `migrationen`, endet auf `.mjs` | Das Modul, das geladen wird |
 | `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
 | `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
-| `rollen` | ohne `ansicht` ja, mit `ansicht` verboten | Liste wie `rollen` der `ansicht` | Wer Seiten und Menü sieht |
-| `liest` | nein | Liste, derzeit nur `pipeline` | [Lesefunktionen des Kerns](modul-code.md#lesefunktionen-der-pipeline) für den Code; die Prüfseite nennt sie |
+| `rollen` | ohne `ansicht` ja, mit `ansicht` verboten | Liste wie `rollen` der `ansicht` | Wer Seiten und Menü sieht (ab Cockpit 2.13) |
+| `liest` | nein | Liste, derzeit nur `pipeline` | [Lesefunktionen des Kerns](modul-code.md#lesefunktionen-der-pipeline) für den Code; die Prüfseite nennt sie (ab Cockpit 2.13) |
 
 Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
 Datei liegt im Paket, der Ordner enthält mindestens eine.
 
 ### Module ohne `ansicht`
 
-Ein Modul mit `code` darf ohne `ansicht` kommen, wenn es keine eigenen Daten und keine deklarierte Seite braucht:
+Ab Cockpit 2.13 darf ein Modul mit `code` ohne `ansicht` kommen, wenn es keine eigenen Daten und keine deklarierte Seite
+braucht:
 
 ```yaml
 code:
@@ -440,6 +441,8 @@ code:
 - **Sichtbarkeit:** `code.rollen` gilt wie sonst `rollen` der `ansicht`. Ein Fachmodul braucht eine Kundenrolle, der Betreuer sieht
   es erst nach der Freigabe; ein Modul mit `art: betrieb` sieht er immer.
 - `/module/<kennung>` leitet auf `/module/<kennung>/seiten` weiter. Detailseiten und Eingriffe gibt es nicht.
+- **Eine Route `GET /` ist Pflicht;** ohne sie lädt der Code nicht. Ist der Code nicht geladen, sagt die Seite das allen, die das
+  Modul sehen (`503`).
 - **Kein Wechsel:** Ein Update kann eine `ansicht` weder hinzufügen noch entfernen; dafür braucht das Modul eine neue Kennung.
 - Installieren kann es nur der Installer; `modul-einspielen` nimmt es nicht an.
 
@@ -575,7 +578,8 @@ Abschnitt „Manifest statt Block".
 
 - **`code`** lehnt 1.9 ab. Was heute damit geschieht, steht unter [Module mit Code](#module-mit-code); deklarative Module
   (Ansichten über SQL-Views) gehen ohne.
-- **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
+- **Module ohne `ansicht`** nimmt `modul-einspielen` nicht an; ab Cockpit 2.13 installiert sie der Installer, wenn sie
+  [`code`](#module-ohne-ansicht) mitbringen.
 - **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene
   Rollen, Einstellungsseite). Dasselbe gilt für Menüeinträge, Widgets, Agenten-Vorlagen und Ereignisse: 1.9 hält sie
   nur bereit, die Oberfläche dazu kam mit den 2.x-Versionen (seit 2.10 trägt man Einstellungen unter Verwaltung →
