@@ -27,7 +27,7 @@
  *
  * Ausgabe: Ergebnisse und Token **nur auf stdout**, Fehler und Hinweise auf
  * stderr, nichts davon in einem Log. Exit-Codes: 0 erledigt, 1 abgelehnt oder
- * fehlgeschlagen, 2 falsche Bedienung, 3 nur `kern-update`: anderer Status.
+ * fehlgeschlagen, 2 falsche Bedienung, nur `kern-update`: 3 anderer Status, 4 kein solcher Antrag.
  *
  * Aufgeteilt, damit sich alles ohne Prozess testen lässt: `befehlLesen` ist eine
  * reine Funktion, `cliAusfuehren` bekommt Datenbank und Ausgabekanäle
@@ -211,7 +211,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       neuen Instanz vor dem ersten Start ausführen (docker compose run --rm, denn
       das Cockpit startet ohne Schema nicht).
 
-Exit-Codes: 0 erledigt, 1 abgelehnt oder fehlgeschlagen, 2 falsche Bedienung, 3 nur kern-update (anderer Status).
+Exit-Codes: 0 erledigt, 1 abgelehnt oder fehlgeschlagen, 2 falsche Bedienung, nur kern-update: 3 anderer Status, 4 kein solcher Antrag.
 Benötigt DATABASE_URL (und COCKPIT_DOMAIN für die Adresse in den Links).`;
 
 export type Befehl =

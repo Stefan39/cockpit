@@ -9,6 +9,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { befehlLesen, cliAusfuehren } from '../src/cli/befehle.js';
+import { poolEinstellungen } from '../src/cli/kern-update.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import type { EingriffStatus } from '../src/status/eingriff.js';
@@ -51,6 +52,20 @@ describe('kern-update: die Bedienung', () => {
     ['mit fremder Option', ['kern-update', 'naechster', '--id', '7']],
   ])('lehnt ab: %s', (_name, argumente) => {
     expect(befehlLesen(argumente)).toHaveProperty('fehler');
+  });
+});
+
+describe('kern-update: die Zeitgrenzen der Datenbankverbindung', () => {
+  it('gelten nur für kern-update, nie für andere Befehle wie migrieren', () => {
+    expect(poolEinstellungen('kern-update', 'postgres://x')).toEqual({
+      connectionString: 'postgres://x',
+      connectionTimeoutMillis: 5_000,
+      lock_timeout: 5_000,
+      statement_timeout: 8_000,
+      query_timeout: 10_000,
+    });
+    expect(poolEinstellungen('migrieren', 'postgres://x')).toEqual({ connectionString: 'postgres://x' });
+    expect(poolEinstellungen(undefined, undefined)).toEqual({});
   });
 });
 
@@ -180,7 +195,7 @@ describe.skipIf(!testDatenbankUrl)('kern-update und das Ereignis zum Fehlschlag 
     });
   });
 
-  describe('Alles andere heißt „unbekannt": Exit 1', () => {
+  describe('Den Antrag gibt es nicht: Exit 4. Alles andere heißt „unbekannt": Exit 1', () => {
     const AUFRUFE = [
       ['status', ['status', '999999']],
       ['start', ['start', '999999']],
@@ -188,7 +203,7 @@ describe.skipIf(!testDatenbankUrl)('kern-update und das Ereignis zum Fehlschlag 
     ] as const;
 
     it.each(AUFRUFE)('%s: diesen Antrag gibt es nicht', async (_name, argumente) => {
-      expect(await laufen(pool, ...argumente)).toMatchObject({ code: 1, stdout: [] });
+      expect(await laufen(pool, ...argumente)).toMatchObject({ code: 4, stdout: [] });
     });
 
     it('ein Antrag einer anderen Art ist für diesen Befehl keiner', async () => {
@@ -196,9 +211,26 @@ describe.skipIf(!testDatenbankUrl)('kern-update und das Ereignis zum Fehlschlag 
 
       for (const argumente of [['status'], ['start'], ['fehlgeschlagen']]) {
         const zusatz = argumente[0] === 'fehlgeschlagen' ? ['start'] : [];
-        expect(await laufen(pool, ...argumente, String(id), ...zusatz)).toMatchObject({ code: 1, stdout: [] });
+        expect(await laufen(pool, ...argumente, String(id), ...zusatz)).toMatchObject({ code: 4, stdout: [] });
       }
       expect((await zeile(id))?.status).toBe('beantragt');
+    });
+
+    it('eine fremde Sperre auf dem Antrag endet mit Exit 1 statt zu warten, und der Antrag bleibt, wie er ist', async () => {
+      const id = await eingriffIn(pool, 'freigegeben');
+      const begrenzt = new pg.Pool({ ...poolEinstellungen('kern-update', testDatenbankUrl), lock_timeout: 200 });
+      const fremd = await pool.connect();
+      try {
+        await fremd.query('BEGIN');
+        await fremd.query('SELECT 1 FROM cockpit.eingriff WHERE id = $1 FOR UPDATE', [id]);
+
+        expect(await laufen(begrenzt, 'start', String(id))).toMatchObject({ code: 1, stdout: [] });
+      } finally {
+        await fremd.query('ROLLBACK');
+        fremd.release();
+        await begrenzt.end();
+      }
+      expect((await zeile(id))?.status).toBe('freigegeben');
     });
 
     it.each([['naechster', ['naechster']], ...AUFRUFE] as const)('%s: die Datenbank antwortet nicht', async (_name, argumente) => {

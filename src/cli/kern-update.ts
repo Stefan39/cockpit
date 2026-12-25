@@ -8,12 +8,13 @@
  *   * `status <id>` — der Status des Antrags.
  *   * `fehlgeschlagen <id> <grund>` — `laeuft` → `fehlgeschlagen`, der Grund nur aus `GRUENDE`.
  *
- * Exit-Codes: 0 erledigt, 2 falsche Bedienung, 3 nur „der Antrag steht in einem anderen Status“; alles andere 1, das Skript
- * behandelt es als „unbekannt“. Auf stdout steht nur, was das Skript liest.
+ * Exit-Codes: 0 erledigt, 2 falsche Bedienung, 3 nur „der Antrag steht in einem anderen Status“, 4 nur „diesen Antrag gibt es
+ * nicht“; alles andere 1, das Skript behandelt es als „unbekannt“. Auf stdout steht nur, was das Skript liest.
  */
+import type pg from 'pg';
 import { eingriffLesen, eingriffWeiterschalten, type Uebergang } from '../status/eingriff-speicher.js';
 import type { CliUmgebung } from './befehle.js';
-import { EXIT_ABGELEHNT, EXIT_ANDERER_STATUS, EXIT_ERLEDIGT } from './exit.js';
+import { EXIT_ABGELEHNT, EXIT_ANDERER_STATUS, EXIT_ERLEDIGT, EXIT_KEIN_ANTRAG } from './exit.js';
 
 const GRUENDE = {
   platz: 'Auf dem Server ist nicht genug Platz.',
@@ -32,6 +33,19 @@ export type KernUpdate =
   | { readonly befehl: 'kern-update'; readonly aktion: 'fehlgeschlagen'; readonly id: number; readonly grund: Grund };
 
 const NUTZUNG_FEHLER = 'Erwartet: kern-update naechster | start <id> | status <id> | fehlgeschlagen <id> <grund>.';
+
+/**
+ * Die Verbindung des Server-Kommandos. Nur `kern-update` bekommt Zeitgrenzen: cron ruft es alle zwei Minuten auf, und bei einer
+ * hängenden Datenbank sammelten sich sonst die Prozesse. Eine Migration dagegen darf dauern.
+ */
+export function poolEinstellungen(befehl: string | undefined, connectionString: string | undefined): pg.PoolConfig {
+  return {
+    ...(connectionString ? { connectionString } : {}),
+    ...(befehl === 'kern-update' ? { connectionTimeoutMillis: 5_000, lock_timeout: 5_000, statement_timeout: 8_000, query_timeout: 10_000 } : {}),
+  };
+}
+
+const KEIN_ANTRAG = 'Diesen Antrag gibt es nicht.';
 
 /** So viele Wörter nach der Aktion nimmt jede genau. */
 const ANGABEN = { naechster: 0, start: 1, status: 1, fehlgeschlagen: 2 } as const;
@@ -84,6 +98,10 @@ async function weiterschalten({ pool, fehlerausgabe }: CliUmgebung, id: number, 
   if (ergebnis.ok) {
     return EXIT_ERLEDIGT;
   }
+  if (ergebnis.grund === 'unbekannt') {
+    fehlerausgabe(KEIN_ANTRAG);
+    return EXIT_KEIN_ANTRAG;
+  }
   if (ergebnis.grund !== 'status') {
     fehlerausgabe('Der Antrag ließ sich nicht weiterschalten.');
     return EXIT_ABGELEHNT;
@@ -100,8 +118,8 @@ export async function kernUpdateAusfuehren(umgebung: CliUmgebung, befehl: KernUp
   // Die Art steht seit dem Antrag fest, vorab gelesen genügt: ein Antrag anderer Art ist für diese Befehle keiner.
   const antrag = await eingriffLesen(umgebung.pool, befehl.id, jetzt);
   if (antrag?.art !== 'cockpit-image') {
-    umgebung.fehlerausgabe('Diesen Antrag gibt es nicht.');
-    return EXIT_ABGELEHNT;
+    umgebung.fehlerausgabe(KEIN_ANTRAG);
+    return EXIT_KEIN_ANTRAG;
   }
   if (befehl.aktion === 'status') {
     umgebung.ausgabe(antrag.status);

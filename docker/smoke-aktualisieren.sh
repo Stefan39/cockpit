@@ -2,7 +2,7 @@
 # Smoke-Test für `cockpit-aktualisieren.sh` (COPI-261): ein Wegwerf-Stack aus der echten Compose-Vorlage, mit Datenbank und einem
 # Nachbardienst, dazu eine lokale Registry mit Images, die aus einem gebauten Cockpit abgeleitet sind.
 #
-# LÄUFT NUR LOKAL, NICHT IN DER CI (etwa zehn Minuten). Wer das Skript, die Vorlage oder `kern-update` ändert, startet ihn selbst:
+# LÄUFT NUR LOKAL, NICHT IN DER CI (rund eine Viertelstunde). Wer das Skript, die Vorlage oder `kern-update` ändert, startet ihn selbst:
 #   docker build -f docker/Dockerfile -t cockpit:lokal .
 #   sh docker/smoke-aktualisieren.sh cockpit:lokal [fall ...]
 # Ohne Fälle laufen alle; ihre Namen stehen am Ende dieser Datei.
@@ -82,7 +82,8 @@ ENV HOST=203.0.113.1"
   docker build -q -t "$NAME-laeufer" "$BAU" >/dev/null
   docker run -d --init --name "$NAME-laeufer" -v /var/run/docker.sock:/var/run/docker.sock "$NAME-laeufer" sleep infinity >/dev/null
   docker exec "$NAME-laeufer" mkdir -p /smoke /var/lib/docker
-  for DATEI in "$HIER/smoke-aktualisieren.sh" "$HIER/cockpit-aktualisieren.sh" "$HIER/cockpit-aktualisieren.conf.beispiel" "$HIER/compose.fragment.yaml" "$BAU/digests"; do
+  for DATEI in "$HIER/smoke-aktualisieren.sh" "$HIER/cockpit-aktualisieren.sh" "$HIER/cockpit-aktualisieren.conf.beispiel" "$HIER/compose.fragment.yaml" \
+    "$HIER/../docs/installation.md" "$BAU/digests"; do
     docker cp -q "$DATEI" "$NAME-laeufer:/smoke/"
   done
   docker exec "$NAME-laeufer" chown -R root:root /smoke
@@ -173,12 +174,14 @@ stack_anlegen() {
   # shellcheck disable=SC2016
   printf '%s\n' '#!/bin/sh' 'echo lauf >>/smoke/sicherungen' 'exit "$(cat /smoke/sicherung-code)"' >/usr/local/sbin/cockpit-sichern
   chmod 755 /usr/local/sbin/cockpit-sichern
+  cp /usr/local/sbin/cockpit-sichern /smoke/cockpit-sichern
   stellvertreter_anlegen
 }
 
 unberuehrt() { docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "$NAME-db-1" "$NAME-nachbar-1"; }
 
-# Der Stellvertreter für `docker`, nur für das Skript unter Test. Die Regel gilt für den ersten passenden Aufruf.
+# Der Stellvertreter für `docker`, nur für das Skript unter Test. Die Regel gilt für den ersten passenden Aufruf, `immer` für jeden: Dort
+# entscheidet die Aktion mit ihrem Exit-Code, ob der echte Aufruf folgt.
 stellvertreter_anlegen() {
   cat >/usr/local/sbin/docker <<'STELLVERTRETER'
 #!/bin/sh
@@ -187,9 +190,13 @@ if [ -f /smoke/regel ]; then
   { read -r WANN; read -r MUSTER; } </smoke/regel
   case "$*" in
     *"$MUSTER"*)
+      if [ "$WANN" = immer ]; then
+        sh /smoke/aktion || exit
+        exec /usr/local/bin/docker "$@"
+      fi
       mv /smoke/regel /smoke/regel.benutzt
       case $WANN in
-        statt) exec sh /smoke/aktion ;;
+        statt) exec sh /smoke/aktion "$@" ;;
         vor) sh /smoke/aktion ;;
         nach)
           /usr/local/bin/docker "$@"
@@ -206,7 +213,7 @@ STELLVERTRETER
   chmod 755 /usr/local/sbin/docker
 }
 
-# regel <vor|nach|statt> <muster> <aktion>
+# regel <vor|nach|statt|immer> <muster> <aktion>
 regel() {
   printf '%s\n%s\n' "$1" "$2" >/smoke/regel
   printf '%s\n' "$3" >/smoke/aktion
@@ -218,6 +225,7 @@ ABBRUCH='kill -9 "$(cat /smoke/pid)"'
 neu() {
   rm -rf "$ZUSTAND" /smoke/regel /smoke/regel.benutzt /smoke/sicherungen /smoke/log /smoke/aufrufe
   echo 0 >/smoke/sicherung-code
+  cp /smoke/cockpit-sichern /usr/local/sbin/cockpit-sichern
   # `kill` statt `stop`: Ein Installer, der gerade erst startet, schöpft sonst seine Frist von 60 Sekunden aus.
   dc --profile installer kill cockpit cockpit-installer || true
   dc --profile installer rm -sf cockpit cockpit-installer >/dev/null || fehler 'das Cockpit lässt sich nicht entfernen'
@@ -256,6 +264,7 @@ skript() {
   CODE=0
   wait $! 2>/dev/null || CODE=$?
   [ "$CODE" -eq "$1" ] || fehler "Exit $CODE statt $1"
+  [ ! -e /smoke/sql-scheiterte ] || fehler 'die Datenbank hat das SQL der Aktion abgewiesen'
 }
 unterbrochen() {
   skript 137
@@ -672,10 +681,232 @@ fall_von_hand_eingegriffen() {
   env_nennt "$(digest gut)"
 }
 
+# Für eine Aktion. Weist die Datenbank das SQL ab, wäre der Fall wertlos: `skript` meldet es.
+in_datenbank() { printf '{ /usr/local/bin/docker exec %s-db-1 psql -h 127.0.0.1 -U cockpit -d cockpit -v ON_ERROR_STOP=1 -qAtc "%s" || touch /smoke/sql-scheiterte; }' "$NAME" "$1"; }
+
+# Ein gekapertes Cockpit: Statt des Server-Kommandos antwortet im laufenden Container <javascript>.
+gekapert() { printf '%s\n' "$1" | docker exec -i -u 0 "$NAME-cockpit-1" sh -c 'cat >dist/cli/index.js'; }
+
+# So viele Prozesse des Server-Kommandos laufen noch im Cockpit.
+kommandos_im_cockpit() { docker top "$NAME-cockpit-1" | grep -c 'dist/cli/index.js' || true; }
+
+fall_exec_haengt_im_container() {
+  neu
+  grenze ZEIT_KURZ 9
+  beantragen "$(digest gut)" 2.91.0
+  # Eine fremde Sperre: Das Kommando gibt selbst auf.
+  sql 'BEGIN; LOCK TABLE cockpit.eingriff IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(40)' >/dev/null 2>&1 &
+  SPERRE=$!
+  sleep 1
+  skript 1
+  sleep 6
+  [ "$(kommandos_im_cockpit)" -eq 0 ] || fehler 'nach der Zeitgrenze wartet das Kommando im Cockpit weiter auf die Datenbank'
+  sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(40)%' AND pid <> pg_backend_pid()" postgres >/dev/null
+  wait "$SPERRE" || true
+  hat_status freigegeben
+
+  # Ein Prozess, der nie endet und TERM ignoriert.
+  gekapert "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"
+  for _ in 1 2; do skript 1; done
+  sleep 6
+  [ "$(kommandos_im_cockpit)" -eq 0 ] || fehler 'nach der Zeitgrenze läuft das Kommando im Cockpit weiter'
+  unveraendert
+}
+
+fall_start_kommt_verspaetet() {
+  neu
+  beantragen "$(digest gut)" 2.91.0
+  # Der Start eines früheren Laufs kommt erst jetzt in der Datenbank an.
+  regel vor 'kern-update start' "$(in_datenbank "UPDATE cockpit.eingriff SET status = 'laeuft' WHERE id = $ANTRAG")"
+  skript 0
+  gescheitert Platz
+  unveraendert
+  sicherungen 0
+
+  # Dasselbe, und der Status ist gerade nicht lesbar: Die Schrittdatei bleibt.
+  neu
+  beantragen "$(digest gut)" 2.91.0
+  regel vor 'kern-update start' "$(in_datenbank "UPDATE cockpit.eingriff SET status = 'laeuft' WHERE id = $ANTRAG"); printf 'immer\nkern-update status\n' >/smoke/regel; echo 'exit 1' >/smoke/aktion"
+  skript 1
+  [ -f "$SCHRITT" ] || fehler 'der Antrag läuft, und die Schrittdatei ist weg'
+  rm /smoke/regel
+  skript 0
+  gescheitert Platz
+  unveraendert
+}
+
+fall_erfundener_antrag() {
+  # Das laufende Cockpit nennt einen Antrag, den es nicht gibt, und bestätigt jeden Schritt.
+  for FALSCH in 999999 4294967296; do
+    neu
+    gekapert "const [, , , was] = process.argv; if (was === 'naechster') console.log('$FALSCH 2.91.0 $(digest gut)'); if (was === 'status') console.log('laeuft');"
+    skript 1
+    sicherungen 0
+    [ ! -e "$SCHRITT" ] || fehler 'ein erfundener Antrag hält das Skript auf'
+    unveraendert
+  done
+
+  # Die Datenbank kennt den Antrag nicht mehr: vor und nach dem ersten Eingriff.
+  neu
+  beantragen "$(digest gut)" 2.91.0
+  regel nach 'kern-update start' "$ABBRUCH"
+  unterbrochen
+  sed -i 's/^antrag=.*/antrag=999999/' "$SCHRITT"
+  skript 0
+  log_sagt 'gibt es in der Datenbank nicht'
+  unveraendert
+
+  neu installer
+  beantragen "$(digest startnicht)" 2.93.0
+  regel nach 'up -d --no-deps cockpit' "$ABBRUCH"
+  unterbrochen
+  sed -i 's/^antrag=.*/antrag=999999/' "$SCHRITT"
+  skript 0
+  log_sagt 'gibt es in der Datenbank nicht'
+  laeuft_mit alt
+}
+
+fall_altes_image_meldet_nicht() {
+  neu installer
+  beantragen "$(digest startnicht)" 2.93.0
+  regel immer 'kern-update fehlgeschlagen' "[ \"\${COCKPIT_IMAGE_DIGEST:-}\" != $(digest alt) ]"
+  skript 0
+  gescheitert gestartet
+  laeuft_mit alt
+}
+
+fall_up_haengt_mittendrin() {
+  neu
+  grenze ZEIT_CONTAINER 25
+  beantragen "$(digest gut)" 2.91.0
+  # Das echte `up` legt den neuen Container an und entfernt den alten. Vor dem Start bleibt es hängen.
+  # shellcheck disable=SC2016
+  regel statt 'up -d --no-deps cockpit' '/usr/local/bin/docker "$@" --no-start && touch /smoke/angehalten
+exec sleep 600'
+  rm -f /smoke/angehalten
+  skript 0
+  [ -f /smoke/angehalten ] || fehler 'das up lief nicht bis zum neuen Container'
+  if docker inspect "${ALTER_CONTAINER%% *}" >/dev/null 2>&1; then fehler 'der alte Container war beim Hänger noch da'; fi
+  gescheitert gestartet
+  laeuft_mit alt
+}
+
+fall_altes_cockpit_antwortet_nicht() {
+  neu
+  grenze ZEIT_GESUND 3
+  beantragen "$(digest startnicht)" 2.93.0
+  regel immer 'http://127.0.0.1:3000/gesund' 'exit 1'
+  skript 1
+  gescheitert gestartet
+  log_sagt 'antwortet aber'
+  laeuft_mit alt
+}
+
+fall_log_des_fehlstarts() {
+  neu
+  beantragen "$(digest startnicht)" 2.93.0
+  regel statt 'logs --no-color' 'exit 1'
+  skript 0
+  log_sagt 'Sein Log ließ sich nicht sichern'
+  if grep -q 'letzter-fehlstart.log' /smoke/log; then fehler 'das Skript nennt ein Log, das es nicht gibt'; fi
+  neu
+  beantragen "$(digest startnicht)" 2.93.0
+  skript 0
+  log_sagt "$ZUSTAND/letzter-fehlstart.log"
+  [ -f "$ZUSTAND/letzter-fehlstart.log" ] || fehler 'das genannte Log fehlt'
+}
+
+fall_erledigt_ohne_neuen_stand() {
+  neu
+  beantragen "$(digest gut)" 2.91.0
+  # Mit einem erfundenen Beleg, sonst weist die Datenbank `erledigt` ab.
+  regel vor 'kern-update fehlgeschlagen' "$(in_datenbank "UPDATE cockpit.instanz SET version = '2.91.0', digest = '$(digest gut)'; UPDATE cockpit.eingriff SET status = 'erledigt' WHERE id = $ANTRAG")"
+  echo 1 >/smoke/sicherung-code
+  skript 0
+  log_sagt 'obwohl der neue Digest nicht in der .env steht'
+  if grep -q 'läuft mit Version' /smoke/log; then fehler 'das Skript meldet einen Erfolg, den es nicht gab'; fi
+  unveraendert
+
+  # Erledigt, aber der neue Container ist seitdem verschwunden.
+  neu installer
+  beantragen "$(digest gut)" 2.91.0
+  regel nach 'up -d --no-deps cockpit' "$ABBRUCH"
+  unterbrochen
+  warten_auf sh -c "[ \"\$($(in_datenbank "SELECT status FROM cockpit.eingriff WHERE id = $ANTRAG"))\" = erledigt ]" || fehler 'das neue Cockpit bestätigt sich nicht'
+  docker rm -f "$NAME-cockpit-1" >/dev/null
+  skript 0
+  laeuft_mit gut
+}
+
+fall_ausgabe_der_sicherung() {
+  neu
+  beantragen "$(digest gut)" 2.91.0
+  # shellcheck disable=SC2016
+  printf '%s\n' '#!/bin/sh' 'yes "$(printf "\033[31mrot %0400d" 0)" | head -c 5000000' 'echo Ende >&2' 'exit 1' >/usr/local/sbin/cockpit-sichern
+  skript 0
+  gescheitert Sicherung
+  log_sagt Ende
+  if grep -q "$(printf '\033')" /smoke/log; then fehler 'Steuerzeichen der Sicherung stehen im Log'; fi
+  [ "$(stat -c %s /smoke/log)" -lt 10000 ] || fehler 'die Ausgabe der Sicherung ist nicht begrenzt'
+  unveraendert
+}
+
+fall_andere_compose_datei() {
+  neu
+  cp "$STACK/compose.yaml" "$STACK/andere.yaml"
+  docker compose --project-directory "$STACK" -f "$STACK/andere.yaml" up -d --no-deps --force-recreate cockpit 2>/smoke/dc
+  # Auch ohne Antrag: Keine Ausgabe hieße, alles stimmt.
+  skript 1
+  log_sagt 'anderen Compose-Dateien'
+  rm "$STACK/andere.yaml"
+}
+
+# Das Beispiel aus der Doku, mit den Namen dieses Stacks.
+fall_sicherung_aus_der_doku() {
+  neu
+  ABLAGE=/var/backups/cockpit
+  rm -rf "$ABLAGE"
+  awk '/^   #!\/bin\/sh$/ { an = 1 } an && /^   ```$/ { exit } an { sub(/^   /, ""); print }' /smoke/installation.md |
+    sed -e "s/<kuerzel>/$NAME/" -e 's/<postgres-dienst>/db/' -e 's/<datenbank>/cockpit/' -e 's/-U postgres/-U cockpit/' >/usr/local/sbin/cockpit-sichern
+  grep -q pg_dump /usr/local/sbin/cockpit-sichern || fehler 'das Beispiel steht nicht mehr in der Doku'
+  if grep -q '<[a-z]*>' /usr/local/sbin/cockpit-sichern; then fehler 'im Beispiel steht ein unbekannter Platzhalter'; fi
+  mkdir -p "$ABLAGE"
+  touch "$ABLAGE/2020-01-01-000000.dump.teil"
+  for TAG in 01 02 03 04 05 06 07 08 09 10 11 12; do touch "$ABLAGE/2020-02-$TAG-000000.sql" "$ABLAGE/2020-02-$TAG-000000.dump"; done
+  beantragen "$(digest gut)" 2.91.0
+  skript 0
+  hat_status erledigt
+  laeuft_mit gut
+  NEUESTE=$(find "$ABLAGE" -name '*.dump' | sort | tail -n 1)
+  docker exec -i "$NAME-db-1" pg_restore -f - <"$NEUESTE" | grep -q 'eingriff' || fehler 'die Sicherung ist nicht lesbar'
+  grep -q 'CREATE ROLE' "${NEUESTE%.dump}.sql" || fehler 'die Rollen fehlen in der Sicherung'
+  [ "$(find "$ABLAGE" -name '*.teil' | wc -l)" -eq 0 ] || fehler 'der Rest einer abgebrochenen Sicherung bleibt liegen'
+  for ENDUNG in sql dump; do [ "$(find "$ABLAGE" -name "*.$ENDUNG" | wc -l)" -eq 10 ] || fehler "es bleiben nicht zehn Sicherungen (.$ENDUNG)"; done
+
+  # Von außen beendet: kein Rest.
+  regel statt 'pg_dump -U' 'echo halb; exec sleep 600'
+  CODE=0
+  PATH=/usr/local/sbin:$PATH timeout -k 10 5 cockpit-sichern >/dev/null 2>&1 || CODE=$?
+  [ -f /smoke/regel.benutzt ] && [ "$CODE" -ne 0 ] || fehler 'die Sicherung wurde nicht abgebrochen'
+  [ "$(find "$ABLAGE" -name '*.teil' | wc -l)" -eq 0 ] || fehler 'nach TERM bleibt eine halbe Sicherung liegen'
+
+  # Zu wenig Platz für eine zweite von der Größe der letzten.
+  printf '%s\n' '#!/bin/sh' 'echo Kopf' 'echo "x 1 1 512001 1% /"' >/usr/local/sbin/df
+  chmod 755 /usr/local/sbin/df
+  CODE=0
+  PATH=/usr/local/sbin:$PATH cockpit-sichern >/smoke/log 2>&1 || CODE=$?
+  rm /usr/local/sbin/df
+  [ "$CODE" -ne 0 ] || fehler 'die Sicherung läuft trotz zu wenig Platz'
+  log_sagt 'Zu wenig Platz'
+  rm -rf "$ABLAGE"
+}
+
 FAELLE='gelingt_mit_installer gelingt_ohne_installer sicherung_scheitert image_fehlt image_mit_anderer_version migration_scheitert startet_nicht
 meldet_sich_lauscht_nicht abbruch_vor_start abbruch_nach_schritt_3 abbruch_vor_migration abbruch_nach_schritt_5 abbruch_nach_schritt_5_und_erledigt
 erledigt_im_letzten_moment abbruch_nach_schritt_7 rueckzug datenbank_faellt_aus docker_haengt zu_wenig_platz falsche_antworten kleinere_version versionsvergleich grenze_je_tag
-einrichtung_falsch von_hand_eingegriffen'
+einrichtung_falsch von_hand_eingegriffen
+exec_haengt_im_container start_kommt_verspaetet erfundener_antrag altes_image_meldet_nicht up_haengt_mittendrin altes_cockpit_antwortet_nicht
+log_des_fehlstarts erledigt_ohne_neuen_stand ausgabe_der_sicherung andere_compose_datei sicherung_aus_der_doku'
 
 innen() {
   # Der Test selbst nimmt immer das echte `docker`; das Skript unter Test setzt seinen eigenen PATH.

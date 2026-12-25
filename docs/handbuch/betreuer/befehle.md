@@ -81,7 +81,9 @@ und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
 `docker compose exec` landet nicht in `docker logs`. Der Link mit dem Token steht
 genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur der
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
-Bedienung (auch ein fehlendes `DATABASE_URL`).
+Bedienung (auch ein fehlendes `DATABASE_URL`). Nur `kern-update` kennt außerdem `3`
+(der Antrag steht in einem anderen Status) und `4` (diesen Antrag gibt es nicht); es
+wartet höchstens einige Sekunden auf die Datenbank und endet dann mit `1`.
 
 **Signieren (`modul-signieren`).** Nur für Herausgeber von Modulen, die eigenen Code haben oder ihn gerade aufgeben, auf dem eigenen Rechner: siehe
 [Signatur](../../modul-manifest.md#signatur).

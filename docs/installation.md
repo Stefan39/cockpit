@@ -261,19 +261,38 @@ Digest aus der `.env` liest. Fehlt eines davon, zuerst [bestehende Server umstel
    set -eu
    umask 077
    ZIEL=/var/backups/cockpit
+   BEHALTEN=10
    NEU=$ZIEL/$(date +%Y-%m-%d-%H%M%S)
    mkdir -p "$ZIEL"
+   # Nie zwei zugleich, etwa die nächtliche Sicherung und die vor einem Update.
+   exec 8>"$ZIEL/sperre"
+   flock -w 600 8 || { echo 'Es läuft schon eine Sicherung.' >&2; exit 1; }
+   # Ohne die zweite Zeile räumt sh bei einem Abbruch von außen nicht auf.
    trap 'rm -f "$NEU".*.teil' EXIT
+   trap 'exit 1' INT TERM HUP
+   rm -f "$ZIEL"/*.teil
+   # Platz für das Doppelte der letzten Sicherung und 500 MB.
+   LETZTE=$(find "$ZIEL" -name '*.dump' | sort | tail -n 1)
+   NOETIG=512000
+   [ -z "$LETZTE" ] || NOETIG=$((NOETIG + 2 * $(du -k "$LETZTE" | cut -f 1)))
+   FREI=$(df -Pk "$ZIEL" | awk 'NR == 2 { print $4 }')
+   [ "$FREI" -ge "$NOETIG" ] || { echo "Zu wenig Platz in $ZIEL: $FREI KB frei, $NOETIG KB nötig." >&2; exit 1; }
    cd /opt/<kuerzel>
    docker compose exec -T <postgres-dienst> pg_dumpall -U postgres --roles-only >"$NEU.sql.teil"
-   docker compose exec -T <postgres-dienst> pg_dump -U postgres --format=custom <datenbank> >"$NEU.dump.teil"
+   docker compose exec -T <postgres-dienst> pg_dump -U postgres --format=custom --lock-wait-timeout=5min <datenbank> >"$NEU.dump.teil"
    docker compose exec -T <postgres-dienst> pg_restore --list <"$NEU.dump.teil" >/dev/null
    mv "$NEU.sql.teil" "$NEU.sql"
    mv "$NEU.dump.teil" "$NEU.dump"
-   find "$ZIEL" -type f -mtime +14 -delete
+   # Erst jetzt gehen die ältesten: Eine gescheiterte Sicherung löscht nie eine gute.
+   for ENDUNG in sql dump; do
+     find "$ZIEL" -name "*.$ENDUNG" | sort | head -n "-$BEHALTEN" | xargs -r rm -f --
+   done
    ```
 
-   Die Dateien liegen auf demselben Server; eine Kopie außerhalb ersetzen sie nicht ([Sicherung](handbuch/betreuer/sicherung.md)).
+   Dass die Sicherung vollständig ist, belegt der Exit-Code von `pg_dump`, an dem `set -e` das Skript sonst beendet. `pg_restore --list`
+   liest nur das Inhaltsverzeichnis: Es erkennt eine leere oder fremde Datei, keine beschädigten Daten. Ob sie sich
+   zurückspielen lässt, zeigt erst ein [Versuch auf einem Testserver](handbuch/betreuer/sicherung.md#zurückspielen). Im Ordner bleiben die letzten zehn Sicherungen, gleich wie alt; legen Sie dort nichts
+   anderes ab. Die Dateien liegen auf demselben Server; eine Kopie außerhalb ersetzen sie nicht.
 
 2. **Skript und Konfiguration**, beide aus dem Repo beim Tag Ihrer Version:
 
@@ -293,7 +312,8 @@ Digest aus der `.env` liest. Fehlt eines davon, zuerst [bestehende Server umstel
    sudo /usr/local/sbin/cockpit-aktualisieren
    ```
 
-   Das Skript gibt nichts aus, wenn alles stimmt; sonst nennt es den Grund.
+   Das Skript gibt nichts aus, wenn alles stimmt; sonst nennt es den Grund. Geprüft sind dann Konfiguration, `.env`, Compose-Datei, dass das
+   laufende Cockpit daraus stammt und dass es antwortet. Die Sicherung prüft nur der erste Befehl.
 
 4. **cron**, als `/etc/cron.d/cockpit-aktualisieren`:
 
@@ -315,17 +335,25 @@ Verwaltung → Updates und das Log.
 | Meldung im Log | Was Sie tun |
 | --- | --- |
 | „… ist gescheitert (…). Der laufende Stand ist unverändert.“ | Ursache beheben (Platz, Sicherung, Netz), neu beantragen |
-| „… ist gescheitert (…). Der alte Stand ist wieder eingetragen und gestartet.“ | Das neue Cockpit lief nicht. Sein Log liegt in `/var/lib/cockpit-aktualisieren/letzter-fehlstart.log`, nur für root |
+| „… ist gescheitert (…). Der alte Stand ist wieder eingetragen und gestartet.“ | Das neue Cockpit lief nicht, oder die Migration scheiterte. Kam das Cockpit bis zum Start, nennt das Log den Pfad zu dessen Ausgabe, lesbar nur für root |
+| „Das alte Cockpit läuft wieder, antwortet aber … nicht“ | Der Rückweg ist eingetragen, das Cockpit trotzdem gestört: `docker compose logs cockpit` lesen |
+| „… gibt es in der Datenbank nicht …“ | Den Antrag kennt nur das Cockpit oder ein älterer Stand der Datenbank, etwa nach einer Rücksicherung. Das Skript hat seine Schrittdatei gelöscht und den alten Stand gelassen oder wiederhergestellt. Kommt die Meldung ohne Rücksicherung alle zwei Minuten, nennt das laufende Cockpit einen erfundenen Antrag: Instanz auf einen fremden Zugriff prüfen |
+| „… steht auf „erledigt“, obwohl der neue Digest nicht in der .env steht …“ | Jemand hat während des Updates eingegriffen. Laufende Version unter Verwaltung → Updates prüfen |
+| „… steht wieder auf …“ | Die Datenbank kam aus einer Sicherung. Der alte Stand läuft; ein wieder freigegebener Antrag beginnt von vorn |
 | „Der Status ist nicht lesbar …“, „Der Fehlschlag ließ sich nicht melden …“ | Meist antwortet die Datenbank nicht. Läuft sie wieder, macht das Skript selbst weiter |
 | „Der alte Stand ließ sich nicht starten …“ | Es versucht es weiter. Bleibt es dabei: `docker compose up -d --no-deps cockpit` und die Meldung lesen |
 | „… der Installer startet nicht …“ | Das Update ist erledigt. `docker compose up -d --no-deps cockpit-installer` und die Meldung lesen |
 | „Die Compose-Datei nimmt den Digest nicht überall aus der .env …“, „… braucht genau eine Zeile COCKPIT_IMAGE_DIGEST …“ | Compose-Datei, `.env` und Konfiguration vergleichen; vorher arbeitet das Skript nicht |
+| „Das laufende Cockpit wurde mit anderen Compose-Dateien gestartet …“ | `COMPOSE_ORDNER` und `COMPOSE_DATEI` prüfen, oder das Cockpit nur mit dieser Datei neu starten |
 | „Das laufende Cockpit stammt nicht aus dem Digest der .env …“ | Jemand hat die `.env` geändert, aber nicht gestartet: Digest prüfen, dann `docker compose up -d --no-deps cockpit` |
 | „In der .env steht inzwischen ein anderer Digest …“ | Jemand hat während des Updates eingegriffen: prüfen, ob Cockpit und Installer laufen |
 | „… schritt ist beschädigt …“ | Digest in der `.env` und Status des Antrags prüfen, dann `/var/lib/cockpit-aktualisieren/schritt` löschen |
 
-Steht ein Antrag auf „läuft“ und gibt es keine Schrittdatei `/var/lib/cockpit-aktualisieren/schritt`, führt ihn niemand mehr zu Ende.
-Schließen Sie ihn ab: `docker compose exec cockpit node dist/cli/index.js kern-update fehlgeschlagen <nummer> start`.
+Steht ein Antrag auf „läuft“ und gibt es keine Schrittdatei `/var/lib/cockpit-aktualisieren/schritt`, führt ihn das Skript nicht mehr zu
+Ende, etwa weil jemand die Datei gelöscht oder den Antrag von Hand gestartet hat. Prüfen Sie zuerst, welche Version läuft, und schließen
+Sie ihn dann ab: `docker compose exec cockpit node dist/cli/index.js kern-update fehlgeschlagen <nummer> start`. Exit-Code 3 heißt, er
+steht nicht mehr auf „läuft“, 4, dass es ihn nicht gibt; in beiden Fällen ist nichts zu tun. Gibt es die Datei, warten Sie den nächsten
+Lauf ab.
 
 ### Von Hand
 

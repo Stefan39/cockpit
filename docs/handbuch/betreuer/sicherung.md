@@ -21,7 +21,8 @@ docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
 
 - **`rollen.sql`** enthält die Rollen des ganzen Servers mit den Prüfwerten ihrer Passwörter. Rollen stehen in keinem Dump; ohne sie
   lässt sich ein Dump mit installierten Modulen auf einem neuen Server nicht zurückspielen.
-- Die dritte Zeile ist die Probe: Sie listet den Inhalt des Dumps. Meldet eine der Zeilen einen Fehler, gibt es keine Sicherung.
+- Meldet eine der Zeilen einen Fehler, gibt es keine Sicherung. Dass der Dump vollständig ist, belegt der Exit-Code von `pg_dump` (0);
+  die dritte Zeile liest nur sein Inhaltsverzeichnis. Dass er sich zurückspielen lässt, zeigt erst ein Versuch auf einem Testserver.
 - Beide Dateien gehören zusammen, sind vertraulich und liegen außerhalb des Servers. Notieren Sie dazu den Digest des laufenden
   Images. Die `.env` sichern Sie getrennt, denn ohne `BETTER_AUTH_SECRET` und `COCKPIT_SCHLUESSEL` sind Teile der Daten wertlos.
 - Der Installer darf dabei laufen. Steht gerade eine Installation auf „wird installiert“, warten Sie ihr Ende ab.

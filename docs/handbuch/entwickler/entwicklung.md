@@ -180,7 +180,7 @@ SMOKE_URL=http://localhost:3105 sh docker/smoke-schema.sh cockpit:lokal \
   postgres://postgres:dev@host.docker.internal:5432/cockpit_smoke -p 3105:3000
 # Module mit eigenem Code: Installer, Aufseher und das gemeinsame Volume; legt Netz und Datenbank selbst an, knapp zwei Minuten:
 sh docker/smoke-code.sh cockpit:lokal
-# Das Update-Skript für Server, mit Abbrüchen und Fehlern; nur lokal, nicht in der CI, etwa zehn Minuten. Pflicht nach Änderungen an
+# Das Update-Skript für Server, mit Abbrüchen und Fehlern; nur lokal, nicht in der CI, rund eine Viertelstunde. Pflicht nach Änderungen an
 # docker/cockpit-aktualisieren.sh, docker/compose.fragment.yaml oder kern-update:
 sh docker/smoke-aktualisieren.sh cockpit:lokal
 ```

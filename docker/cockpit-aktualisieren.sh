@@ -7,7 +7,8 @@
 # Das Cockpit bekommt dafür nichts, auch keinen Docker-Socket: Es schreibt nur seinen Antrag in die Datenbank, dieses Skript holt ihn ab.
 # Was aus einem Container oder der Datenbank kommt, gilt als fremd. Es wird auf seine Form geprüft, nie als Befehl gelesen und nur
 # bereinigt ins Log geschrieben. Ein gekapertes Cockpit kann damit höchstens eine höhere, veröffentlichte Version aus dem festen Repo
-# unten auslösen, wenige Male am Tag, oder sein eigenes Update verhindern.
+# unten auslösen, wenige Male am Tag, oder sein eigenes Update verhindern. Ob ein Antrag wirklich begonnen hat, sagt deshalb nicht das
+# laufende Cockpit, sondern die Datenbank über einen eigenen Container mit dem bisherigen Image.
 #
 # Ein Lauf: Antrag holen, prüfen, `start`, Platz prüfen, sichern, Image laden, Installer anhalten, Digest in der `.env` ändern, migrieren,
 # starten, auf `erledigt` warten. Geht etwas schief: `fehlgeschlagen` melden, dann den alten Digest wieder eintragen und starten. Die
@@ -30,6 +31,7 @@ ZEIT_LADEN=900
 ZEIT_SICHERUNG=1800
 ZEIT_MIGRATION=900
 ZEIT_ERLEDIGT=180
+ZEIT_GESUND=60
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 LC_ALL=C
@@ -45,6 +47,7 @@ FEHLER=$ZUSTAND/fehler
 VERSION='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?'
 DIGEST='sha256:[0-9a-f]{64}'
 NUMMER='[1-9][0-9]{0,9}'
+NUMMER_MAX=2147483647
 ZEILENENDE='
 '
 
@@ -58,6 +61,9 @@ passt() {
   case $2 in *"$ZEILENENDE"*) return 1 ;; esac
   printf '%s\n' "$2" | grep -Eqx -- "$1"
 }
+
+# Die Nummer eines Antrags passt in eine `int` der Datenbank; eine größere kann es dort nicht geben.
+ist_nummer() { passt "$NUMMER" "$1" && [ "$1" -le "$NUMMER_MAX" ]; }
 
 # Eine Datei, die nur root ändern kann. Beim Ordner darf die Gruppe schreiben: Debian gibt /usr/local der Gruppe `staff`.
 nur_root() {
@@ -183,7 +189,7 @@ feld() { sed -n "s/^$1=//p" "$SCHRITT"; }
 
 schritt_lesen() {
   ANTRAG=$(feld antrag) ZIEL=$(feld version) ALT=$(feld alt) NEU=$(feld neu) GRUND=$(feld grund)
-  passt "$NUMMER" "$ANTRAG" && passt "$VERSION" "$ZIEL" && passt "$DIGEST" "$ALT" && passt "$DIGEST" "$NEU" &&
+  ist_nummer "$ANTRAG" && passt "$VERSION" "$ZIEL" && passt "$DIGEST" "$ALT" && passt "$DIGEST" "$NEU" &&
     passt 'version|platz|sicherung|laden|migration|start' "$GRUND"
 }
 
@@ -196,10 +202,18 @@ unveraendert() { case $GRUND in migration | start) return 1 ;; esac }
 
 # --- Antrag im Cockpit -----------------------------------------------------------------------------------------------------------------
 
+# Im laufenden Container, mit einer zweiten, kürzeren Zeitgrenze darin: Endet nur `docker compose exec`, liefe der Prozess im Container
+# weiter, und bei einer hängenden Datenbank käme alle zwei Minuten einer dazu.
+im_container() {
+  GRENZE=$1
+  shift
+  compose "$GRENZE" exec -T "$DIENST" timeout -k 5 $((GRENZE * 2 / 3)) "$@"
+}
+
 im_cockpit() {
   GRENZE=$1
   shift
-  compose "$GRENZE" exec -T "$DIENST" node dist/cli/index.js kern-update "$@"
+  im_container "$GRENZE" node dist/cli/index.js kern-update "$@"
 }
 
 # Ein Kommando in einem eigenen Container mit dem Image <digest>, neben allem, was läuft. Der feste Name räumt auch einen Rest nach Zeitablauf weg.
@@ -218,14 +232,18 @@ im_image() {
   return "$CODE"
 }
 
-# Solange nichts geändert ist, antwortet das laufende Cockpit; sonst, oder wenn es schweigt, das alte Image.
+# Zuerst fragt das alte Image, denn das laufende Cockpit könnte lügen. Kann es nicht antworten (jeder Code außer 0, 3 und 4), kommt der
+# Ersatz: Solange nichts geändert ist, das laufende Cockpit, dann kann eine falsche Antwort nichts anrichten, und auch bei voller Platte
+# geht die Meldung hinaus. Danach das neue Image, sonst bliebe das Cockpit aus. Es gilt immer nur eine Meldung: Die Datenbank sperrt die Zeile.
 kern_update() {
+  im_image "$ALT" "$ZEIT_CONTAINER" kern-update "$@"
+  CODE=$?
+  case $CODE in 0 | 3 | 4) return "$CODE" ;; esac
   if unveraendert; then
     im_cockpit "$ZEIT_KURZ" "$@"
-    CODE=$?
-    case $CODE in 0 | 3) return "$CODE" ;; esac
+  else
+    im_image "$NEU" "$ZEIT_CONTAINER" kern-update "$@"
   fi
-  im_image "$ALT" "$ZEIT_CONTAINER" kern-update "$@"
 }
 
 # Nach `status`: das eine Wort, sonst nichts.
@@ -234,7 +252,15 @@ status_wort() {
   if passt 'beantragt|freigegeben|laeuft|erledigt|fehlgeschlagen|zurueckgezogen' "$WORT"; then printf '%s\n' "$WORT"; else printf 'unbekannt\n'; fi
 }
 
-status_lesen() { if kern_update status "$ANTRAG"; then status_wort; else printf 'unbekannt\n'; fi; }
+# Der Status, `fehlt` ohne einen solchen Antrag, sonst `unbekannt`.
+status_lesen() {
+  kern_update status "$ANTRAG"
+  case $? in
+    0) status_wort ;;
+    4) printf 'fehlt\n' ;;
+    *) printf 'unbekannt\n' ;;
+  esac
+}
 
 # --- Versionen -------------------------------------------------------------------------------------------------------------------------
 
@@ -255,16 +281,16 @@ groesser() {
       exit (!va && vb ? 0 : 1) }'
 }
 
-# Setzt LAUFEND. Der Container muss aus dieser Compose-Datei und dem Digest der `.env` stammen, sonst träfe das Update etwas anderes.
-laufende_version() {
-  compose "$ZEIT_KURZ" ps -q "$DIENST" || return 1
-  CONTAINER=$(head -c 200 "$AUS")
-  passt '[0-9a-f]{64}' "$CONTAINER" || return 1
-  lauf "$ZEIT_KURZ" docker inspect --format '{{.Image}} {{.Config.Image}} {{index .Config.Labels "com.docker.compose.project.config_files"}}' "$CONTAINER" || return 1
+# Setzt IMAGE_ID. Der Container muss aus dieser Compose-Datei und dem Digest der `.env` stammen, sonst träfe das Update etwas anderes.
+container_pruefen() {
+  CONTAINER=
+  if compose "$ZEIT_KURZ" ps -q "$DIENST"; then CONTAINER=$(head -c 200 "$AUS"); fi
+  passt '[0-9a-f]{64}' "$CONTAINER" || { melden 'Das Cockpit läuft nicht.'; return 1; }
+  lauf "$ZEIT_KURZ" docker inspect --format '{{.Image}} {{.Config.Image}} {{index .Config.Labels "com.docker.compose.project.config_files"}}' "$CONTAINER" ||
+    { melden 'Das laufende Cockpit ließ sich nicht prüfen.'; return 1; }
   read -r IMAGE_ID IMAGE_NAME DATEIEN <"$AUS"
   [ "$IMAGE_NAME" = "$REPO@$STAND" ] || { melden 'Das laufende Cockpit stammt nicht aus dem Digest der .env: erst docker compose up -d --no-deps für das Cockpit.'; return 1; }
   [ "$DATEIEN" = "$COMPOSE_ORDNER/$COMPOSE_DATEI" ] || { melden "Das laufende Cockpit wurde mit anderen Compose-Dateien gestartet: $DATEIEN"; return 1; }
-  LAUFEND=$(image_version "$IMAGE_ID")
 }
 
 # --- Grenzen ---------------------------------------------------------------------------------------------------------------------------
@@ -319,11 +345,20 @@ abschliessen() {
   melden "Antrag $ANTRAG: Das Cockpit läuft mit Version $ZIEL."
 }
 
-# Der Antrag ist gescheitert: zurück auf den alten Stand. Die Datenbank bleibt, wie sie ist; das alte Image läuft auch auf dem neueren Schema.
+# `up` heißt nur, dass der Container läuft. Ob das Cockpit darin antwortet, sagt erst /gesund.
+cockpit_antwortet() {
+  ENDE=$(($(laufzeit) + ZEIT_GESUND))
+  until im_container 20 wget -q -O /dev/null http://127.0.0.1:3000/gesund; do
+    [ "$(laufzeit)" -lt "$ENDE" ] || return 1
+    sleep 3
+  done
+}
+
+# rueckbau <warum>: zurück auf den alten Stand. Die Datenbank bleibt, wie sie ist; das alte Image läuft auch auf dem neueren Schema.
 rueckbau() {
   if unveraendert; then
     schritt_loeschen
-    melden "Antrag $ANTRAG ist gescheitert ($GRUND). Der laufende Stand ist unverändert."
+    melden "Antrag $ANTRAG $1. Der laufende Stand ist unverändert."
     return 0
   fi
   case $STAND in
@@ -331,7 +366,7 @@ rueckbau() {
     "$NEU") env_setzen "$ALT" || { melden "$UMGEBUNG ließ sich nicht schreiben. Der nächste Lauf versucht es wieder."; return 1; } ;;
     *)
       schritt_loeschen
-      melden "Antrag $ANTRAG ist gescheitert ($GRUND). In der .env steht inzwischen ein anderer Digest, das Skript ändert daran nichts. Bitte prüfen, ob Cockpit und Installer laufen."
+      melden "Antrag $ANTRAG $1. In der .env steht inzwischen ein anderer Digest, das Skript ändert daran nichts. Bitte prüfen, ob Cockpit und Installer laufen."
       return 0
       ;;
   esac
@@ -342,8 +377,11 @@ rueckbau() {
     return 1
   fi
   schritt_loeschen
-  melden "Antrag $ANTRAG ist gescheitert ($GRUND). Der alte Stand ist wieder eingetragen und gestartet."
+  melden "Antrag $ANTRAG $1. Der alte Stand ist wieder eingetragen und gestartet."
   [ -z "$INSTALLER_DIENST" ] || melden 'Hat die Migration die Datenbank schon geändert, ruht der Installer bis zum nächsten gelungenen Update.'
+  cockpit_antwortet && return 0
+  melden "Das alte Cockpit läuft wieder, antwortet aber seit $ZEIT_GESUND Sekunden nicht. Bitte nachsehen: docker compose logs $DIENST"
+  return 1
 }
 
 # Erst melden, dann zurückbauen: Nur was `fehlgeschlagen` ist, wird zurückgenommen. Hat sich das neue Cockpit im letzten Moment doch
@@ -351,8 +389,9 @@ rueckbau() {
 zuruecknehmen() {
   kern_update fehlgeschlagen "$ANTRAG" "$GRUND"
   case $? in
-    0) rueckbau ;;
+    0) rueckbau "ist gescheitert ($GRUND)" ;;
     3) nach_status "$(status_lesen)" ;;
+    4) nach_status fehlt ;;
     *)
       melden "Antrag $ANTRAG: Der Fehlschlag ließ sich nicht melden. Es bleibt alles, wie es ist; der nächste Lauf versucht es wieder."
       fehler_zeigen
@@ -363,8 +402,24 @@ zuruecknehmen() {
 
 nach_status() {
   case $1 in
-    erledigt) abschliessen ;;
-    fehlgeschlagen | zurueckgezogen) rueckbau ;;
+    erledigt)
+      if [ "$STAND" != "$NEU" ]; then
+        # Nicht durch dieses Update: Das neue Image war nie in der `.env`, oder jemand hat sie geändert.
+        rueckbau 'steht auf „erledigt“, obwohl der neue Digest nicht in der .env steht'
+      elif starten "$DIENST"; then
+        # Nach einem Abbruch kann der Container seitdem fehlen; läuft er, ändert `up` nichts.
+        abschliessen
+      else
+        melden "Antrag $ANTRAG ist erledigt, aber das neue Cockpit ließ sich nicht starten. Der nächste Lauf versucht es wieder."
+        fehler_zeigen
+        return 1
+      fi
+      ;;
+    fehlgeschlagen) rueckbau "ist gescheitert ($GRUND)" ;;
+    zurueckgezogen) rueckbau 'wurde inzwischen zurückgezogen' ;;
+    # Aus `freigegeben` führt kein Weg dorthin: Die Datenbank kommt aus einer Sicherung, oder die Nummer war erfunden.
+    beantragt) rueckbau 'steht wieder auf „beantragt“' ;;
+    fehlt) rueckbau 'gibt es in der Datenbank nicht' ;;
     *)
       melden "Antrag $ANTRAG: Der Status ist nicht lesbar oder unerwartet. Es bleibt alles, wie es ist; der nächste Lauf versucht es wieder."
       return 1
@@ -384,16 +439,21 @@ fortsetzen() {
   melden "Antrag $ANTRAG wurde unterbrochen, Status: $STATUS."
   case $STATUS in
     freigegeben)
-      schritt_loeschen
-      beginnen
+      if unveraendert; then
+        schritt_loeschen
+        beginnen
+      else
+        rueckbau 'steht wieder auf „freigegeben“'
+      fi
       ;;
-    zurueckgezogen) schritt_loeschen ;;
     laeuft) zuruecknehmen ;;
     *) nach_status "$STATUS" ;;
   esac
 }
 
 beginnen() {
+  # Auch ohne Antrag: Keine Ausgabe heißt, dass die Einrichtung stimmt.
+  container_pruefen || return 1
   im_cockpit "$ZEIT_KURZ" naechster
   case $? in
     0) ;;
@@ -410,13 +470,13 @@ beginnen() {
 
   # Genau die eine Zeile, Byte für Byte: Alles andere stammt nicht von `kern-update`.
   read -r ANTRAG ZIEL NEU REST <"$AUS"
-  if ! { [ -z "$REST" ] && passt "$NUMMER" "$ANTRAG" && [ "${#ZIEL}" -le 64 ] && passt "$VERSION" "$ZIEL" && passt "$DIGEST" "$NEU" &&
+  if ! { [ -z "$REST" ] && ist_nummer "$ANTRAG" && [ "${#ZIEL}" -le 64 ] && passt "$VERSION" "$ZIEL" && passt "$DIGEST" "$NEU" &&
     printf '%s %s %s\n' "$ANTRAG" "$ZIEL" "$NEU" | cmp -s - "$AUS"; }; then
     melden 'Die Antwort des Cockpits hat nicht die erwartete Form. Es passiert nichts.'
     return 1
   fi
   ALT=$STAND
-  laufende_version || { melden 'Die laufende Version ist nicht feststellbar. Es passiert nichts.'; return 1; }
+  LAUFEND=$(image_version "$IMAGE_ID") || { melden 'Die laufende Version ist nicht feststellbar. Es passiert nichts.'; return 1; }
 
   if groesser "$ZIEL" "$LAUFEND"; then
     ERSTER=platz
@@ -430,13 +490,27 @@ beginnen() {
   fi
 
   schritt_schreiben "$ERSTER" || { melden "$SCHRITT ließ sich nicht schreiben. Es passiert nichts."; return 1; }
-  im_cockpit "$ZEIT_KURZ" start "$ANTRAG"
+  # Nie über das laufende Cockpit: Sonst löste eine erfundene Antwort Sicherung und Update aus.
+  im_image "$ALT" "$ZEIT_CONTAINER" kern-update start "$ANTRAG"
   case $? in
     0) ;;
     3)
-      schritt_loeschen
-      melden "Antrag $ANTRAG wurde inzwischen zurückgezogen."
-      return 0
+      # Meist zurückgezogen. Es kann aber auch ein Start sein, der nach seiner Zeitgrenze doch noch ankam: Dann bliebe er ohne
+      # Schrittdatei für immer auf `laeuft`. Ohne klare Antwort bleibt sie liegen, und der nächste Lauf sieht nach.
+      STATUS=$(status_lesen)
+      case $STATUS in
+        laeuft)
+          melden "Antrag $ANTRAG läuft schon, begonnen von einem früheren Lauf. Er wird als gescheitert abgeschlossen."
+          zuruecknehmen
+          ;;
+        freigegeben) nach_status unbekannt ;;
+        *) nach_status "$STATUS" ;;
+      esac
+      return
+      ;;
+    4)
+      nach_status fehlt
+      return 1
       ;;
     *)
       melden "Antrag $ANTRAG: Der Start ließ sich nicht melden. Der nächste Lauf sieht nach."
@@ -456,12 +530,27 @@ beginnen() {
   fi
 }
 
+# Nicht über `lauf`: Dessen Grenze gälte auch für die Dateien der Sicherung. Ihre Ausgabe geht durch `tail`, nur das Ende bleibt. Auch
+# `tail` hat eine Zeitgrenze, falls die Sicherung einen Prozess hinterlässt, der die Ausgabe offen hält.
+sichern() {
+  CODE=$({
+    {
+      timeout -k 10 "$ZEIT_SICHERUNG" "$SICHERUNG_BEFEHL" </dev/null 2>&1 3>&- 9>&-
+      echo $? >&3
+    } | timeout -k 10 $((ZEIT_SICHERUNG + 30)) tail -c 20000 >"$FEHLER"
+  } 3>&1)
+  return "${CODE:-1}"
+}
+
 # Alles, was den laufenden Stand nicht berührt.
 vorbereiten() {
   genug_platz || return 1
 
   schritt_schreiben sicherung || return 1
-  if ! timeout -k 10 "$ZEIT_SICHERUNG" "$SICHERUNG_BEFEHL" </dev/null 9>&-; then
+  sichern
+  CODE=$?
+  [ ! -s "$FEHLER" ] || { melden 'Ausgabe der Sicherung:'; fehler_zeigen; }
+  if [ "$CODE" -ne 0 ]; then
     melden 'Die Sicherung ist gescheitert.'
     return 1
   fi
@@ -518,8 +607,12 @@ umstellen() {
     sleep 3
   done
   # Mit dem Rückweg verschwindet der Container und sein Log. Darin kann das Erststart-Token stehen: nur für root, nie ins Protokoll des Servers.
-  compose "$ZEIT_KURZ" logs --no-color --tail 200 "$DIENST" && cp "$AUS" "$ZUSTAND/letzter-fehlstart.log"
-  melden "Das neue Cockpit hat sich nicht als erledigt gemeldet. Sein Log: $ZUSTAND/letzter-fehlstart.log"
+  melden 'Das neue Cockpit hat sich nicht als erledigt gemeldet.'
+  if compose "$ZEIT_KURZ" logs --no-color --tail 200 "$DIENST" && cp "$AUS" "$ZUSTAND/letzter-fehlstart.log"; then
+    melden "Sein Log: $ZUSTAND/letzter-fehlstart.log"
+  else
+    melden 'Sein Log ließ sich nicht sichern.'
+  fi
   return 1
 }
 
