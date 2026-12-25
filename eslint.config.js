@@ -51,12 +51,12 @@ export default tseslint.config(
     },
   },
   {
-    // Der Helfer des Smoke-Tests (COPI-261) läuft nur im Image, gegen das gebaute `dist`.
+    // Die Helfer der Smoke-Tests (COPI-261) laufen nur im Image, gegen das gebaute `dist`.
     ...tseslint.configs.disableTypeChecked,
     files: ['docker/**/*.mjs'],
     languageOptions: {
       parserOptions: { projectService: false },
-      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', Response: 'readonly', URL: 'readonly', AbortController: 'readonly' },
+      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', Response: 'readonly', URL: 'readonly', URLSearchParams: 'readonly', AbortController: 'readonly', fetch: 'readonly' },
     },
     rules: { 'no-console': 'off' },
   },
