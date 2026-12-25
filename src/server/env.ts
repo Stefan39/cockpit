@@ -1,3 +1,4 @@
+import { privaterHostAus } from '../installer/quelle.js';
 import { fremderCodeAus } from '../module/code/signatur.js';
 import { wartungsfensterAus, type Wartungsfenster } from '../status/wartungsfenster.js';
 
@@ -93,6 +94,8 @@ export interface CockpitEnv {
    * falscher Form startet das Cockpit nicht.
    */
   readonly fremderCode?: readonly string[];
+  /** Der Host aus `COCKPIT_PRIVATE_QUELLE`. Den Lizenzschlüssel dazu kennt nur der Installer. */
+  readonly privateQuelle?: string | undefined;
   /**
    * Der Ordner mit dem Code installierter Module (COPI-261, `COCKPIT_MODULVERZEICHNIS`), in den nur der Installer schreibt. Ohne ihn gibt es
    * weder Modulcode noch Aufseher (`aufseher.ts`).
@@ -166,6 +169,7 @@ export function loadEnv(): CockpitEnv {
     pipelineGeheimnis: process.env.COCKPIT_PIPELINE_SECRET,
     cockpitSchluessel: process.env.COCKPIT_SCHLUESSEL,
     fremderCode: fremderCodeAus(process.env.COCKPIT_FREMDER_CODE),
+    privateQuelle: privaterHostAus(process.env.COCKPIT_PRIVATE_QUELLE),
     modulverzeichnis: process.env.COCKPIT_MODULVERZEICHNIS?.trim() || undefined,
     codeAus: process.env.COCKPIT_CODE_AUS === 'ja',
   };

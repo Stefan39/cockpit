@@ -10,7 +10,7 @@
  * läuft, endet damit nicht; die Sitzung einer Modulrolle beendet erst `modulRollenSperren` zu Beginn der nächsten Amtszeit.
  *
  * Passen Datenbank oder Cockpit nicht mehr zu seinem Image (`hindernisLesen`), nimmt er keine Arbeit an und meldet sich nicht,
- * auch nicht vor der ersten Prüfung.
+ * auch nicht vor der ersten Prüfung. Nur die Lizenzdatei liest er trotzdem (`lizenz.ts`).
  */
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
@@ -18,9 +18,11 @@ import { migrationsstand, zeitgrenzenAbschalten } from '../datenbank/migrationen
 import { instanzLesen } from '../status/instanz-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { STANDARD_GRENZEN, type Grenzen, type Zugaenge } from './einspielen.js';
+import type { PrivaterZugang } from './forgejo.js';
 import { kurzText } from './kurztext.js';
 import { installerMelden } from './installer-speicher.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from './lauf.js';
+import { lizenzSchritt } from './lizenz.js';
 import { modulRollenSperren, verbindenAlsErstellen } from './rollen.js';
 
 const TAKT_MS = 5000;
@@ -50,6 +52,8 @@ export interface DienstOptionen {
   readonly grenzen?: Grenzen;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode?: readonly string[];
+  /** `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL`. */
+  readonly zugang?: PrivaterZugang | undefined;
   /** `COCKPIT_MODULVERZEICHNIS`; ohne Angabe nimmt der Installer keine Module mit Code an. */
   readonly modulverzeichnis?: string | undefined;
 }
@@ -244,10 +248,13 @@ async function schritte(o: DienstOptionen, { zugaenge, gekappt }: Verbindungen, 
     pausen: new Map(),
     grenzen: o.grenzen ?? STANDARD_GRENZEN,
     fremderCode: o.fremderCode ?? [],
+    zugang: o.zugang,
     code: o.modulverzeichnis === undefined ? undefined : { ordner: o.modulverzeichnis, log: o.log, abbruch: gekappt },
   };
   const schritt = async (): Promise<void> => {
     try {
+      // Vor der Prüfung der Hindernisse: auf einer neueren Datenbank ruhte sonst nach 60 Tagen ein bezahltes Modul.
+      await lizenzSchritt(abh, new Date()).catch((fehler: unknown) => o.log.warn({ grund: grundAus(fehler) }, 'Installer: Lizenz nicht gelesen'));
       if (await darfArbeiten(o, zugaenge.kern, stand)) {
         await laufSchritt(abh, new Date());
       }

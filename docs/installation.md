@@ -453,6 +453,13 @@ ruht (die Datenbank ist neuer), und 2.10 installiert keine ältere Paketversion.
 Datenbanksicherung von vor dem Modul-Update, sonst nach vorn mit einer Korrektur. Legen Sie deshalb unmittelbar vor dem
 ersten solchen Modul-Update eine [Sicherung](handbuch/betreuer/sicherung.md) an.
 
+**Ausnahme: Module ohne `ansicht`** (ab 2.13). Ist ein solches Modul installiert, führt der Weg auf 2.12.0 nicht über das ältere Image
+allein: 2.12.0 kennt Module ohne `ansicht` nicht, und alle Modulseiten fallen aus. Zurück geht es dann nur mit der Datenbanksicherung
+von vor der Installation, sonst nach vorn mit einer Korrektur. Legen Sie deshalb unmittelbar vor der ersten Installation eines solchen
+Moduls eine [Sicherung](handbuch/betreuer/sicherung.md) an.
+
+Auf 2.12.0 läuft außerdem kein Code von Modulen aus der privaten Quelle: Er wird nicht geladen, deklarierte Seiten bleiben.
+
 Erst wenn das nicht reicht, wird die Datenbank zurückgenommen — sie **löscht dabei Daten**. Vorgehen und
 Warnungen stehen im Handbuch unter „Rückwärts: wann, von wem, womit“.
 

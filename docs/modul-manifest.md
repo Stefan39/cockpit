@@ -44,7 +44,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `ereignisse` | ja | Liste, siehe unten | Ereignisarten, die das Modul meldet |
 | `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
-| `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
+| `ansicht` | ja, außer bei Modulen mit `code` ([ohne ansicht](#module-ohne-ansicht)) | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
 | `code` | nein | Objekt, siehe [Module mit Code](#module-mit-code) | Eigener Code des Moduls |
 
 ### `gruppe`
@@ -213,12 +213,77 @@ ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Age
 Ab Cockpit 2.8 kann der Installer ein deklaratives Modul aus einem **öffentlichen Repo auf github.com** holen. Angegeben
 wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besitzer>/<repo>.git`) und eine Version; ohne
 Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
-`Stefan39`, alle anderen als fremd.
+`Stefan39`, alle anderen als fremd. Repos der [privaten Quelle](#private-quelle) sind nie fremd.
 
 **Neue Versionen** findet der Installer an den Tags des Repos, aus dem das installierte Paket kam (Cockpit 2.10, COPI-261): Es zählt
 nur `v<version>` mit einer SemVer-Version wie im Manifest (höchstens 100 Zeichen), die echt neuer ist als die installierte;
 `v1`, `vorlage-1` oder eine Build-Angabe (`+…`) zählen nicht. Vorabversionen (`v2.0.0-rc.1`) zählen nur, wenn selbst eine
 Vorabversion installiert ist. Gemeldet wird `kern.modul-update`; installiert wird nichts von selbst.
+
+### Private Quelle
+
+Ab Cockpit 2.13 kommt ein Modul auch von **einem** Server mit Forgejo 16, mit Lizenzschlüssel. Ihn nennt der Server der Instanz:
+
+| Umgebungswert | Wer ihn bekommt | Form |
+| --- | --- | --- |
+| `COCKPIT_PRIVATE_QUELLE` | `cockpit` und `cockpit-installer` | `https://<server>`, ohne Pfad, Port und Zugangsdaten, nicht `github.com` |
+| `COCKPIT_LIZENZSCHLUESSEL` | nur `cockpit-installer` | `<kunde>:<zugang>` |
+
+Der Installer nimmt beide Werte oder keinen, sonst startet er nicht. Die Adresse eines Moduls ist dann
+`https://module.example.com/<besitzer>/<repo>` (auch mit `git+` und `.git`), mit denselben Grenzen wie bei GitHub, und `quelle` im
+Manifest nennt sie. Tag, Commit, Archiv, Prüfsumme und Paketaufbau gelten wie bei GitHub; die Herkunft ist
+`module.example.com/<besitzer>/<repo>@<commit>`.
+
+- **Jedes Paket braucht eine gültige [Signatur](#signatur) des Herausgebers, auch ohne `code`.**
+- An den Server geht nur `<zugang>`, nur im Kopf `Authorization` und nur an genau diesen Host über `https`. Eine Weiterleitung auf
+  einen anderen Host, Port oder ein anderes Protokoll lehnt der Installer ab. An GitHub geht nie ein Zugang.
+- Der Schlüssel steht in keiner Meldung, keinem Log, keiner Adresse und nicht in der Datenbank. Das Cockpit braucht ihn nicht: Steht er trotzdem in seiner Umgebung, entfernt es ihn
+  beim Start aus `process.env` und warnt ohne den Wert. Das ist nur ein Notbehelf: `/proc/<pid>/environ` bleibt unverändert, und
+  Modulcode mit derselben UID kann den Wert dort weiter lesen. Der Schlüssel gehört deshalb gar nicht erst in die Umgebung des Cockpits.
+- Fehlt das Recht, das Repo oder die Version, lautet der Grund immer: „Das Modul ist mit diesem Lizenzschlüssel nicht
+  erreichbar. Prüfen Sie Schlüssel, Quelle und Version.“
+- Forgejo braucht einen Zugang mit dem Recht `read:repository`, begrenzt auf die Repos des Kunden und sein Lizenz-Repo.
+
+#### Lizenzdatei
+
+Was gekauft oder gemietet ist, steht in `lizenz.yaml` im Repo `lizenzen/<kunde>` auf demselben Server; `<kunde>` ist der Teil des
+Schlüssels vor dem Doppelpunkt.
+
+```yaml
+module:
+  pipeline: { art: kauf }
+  crm: { art: miete }                    # läuft
+  funnel: { art: miete, bis: 2027-03-31 } # gekündigt, letzter bezahlter Tag
+```
+
+Die Datei wird streng geprüft: nur `module`, je Modul-Kennung `art` (`kauf` oder `miete`) und bei Miete wahlweise `bis`
+(`JJJJ-MM-TT`), höchstens 64 KiB. `bis` bei `kauf` ist ein Fehler. Sie ist nicht signiert.
+
+- Nur der Installer liest sie: beim Start, alle 6 Stunden und auf „Jetzt prüfen“, auch wenn er wegen einer neueren Datenbank sonst
+  ruht.
+- Prüfen und Installieren eines Pakets aus der privaten Quelle verlangen einen Eintrag, sonst: „Für dieses Modul steht keine Lizenz
+  in Ihrer Lizenzdatei.“ Ein ruhendes Modul bekommt kein Update.
+- Eine Störung (401, 403, 404, Netzfehler, kaputte Datei) oder ein nicht mehr genanntes Modul ist nie ein Lizenzende: Der letzte
+  Stand bleibt, nur sein Zeitpunkt rückt nicht vor. Die Störung steht unter Verwaltung → Module.
+
+**Wann ein Modul ruht.** Nur ein Modul zur Miete: ab dem 15. Tag nach `bis`, oder wenn die Datei 60 Tage lang nicht gelesen wurde
+(ohne Eintrag zählt die Installation). Kalendertage nach Europe/Berlin; treffen beide Gründe zu, gilt der frühere. Gekaufte Module,
+Module von GitHub und Bestandsmodule ruhen nie.
+
+| Ruht | Bleibt |
+| --- | --- |
+| Seiten und Formulare des Modulcodes (`/module/<kennung>/seiten/…`) | Liste, Detail, Anhänge, Menü, Rechte |
+| Übernehmen, Zurückgeben, Freigeben, Entscheiden, Beauftragen aus dem Modul, Erfassen, Verwerfen | Agenten-API: die Agenten liefern und lesen weiter |
+| Widgets des Moduls, Aufgaben in den Nachrichten | die Daten, unverändert |
+
+Geprüft wird bei jeder Anfrage nach Sitzung und Sichtbarkeit und vor dem Recht; eine Verlängerung wirkt ohne Neustart. Eigene
+Prüfungen dafür braucht ein Modul nicht.
+Ein laufendes Modul kann ein ruhendes weiter beauftragen; gesperrt ist nur, was vom ruhenden selbst ausgeht.
+
+**Nach einer Störung.** Liegt der letzte gelungene Abruf länger als 6 Stunden zurück, versucht es der Installer alle 5 Minuten, nach
+einer Stunde stündlich. Lag er beim Start des Cockpits länger als 7 Stunden zurück (etwa nach dem Zurückspielen einer Sicherung),
+ruht in der ersten Stunde nichts; nur ein gelungener Abruf oder der Ablauf der Stunde beendet das. Bekannte Grenze: Jeder Neustart
+des Cockpits gibt wieder diese Stunde.
 
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis
@@ -231,7 +296,8 @@ sql/rechte.sql                     optional
 Der Installer nimmt ein Paket nur an, wenn alles davon zutrifft:
 
 - `version` im Manifest gleicht dem Tag, `kern` passt zum laufenden Cockpit, `quelle` ist da und nennt dasselbe Repo.
-- `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema. `fach.schema` hat höchstens 41 Zeichen
+- `ansicht` mit `fach` ist da: ein installiertes Modul hat ein eigenes Schema, außer es kommt [ohne ansicht](#module-ohne-ansicht);
+  dann entfallen die Punkte zu Schema, Migrationen und Views. `fach.schema` hat höchstens 41 Zeichen
   (`^[a-z][a-z0-9_]{0,40}$`), ist weder `cockpit`, `public`, `information_schema` noch `pg_*` und gehört keinem anderen
   Modul.
 - Die Migrationen heißen `NNNN_name.sql` (vier Ziffern, Kleinbuchstaben, Ziffern, `_`), liegen direkt in ihrem Ordner und
@@ -350,13 +416,43 @@ code:
 | `einstieg` | ja | relativer Pfad wie bei `migrationen`, endet auf `.mjs` | Das Modul, das geladen wird |
 | `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
 | `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
+| `rollen` | ohne `ansicht` ja, mit `ansicht` verboten | Liste wie `rollen` der `ansicht` | Wer Seiten und Menü sieht (ab Cockpit 2.13) |
+| `liest` | nein | Liste, derzeit nur `pipeline` | [Lesefunktionen des Kerns](modul-code.md#lesefunktionen-der-pipeline) für den Code; die Prüfseite nennt sie (ab Cockpit 2.13) |
 
 Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
 Datei liegt im Paket, der Ordner enthält mindestens eine.
 
+### Module ohne `ansicht`
+
+Ab Cockpit 2.13 darf ein Modul mit `code` ohne `ansicht` kommen, wenn es keine eigenen Daten und keine deklarierte Seite
+braucht:
+
+```yaml
+code:
+  api: 1
+  einstieg: code/index.mjs
+  rollen: [betriebs_admin]
+```
+
+- **Kein Datenbankschema.** Es gibt weder Schema noch Rollen, Passwort oder Zugang in `zugaenge.json`, und dem Code fehlt `db`
+  ([Kern-API](modul-code.md#kern-api)).
+- **Nicht möglich** sind `migrationen`, `widgets` (jedes liest eine View) und Agenten mit `datenbank: true`; im Paket liegt keine
+  Datei unter `sql/`. Ein Verstoß wird mit dem Feld oder der Datei abgelehnt.
+- **Sichtbarkeit:** `code.rollen` gilt wie sonst `rollen` der `ansicht`. Ein Fachmodul braucht eine Kundenrolle, der Betreuer sieht
+  es erst nach der Freigabe; ein Modul mit `art: betrieb` sieht er immer.
+- `/module/<kennung>` leitet auf `/module/<kennung>/seiten` weiter. Detailseiten und Eingriffe gibt es nicht.
+- **Eine Route `GET /` ist Pflicht;** ohne sie lädt der Code nicht. Ist der Code nicht geladen, sagt die Seite das allen, die das
+  Modul sehen (`503`).
+- **Kein Wechsel:** Ein Update kann eine `ansicht` weder hinzufügen noch entfernen; dafür braucht das Modul eine neue Kennung.
+- Installieren kann es nur der Installer; `modul-einspielen` nimmt es nicht an.
+- **Kein Rückweg auf 2.12.0 allein über das Image:** Ist ein solches Modul installiert, fallen dort alle Modulseiten aus. Vor der
+  ersten Installation eines solchen Moduls die Datenbank [sichern](handbuch/betreuer/sicherung.md). Code aus der privaten Quelle lädt
+  2.12.0 außerdem nicht, deklarierte Seiten bleiben ([Rückweg](installation.md#9-rückweg)).
+
 ### Datenbankrolle für den Code
 
-Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` bekommt keine.
+Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` oder ohne `ansicht` bekommt
+keine.
 
 - Der Installer legt die Rolle ohne Anmeldung an. Ein Passwort bekommt sie, wenn der Code zum ersten Mal eingerichtet wird; es
   bleibt bei Updates gültig. Hat eine neue Version keinen `code` mehr, sperrt er die Rolle.
@@ -386,7 +482,9 @@ Wer hier zugelassen ist, dem vertrauen Sie also ganz.
 
 - **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. Sein öffentlicher Schlüssel steht in
   `src/module/code/signatur.ts`. Hat die installierte Version `code`, braucht auch ein Update ohne `code` diese Signatur, sonst lehnt der
-  Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete ohne `code` brauchen keine.
+  Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete von GitHub ohne `code` brauchen keine.
+- **[Private Quelle](#private-quelle)**: jedes Paket nur mit gültiger Signatur, auch ohne `code`. `COCKPIT_FREMDER_CODE` gilt dort
+  nicht.
 - **Fremde Repos**: nur, wenn der Server sie erlaubt: `COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes` in der Umgebung von
   `cockpit-installer` und `cockpit`. Groß- und Kleinschreibung ist gleich; in jeder anderen Form starten beide nicht. Eine
   Signatur braucht es dort nicht. Liegt aber eine `cockpit-modul.sig` im Paket, die nicht vom Herausgeber des Cockpits stammt,
@@ -415,7 +513,7 @@ unterschreibt den Stand von `HEAD` und läuft nur in der Wurzel eines Repos ohne
 `cockpit-modul.sig` committen und erst dann den Tag `v<version>` setzen. Jede spätere Änderung macht die Signatur ungültig.
 
 **Grenzen.** Unterschrieben wird, was `git archive` auf Ihrem Rechner liefert; es muss Byte für Byte dem Archiv von GitHub
-gleichen. Globale Attributdateien (`core.attributesFile`, die des Systems) beachtet der Befehl deshalb nicht. Er lehnt ab,
+gleichen (bei der privaten Quelle dem von Forgejo). Globale Attributdateien (`core.attributesFile`, die des Systems) beachtet der Befehl deshalb nicht. Er lehnt ab,
 wenn `.git/info/attributes` Einträge hat oder eine committete `.gitattributes` `export-subst` oder `filter=` (auch Git LFS)
 nutzt. Alles andere, etwa eine Git-Version, die ein Attribut anders auslegt als GitHub, sieht er nicht: Dann ist die
 Signatur trotz Erfolgsmeldung beim Prüfen ungültig.
@@ -429,7 +527,7 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
 | Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
-| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `modul-code-gestoert` (`stoerung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
+| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `modul-code-gestoert` (`stoerung`, Recht `module_installieren`); `modul-miete` (`achtung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
 
 Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
 Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).
@@ -483,7 +581,8 @@ Abschnitt „Manifest statt Block".
 
 - **`code`** lehnt 1.9 ab. Was heute damit geschieht, steht unter [Module mit Code](#module-mit-code); deklarative Module
   (Ansichten über SQL-Views) gehen ohne.
-- **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
+- **Module ohne `ansicht`** nimmt `modul-einspielen` nicht an; ab Cockpit 2.13 installiert sie der Installer, wenn sie
+  [`code`](#module-ohne-ansicht) mitbringen.
 - **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene
   Rollen, Einstellungsseite). Dasselbe gilt für Menüeinträge, Widgets, Agenten-Vorlagen und Ereignisse: 1.9 hält sie
   nur bereit, die Oberfläche dazu kam mit den 2.x-Versionen (seit 2.10 trägt man Einstellungen unter Verwaltung →

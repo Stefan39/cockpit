@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import path from 'node:path';
 import { setTimeout as warten } from 'node:timers/promises';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aufMeldungWarten, codeAbgleichen, codeAblegen, standUmschalten, type Bezug } from '../src/installer/code-ablage.js';
 import { installerDienst } from '../src/installer/dienst.js';
 import { installationPruefen, modulInstallieren, type Zugaenge } from '../src/installer/einspielen.js';
@@ -15,15 +15,31 @@ import { InstallationsFehler } from '../src/installer/rollen.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
 import type { Paket } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
+import { codeModuleLaden, type CodeErgebnis } from '../src/module/code/laden.js';
 import { lauschenMelden, moduleMelden } from '../src/module/code/meldung-speicher.js';
 import { BEOBACHTEN_MS, STILLE_MS } from '../src/module/code/zeiten.js';
+import type * as Signatur from '../src/module/code/signatur.js';
 import { summeBilden } from '../src/module/code/signatur.js';
 import { ordnerPruefen, standLesen, standSchreiben, zugaengeLesen, zugaengeSchreiben, type CodeStand } from '../src/module/code/verzeichnis.js';
 import { manifestAusText, type ModulManifest } from '../src/module/manifest/schema.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { adresseAls, antragAnlegen, einrichtungAnlegen, githubNachbauen, grundMigration, KENNUNG, listenView, migration, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
-import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen, type CodeWunsch } from './modul-code-hilfen.js';
+import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen, paketOhneAnsicht, schluesselPaar, unterschreiben, type CodeWunsch } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
+
+/** Nur für diesen Test: geprüft wird gegen den hier erzeugten Schlüssel, wo keiner mitgegeben wird. */
+const herausgeber = vi.hoisted(() => ({ oeffentlich: '' }));
+vi.mock('../src/module/code/signatur.js', async (original) => {
+  const echt = await original<typeof Signatur>();
+  return {
+    ...echt,
+    signaturPruefenModul: (...[paket, manifest, schluessel]: Parameters<typeof echt.signaturPruefenModul>) =>
+      echt.signaturPruefenModul(paket, manifest, schluessel ?? [herausgeber.oeffentlich]),
+  };
+});
+
+const PAAR = schluesselPaar();
+herausgeber.oeffentlich = PAAR.oeffentlich;
 
 const url = testDatenbankUrl;
 const QUELLE = 'https://github.com/beispiel/modul';
@@ -303,6 +319,81 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     await client.end();
   }
 
+  describe('Module ohne ansicht (COPI-261, H5)', () => {
+    // Nur die dieses Moduls: andere Testdateien legen gleichzeitig Rollen an.
+    const rollen = async (): Promise<string[]> =>
+      (await e.pool.query<{ name: string }>('SELECT rolname AS name FROM pg_roles WHERE starts_with(rolname, $1) ORDER BY 1', [s])).rows.map((zeile) => zeile.name);
+    const zeile = async (): Promise<unknown> =>
+      (await e.pool.query('SELECT block, block_roh IS NOT NULL AS roh, view_schema, paket_version FROM cockpit.modul WHERE kennung = $1 AND aktiv', [KENNUNG])).rows[0];
+    const schema = async (): Promise<boolean> => ((await e.pool.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [s])).rowCount ?? 0) > 0;
+    const laden = async (): Promise<CodeErgebnis> =>
+      codeModuleLaden(ordner, await standLesen(ordner), { databaseUrl: url ?? '', fremderCode: ['beispiel/modul'], kern: '2.8.0', anmelden: () => Promise.reject(new Error('Ein Modul ohne ansicht meldet sich nicht an.')) });
+    const neu = (): Paket => paketOhneAnsicht({ version: '1.1.0' });
+
+    it('installiert, aktualisiert und rollt zurück ohne Rolle, Schema, Zugang und Datenbankanmeldung', async () => {
+      const vorher = await rollen();
+
+      const erste = await installieren([paketOhneAnsicht()], '1.0.0');
+      expect(await antrag(erste.id)).toMatchObject({ status: 'erledigt' });
+      expect(await zeile()).toEqual({ block: null, roh: true, view_schema: null, paket_version: '1.0.0' });
+      expect(await rollen()).toEqual(vorher);
+      expect([await schema(), await zugang()]).toEqual([false, undefined]);
+      const erstes = await laden();
+      expect(erstes.gescheitert.map((modul) => modul.grund)).toEqual([]);
+      expect(erstes.geladen.map((modul) => [modul.manifest.kennung, modul.pool])).toEqual([[KENNUNG, undefined]]);
+
+      const zweite = await installieren([paketOhneAnsicht(), neu()], '1.1.0');
+      expect(await antrag(zweite.id)).toMatchObject({ status: 'erledigt' });
+      expect(await stand()).toEqual([eintragZu(neu())]);
+
+      verhalten = (jetzt) => (jetzt.module.some((modul) => modul.version === '1.2.0') ? { grund: 'Kein Einstieg.' } : 'geladen');
+      const dritte = paketOhneAnsicht({ version: '1.2.0' });
+      const { id } = await installieren([paketOhneAnsicht(), neu(), dritte], '1.2.0');
+      expect(await antrag(id)).toMatchObject({ status: 'fehlgeschlagen', fehlerGrund: 'Der Code des Moduls ließ sich nicht laden: Kein Einstieg. Der vorige Stand gilt wieder.' });
+      expect([await aktiv(), await stand()]).toEqual(['1.1.0', [eintragZu(neu())]]);
+      expect([await rollen(), await zugang(), await schema()]).toEqual([vorher, undefined, false]);
+    });
+
+    it('behält den Code über zwei Abgleiche und stellt ihn aus der Datenbank wieder her', async () => {
+      const paket = unterschreiben(paketOhneAnsicht(), PAAR.privat);
+      await installieren([paket], '1.0.0');
+      const vorher = await standLesen(ordner);
+      const rollenVorher = await rollen();
+      const bezug: Bezug = { holen: githubNachbauen([]), fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: () => undefined, geprueft: () => false, geprueftMerken: () => undefined };
+      const umgebung = { ordner, log, zeiten: ZEITEN };
+
+      await codeAbgleichen(e.zugaenge, umgebung, bezug);
+      await codeAbgleichen(e.zugaenge, umgebung, bezug);
+      expect(await standLesen(ordner)).toEqual(vorher);
+
+      rmSync(path.join(ordner, KENNUNG), { recursive: true });
+      await codeAbgleichen(e.zugaenge, umgebung, bezug);
+      expect(await ordnerPruefen(ordner, { kennung: KENNUNG, version: '1.0.0', inhaltSumme: summeBilden(paket.roh) })).toBe(true);
+      expect((await stand()).map((eintrag) => eintrag.grund)).toEqual([undefined]);
+      expect([await rollen(), await zugang()]).toEqual([rollenVorher, undefined]);
+    });
+
+    it('lehnt ein Update ab, das die ansicht hinzufügt oder entfernt', async () => {
+      await installieren([paketOhneAnsicht()], '1.0.0');
+      expect(await installationPruefen(e.pool, zwei(), ['beispiel/modul'], ordner)).toEqual({
+        ok: false,
+        grund: expect.stringMatching(/hat keine ansicht.*Ein Update kann eine ansicht weder hinzufügen noch entfernen/) as unknown,
+      });
+
+      await registryLeeren(e.pool);
+      await installieren([eins()], '1.0.0');
+      expect(await installationPruefen(e.pool, neu(), ['beispiel/modul'], ordner)).toEqual({
+        ok: false,
+        grund: expect.stringMatching(/hat eine ansicht.*Ein Update kann eine ansicht weder hinzufügen noch entfernen/) as unknown,
+      });
+    });
+
+    it.each(['sql/views/v_modul_x.sql', 'sql/rechte.sql', 'sql/lager/0001_a.sql'])('lehnt %s ab, denn es gibt kein Schema', async (datei) => {
+      const paket = paketOhneAnsicht({ dateien: { [datei]: 'SELECT 1;' } });
+      expect(await installationPruefen(e.pool, paket, ['beispiel/modul'], ordner)).toEqual({ ok: false, grund: expect.stringContaining(datei) as unknown });
+    });
+  });
+
   describe('Reihenfolge und Erfolg', () => {
     it('erledigt den Antrag erst nach der Meldung und zeigt bis dahin die alten Views', async () => {
       await installieren([eins()], '1.0.0');
@@ -423,7 +514,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
   });
 
   it('ein eigenes Modul mit Code verliert ihn nicht durch ein Paket ohne Signatur, weder bei der Prüfung noch bei der Installation', async () => {
-    const quelle = { besitzer: 'Stefan39', repo: 'modul', fremd: false };
+    const quelle = { art: 'github', host: 'github.com', besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
     const manifest = manifestAusText(codePaket({ schema: s, quelle }).dateien.get('cockpit-modul.yaml') ?? '');
     await codeModulEintragen(e.pool, manifest.ok ? manifest.manifest : ({} as ModulManifest), 'a'.repeat(64), s);
     const ohneCode = codePaket({ schema: s, quelle, version: '1.1.0', manifest: { code: undefined } });
@@ -541,6 +632,71 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       expect(ergebnis).toBe('fehlgeschlagen');
       expect((await antrag(id))?.fehlerGrund).toMatch(/Der vorige Stand ist wieder eingestellt, aber vom Cockpit nicht bestätigt; die Migrationen bleiben eingespielt\.$/);
       expect(zeilen.join('\n')).toContain('Der vorige Stand meldet sich nicht');
+    });
+  });
+
+  describe('Pakete aufheben', () => {
+    const DREI = (): string => migration(s, 3, `ALTER TABLE ${s}.zeile ADD COLUMN mehr text;`);
+    const signiert = (paket: Paket): Paket => unterschreiben(paket, PAAR.privat);
+    const pakete = (): Paket[] => [
+      signiert(eins()),
+      signiert(zwei()),
+      signiert(zwei({ version: '1.2.0', migrationen: [grundMigration(s), ZWEITE(), DREI()] })),
+    ];
+    const aufgehoben = async (): Promise<string[]> =>
+      (await e.pool.query<{ platz: string; version: string }>('SELECT platz, version FROM cockpit.modul_paket WHERE kennung = $1 ORDER BY platz', [KENNUNG])).rows.map(
+        (zeile) => `${zeile.platz}:${zeile.version}`,
+      );
+
+    beforeEach(async () => {
+      await e.pool.query('TRUNCATE cockpit.modul_paket');
+    });
+
+    it('nach zwei Updates liegen genau zwei Pakete, und aus ihnen kommt der Code ohne die Quelle zurück', async () => {
+      for (const version of ['1.0.0', '1.1.0', '1.2.0']) {
+        expect((await installieren(pakete(), version)).ergebnis).toBe('installiert');
+      }
+      expect(await aufgehoben()).toEqual(['aktiv:1.2.0', 'voriger:1.1.0']);
+
+      rmSync(path.join(ordner, KENNUNG), { recursive: true });
+      await laufSchritt(abhaengigkeiten([]), new Date());
+
+      expect(await ordnerPruefen(ordner, eintragZu(pakete()[2] ?? eins()))).toBe(true);
+    });
+
+    it('ein gescheitertes Nachtragen hält die Erneuerung eines abgelehnten Zugangs nicht auf', async () => {
+      await installieren(pakete(), '1.0.0');
+      await e.pool.query('TRUNCATE cockpit.modul_paket');
+      const vorher = await zugang();
+      await nochmalStarten('abgelehnt');
+
+      await laufSchritt(abhaengigkeiten([]), new Date());
+
+      expect((await zugang())?.passwort).not.toBe(vorher?.passwort);
+      expect((await stand())[0]?.grund).toBeUndefined();
+      expect(await aufgehoben()).toEqual([]);
+    });
+
+    it('nach einer Rücknahme ist der aktive Stand der alte', async () => {
+      await installieren(pakete(), '1.0.0');
+      verhalten = (neu) => (neu.module[0]?.version === '1.1.0' ? { grund: 'kaputt' } : 'geladen');
+
+      expect((await installieren(pakete(), '1.1.0')).ergebnis).toBe('fehlgeschlagen');
+
+      expect(await aufgehoben()).toEqual(['aktiv:1.0.0']);
+    });
+
+    it('speichert im selben Schritt wie den Eintrag: scheitert der, bleibt der alte Stand', async () => {
+      await installieren(pakete(), '1.0.0');
+      await e.pool.query(`CREATE FUNCTION public.paket_test_abbruch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Antrag gesperrt'; END $$`);
+      await e.pool.query(`CREATE TRIGGER paket_test_abbruch BEFORE UPDATE ON cockpit.eingriff FOR EACH ROW WHEN (NEW.status = 'erledigt') EXECUTE FUNCTION public.paket_test_abbruch()`);
+      try {
+        expect((await installieren(pakete(), '1.1.0')).ergebnis).toBe('fehlgeschlagen');
+      } finally {
+        await e.pool.query('DROP TRIGGER paket_test_abbruch ON cockpit.eingriff; DROP FUNCTION public.paket_test_abbruch()');
+      }
+
+      expect([await aktiv(), await aufgehoben()]).toEqual(['1.0.0', ['aktiv:1.0.0']]);
     });
   });
 
@@ -915,7 +1071,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     });
 
     describe('passt die Registry nicht zum Paket', () => {
-      const BEZUG = (pakete: readonly Paket[]): Bezug => ({ holen: githubNachbauen(pakete), fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: () => undefined });
+      const BEZUG = (pakete: readonly Paket[]): Bezug => ({ holen: githubNachbauen(pakete), fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: () => undefined, geprueft: () => false, geprueftMerken: () => undefined });
       /** Die Registry selbst lässt manche dieser Zeilen nicht zu; hier kommen sie trotzdem. */
       const kernMit = (zeile: object): pg.Pool =>
         ({
@@ -946,7 +1102,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       it.each([
         ['Kennung', { kennung: 'anderes' }],
         ['Version', { version: '1.0.1' }],
-        ['Quelle', { quelle: 'https://github.com/beispiel/umgezogen' }],
+        ['Quelle', { quelle: 'github.com/beispiel/umgezogen' }],
       ])('eine andere %s im Manifest wird abgelehnt', async (_name, zeile) => {
         await installieren([eins()], '1.0.0');
         rmSync(path.join(ordner, KENNUNG), { recursive: true });

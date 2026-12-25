@@ -38,14 +38,17 @@ interface SummenZeile {
   duration_s: string | null;
 }
 
-const SUMMEN = `
+/** Die Summenspalten; `real` ist der Ausdruck für die tatsächlichen Kosten. */
+const summen = (real: string): string => `
   count(*) AS laeufe,
   coalesce(sum(input_tokens), 0) AS input_tokens,
   coalesce(sum(output_tokens), 0) AS output_tokens,
   coalesce(sum(cache_tokens), 0) AS cache_tokens,
   sum(cost_eur_notional) AS cost_eur_notional,
-  sum(cost_eur_real) AS cost_eur_real,
+  ${real} AS cost_eur_real,
   sum(duration_s) AS duration_s`;
+
+const SUMMEN = summen('sum(cost_eur_real)');
 
 function zahl(wert: string | null): number | null {
   return wert === null ? null : Number(wert);
@@ -83,5 +86,33 @@ export async function ticketVerbrauch(pool: pg.Pool, ticketKey: string): Promise
     jobs: leer ? 0 : Number(zeile.jobs),
     gesamt,
     jeWerkzeug: ergebnis.rows.filter((r) => !r.gesamt && r.tool !== null).map((r) => ({ tool: r.tool as string, model: r.model, ...summe(r) })),
+  };
+}
+
+export interface VerbrauchZeile {
+  readonly ticketKey: string;
+  readonly tool: string;
+  readonly model: string | null;
+  readonly summe: VerbrauchSumme;
+}
+
+/**
+ * Alle Läufe ab `von` bis vor `bis`, je Ticket, Werkzeug und Modell, dazu die Gesamtsumme. Reale Kosten zählen nur bei
+ * Abrechnung über die API; Kosten ohne jeden Wert sind `null`.
+ */
+export async function verbrauchImZeitraum(pool: pg.Pool, von: Date, bis: Date): Promise<{ zeilen: VerbrauchZeile[]; gesamt: VerbrauchSumme }> {
+  // Gesamtzeile und Gruppen in einer Anweisung: ein Snapshot, die Gesamtsumme passt zu den Einzelwerten.
+  const ergebnis = await pool.query<SummenZeile & { ticket_key: string; tool: string; model: string | null; gesamt: boolean }>(
+    `SELECT grouping(ticket_key) = 1 AS gesamt, ticket_key, tool, model, ${summen(`sum(cost_eur_real) FILTER (WHERE billing = 'api')`)}
+       FROM cockpit.pipeline_usage WHERE created_at >= $1 AND created_at < $2
+      GROUP BY GROUPING SETS ((ticket_key, tool, model), ())
+      ORDER BY grouping(ticket_key), ticket_key, tool, model NULLS FIRST`,
+    [von, bis],
+  );
+  // Die Gesamtzeile gibt es auch ohne Läufe, sie steht am Ende.
+  const gesamt = ergebnis.rows.at(-1) as SummenZeile;
+  return {
+    zeilen: ergebnis.rows.filter((r) => !r.gesamt).map((r) => ({ ticketKey: r.ticket_key, tool: r.tool, model: r.model, summe: summe(r) })),
+    gesamt: summe(gesamt),
   };
 }

@@ -28,6 +28,8 @@ export interface LadeUmgebung {
   /** Die Adresse des Kerns; Rolle und Passwort kommen aus `zugaenge.json`. */
   readonly databaseUrl: string;
   readonly fremderCode: readonly string[];
+  /** Der Host aus `COCKPIT_PRIVATE_QUELLE`; ohne Angabe nur GitHub. */
+  readonly privateQuelle?: string | undefined;
   /** Die Version dieses Cockpits. */
   readonly kern: string;
   /** Ohne Angabe `HERAUSGEBER_SCHLUESSEL`; nur für Tests. */
@@ -76,12 +78,12 @@ function manifestLesen(dateien: ReadonlyMap<string, Uint8Array>, eintrag: CodeEi
   return manifest;
 }
 
-function erlaubnisPruefen(manifest: ModulManifest, roh: ReadonlyMap<string, Uint8Array>, { fremderCode, kern, schluessel }: LadeUmgebung): void {
+function erlaubnisPruefen(manifest: ModulManifest, roh: ReadonlyMap<string, Uint8Array>, { fremderCode, privateQuelle, kern, schluessel }: LadeUmgebung): void {
   const unpassend = kernFehler(manifest, kern);
   if (unpassend !== undefined) {
     throw new ModulCodeFehler(unpassend);
   }
-  const quelle = quelleLesen(manifest.quelle ?? '');
+  const quelle = quelleLesen(manifest.quelle ?? '', privateQuelle);
   if (!quelle.ok) {
     throw new ModulCodeFehler(quelle.grund);
   }
@@ -191,10 +193,13 @@ async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugaenge: Z
   if (einstieg === undefined || !dateien.has(einstieg)) {
     throw new ModulCodeFehler('Das Paket enthält keinen Einstieg für Code (code.einstieg).');
   }
-  const adresse = adresseBauen(umgebung.databaseUrl, manifest, zugaenge);
-  await anmeldungPruefen(adresse, umgebung.anmelden);
+  // Ohne ansicht gibt es kein Schema, also weder Rolle noch Zugang noch Anmeldung (COPI-261, H5).
+  const adresse = manifest.ansicht === undefined ? undefined : adresseBauen(umgebung.databaseUrl, manifest, zugaenge);
+  if (adresse !== undefined) {
+    await anmeldungPruefen(adresse, umgebung.anmelden);
+  }
   const routen = await einstiegLaden(manifest, path.join(ordner, einstieg), umgebung.hoechstensMs ?? LADEN_HOECHSTENS_MS);
-  return { manifest, ordner, routen, pool: codePoolBauen(adresse), summe: eintrag.inhaltSumme };
+  return { manifest, ordner, routen, ...(adresse === undefined ? {} : { pool: codePoolBauen(adresse) }), summe: eintrag.inhaltSumme };
 }
 
 /** Lädt die Module des Stands nacheinander. Die Pools der geladenen schließt der Aufrufer. */

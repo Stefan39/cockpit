@@ -10,7 +10,7 @@
  * aus." Die Teile sind in COPI-34 bis COPI-41 einzeln getestet; hier der Beleg, dass sie **zusammen** halten — über die
  * echten Wege: der Zugang des Agenten aus dem Server-Kommando, jede Meldung über die Agenten-API mit diesem Token, der
  * Antrag über die Formulare der Einstellungen, der „Neustart" über die Selbstmeldung, die auch der Start des Servers
- * aufruft (`src/server/index.ts`; als echter Prozess belegt in `start-pruefung-prozess-datenbank.test.ts`).
+ * aufruft (`src/server/aufbau.ts`; als echter Prozess belegt in `start-pruefung-prozess-datenbank.test.ts`).
  *
  * **Abgrenzung** (Ticket): Der Admin-Agent ist hier simuliert — er ruft die Endpunkte so auf, wie `docs/agenten-api.md`
  * es ihm vorschreibt. Die echte Ausführung entsteht in `agent-blueprints`, der Nachweis auf einer echten Instanz gehört

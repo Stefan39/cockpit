@@ -1,7 +1,7 @@
 /**
  * Die Routen der Module mit Code (COPI-261) unter `/module/<kennung>/seiten`. Vor jedem Aufruf von Modulcode prüft der Kern:
  * Sitzung und zweiten Faktor (das Tor), dass genau das geladene Paket aktiv ist (Registry je Anfrage), die Freigabe für den
- * Betreuer, das Recht der Route und bei `POST` Herkunft und signierte Bestätigung. Ohne Zugriff kommt die neutrale 404.
+ * Betreuer, dass das Modul nicht ruht (Miete), das Recht der Route und bei `POST` Herkunft und signierte Bestätigung. Ohne Zugriff kommt die neutrale 404.
  *
  * Der Handler bekommt nur `ModulAnfrage` und `KernApi`, nie Anfrage, Antwort, Sitzung oder Kopfzeilen. Von seinen Ausnahmen
  * steht nur die Art im Log, nie der Text: er könnte ein Secret tragen.
@@ -19,13 +19,16 @@ import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaeti
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { ModulAnfrage, ModulAntwort, ModulRoute } from '../../modul-api.js';
 import { navigationFuerZugang } from '../../server/navigation.js';
-import { herkunftPruefen, modulHinweisSenden, modulZielNachKennung, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
+import { codeFehltSenden, herkunftPruefen, modulHinweisSenden, modulZielNachKennung, modulZurueck, ruhtBeantwortet, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
+import type { AktivesModul } from '../modul-speicher.js';
 import { nichtGefunden } from '../../server/routes/neutral.js';
 import type { ModulManifest } from '../manifest/schema.js';
-import { modulEingriffErlaubt } from '../sichtbarkeit.js';
+import { hatAnsicht } from '../block.js';
+import { modulEingriffErlaubt, modulLizenzHinweis } from '../sichtbarkeit.js';
 import type { ViewZugang } from '../view-zugang.js';
 import { ansichtenBauen, ModulCodeFehler, type AnsichtHelfer } from './ansichten.js';
 import { kernApiBauen } from './kern-api.js';
+import { inAufruf, type PipelineAufruf } from './lesen-pipeline.js';
 
 /** Ein geladenes und geprüftes Modul. */
 export interface CodeModul {
@@ -33,8 +36,8 @@ export interface CodeModul {
   /** Der Ordner des entpackten Pakets; `code.ansichten` und `code.stil` liegen darin. */
   readonly ordner: string;
   readonly routen: readonly ModulRoute[];
-  /** `codePoolBauen` mit der Rolle `<schema>_code`. */
-  readonly pool: pg.Pool;
+  /** `codePoolBauen` mit der Rolle `<schema>_code`; ein Modul ohne `ansicht` hat keine Datenbank. */
+  readonly pool?: pg.Pool | undefined;
   /** Die Inhaltssumme des geladenen Pakets (`cockpit.modul.inhalt_summe`). */
   readonly summe: string;
 }
@@ -47,6 +50,8 @@ export interface CodeModulUmgebung {
   readonly tresor: Tresor | undefined;
   readonly mail: boolean;
   readonly betreiberInstanz: boolean;
+  /** Je Anfrage; nur für Tests anders als 10 Sekunden. */
+  readonly zeitlimitMs?: number | undefined;
 }
 
 const ZEITLIMIT_MS = 10_000;
@@ -130,6 +135,10 @@ export function routenLesen(manifest: ModulManifest, roh: unknown): RoutenErgebn
       }
       gesehen.add(gelesen.form);
       routen.push(gelesen.route);
+    }
+    // Ohne ansicht führt `/module/<kennung>` nur auf die eigene Startseite.
+    if (manifest.ansicht === undefined && !gesehen.has('GET /')) {
+      return { ok: false, grund: 'Ohne ansicht braucht das Modul eine Route GET „/“.' };
     }
     return { ok: true, routen };
   } catch {
@@ -255,7 +264,7 @@ async function kontoName(pool: pg.Pool, id: string): Promise<string> {
 }
 
 /** Darf der Zugang, der das Modul schon sehen darf, diese Route? Senden verlangt beim Betreuer „entscheiden“. */
-function routeErlaubt(zugang: Zugang, modul: ModulZiel['modul'], route: ModulRoute): boolean {
+function routeErlaubt(zugang: Zugang, modul: AktivesModul, route: ModulRoute): boolean {
   if (route.methode === 'POST') {
     return modulEingriffErlaubt(zugang, modul, route.recht);
   }
@@ -265,7 +274,7 @@ function routeErlaubt(zugang: Zugang, modul: ModulZiel['modul'], route: ModulRou
 function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: CodeModulUmgebung, schluessel: Buffer): void {
   const { kennung } = modul.manifest;
   const basis = `/module/${kennung}/seiten`;
-  const zielFinden = modulZielNachKennung(app, umgebung.pool, umgebung.views, umgebung.zugangLesen);
+  const zielFinden = modulZielNachKennung(app, umgebung.pool, umgebung.views, umgebung.zugangLesen, umgebung.jetzt);
   const rendern = ansichtenBauen(modul);
   const kern = kernApiBauen(modul, umgebung);
   const stil = modul.manifest.code?.stil;
@@ -279,18 +288,18 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
   const startseite = routen.find((route) => route.methode === 'GET' && route.pfad === '/');
 
   /** Wohin „Zurück“ führt: auf die Startseite der Seiten, sonst auf die Modulseite. */
-  function zurueck(zugang: Zugang, ziel: ModulZiel): string {
-    return startseite !== undefined && routeErlaubt(zugang, ziel.modul, startseite) ? basis : `/module/${kennung}`;
+  function zurueck(zugang: Zugang, ziel: ModulZiel<AktivesModul>): string {
+    return startseite !== undefined && routeErlaubt(zugang, ziel.modul, startseite) ? basis : modulZurueck(ziel.modul);
   }
 
   /** Das Modul, wenn dieser Zugang es sieht und genau das geladene Paket aktiv ist. */
-  async function geladenesZiel(request: FastifyRequest, reply: FastifyReply): Promise<ModulZiel | undefined> {
+  async function geladenesZiel(request: FastifyRequest, reply: FastifyReply): Promise<ModulZiel<AktivesModul> | undefined> {
     const ziel = await zielFinden(request, reply, kennung);
     if (ziel === undefined || ziel.modul.inhaltSumme === modul.summe) {
       return ziel;
     }
     request.log.warn({ modul: kennung }, 'Modulcode: aktiv ist ein anderes Paket als das geladene');
-    await nichtGefunden(app, reply);
+    await (hatAnsicht(ziel.modul.block) ? nichtGefunden(app, reply) : codeFehltSenden(app, reply, ziel.zugang));
     return undefined;
   }
 
@@ -308,7 +317,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
   /**
    * Macht aus der Antwort des Codes, was zu senden ist, samt Rendern, aber sendet noch nichts: so liegt alles im Zeitlimit.
    */
-  async function vorbereiten(request: FastifyRequest, ziel: ModulZiel, antwort: ModulAntwort, ansicht: AnsichtHelfer): Promise<(reply: FastifyReply) => unknown> {
+  async function vorbereiten(request: FastifyRequest, ziel: ModulZiel<AktivesModul>, antwort: ModulAntwort, ansicht: AnsichtHelfer): Promise<(reply: FastifyReply) => unknown> {
     switch (antwort.art) {
       case 'weiter': {
         const adresse = weiterAdresse(basis, antwort.pfad, seiten);
@@ -324,6 +333,8 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
           titel: String(antwort.titel),
           nav: navigationFuerZugang('modul', ziel.zugang, request.url),
           stil: stil === undefined ? undefined : `${basis}/stil.css?${modul.summe}`,
+          // Ohne ansicht gibt es keine Liste, auf der die Warnung der Miete sonst steht.
+          lizenzHinweis: hatAnsicht(ziel.modul.block) ? undefined : modulLizenzHinweis(ziel.modul, umgebung.jetzt()),
           inhalt: await rendern(antwort.ansicht, antwort.daten, ansicht),
         });
         return (reply) => seiteSenden(reply, html);
@@ -335,7 +346,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
 
   async function bearbeiten(route: ModulRoute, request: FastifyRequest, reply: FastifyReply): Promise<unknown> {
     const ziel = await geladenesZiel(request, reply);
-    if (ziel === undefined) {
+    if (ziel === undefined || (await ruhtBeantwortet(app, request, reply, ziel))) {
       return reply;
     }
     const { zugang } = ziel;
@@ -360,13 +371,27 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
       }
       formular = felder;
     }
+    const aufruf: PipelineAufruf = { zugang, offen: true, verweigert: false };
+    /** Ohne das Recht einer Lesefunktion gibt es die Seite nicht, was auch immer der Code daraus gemacht hat. */
+    const verweigert = async (): Promise<FastifyReply> => {
+      request.log.warn({ modul: kennung }, 'Modulcode: Recht für eine Lesefunktion fehlt');
+      await nichtGefunden(app, reply);
+      return reply;
+    };
     try {
       const anfrage: ModulAnfrage = { parameter, abfrage: textWerte(request.query), formular, konto: { id: konto, name: await kontoName(umgebung.pool, konto) } };
-      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await route.bearbeiten(anfrage, kern(konto, request.log)), helfer(konto, aktuell)));
-      return await senden(reply);
+      const antworten = (): Promise<ModulAntwort> => inAufruf(aufruf, () => route.bearbeiten(anfrage, kern(konto, request.log)));
+      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await antworten(), helfer(konto, aktuell)), umgebung.zeitlimitMs);
+      return aufruf.verweigert ? await verweigert() : await senden(reply);
     } catch (fehler) {
+      if (aufruf.verweigert) {
+        return verweigert();
+      }
       request.log.error({ modul: kennung, route: `${route.methode} ${route.pfad}`, ...fehlerFuerLog(fehler) }, 'Modulcode: Anfrage gescheitert');
       return modulHinweisSenden(app, reply, zugang, 500, FEHLER_TEXT, zurueck(zugang, ziel));
+    } finally {
+      // Auch nach dem Zeitlimit: Der Handler läuft dann weiter, liest aber nichts mehr.
+      aufruf.offen = false;
     }
   }
 

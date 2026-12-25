@@ -26,8 +26,22 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from './betreuer-zugriff.js';
-import { blockOhneManifestPruefen, domainsEinsetzen, domainVerweise, kundenrolleFehlt, modulBlockAusText, modulBlockPruefen, type AufgeloesterBlock, type ModulBlock } from './block.js';
+import {
+  blockOhneAnsicht,
+  blockOhneManifestPruefen,
+  domainsEinsetzen,
+  domainVerweise,
+  hatAnsicht,
+  kundenrolleFehlt,
+  modulBlockAusText,
+  modulBlockPruefen,
+  type AufgeloesterBlock,
+  type BlockOhneAnsicht,
+  type ModulBlock,
+} from './block.js';
 import { einstellungenJeModul } from './einstellungen-speicher.js';
+import { lizenzFeld, type LizenzZeile } from './lizenz-speicher.js';
+import type { ModulLizenz } from './lizenz.js';
 import { modulEinstellungenAnsicht } from './einstellungen.js';
 import { fachVersionPruefen } from './fach-migration.js';
 import { KERN_KENNUNG } from './manifest/kern.js';
@@ -35,7 +49,7 @@ import { KERN_KENNUNG_MELDUNG, manifestPruefen, type ModulManifest } from './man
 import { katalogPruefen } from './registry.js';
 import { modulOrt } from './view-zugang.js';
 
-export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht in Cockpit 1.9 eine ansicht (Module ohne Seite kommen mit Cockpit 2).';
+export const MANIFEST_OHNE_ANSICHT = 'Ein Manifest braucht eine ansicht; ohne sie kommt nur ein Modul mit code, und das nimmt nur der Installer an.';
 
 export function pruefsummeBerechnen(rohtext: string): string {
   return createHash('sha256').update(rohtext, 'utf8').digest('hex');
@@ -67,7 +81,7 @@ export type ModulEinspielenErgebnis =
 
 /** Ein Modul, dessen Block und Manifest geprüft sind; was die Datenbank dazu sagt, steht noch aus. */
 export interface GeprueftesModul {
-  readonly block: ModulBlock;
+  readonly block: ModulBlock | BlockOhneAnsicht;
   readonly manifest?: ModulManifest | undefined;
   /** Getrimmt, wie er in `block_roh` steht. */
   readonly rohtext: string;
@@ -80,7 +94,7 @@ export function modulPruefen(eingabe: Pick<ModulEinspielenEingabe, 'rohtext' | '
   if (rohtext === '') {
     return { ok: false, grund: 'Der Modul-Block ist leer.' };
   }
-  let block: ModulBlock;
+  let block: ModulBlock | BlockOhneAnsicht;
   let manifest: ModulManifest | undefined;
   if (eingabe.manifest !== undefined) {
     // Die Invariante „nur geprüfte Manifeste in der Registry“ gilt für jeden Aufrufer, nicht nur für das Server-Kommando.
@@ -101,10 +115,12 @@ export function modulPruefen(eingabe: Pick<ModulEinspielenEingabe, 'rohtext' | '
       return { ok: false, grund: ohneManifest };
     }
     block = geparst.block;
-  } else if (manifest.ansicht === undefined) {
-    return { ok: false, grund: MANIFEST_OHNE_ANSICHT };
   } else {
-    block = manifest.ansicht;
+    const aus = blockAusManifest(manifest);
+    if (aus === undefined) {
+      return { ok: false, grund: MANIFEST_OHNE_ANSICHT };
+    }
+    block = aus;
   }
   if (block.kennung === KERN_KENNUNG) {
     return { ok: false, grund: KERN_KENNUNG_MELDUNG };
@@ -114,6 +130,12 @@ export function modulPruefen(eingabe: Pick<ModulEinspielenEingabe, 'rohtext' | '
     return { ok: false, grund: ohneKunde };
   }
   return { ok: true, modul: { block, manifest, rohtext, pruefsumme: pruefsummeBerechnen(rohtext) } };
+}
+
+/** Die `ansicht`, sonst bei einem Modul mit Code der Block aus `code.rollen`; das Schema verlangt dort die Angabe. */
+export function blockAusManifest(manifest: ModulManifest): ModulBlock | BlockOhneAnsicht | undefined {
+  const rollen = manifest.code?.rollen;
+  return manifest.ansicht ?? (rollen === undefined ? undefined : blockOhneAnsicht(manifest.kennung, manifest.name, manifest.art, rollen));
 }
 
 /**
@@ -129,7 +151,7 @@ export interface ModulEintrag {
   readonly herkunft?: string | undefined;
   readonly akteur: string;
   /** Nur bei einem installierten Paket (COPI-261). */
-  readonly paket?: { readonly version: string; readonly inhaltSumme: string; readonly viewSchema: string };
+  readonly paket?: { readonly version: string; readonly inhaltSumme: string; readonly viewSchema: string | null };
 }
 
 /**
@@ -151,7 +173,8 @@ export async function modulEintragen(client: pg.PoolClient, modul: GeprueftesMod
     [
       block.kennung,
       version,
-      JSON.stringify(block),
+      // Ohne ansicht gibt es keinen Block zu speichern (Migration 0091).
+      hatAnsicht(block) ? JSON.stringify(block) : null,
       rohtext,
       pruefsumme,
       eintrag.herkunft ?? null,
@@ -178,18 +201,21 @@ export async function modulEinspielen(pool: pg.Pool, eingabe: ModulEinspielenEin
     return geprueft;
   }
   const { block, pruefsumme } = geprueft.modul;
+  if (!hatAnsicht(block)) {
+    return { ok: false, grund: MANIFEST_OHNE_ANSICHT };
+  }
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await modulSperren(client, block.kennung);
 
-    const bisherAktiv = await client.query<{ version: number; pruefsumme: string; herkunft: string | null; view_schema: string | null }>(
-      `SELECT version::int AS version, pruefsumme, herkunft, view_schema FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`,
+    const bisherAktiv = await client.query<{ version: number; pruefsumme: string; herkunft: string | null; paket_version: string | null }>(
+      `SELECT version::int AS version, pruefsumme, herkunft, paket_version FROM cockpit.modul WHERE kennung = $1 AND aktiv = true`,
       [block.kennung],
     );
     const aktiv = bisherAktiv.rows[0];
-    const installiert = await installiertesModulBetroffen(client, block, (aktiv?.view_schema ?? null) !== null);
+    const installiert = await installiertesModulBetroffen(client, block, (aktiv?.paket_version ?? null) !== null);
     if (installiert !== undefined) {
       await client.query('ROLLBACK');
       return { ok: false, grund: installiert };
@@ -272,12 +298,12 @@ async function modulUpdateBelegen(client: pg.PoolClient, kennung: string): Promi
 export interface AktivesModul {
   readonly kennung: string;
   readonly version: number;
-  /** Mit eingesetzten Domains (`domains_aus`); im Manifest bleibt die Angabe. */
-  readonly block: AufgeloesterBlock;
+  /** Mit eingesetzten Domains (`domains_aus`); im Manifest bleibt die Angabe. Ohne `ansicht` ein `BlockOhneAnsicht` (`hatAnsicht`). */
+  readonly block: AufgeloesterBlock | BlockOhneAnsicht;
   readonly eingespieltAm: Date;
   /** Das Datenbankschema der Modul-View (COPI-261); Bestandsmodule liegen in `cockpit`. */
   readonly viewSchema: string;
-  /** Als Paket installiert (`view_schema` gesetzt): die Views liest nur die Leserolle, gleich welches Schema dort steht. */
+  /** Als Paket installiert (`paket_version` gesetzt): die Views liest nur die Leserolle, gleich welches Schema dort steht. */
   readonly installiert: boolean;
   /** Nur bei installierten Paketen (COPI-261). */
   readonly paketVersion?: string;
@@ -287,6 +313,15 @@ export interface AktivesModul {
   readonly betreuerZugriff: BetreuerZugriff;
   /** Das eingespielte Manifest (COPI-258); bei einer Bestandszeile vor 1.9.0 nicht gesetzt (siehe `manifest/registry.ts`). */
   readonly manifest?: ModulManifest;
+  /** Nur bei Modulen aus der privaten Quelle (COPI-261): der letzte Stand der Lizenz. */
+  readonly lizenz?: ModulLizenz;
+}
+
+/** Ein Modul mit `ansicht`: alles, was eine View liest, nimmt nur dieses. */
+export type ModulMitAnsicht = AktivesModul & { readonly block: AufgeloesterBlock };
+
+export function mitAnsicht(modul: AktivesModul): modul is ModulMitAnsicht {
+  return hatAnsicht(modul.block);
 }
 
 interface AktivZeile {
@@ -299,18 +334,32 @@ interface AktivZeile {
   readonly paket_version: string | null;
   readonly inhalt_summe: string | null;
   readonly view_schema: string | null;
+  readonly lizenz: LizenzZeile | null;
 }
 
-type ModulMitRohblock = Omit<AktivesModul, 'block'> & { readonly block: ModulBlock };
+type ModulMitRohblock = Omit<AktivesModul, 'block'> & { readonly block: ModulBlock | BlockOhneAnsicht };
 
-type GeleseneZeile = { readonly ok: true; readonly modul: ModulMitRohblock; readonly manifestUngueltig: boolean } | { readonly ok: false; readonly kennung: string; readonly grund: string };
+type GeleseneZeile = { readonly ok: true; readonly modul: ModulMitRohblock; readonly manifestUngueltig: boolean } | { readonly ok: false; readonly kennung: string; readonly grund: string; readonly ohneBlock: boolean };
+
+/** Der Block einer Zeile: der gespeicherte, ohne `ansicht` der aus dem Manifest. */
+export function gespeicherterBlock(kennung: string, block: unknown, manifest: unknown): { readonly ok: true; readonly block: ModulBlock | BlockOhneAnsicht } | { readonly ok: false; readonly grund: string } {
+  if (block !== null) {
+    return modulBlockPruefen(block);
+  }
+  const geprueft = manifestPruefen(manifest);
+  if (!geprueft.ok) {
+    return geprueft;
+  }
+  const aus = blockAusManifest(geprueft.manifest);
+  return aus !== undefined && !hatAnsicht(aus) && aus.kennung === kennung ? { ok: true, block: aus } : { ok: false, grund: 'Die Zeile hat keinen Block, das Manifest passt aber nicht dazu.' };
+}
 
 // Beim Einspielen schon geprüft (`modulEinspielen`): eine hier scheiternde Prüfung hieße, dass die Zeile an der Registry vorbei
 // geschrieben wurde.
 function modulAusZeile(zeile: AktivZeile): GeleseneZeile {
-  const geprueft = modulBlockPruefen(zeile.block);
+  const geprueft = gespeicherterBlock(zeile.kennung, zeile.block, zeile.manifest);
   if (!geprueft.ok) {
-    return { ok: false, kennung: zeile.kennung, grund: geprueft.grund };
+    return { ok: false, kennung: zeile.kennung, grund: geprueft.grund, ohneBlock: zeile.block === null };
   }
   const modul: ModulMitRohblock = {
     kennung: zeile.kennung,
@@ -318,9 +367,10 @@ function modulAusZeile(zeile: AktivZeile): GeleseneZeile {
     block: geprueft.block,
     eingespieltAm: zeile.eingespielt_am,
     betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
-    ...modulOrt(zeile.view_schema),
+    ...modulOrt(zeile.view_schema, zeile.paket_version),
     ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
     ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }),
+    ...lizenzFeld(zeile.lizenz),
   };
   // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
   const manifest = zeile.manifest === null ? undefined : manifestPruefen(zeile.manifest);
@@ -336,15 +386,24 @@ async function aktiveZeilenLesen(db: Abfrager): Promise<GeleseneZeile[]> {
 /**
  * Alle aktiven Module ohne die Kennung `kern`, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
  * zwischengespeichert — die Registry lebt in der Datenbank, damit ein Modul-Update ohne Neustart wirkt
- * (ADR); ein Cache widerspräche genau dem. Ein ungültiger Block lässt das Lesen scheitern.
+ * (ADR); ein Cache widerspräche genau dem. Ein ungültiger gespeicherter Block lässt das Lesen scheitern. Ein Modul ohne
+ * `ansicht` hat keinen: Nimmt der Kern sein Manifest nicht an, fehlt nur dieses Modul, und `uebersprungen` nennt es.
  */
-export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
-  const module = (await aktiveZeilenLesen(db)).map((zeile) => {
-    if (!zeile.ok) {
+export async function aktiveModule(db: Abfrager, uebersprungen?: (kennungen: readonly string[]) => void): Promise<AktivesModul[]> {
+  const fehlen: string[] = [];
+  const module = (await aktiveZeilenLesen(db)).flatMap((zeile) => {
+    if (zeile.ok) {
+      return [zeile.modul];
+    }
+    if (!zeile.ohneBlock) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${zeile.grund}`);
     }
-    return zeile.modul;
+    fehlen.push(zeile.kennung);
+    return [];
   });
+  if (fehlen.length > 0) {
+    uebersprungen?.(fehlen);
+  }
   return domainsAusEinstellungen(db, module);
 }
 
@@ -361,11 +420,11 @@ export async function aktiveModuleNachsichtig(db: Abfrager): Promise<{ readonly 
 }
 
 /** Setzt die Domains aus den Einstellungen ein; liest nur, wenn ein Modul `domains_aus` nennt, und dann alle in einer Abfrage. */
-async function domainsAusEinstellungen(db: Abfrager, module: (Omit<AktivesModul, 'block'> & { readonly block: ModulBlock })[]): Promise<AktivesModul[]> {
+async function domainsAusEinstellungen(db: Abfrager, module: ModulMitRohblock[]): Promise<AktivesModul[]> {
   const betroffen = new Set(module.filter((modul) => domainVerweise(modul.block).length > 0).map((modul) => modul.kennung));
   const gespeichert = betroffen.size === 0 ? new Map<string, never>() : await einstellungenJeModul(db, [...betroffen]);
   return module.map((modul) => {
     const ansicht = modul.manifest === undefined || !betroffen.has(modul.kennung) ? [] : modulEinstellungenAnsicht(modul.manifest, gespeichert.get(modul.kennung) ?? new Map());
-    return { ...modul, block: domainsEinsetzen(modul.block, ansicht) };
+    return { ...modul, block: hatAnsicht(modul.block) ? domainsEinsetzen(modul.block, ansicht) : modul.block };
   });
 }

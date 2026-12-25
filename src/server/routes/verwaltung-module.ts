@@ -8,6 +8,7 @@
  *   * `POST …/pruefung/:id/installieren` und `…/zurueckziehen`.
  *   * `POST /verwaltung/system/updates/module/:kennung/pruefen` — „Update prüfen": die vom Installer gefundene Version prüfen lassen.
  *   * `POST /verwaltung/system/updates/module/suchen` — „Jetzt prüfen": nach neuen Versionen suchen lassen.
+ *   * `POST /verwaltung/system/module/lizenz` — „Jetzt prüfen": die Lizenzdatei neu lesen lassen (COPI-261).
  *
  * **Das Cockpit holt und installiert nichts.** Es fragt eine Prüfung an und stellt einen Antrag (`cockpit.eingriff`); beides
  * führt der Installer aus.
@@ -24,6 +25,10 @@ import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { installerZustand, type InstallerZustand } from '../../installer/installer-speicher.js';
+import { zeitText } from '../../chat/ansicht.js';
+import { lizenzAnfordern, lizenzPruefungLesen, type LizenzPruefung } from '../../module/lizenz-speicher.js';
+import { lizenzStand, lizenzText } from '../../module/lizenz.js';
+import { modulRuht } from '../../module/sichtbarkeit.js';
 import { pruefungAnfragen, pruefungAnfragenEinmal, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
 import { paketStaendeLesen, suchenAnfordern } from '../../installer/quelle-stand-speicher.js';
 import { quelleLesen } from '../../installer/quelle.js';
@@ -57,6 +62,8 @@ export interface VerwaltungModuleAbhaengigkeiten {
   readonly jetzt: () => Date;
   /** Was dieser Start vom Code der Module geladen hat; ohne Modulverzeichnis `undefined`. */
   readonly codeLauf: CodeLauf | undefined;
+  /** Der Host aus `COCKPIT_PRIVATE_QUELLE`; ohne Angabe nur GitHub. */
+  readonly privateQuelle?: string | undefined;
 }
 
 const ZWECK = 'modul-installieren';
@@ -107,6 +114,39 @@ const FEHLER = {
   version: 'Bitte geben Sie die Version so an, wie das Modul sie nennt, zum Beispiel 1.2.0.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte versuchen Sie es später noch einmal.',
 } as const;
+
+/** Rückmeldung zu „Jetzt prüfen“ der Lizenzdatei. */
+const LIZENZ_HINWEIS: Readonly<Record<string, string>> = {
+  vorgemerkt: 'Die Prüfung der Lizenz ist vorgemerkt. Laden Sie die Seite gleich neu.',
+  schon: 'Eine Prüfung ist schon vorgemerkt, oder die letzte ist keine Minute her.',
+};
+
+const NICHT_GENANNT = 'Die Lizenzdatei nennt dieses Modul nicht. Der letzte Stand bleibt.';
+
+/** Die Zeilen zur Lizenz eines Moduls aus der privaten Quelle (COPI-261); für andere `undefined`. */
+function lizenzAnsicht({ kennung, lizenz, manifest }: AktivesModul, pruefung: LizenzPruefung, jetzt: Date) {
+  if (lizenz === undefined) {
+    return undefined;
+  }
+  const { art } = lizenzStand(lizenz, jetzt);
+  // Während des Vorrangs ist noch nichts gesperrt: dann auch kein Ruhen behaupten.
+  if (art === 'ruht' && !modulRuht({ lizenz }, jetzt)) {
+    return { text: 'Lizenz wird gerade geprüft.', stoert: false, hinweis: undefined };
+  }
+  return {
+    text: lizenzText(lizenz, manifest?.herausgeber ?? 'den Herausgeber', jetzt),
+    stoert: art === 'ruht' || art === 'keine-verbindung',
+    hinweis: pruefung.gelesenAm === undefined || pruefung.genannt.includes(kennung) ? undefined : NICHT_GENANNT,
+  };
+}
+
+/** Der Abschnitt zum Lesen der Datei: nur mit privater Quelle oder einem Modul von dort. */
+function lizenzAbschnitt(sichtbar: boolean, { gelesenAm, fehler, offen }: LizenzPruefung, jetzt: Date) {
+  if (!sichtbar) {
+    return undefined;
+  }
+  return { gelesen: gelesenAm === undefined ? 'Noch nicht gelesen.' : `Zuletzt gelesen: ${zeitText(gelesenAm, jetzt)}.`, fehler, offen };
+}
 
 export function darfModuleInstallieren(zugang: Zugang | undefined): zugang is Zugang {
   return zugang !== undefined && hatRecht(zugang, 'module_installieren');
@@ -172,7 +212,7 @@ export function moduleSeiten(app: FastifyInstance, zugangLesen: ZugangLesen) {
 }
 
 export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungModuleAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, codeLauf } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, codeLauf, privateQuelle } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
@@ -300,7 +340,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
 
   async function hinzufuegenSeite(reply: FastifyReply, zugang: Zugang, status = 200, eingabe: { quelle?: string; version?: string; fehler?: string } = {}): Promise<FastifyReply> {
     const installer = await installerZustand(pool, jetzt());
-    return senden(reply, zugang, 'verwaltung-modul-hinzufuegen.eta', { titel: 'Modul hinzufügen', installer, installerText: INSTALLER_TEXT[installer], ...eingabe }, status);
+    return senden(reply, zugang, 'verwaltung-modul-hinzufuegen.eta', { titel: 'Modul hinzufügen', installer, installerText: INSTALLER_TEXT[installer], privateQuelle, ...eingabe }, status);
   }
 
   /** Konto und Prüfung eines POSTs auf eine Prüfseite; sonst ist die neutrale 404 schon gesendet. */
@@ -315,24 +355,32 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     return { zugang, konto, lage };
   }
 
-  app.get<{ Querystring: { antrag?: unknown } }>(MODULE_VERWALTUNG_PFAD, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.get<{ Querystring: { antrag?: unknown; lizenz?: unknown } }>(MODULE_VERWALTUNG_PFAD, { preHandler: nurMitRecht }, async (request, reply) => {
     const zugang = await zugangLesen(request);
-    const [installer, { module, ungueltig }, herkunft, antraege] = await Promise.all([installerZustand(pool, jetzt()), moduleLesen(reply, pool), herkunftJeModul(pool), installationenLesen(pool)]);
+    const [installer, { module, ungueltig }, herkunft, antraege, pruefung] = await Promise.all([
+      installerZustand(pool, jetzt()),
+      moduleLesen(reply, pool),
+      herkunftJeModul(pool),
+      installationenLesen(pool),
+      lizenzPruefungLesen(pool),
+    ]);
     // Ein kaputtes Modul steht einmal da, als solches.
     const heil = module.filter((modul) => !ungueltig.includes(modul.kennung));
     return senden(reply, zugang, 'verwaltung-system-module.eta', {
       titel: 'Module',
       installer,
       installerText: INSTALLER_TEXT[installer],
-      hinweis: request.query.antrag === 'zurueckgezogen' ? 'Antrag zurückgezogen.' : undefined,
+      hinweis: request.query.antrag === 'zurueckgezogen' ? 'Antrag zurückgezogen.' : LIZENZ_HINWEIS[text(request.query.lizenz)],
+      lizenz: lizenzAbschnitt(privateQuelle !== undefined || heil.some((modul) => modul.lizenz !== undefined), pruefung, jetzt()),
       fehler: request.query.antrag === 'nicht-zurueckgezogen' ? FEHLER.nichtZurueck : undefined,
       ungueltig,
       // Wie der Zustand des Servers sonst auch: nur für die Technik.
       verzeichnis: hatRecht(zugang, 'technik_sehen') ? await verzeichnisZustand(pool, codeLauf) : undefined,
       module: await Promise.all(
         heil.map(async (modul) => ({
-          ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung)),
+          ...installiertAnsicht(zugang, modul, herkunft.get(modul.kennung), privateQuelle),
           code: modul.manifest?.code === undefined ? undefined : codeZustand(codeLauf, modul.kennung, modul.inhaltSumme),
+          lizenz: lizenzAnsicht(modul, pruefung, jetzt()),
           ...(await einrichtenAnsicht(pool, modul)),
         })),
       ),
@@ -355,7 +403,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     if ((await installerZustand(pool, jetzt())) !== 'verbunden') {
       return hinzufuegenSeite(reply, zugang, 409);
     }
-    const gelesen = quelleLesen(quelle);
+    const gelesen = quelleLesen(quelle, privateQuelle);
     const fehler = gelesen.ok ? (istSemver(version) ? undefined : FEHLER.version) : gelesen.grund;
     if (fehler !== undefined) {
       return hinzufuegenSeite(reply, zugang, 400, { quelle, version, fehler });
@@ -407,6 +455,15 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     }
     request.log.info({ eingriff: ergebnis.id, modul: manifest.kennung, modus: ergebnis.modus }, 'Modul-Installation beantragt');
     return reply.redirect(`${PRUEFUNG_PFAD}/${String(pruefung.id)}`, 303);
+  });
+
+  app.post(`${MODULE_VERWALTUNG_PFAD}/lizenz`, { preHandler: nurMitRecht }, async (request, reply) => {
+    const zugang = await zugangLesen(request);
+    if (zugang.benutzerId === undefined) {
+      return hinweisSeite(reply, zugang, 403, FEHLER.recht);
+    }
+    const vorgemerkt = await lizenzAnfordern(pool, zugang.benutzerId);
+    return reply.redirect(`${MODULE_VERWALTUNG_PFAD}?lizenz=${vorgemerkt ? 'vorgemerkt' : 'schon'}`, 303);
   });
 
   app.post(`${UPDATES_MODULE_PFAD}/suchen`, { preHandler: nurMitRecht }, async (request, reply) => {
@@ -471,9 +528,9 @@ function codeHinweis(manifest: ModulManifest | undefined, { fremd }: PruefungDat
 }
 
 /** Ein aktives Modul in der Liste; verlinkt ist nur, was das Konto sehen darf. */
-function installiertAnsicht(zugang: Zugang, modul: AktivesModul, herkunft: string | undefined) {
+function installiertAnsicht(zugang: Zugang, modul: AktivesModul, herkunft: string | undefined, privateQuelle: string | undefined) {
   const quelle = modul.installiert ? modul.manifest?.quelle : undefined;
-  const gelesen = quelle === undefined ? undefined : quelleLesen(quelle);
+  const gelesen = quelle === undefined ? undefined : quelleLesen(quelle, privateQuelle);
   return {
     name: modul.manifest?.name ?? modul.block.menuename,
     version: modul.paketVersion ?? `Stand ${String(modul.version)}`,

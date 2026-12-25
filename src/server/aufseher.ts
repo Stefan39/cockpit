@@ -20,6 +20,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { standLesen } from '../module/code/verzeichnis.js';
 import { STILLE_MS } from '../module/code/zeiten.js';
 import { jsonLog } from './json-log.js';
+import { lizenzschluesselEntfernen } from './lizenzschluessel.js';
 
 const LEBT_TAKT_MS = 5_000;
 const ABSTUERZE_HOECHSTENS = 3;
@@ -71,6 +72,8 @@ interface Kind {
 
 /** Startet `einstieg` als Kind und beaufsichtigt es, bis der Prozess endet. */
 export function aufseherStarten(einstieg: string, { ordner, zeiten }: AufseherOptionen): void {
+  // Das Kind erbt die Umgebung: der Schlüssel des Installers geht nicht mit.
+  lizenzschluesselEntfernen();
   const zeit = { ...ZEITEN, ...zeiten };
   const vonHandAus = process.env.COCKPIT_CODE_AUS === 'ja';
   let kind: Kind | undefined;

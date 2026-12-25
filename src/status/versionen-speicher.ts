@@ -152,7 +152,7 @@ interface ModulZeile {
 async function moduleLesen(pool: pg.Pool): Promise<ModulVersionDaten[]> {
   const [module, antraege] = await Promise.all([
     pool.query<ModulZeile>(
-      `SELECT kennung, version::int AS version, block->'menuename' AS menuename, herkunft, view_schema IS NOT NULL AS installiert, aktiv_seit
+      `SELECT kennung, version::int AS version, coalesce(block->'menuename', manifest->'name') AS menuename, herkunft, paket_version IS NOT NULL AS installiert, aktiv_seit
          FROM cockpit.modul WHERE aktiv ORDER BY kennung`,
     ),
     juengsteModulEingriffeLesen(pool),

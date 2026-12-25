@@ -57,7 +57,7 @@ export function registriereWidgetRoute(app: FastifyInstance, abhaengigkeiten: Wi
     if (!angemeldetMitFaktor(zugang)) {
       return nichtGefunden(app, reply);
     }
-    const eintrag = widgetKatalog(await registryJeAnfrage(request, pool), zugang).find((kandidat) => kandidat.schluessel === request.params.schluessel);
+    const eintrag = widgetKatalog(await registryJeAnfrage(request, pool), zugang, jetzt()).find((kandidat) => kandidat.schluessel === request.params.schluessel);
     const widget = eintrag === undefined ? undefined : await widgetAusAnfrage(pool, zugang, eintrag, request.query.w);
     if (eintrag === undefined || widget === undefined) {
       return nichtGefunden(app, reply);

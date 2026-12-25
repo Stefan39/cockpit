@@ -12,7 +12,7 @@ import { tarBlock, type Eintrag } from './tar-hilfen.js';
 
 const COMMIT = 'a'.repeat(40);
 const TAG_OBJEKT = 'b'.repeat(40);
-const QUELLE = { besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
+const QUELLE = { art: 'github', host: 'github.com', besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
 const API = 'https://api.github.com/repos/Stefan39/modul';
 const ARCHIV = `https://codeload.github.com/Stefan39/modul/tar.gz/${COMMIT}`;
 
@@ -332,7 +332,7 @@ const UMGEBUNG: PruefUmgebung = { kernVersion: '2.8.0', belegteSchemata: new Map
 /** Wie `paketHolen`: Text gibt es nur zum Manifest und zu `*.sql`, Pfade zu allem. */
 function paket(dateien: Record<string, string> = dateienStandard()): Paket {
   const texte = Object.entries(dateien).filter(([pfad]) => pfad === 'cockpit-modul.yaml' || pfad.endsWith('.sql'));
-  return { quelle: QUELLE, version: '1.0.0', commit: COMMIT, inhaltSumme: 'c'.repeat(64), dateien: new Map(texte), roh: new Map(Object.entries(dateien).map(([pfad, text]) => [pfad, Buffer.from(text)])), pfade: Object.keys(dateien) };
+  return { quelle: QUELLE, version: '1.0.0', commit: COMMIT, inhaltSumme: 'c'.repeat(64), dateien: new Map(texte), roh: new Map(Object.entries(dateien).map(([pfad, text]) => [pfad, Buffer.from(text)])), pfade: Object.keys(dateien), archiv: new Uint8Array() };
 }
 
 function mit(aenderung: object): Paket {

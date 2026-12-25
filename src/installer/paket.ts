@@ -2,8 +2,8 @@
  * Ein Modul-Paket holen und prüfen (COPI-261). Der Inhalt ist nicht vertrauenswürdig: alles bleibt im Speicher, nichts
  * wird auf die Platte entpackt, und jede Grenze greift schon beim Lesen.
  *
- * Geholt wird der Tag `v<version>`, aufgelöst zu einem Commit (api.github.com), und das Archiv genau dieses Commits
- * (codeload.github.com). `inhaltSumme` steht für den Inhalt aller Dateien, nicht für die Bytes des Archivs.
+ * Geholt wird der Tag `v<version>`, aufgelöst zu einem Commit, und das Archiv genau dieses Commits, von GitHub (`github.ts`)
+ * oder von der privaten Quelle (`forgejo.ts`). `inhaltSumme` steht für den Inhalt aller Dateien, nicht für die Bytes des Archivs.
  */
 import { gunzipSync } from 'node:zlib';
 import { Parser } from 'tar/core';
@@ -11,22 +11,24 @@ import { codeErlaubt, signaturPruefenModul, summeBilden, type SignaturErgebnis }
 import { genannteVorlagen, paketPfad } from '../module/modul-vorlagen.js';
 import { istSemver, kernFehler, manifestAusText, type ModulManifest } from '../module/manifest/schema.js';
 import { INSTALLER_ROLLE, LESER_ROLLE } from './rollen.js';
-import { abgelehnt, abrufen, API, apiLesen, ARCHIV, inhaltLesen, PaketFehler, statusFehler, verwerfen, type Netz } from './github.js';
+import { forgejoQuelle, type PrivaterZugang } from './forgejo.js';
+import { githubQuelle } from './github.js';
+import { abgelehnt, PaketFehler, type Netz, type PaketQuelle } from './netz.js';
 import { istQuelle, type Quelle } from './quelle.js';
 
-export { PaketFehler, type PaketFehlerArt } from './github.js';
+export { PaketFehler, type PaketFehlerArt, type PaketQuelle } from './netz.js';
 
 const MB = 1024 * 1024;
-const ARCHIV_HOECHSTENS = 5 * MB;
+export const ARCHIV_HOECHSTENS = 5 * MB;
 const ENTPACKT_HOECHSTENS = 20 * MB;
 const DATEIEN_HOECHSTENS = 1000;
 const ZEIT_MS = 30_000;
-/** So viele Tags dürfen aufeinander zeigen, bis ein Commit kommen muss. */
-const TAGS_HOECHSTENS = 5;
+/** Die Suche nach Versionen wartet kürzer als ein Paket: währenddessen beginnt keine Installation. */
+const TAGS_ZEIT_MS = 10_000;
 
 export const MANIFEST_DATEI = 'cockpit-modul.yaml';
 /** Das Manifest wird geparst und geprüft; ein übergroßes soll den Installer nicht aufhalten. */
-const MANIFEST_HOECHSTENS = 256 * 1024;
+export const MANIFEST_HOECHSTENS = 256 * 1024;
 const VORLAGE_HOECHSTENS = MB;
 export const VIEW_ORDNER = 'sql/views/';
 export const RECHTE_DATEI = 'sql/rechte.sql';
@@ -47,47 +49,28 @@ export interface Paket {
   readonly roh: ReadonlyMap<string, Uint8Array>;
   /** Alle Dateien des Pakets, auch die ohne Text in `dateien`. */
   readonly pfade: readonly string[];
+  /** Das gepackte Archiv, so wie geholt. */
+  readonly archiv: Uint8Array;
 }
 
-/** Worauf ein Ref oder ein Tag-Objekt zeigt. */
-function zeigtAuf(daten: unknown): { readonly type: unknown; readonly sha: string } | undefined {
-  const ziel = (daten as { object?: { type?: unknown; sha?: unknown } } | null | undefined)?.object;
-  return typeof ziel?.sha === 'string' && /^[0-9a-f]{40}$/.test(ziel.sha) ? { type: ziel.type, sha: ziel.sha } : undefined;
-}
-
-async function commitAufloesen(netz: Netz, quelle: Quelle, version: string): Promise<string> {
-  const repo = `${API}/repos/${quelle.besitzer}/${quelle.repo}`;
-  let daten = await apiLesen(netz, `${repo}/git/ref/tags/v${version}`);
-  if (daten === undefined) {
-    throw abgelehnt(
-      (await apiLesen(netz, repo)) === undefined
-        ? `Das Repo ${quelle.besitzer}/${quelle.repo} wurde nicht gefunden oder nicht öffentlich.`
-        : `Den Tag v${version} gibt es im Repo ${quelle.besitzer}/${quelle.repo} nicht.`,
-    );
+/** Woher ein Paket dieser Quelle kommt; wirft `PaketFehler`, wenn zur privaten Quelle der Lizenzschlüssel fehlt. */
+export function paketQuelle(quelle: Quelle, zugang?: PrivaterZugang): PaketQuelle {
+  const zuGross = `Das Archiv ist größer als ${String(ARCHIV_HOECHSTENS / MB)} MB.`;
+  if (quelle.art === 'github') {
+    return githubQuelle(quelle, ARCHIV_HOECHSTENS, zuGross);
   }
-  for (let stufe = 0; stufe < TAGS_HOECHSTENS; stufe += 1) {
-    const ziel = zeigtAuf(daten);
-    if (ziel?.type === 'commit') {
-      return ziel.sha;
-    }
-    if (ziel?.type !== 'tag') {
-      break;
-    }
-    daten = await apiLesen(netz, `${repo}/git/tags/${ziel.sha}`);
+  if (zugang?.host !== quelle.host) {
+    throw abgelehnt('Für Module aus privaten Quellen fehlt der Lizenzschlüssel auf dem Server (COCKPIT_LIZENZSCHLUESSEL).');
   }
-  throw abgelehnt(`Der Tag v${version} zeigt auf keinen Commit.`);
+  return forgejoQuelle(quelle, zugang, ARCHIV_HOECHSTENS, zuGross);
 }
 
-async function archivHolen(netz: Netz, quelle: Quelle, commit: string): Promise<Buffer> {
-  const antwort = await abrufen(netz, `${ARCHIV}/${quelle.besitzer}/${quelle.repo}/tar.gz/${commit}`);
-  if (!antwort.ok) {
-    await verwerfen(antwort.body);
-    throw statusFehler(antwort);
-  }
-  return inhaltLesen(antwort, ARCHIV_HOECHSTENS, `Das Archiv ist größer als ${String(ARCHIV_HOECHSTENS / MB)} MB.`);
+/** Die Namen aller Tags, die mit `v` beginnen; wirft `PaketFehler`. Welche davon Versionen sind, sagt `neuesteVersion`. */
+export async function tagsHolen(quelle: Quelle, holen: typeof fetch, zeitMs: number = TAGS_ZEIT_MS, zugang?: PrivaterZugang): Promise<string[]> {
+  return paketQuelle(quelle, zugang).tags({ holen, signal: AbortSignal.timeout(zeitMs) });
 }
 
-function auspacken(gepackt: Buffer): Buffer {
+function auspacken(gepackt: Uint8Array): Buffer {
   try {
     return gunzipSync(gepackt, { maxOutputLength: ENTPACKT_HOECHSTENS });
   } catch (fehler) {
@@ -164,6 +147,11 @@ export function archivLesen(tar: Buffer): ReadonlyMap<string, Buffer> {
   return sammlung.dateien;
 }
 
+/** Die Dateien eines gepackten Archivs, mit allen Grenzen; wirft `PaketFehler`. */
+export function archivEntpacken(gepackt: Uint8Array): ReadonlyMap<string, Buffer> {
+  return archivLesen(auspacken(gepackt));
+}
+
 function alsText(dateien: ReadonlyMap<string, Buffer>): ReadonlyMap<string, string> {
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   const texte = new Map<string, string>();
@@ -181,14 +169,20 @@ function alsText(dateien: ReadonlyMap<string, Buffer>): ReadonlyMap<string, stri
 }
 
 /** Holt das Paket zum Tag `v<version>`; wirft `PaketFehler`. Die Zeitgrenze gilt für alle Anfragen zusammen. */
-export async function paketHolen(quelle: Quelle, version: string, holen: typeof fetch): Promise<Paket> {
+export async function paketHolen(quelle: Quelle, version: string, holen: typeof fetch, zugang?: PrivaterZugang): Promise<Paket> {
   if (!istSemver(version)) {
     throw abgelehnt('Die Version muss eine SemVer-Version wie „1.0.0“ sein.');
   }
   const netz: Netz = { holen, signal: AbortSignal.timeout(ZEIT_MS) };
-  const commit = await commitAufloesen(netz, quelle, version);
-  const dateien = archivLesen(auspacken(await archivHolen(netz, quelle, commit)));
-  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), roh: dateien, pfade: [...dateien.keys()] };
+  const herkunft = paketQuelle(quelle, zugang);
+  const commit = await herkunft.commit(netz, `v${version}`);
+  return paketAusArchiv(quelle, version, commit, await herkunft.archiv(netz, commit));
+}
+
+/** Das Paket zu einem Archiv, ob eben geholt oder aufgehoben; wirft `PaketFehler`. */
+export function paketAusArchiv(quelle: Quelle, version: string, commit: string, archiv: Uint8Array): Paket {
+  const dateien = archivEntpacken(archiv);
+  return { quelle, version, commit, inhaltSumme: summeBilden(dateien), dateien: alsText(dateien), roh: dateien, pfade: [...dateien.keys()], archiv };
 }
 
 export interface Migration {
@@ -279,8 +273,14 @@ export function heisstWieRolle(schema: string, rollen: ReadonlySet<string> = new
   return /_(?:modul|agent|code)$/.test(schema) || ROLLENNAMEN.includes(schema) || rollen.has(schema);
 }
 
-/** Ein installiertes Modul braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. */
-function fachPruefen(manifest: ModulManifest, { belegteSchemata, rollen }: PruefUmgebung): Fach {
+/**
+ * Ein installiertes Modul mit `ansicht` braucht ein eigenes Schema; die reservierten Namen weist schon das Manifest ab. Ohne `ansicht`
+ * kommt nur ein Modul mit `code` (COPI-261, H5): `undefined`, es hat kein Schema.
+ */
+function fachPruefen(manifest: ModulManifest, { belegteSchemata, rollen }: PruefUmgebung): Fach | undefined {
+  if (manifest.ansicht === undefined && manifest.code !== undefined) {
+    return undefined;
+  }
   const fach = manifest.ansicht?.fach;
   if (fach === undefined) {
     throw abgelehnt('Ein installierbares Modul braucht eine ansicht mit eigenem Schema (ansicht.fach).');
@@ -355,6 +355,24 @@ function viewsSammeln({ dateien, pfade }: Paket, manifest: ModulManifest): ViewD
   return views;
 }
 
+/** Was eine `ansicht` mit eigenem Schema mitbringt: Migrationen, Rechte und Views. */
+function datenbankTeile(paket: Paket, manifest: ModulManifest, fach: Fach | undefined): Pick<PaketInhalt, 'migrationen' | 'views' | 'rechte'> {
+  if (fach === undefined) {
+    const datei = paket.pfade.find((pfad) => pfad.startsWith('sql/'));
+    if (datei !== undefined) {
+      throw abgelehnt(`${datei} ist hier nicht vorgesehen: ein Modul ohne ansicht hat kein Datenbankschema.`);
+    }
+    return { migrationen: [], views: [] };
+  }
+  const migrationen = migrationenSammeln(paket, manifest.migrationen ?? `sql/${fach.schema}`);
+  sqlOrdnerPruefen(paket, migrationen);
+  if (fach.mindestens > migrationen.length) {
+    throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
+  }
+  const rechte = paket.dateien.get(RECHTE_DATEI);
+  return { migrationen, views: viewsSammeln(paket, manifest), ...(rechte === undefined ? {} : { rechte }) };
+}
+
 /** Direkt in `sql/` liegen nur `rechte.sql` und dort abgelegte Migrationen: eine `Rechte.sql` bliebe sonst still ohne Wirkung. */
 function sqlOrdnerPruefen({ pfade }: Paket, migrationen: readonly Migration[]): void {
   const fremd = pfade.find((datei) => SQL_DATEI.test(datei) && datei !== RECHTE_DATEI && !migrationen.some((migration) => migration.datei === datei));
@@ -405,6 +423,10 @@ function codeDateienPruefen({ roh, pfade }: Paket, code: NonNullable<ModulManife
 
 function codePruefen(paket: Paket, manifest: ModulManifest, { fremderCode = [], mitCodeInstalliert, herausgeberSchluessel }: PruefUmgebung): Pick<PaketInhalt, 'code'> {
   const signatur = signaturPruefenModul(paket, manifest, herausgeberSchluessel);
+  // Was aus der privaten Quelle kommt, ist gekauft: auch ohne Code zählt nur, was der Herausgeber unterschrieben hat.
+  if (paket.quelle.art === 'privat' && signatur !== 'gueltig') {
+    throw abgelehnt('Module aus einer privaten Quelle brauchen eine gültige Signatur des Herausgebers.');
+  }
   if (manifest.code === undefined) {
     // Sonst nähme ein unsigniertes Paket einem eigenen Modul den Code und ersetzte dabei Views und Migrationen.
     if (!paket.quelle.fremd && mitCodeInstalliert?.has(manifest.kennung) === true && signatur !== 'gueltig') {
@@ -424,16 +446,9 @@ function codePruefen(paket: Paket, manifest: ModulManifest, { fremderCode = [], 
 function inhaltPruefen(paket: Paket, umgebung: PruefUmgebung): PaketInhalt {
   const manifest = manifestLesen(paket, umgebung.kernVersion);
   quellePruefen(manifest.quelle, paket.quelle);
-  const fach = fachPruefen(manifest, umgebung);
-  const migrationen = migrationenSammeln(paket, manifest.migrationen ?? `sql/${fach.schema}`);
-  sqlOrdnerPruefen(paket, migrationen);
-  if (fach.mindestens > migrationen.length) {
-    throw abgelehnt(`ansicht.fach verlangt Migration ${nummerText(fach.mindestens)}, das Paket reicht nur bis ${nummerText(migrationen.length)}.`);
-  }
-  const rechte = paket.dateien.get(RECHTE_DATEI);
-  const views = viewsSammeln(paket, manifest);
+  const teile = datenbankTeile(paket, manifest, fachPruefen(manifest, umgebung));
   const vorlagen = vorlagenSammeln(paket, manifest);
-  return { manifest, migrationen, views, vorlagen, ...(rechte === undefined ? {} : { rechte }), ...codePruefen(paket, manifest, umgebung) };
+  return { manifest, ...teile, vorlagen, ...codePruefen(paket, manifest, umgebung) };
 }
 
 export function paketPruefen(paket: Paket, umgebung: PruefUmgebung): PaketErgebnis {

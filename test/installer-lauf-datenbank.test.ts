@@ -693,6 +693,17 @@ describe.skipIf(!url)('Installer als Prozess (echte Datenbank)', () => {
     expect(stderr).toContain(`${name} ist nicht gesetzt`);
   });
 
+  it.each([
+    ['COCKPIT_PRIVATE_QUELLE', 'https://module.example.com', 'gehören zusammen'],
+    ['COCKPIT_LIZENZSCHLUESSEL', 'kunde:probewert-nur-hier', 'gehören zusammen'],
+    ['COCKPIT_PRIVATE_QUELLE', 'http://module.example.com', 'COCKPIT_PRIVATE_QUELLE ist ungültig'],
+  ])('hält bei halber oder falscher Angabe an (%s=%s), ohne den Wert zu nennen', async (name, wert, grund) => {
+    const { code, stdout, stderr } = await starten({ ...umgebung(), [name]: wert }).ende;
+    expect(code).toBe(1);
+    expect(stderr).toContain(grund);
+    expect(stdout + stderr).not.toContain('probewert-nur-hier');
+  });
+
   it('endet mit 3, wenn das Schema cockpit nicht auf dem Stand ist', async () => {
     const leer = new URL(url ?? '');
     leer.pathname = '/postgres';

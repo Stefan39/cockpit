@@ -31,6 +31,7 @@
 */%>
 <% if (it.darstellung === 'kacheln') { %>
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, krume: it.krume, stand: it.stand, unterzeile: it.versionText, zurueck: it.zurueck, aktualisieren: 60 }) %>
+<% if (it.lizenzHinweis) { %><%~ include('partials/hinweis', { art: 'info', text: it.lizenzHinweis }) %><% } %>
 <% if (it.kasten) { %><%~ include('partials/erfassung-kasten', { kasten: it.kasten }) %><% } %>
 <% if (!it.verfuegbar) { %>
 <%~ include('partials/hinweis', { art: 'fehler', text: 'Dieses Modul ist gerade nicht verfügbar.' }) %>
@@ -57,6 +58,7 @@
 <% } %>
 <% } else { %>
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, unterzeile: it.versionText, zurueck: it.zurueck, aktualisieren: 60 }) %>
+<% if (it.lizenzHinweis) { %><%~ include('partials/hinweis', { art: 'info', text: it.lizenzHinweis }) %><% } %>
 <% if (it.kasten) { %><%~ include('partials/erfassung-kasten', { kasten: it.kasten }) %><% } %>
 <% if (!it.verfuegbar) { %>
 <%~ include('partials/hinweis', { art: 'fehler', text: 'Dieses Modul ist gerade nicht verfügbar.' }) %>

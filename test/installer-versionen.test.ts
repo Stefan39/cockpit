@@ -6,10 +6,10 @@ import { once } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { PaketFehler, tagsHolen } from '../src/installer/github.js';
+import { PaketFehler, tagsHolen } from '../src/installer/paket.js';
 import { neuesteVersion } from '../src/installer/versionen.js';
 
-const QUELLE = { besitzer: 'beispiel', repo: 'modul', fremd: true } as const;
+const QUELLE = { art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true } as const;
 const ADRESSE = 'https://api.github.com/repos/beispiel/modul/git/matching-refs/tags/v';
 const FREMDTEXT = 'FREMDTEXT <script>';
 

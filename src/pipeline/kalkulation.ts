@@ -27,7 +27,7 @@ export const PAUSCHALE_FREIGABE_VARIABLE = 'COCKPIT_PIPELINE_PAUSCHALE_FREIGABE_
 export const PAUSCHALE_ESKALATION_VARIABLE = 'COCKPIT_PIPELINE_PAUSCHALE_ESKALATION_MIN';
 const STANDARD_FREIGABE_MIN = 5;
 const STANDARD_ESKALATION_MIN = 15;
-const PAUSCHALE_HOECHSTENS = 240;
+export const PAUSCHALE_HOECHSTENS = 240;
 
 /** Minuten, die je Freigabe und je Eskalation zusätzlich zum erfassten Aufwand angesetzt werden. */
 export interface Pauschalen {
@@ -165,4 +165,10 @@ export async function ticketKalkulation(pool: pg.Pool, pauschalen: Pauschalen): 
       costEurReal: zahl(z.cost_eur_real),
     };
   });
+}
+
+/** US-Dollar je Euro des jüngsten bekannten Tages; `null`, wenn die Tabelle leer ist. */
+export async function juengsterKurs(pool: pg.Pool): Promise<number | null> {
+  const ergebnis = await pool.query<{ usd_je_eur: string }>('SELECT usd_je_eur FROM cockpit.wechselkurs ORDER BY tag DESC LIMIT 1');
+  return zahl(ergebnis.rows[0]?.usd_je_eur ?? null);
 }

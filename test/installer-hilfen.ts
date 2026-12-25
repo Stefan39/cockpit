@@ -4,14 +4,13 @@
  * Rollen gelten für den ganzen Server und die Worker laufen gleichzeitig: jeder Lauf hat eigene Namen, `abbauen` entfernt alles wieder.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { stringify } from 'yaml';
 import { einrichtenSql } from '../src/installer/einrichten-sql.js';
 import type { Zugaenge } from '../src/installer/einspielen.js';
 import type { Paket } from '../src/installer/paket.js';
 import { verbindenAlsErstellen } from '../src/installer/rollen.js';
-import { tarBlock } from './tar-hilfen.js';
+import { archivBauen } from './tar-hilfen.js';
 
 const { escapeIdentifier, escapeLiteral } = pg;
 
@@ -200,7 +199,7 @@ export function paketBauen(schema: string, wunsch: PaketWunsch = {}): Paket {
   }
   const roh = new Map([...[...dateien].map(([pfad, text]) => [pfad, Buffer.from(text)] as const), ...Object.entries(wunsch.vorlagen ?? {})]);
   const inhaltSumme = createHash('sha256').update(JSON.stringify([...roh])).digest('hex');
-  return { quelle: { besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, roh, pfade: [...roh.keys()] };
+  return { quelle: { art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true }, version, commit: COMMIT, inhaltSumme, dateien, roh, pfade: [...roh.keys()], archiv: archivBauen(roh) };
 }
 
 /** Der Antrag zu einem Paket, bestätigt und in Arbeit, wie ihn der Dienst übergibt. */
@@ -240,14 +239,7 @@ export function githubNachbauen(pakete: readonly Paket[]): typeof fetch {
   pakete.forEach((paket, stelle) => {
     const { besitzer, repo } = paket.quelle;
     const commit = String(stelle + 1).repeat(40);
-    const ordner = `${repo}-${commit}`;
-    const archiv = gzipSync(
-      Buffer.concat([
-        tarBlock({ path: `${ordner}/`, type: 'Directory' }),
-        ...[...paket.roh].map(([pfad, inhalt]) => tarBlock({ path: `${ordner}/${pfad}`, inhalt })),
-        Buffer.alloc(1024),
-      ]),
-    );
+    const archiv = archivBauen(paket.roh, `${repo}-${commit}`);
     antworten.set(`https://api.github.com/repos/${besitzer}/${repo}/git/ref/tags/v${paket.version}`, () => Response.json({ object: { type: 'commit', sha: commit } }));
     antworten.set(`https://codeload.github.com/${besitzer}/${repo}/tar.gz/${commit}`, () => new Response(new Uint8Array(archiv)));
   });

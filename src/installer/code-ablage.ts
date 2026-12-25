@@ -3,8 +3,8 @@
  * Cockpits warten, zurücknehmen und abgleichen. Nur der Installer schreibt dort; das Cockpit lädt, was `stand.json` nennt, und startet
  * bei jeder neuen `nummer` neu (`server/aufseher.ts`).
  *
- * Die Wahrheit ist `cockpit.modul`, das Verzeichnis ist ein Zwischenspeicher: Der vorige Stand steht deshalb nirgends extra, er ergibt
- * sich aus der Registry, auch nach einem Abbruch mitten im Lauf. Passwörter stehen nur in `zugaenge.json`, in keiner Meldung.
+ * Die Wahrheit ist `cockpit.modul`, das Verzeichnis ist ein Zwischenspeicher: Welcher Stand der vorige ist, ergibt sich aus der
+ * Registry, auch nach einem Abbruch mitten im Lauf; fehlenden Code füllt zuerst das aufgehobene Paket auf (`paket-speicher.ts`). Passwörter stehen nur in `zugaenge.json`, in keiner Meldung.
  *
  * Nach einer Installation bleiben nur der Ordner des neuen und der des vorigen Pakets.
  */
@@ -15,6 +15,7 @@ import path from 'node:path';
 import { setTimeout as warten } from 'node:timers/promises';
 import type pg from 'pg';
 import type { Abfrager } from '../auth/protokoll.js';
+import { inTransaktion } from '../datenbank/transaktion.js';
 import { startsLesen, zugangErneuerbar } from '../module/code/meldung-speicher.js';
 import { codeErlaubt, signaturPruefenModul } from '../module/code/signatur.js';
 import { eintragGueltig, ordnerLesen, ordnerPruefen, standLesen, standSchreiben, SUMME, zugaengeLesen, zugaengeSchreiben, type CodeEintrag, type CodeStand, type CodeZugang } from '../module/code/verzeichnis.js';
@@ -22,9 +23,11 @@ import { BEOBACHTEN_MS } from '../module/code/zeiten.js';
 import { manifestAusText } from '../module/manifest/schema.js';
 import { INSTALLATION_ART } from '../status/eingriff.js';
 import { kurzText } from './kurztext.js';
+import type { PrivaterZugang } from './forgejo.js';
 import type { Log } from './lauf.js';
-import { MANIFEST_DATEI, PaketFehler, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
-import { istQuelle, quelleLesen } from './quelle.js';
+import { paketDa, paketEintrag, paketHolen as aufgehobenesHolen, paketMerken, vomHerausgeber } from './paket-speicher.js';
+import { MANIFEST_DATEI, PaketFehler, paketAusArchiv, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
+import { herkunftLesen, istQuelle, type Quelle } from './quelle.js';
 import { codeRolleSperren, codeRolleZu, codeZugangErneuern, InstallationsFehler } from './rollen.js';
 import { fremdeViewsGelten } from './view-vermerk.js';
 
@@ -261,7 +264,8 @@ function meldungVon(fehler: unknown): string {
 
 export interface WechselAngaben {
   readonly kennung: string;
-  readonly schema: string;
+  /** Ohne `ansicht` keines: dann gibt es weder Rolle noch Zugang (COPI-261, H5). */
+  readonly schema: string | undefined;
   readonly paket: Paket;
   /** Was laut Registry bis jetzt gilt; ohne Angabe hatte das Modul keinen Code. */
   readonly vorher: CodeEintrag | undefined;
@@ -284,14 +288,16 @@ export class CodeWechsel {
     const { kennung, schema, paket, mitCode } = this.angaben;
     if (mitCode) {
       await codeAblegen(ordner, paket, kennung, abbruch);
-      await zugangSichern(this.db.installer, this.umgebung, kennung, schema);
+      if (schema !== undefined) {
+        await zugangSichern(this.db.installer, this.umgebung, kennung, schema);
+      }
     }
     const eintrag = mitCode ? { kennung, version: paket.version, inhaltSumme: paket.inhaltSumme } : undefined;
     const ergebnis = await this.umschalten(eintrag);
     if (ergebnis.ok) {
       return;
     }
-    if (ergebnis.anmeldungAbgelehnt !== true) {
+    if (ergebnis.anmeldungAbgelehnt !== true || schema === undefined) {
       throw new InstallationsFehler(ergebnis.grund);
     }
     log.warn({ modul: kennung }, 'Anmeldung des Moduls abgelehnt, sein Zugang wird erneuert');
@@ -331,7 +337,8 @@ export class CodeWechsel {
     } catch (fehler) {
       log.error({ modul: kennung, grund: meldungVon(fehler) }, 'Der vorige Stand ist nicht bestätigt');
     }
-    return this.ruecknahmeSatz(bestaetigt, await fremdeViewsGelten(this.db.kern, kennung));
+    const viewsBleiben = this.angaben.schema !== undefined && (await fremdeViewsGelten(this.db.kern, kennung));
+    return this.ruecknahmeSatz(bestaetigt, viewsBleiben);
   }
 
   /** `viewsBleiben`: Dieser oder ein früherer Lauf hat die Views schon ersetzt; die Rücknahme holt die vorigen nicht zurück. */
@@ -342,6 +349,9 @@ export class CodeWechsel {
       : bestaetigt
         ? `${was} gilt wieder`
         : `${was} ist wieder eingestellt, aber vom Cockpit nicht bestätigt`;
+    if (this.angaben.schema === undefined) {
+      return `${stand}.`;
+    }
     return viewsBleiben
       ? `${stand}. Die Migrationen bleiben eingespielt, und die Views sind schon die neuen; bitte die vorige Version neu installieren.`
       : `${stand}; die Migrationen bleiben eingespielt.`;
@@ -408,15 +418,16 @@ async function mitOrdnerGrund(ordner: string, eintrag: CodeEintrag): Promise<Cod
 
 /** Ein aktives Modul mit Code, wie es die Registry nennt. */
 interface InstallierterCode extends CodeEintrag {
-  readonly schema: string;
-  /** `https://github.com/<besitzer>/<repo>`. */
+  /** `null`: ein Modul ohne `ansicht`, ohne Rolle und Zugang. */
+  readonly schema: string | null;
+  /** `<host>/<besitzer>/<repo>`, wie in der Herkunft. */
   readonly quelle: string;
 }
 
 async function installierteLesen(kern: Abfrager, log: Log): Promise<readonly InstallierterCode[]> {
   const ergebnis = await kern.query<InstallierterCode>(
-    `SELECT kennung, paket_version AS version, inhalt_summe AS "inhaltSumme", view_schema AS schema, 'https://' || split_part(herkunft, '@', 1) AS quelle
-       FROM cockpit.modul WHERE aktiv AND manifest ? 'code' AND paket_version IS NOT NULL AND inhalt_summe IS NOT NULL AND view_schema IS NOT NULL ORDER BY kennung`,
+    `SELECT kennung, paket_version AS version, inhalt_summe AS "inhaltSumme", view_schema AS schema, split_part(herkunft, '@', 1) AS quelle
+       FROM cockpit.modul WHERE aktiv AND manifest ? 'code' AND paket_version IS NOT NULL AND inhalt_summe IS NOT NULL ORDER BY kennung`,
   );
   return ergebnis.rows.filter((modul) => {
     const gueltig = eintragGueltig(modul);
@@ -433,31 +444,44 @@ async function inArbeitLesen(kern: Abfrager): Promise<ReadonlySet<string>> {
   return new Set(ergebnis.rows.map((zeile) => zeile.kennung));
 }
 
+export type PausenZweck = 'code' | 'paket';
+
 export interface Bezug {
   readonly holen: typeof fetch;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode: readonly string[];
-  /** Ob für dieses Modul gerade weder Code geholt noch ein abgelehnter Zugang erneuert wird. */
-  readonly ruht: (kennung: string) => boolean;
+  /** Die private Quelle; ohne Angabe nur GitHub. */
+  readonly zugang?: PrivaterZugang | undefined;
+  /**
+   * Ob für dieses Modul gerade nichts versucht wird: ohne `zweck` weder Code holen noch einen abgelehnten Zugang erneuern, mit
+   * `paket` nur das Nachtragen und Aufheben des Pakets. Beide Pausen sind getrennt.
+   */
+  readonly ruht: (kennung: string, zweck?: PausenZweck) => boolean;
   /** Es ging nicht; wie lange er ruht, hängt daran, ob es bald gehen kann. */
-  readonly ruhenLassen: (kennung: string, art: PaketFehlerArt) => void;
+  readonly ruhenLassen: (kennung: string, art: PaketFehlerArt, zweck?: PausenZweck) => void;
+  /** Ob das aufgehobene Paket dieses Standes seit dem Start des Installers schon einmal die Prüfung bestanden hat. */
+  readonly geprueft: (stand: string) => boolean;
+  readonly geprueftMerken: (stand: string) => void;
 }
 
-/** Holt das Paket noch einmal und legt es ab, wenn es genau das installierte ist und sein Code hier noch erlaubt ist. */
-async function wiederAblegen({ ordner, abbruch }: CodeUmgebung, modul: InstallierterCode, { holen, fremderCode }: Bezug): Promise<void> {
-  const ablehnen = (grund: string): never => {
-    throw new PaketFehler('abgelehnt', grund);
-  };
-  const quelle = quelleLesen(modul.quelle);
+function ablehnen(grund: string): never {
+  throw new PaketFehler('abgelehnt', grund);
+}
+
+/** Die Quelle eines installierten Moduls, wenn sein Code hier noch erlaubt sein kann; wirft `PaketFehler`. */
+function quelleZu(modul: InstallierterCode, fremderCode: readonly string[], privat?: string): Quelle {
+  const quelle = herkunftLesen(modul.quelle, privat);
   if (!quelle.ok) {
     return ablehnen(quelle.grund);
   }
-  // Was auch mit gültiger Signatur nicht erlaubt ist, muss GitHub nicht liefern.
+  // Was auch mit gültiger Signatur nicht erlaubt ist, muss niemand liefern.
   const vorab = codeErlaubt(quelle, 'gueltig', fremderCode);
-  if (!vorab.ok) {
-    return ablehnen(vorab.grund);
-  }
-  const paket = await paketHolen(quelle, modul.version, holen);
+  return vorab.ok ? quelle : ablehnen(vorab.grund);
+}
+
+/** Ob das Paket, geholt oder aufgehoben, genau das installierte ist und sein Code hier laufen darf; wirft `PaketFehler`. */
+function installiertesPruefen(paket: Paket, modul: InstallierterCode, fremderCode: readonly string[]): void {
+  const { quelle } = paket;
   if (paket.inhaltSumme !== modul.inhaltSumme) {
     return ablehnen(`Der Inhalt hinter dem Tag v${modul.version} ist nicht mehr der installierte.`);
   }
@@ -473,25 +497,118 @@ async function wiederAblegen({ ordner, abbruch }: CodeUmgebung, modul: Installie
   if (!erlaubnis.ok) {
     return ablehnen(erlaubnis.grund);
   }
-  await codeAblegen(ordner, paket, modul.kennung, abbruch);
+}
+
+/** Holt das installierte Paket noch einmal aus seiner Quelle; wirft `PaketFehler`. */
+async function ausQuelle(modul: InstallierterCode, { holen, fremderCode, zugang }: Bezug): Promise<Paket> {
+  const paket = await paketHolen(quelleZu(modul, fremderCode, zugang?.host), modul.version, holen, zugang);
+  installiertesPruefen(paket, modul, fremderCode);
+  return paket;
+}
+
+/**
+ * Das aufgehobene Paket des installierten Standes, wenn es dieselben Prüfungen besteht wie ein geholtes. Die Quelle selbst muss dafür
+ * nicht eingerichtet oder erreichbar sein.
+ */
+async function ausDatenbank(kern: pg.Pool, log: Log, modul: InstallierterCode, { fremderCode }: Bezug): Promise<Paket | undefined> {
+  const { kennung, version, inhaltSumme } = modul;
+  if (!(await paketDa(kern, kennung, version, inhaltSumme))) {
+    return undefined;
+  }
+  try {
+    const archiv = await aufgehobenesHolen(kern, kennung, version, inhaltSumme);
+    if (archiv !== undefined) {
+      const paket = paketAusArchiv(quelleZu(modul, fremderCode), version, '', archiv);
+      installiertesPruefen(paket, modul, fremderCode);
+      return paket;
+    }
+  } catch (fehler) {
+    if (!(fehler instanceof PaketFehler)) {
+      throw fehler;
+    }
+  }
+  // Ohne Grund: Er könnte Text aus der Datenbank wiedergeben.
+  log.warn({ modul: kennung }, 'Aufgehobenes Paket nicht verwendbar, es wird aus der Quelle geholt');
+  return undefined;
+}
+
+/** Hebt das Paket auf. Scheitert das, bleibt es beim abgelegten Code, und der Abgleich versucht es nach einer Pause wieder. */
+async function aufheben(kern: pg.Pool, log: Log, kennung: string, paket: Paket, bezug: Bezug): Promise<void> {
+  try {
+    await inTransaktion(kern, async (client) => {
+      await paketMerken(client, paketEintrag(kennung, paket));
+      return true;
+    });
+  } catch (fehler) {
+    bezug.ruhenLassen(kennung, 'spaeter', 'paket');
+    log.warn({ modul: kennung, grund: meldungVon(fehler) }, 'Paket des Moduls nicht aufgehoben');
+  }
+}
+
+/** Ob zum installierten Stand ein Paket liegt, das die Prüfung besteht; geladen wird es dafür nur einmal je Start des Installers. */
+async function brauchbarAufgehoben(kern: pg.Pool, { kennung, version, inhaltSumme }: InstallierterCode, bezug: Bezug): Promise<boolean> {
+  if (!(await paketDa(kern, kennung, version, inhaltSumme))) {
+    return false;
+  }
+  const stand = `${kennung}:${inhaltSumme}`;
+  if (bezug.geprueft(stand)) {
+    return true;
+  }
+  const brauchbar = (await aufgehobenesHolen(kern, kennung, version, inhaltSumme)) !== undefined;
+  if (brauchbar) {
+    bezug.geprueftMerken(stand);
+  }
+  return brauchbar;
+}
+
+/** Holt das Paket eines Moduls nach, das vor dem Aufheben installiert wurde oder dessen Zeile nicht taugt. Ohne Signatur des Herausgebers gäbe es nichts aufzuheben. */
+async function nachtragen(kern: pg.Pool, log: Log, modul: InstallierterCode, bezug: Bezug, dateien: ReadonlyMap<string, Uint8Array>): Promise<void> {
+  const { kennung, version } = modul;
+  // Erst die billige Frage an die Datenbank: Summe und Signatur rechnet nur, wem das Paket fehlt.
+  if (bezug.ruht(kennung, 'paket') || (await brauchbarAufgehoben(kern, modul, bezug)) || !vomHerausgeber(dateien, kennung, version)) {
+    return;
+  }
+  let paket: Paket;
+  try {
+    paket = await ausQuelle(modul, bezug);
+  } catch (fehler) {
+    if (!(fehler instanceof PaketFehler)) {
+      throw fehler;
+    }
+    bezug.ruhenLassen(kennung, fehler.art, 'paket');
+    log.warn({ modul: kennung, grund: kurz(fehler.message) }, 'Paket des Moduls noch nicht aufgehoben');
+    return;
+  }
+  await aufheben(kern, log, kennung, paket, bezug);
 }
 
 function istGrund(fehler: unknown): fehler is PaketFehler | InstallationsFehler {
   return fehler instanceof PaketFehler || fehler instanceof InstallationsFehler;
 }
 
-/** Füllt einen fehlenden oder falschen Ordner wieder auf; gibt den Grund zurück, wenn das nicht ging oder gerade ruht. */
-async function ordnerHerstellen(umgebung: CodeUmgebung, modul: InstallierterCode, bezug: Bezug, bisher: CodeEintrag | undefined): Promise<string | undefined> {
+/**
+ * Füllt einen fehlenden oder falschen Ordner wieder auf, erst aus der Datenbank, dann aus der Quelle; gibt den Grund zurück, wenn das
+ * nicht ging oder die Quelle gerade ruht. Ein richtiger Ordner bleibt; fehlt sein Paket in der Datenbank, wird es nachgetragen.
+ */
+async function ordnerHerstellen({ kern }: CodeDatenbank, umgebung: CodeUmgebung, modul: InstallierterCode, bezug: Bezug, bisher: CodeEintrag | undefined): Promise<string | undefined> {
   const { kennung } = modul;
-  const inhalt = await ordnerLesen(umgebung.ordner, { kennung, version: modul.version, inhaltSumme: modul.inhaltSumme });
+  const { ordner, log, abbruch } = umgebung;
+  const inhalt = await ordnerLesen(ordner, { kennung, version: modul.version, inhaltSumme: modul.inhaltSumme });
   if (inhalt.ok) {
+    await nachtragen(kern, log, modul, bezug, inhalt.dateien);
     return undefined;
   }
-  if (bezug.ruht(kennung)) {
-    return bisher?.grund ?? kurz(inhalt.grund);
-  }
   try {
-    await wiederAblegen(umgebung, modul, bezug);
+    const aufgehoben = await ausDatenbank(kern, log, modul, bezug);
+    if (aufgehoben === undefined && bezug.ruht(kennung)) {
+      return bisher?.grund ?? kurz(inhalt.grund);
+    }
+    const paket = aufgehoben ?? (await ausQuelle(modul, bezug));
+    await codeAblegen(ordner, paket, kennung, abbruch);
+    if (aufgehoben === undefined) {
+      await aufheben(kern, log, kennung, paket, bezug);
+    }
+    log.info({ modul: kennung }, `Code des Moduls aus der ${aufgehoben === undefined ? 'Quelle' : 'Datenbank'} wiederhergestellt`);
   } catch (fehler) {
     if (!istGrund(fehler)) {
       throw fehler;
@@ -499,7 +616,6 @@ async function ordnerHerstellen(umgebung: CodeUmgebung, modul: InstallierterCode
     bezug.ruhenLassen(kennung, fehler instanceof PaketFehler ? fehler.art : 'spaeter');
     return nichtHergestellt(fehler);
   }
-  umgebung.log.info({ modul: kennung }, 'Code des Moduls aus der Quelle wiederhergestellt');
   return undefined;
 }
 
@@ -508,14 +624,18 @@ function nichtHergestellt(fehler: Error): string {
 }
 
 /** Der Eintrag eines installierten Moduls, mit Grund, wenn sein Code oder Zugang fehlt. */
-async function eintragHerstellen({ installer, kern }: CodeDatenbank, umgebung: CodeUmgebung, modul: InstallierterCode, bezug: Bezug, stand: CodeStand): Promise<CodeEintrag> {
+async function eintragHerstellen(db: CodeDatenbank, umgebung: CodeUmgebung, modul: InstallierterCode, bezug: Bezug, stand: CodeStand): Promise<CodeEintrag> {
+  const { installer, kern } = db;
   const { kennung, version, inhaltSumme, schema } = modul;
   const bisher = stand.module.find((anderer) => anderer.kennung === kennung && anderer.inhaltSumme === inhaltSumme);
   const erneuertNach = bisher?.zugangErneuertNach;
   const eintrag = { kennung, version, inhaltSumme, ...(erneuertNach === undefined ? {} : { zugangErneuertNach: erneuertNach }) };
-  const grund = await ordnerHerstellen(umgebung, modul, bezug, bisher);
+  const grund = await ordnerHerstellen(db, umgebung, modul, bezug, bisher);
   if (grund !== undefined) {
     return { ...eintrag, grund };
+  }
+  if (schema === null) {
+    return eintrag;
   }
   try {
     if ((await zugangSichern(installer, umgebung, kennung, schema)) || stand.nummer === '' || !(await zugangErneuerbar(kern, stand.nummer, kennung, erneuertNach))) {
@@ -560,7 +680,7 @@ const geladenes = ({ kennung, version, inhaltSumme, grund }: CodeEintrag): reado
 const alles = ({ kennung, version, inhaltSumme, grund, zugangErneuertNach }: CodeEintrag): readonly unknown[] => [kennung, version, inhaltSumme, grund, zugangErneuertNach];
 
 /**
- * Bringt das Verzeichnis auf den Stand der Registry: fehlenden Code holen, fehlende Zugänge anlegen, den Stand berichtigen und schließen,
+ * Bringt das Verzeichnis auf den Stand der Registry: fehlenden Code holen, fehlende Pakete nachtragen, fehlende Zugänge anlegen, den Stand berichtigen und schließen,
  * was zu keinem Modul mehr gehört. Was ein Antrag in Arbeit gerade umschaltet, bleibt, wie es ist. Umgeschaltet, und damit das Cockpit
  * neu gestartet, wird nur, wenn sich etwas ändert. Der Aufrufer hält die Sperre des Installers, und kein Lauf arbeitet.
  */
@@ -597,7 +717,7 @@ export async function codeAbgleichen({ installer, kern }: CodeDatenbank, umgebun
   }
 
   for (const kennung of (await zugaengeLesen(ordner)).keys()) {
-    if (!inArbeit.has(kennung) && !installiert.some((modul) => modul.kennung === kennung)) {
+    if (!inArbeit.has(kennung) && !installiert.some((modul) => modul.kennung === kennung && modul.schema !== null)) {
       abbruch?.throwIfAborted();
       await zugangEntfernen(installer, ordner, kennung);
       log.info({ modul: kennung }, 'Zugang eines Moduls ohne Code gesperrt');

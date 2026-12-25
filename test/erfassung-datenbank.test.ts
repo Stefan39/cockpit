@@ -11,13 +11,14 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
+import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import { erfassungUebernehmen } from '../src/module/erfassung.js';
 import { modulBlockAusText } from '../src/module/block.js';
 import { modulEinspielen, pruefsummeBerechnen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { darfVerwerfen } from '../src/server/routes/modul-erfassung.js';
-import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, wieImBetrieb } from './hilfen.js';
+import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen, modulVermieten, protokollMarke, protokollSeit, wieImBetrieb } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -178,6 +179,31 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       const id = await anlegen(ANNA, 'Idee');
       await expect(pool.query(`UPDATE cockpit.erfassung SET uebernommen_am = now() WHERE id = $1`, [id])).rejects.toMatchObject({ constraint: 'erfassung_uebernahme_vollstaendig' });
       await expect(pool.query(`UPDATE cockpit.erfassung SET geloescht_am = now() WHERE id = $1`, [id])).rejects.toMatchObject({ constraint: 'erfassung_verworfen_vollstaendig' });
+    });
+  });
+
+  describe('ruhendes Modul (COPI-261)', () => {
+    it('erfasst und verwirft nichts, zeigt die offenen Erfassungen weiter', async () => {
+      const id = await anlegen(BEA, 'Offene Idee');
+      const felder = versteckte((await holen(FORM)).html, FORM);
+      await modulVermieten(pool, 'ideen', 20);
+      als(BEA);
+
+      expect((await holen(FORM)).status).toBe(403);
+      expect((await senden(FORM, { ...felder, ...GUELTIG })).status).toBe(403);
+      const verwerfen = await senden(`/module/ideen/erfassungen/${id}/verwerfen`, {});
+      expect(verwerfen.status).toBe(403);
+      expect(verwerfen.html).toContain('Die Mietzeit dieses Moduls ist am ');
+      expect(await zeilen()).toEqual([expect.objectContaining({ id, geloescht_von: null })]);
+      const { html } = await holen('/module/ideen');
+      expect(html).toContain('Offene Idee');
+      expect(html).not.toContain('Idee erfassen<');
+      expect(html).not.toContain('/verwerfen');
+      // Der Agent liefert weiter: er darf die offene Erfassung übernehmen.
+      const { token } = await apiTokenAnlegen(pool, { name: 'ideen-agent', scopes: ['modul_schreiben'] });
+      const agent = await app.inject({ method: 'POST', url: `/intern/vorgaenge/erfassungen/${id}/uebernommen?modul=ideen`, headers: { authorization: `Bearer ${token}` }, payload: { vorgang_id: 'idee-9' } });
+      expect(agent.statusCode).toBe(200);
+      expect((await pool.query('SELECT vorgang_id FROM cockpit.erfassung WHERE id = $1', [id])).rows).toEqual([{ vorgang_id: 'idee-9' }]);
     });
   });
 

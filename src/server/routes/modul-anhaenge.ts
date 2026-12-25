@@ -43,7 +43,7 @@ import { anhangDownloadNachweisen, anhangInhaltLesen, anhangLesen, type AnhangMi
 import { ANSICHT_LISTE_DETAIL } from '../../module/block.js';
 import { adresseMitFilter, listenFilterAus } from '../../module/listen-filter.js';
 import type { ListenFilter } from '../../module/liste-detail.js';
-import type { AktivesModul } from '../../module/modul-speicher.js';
+import type { ModulMitAnsicht } from '../../module/modul-speicher.js';
 import type { ViewZugang } from '../../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
@@ -81,7 +81,7 @@ type AnhangParams = { kennung: string; id: string; anhang: string };
 
 interface AnhangZiel {
   readonly zugang: Zugang | undefined;
-  readonly modul: AktivesModul;
+  readonly modul: ModulMitAnsicht;
   readonly db: pg.Pool;
   readonly views: ViewZugang;
   readonly konto: string;

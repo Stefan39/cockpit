@@ -44,7 +44,7 @@
  */
 import * as z from 'zod';
 import { istModulKennung } from '../module/block.js';
-import { aktiveModule } from '../module/modul-speicher.js';
+import { aktiveModule, mitAnsicht } from '../module/modul-speicher.js';
 import { entscheidenErlaubt, freigabeErlaubt } from '../module/block.js';
 import { alleGeltendenEntscheidungen } from '../module/entscheidung.js';
 import { ERFASSUNG_NUMMER, erfassungUebernehmen, offeneErfassungen } from '../module/erfassung.js';
@@ -125,7 +125,7 @@ export function registriereVorgangRoute(router: InternerRouter, abhaengigkeiten:
       }
       const { modul, id, fassung, hash } = abfrage;
       const aktiv = (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === modul);
-      if (aktiv === undefined || !freigabeErlaubt(aktiv.block)) {
+      if (aktiv === undefined || !mitAnsicht(aktiv) || !freigabeErlaubt(aktiv.block)) {
         return antworten(reply, 404, 'nicht_gefunden');
       }
       if ((await sperreLesen(pool, { modul, vorgangId: id })) !== undefined) {

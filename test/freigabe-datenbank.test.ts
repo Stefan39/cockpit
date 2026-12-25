@@ -21,7 +21,7 @@ import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
 import { fachMigrationenEinspielen } from '../scripts/dev/fach-migrationen.js';
-import { formular, FORMULAR_KOPF, eingangViewsAnlegen, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf } from './hilfen.js';
+import { formular, FORMULAR_KOPF, eingangViewsAnlegen, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf, modulVermieten } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -338,6 +338,19 @@ describe.skipIf(!datenbankUrl)('Antwort freigeben (echte Datenbank)', () => {
 
       await freigebenAls(CARLA);
       expect(offen((await seite('/meldungen', BETREUER)).html)).toBe(0);
+    });
+
+    it('führt für ein ruhendes Modul (COPI-261) keine Aufgabe, gibt nichts frei und übernimmt nichts', async () => {
+      await entwurf(1, ENTWURF_1);
+      wer = CARLA;
+      const werte = await felder(`${detail()}?bestaetigen=freigabe`, 'freigeben');
+      await modulVermieten(pool, 'eingang', 20);
+
+      expect((await senden('freigeben', werte)).status).toBe(403);
+      expect((await app.inject({ method: 'POST', url: `${detail()}/uebernehmen`, headers: { ...FORMULAR_KOPF, ...HERKUNFT }, payload: '' })).statusCode).toBe(403);
+      expect(await aktive()).toEqual([]);
+      expect(offen((await seite('/meldungen', BETREUER)).html)).toBe(0);
+      expect((await seite(detail())).html).not.toContain('Übernehmen</button>');
     });
   });
 });

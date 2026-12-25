@@ -38,7 +38,7 @@ import {
 } from '../../agenten/detail.js';
 import { ereignisseLesen as gemeldeteEreignisseLesen } from '../../agenten/ereignis-speicher.js';
 import { AGENT_TAGE, agentenNachrichtenLesen, agentNachrichtenZaehlen, agentVerbrauchLesen, uebernahmenLesen } from '../../agenten/detail-speicher.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import { aktiveModule, type AktivesModul, mitAnsicht } from '../../module/modul-speicher.js';
 import type { Meldung } from '../../module/liste-detail.js';
 import { modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import type { ViewZugang } from '../../module/view-zugang.js';
@@ -81,6 +81,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
   async function postfaecherLesen(db: pg.Pool, viewZugang: ViewZugang, module: readonly AktivesModul[], benutzerId: string | undefined, zeitpunkt: Date, log: Meldung): Promise<Postfach[]> {
     return Promise.all(
       module
+        .filter(mitAnsicht)
         .filter((modul) => modul.block.posteingang !== undefined)
         .map(async (modul) => {
           const posteingang = modul.block.posteingang;

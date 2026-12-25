@@ -5,7 +5,7 @@
 import semver from 'semver';
 import type { InstallerZustand } from '../installer/installer-speicher.js';
 import type { PaketStand } from '../installer/quelle-stand-speicher.js';
-import { quelleLesen } from '../installer/quelle.js';
+import { herkunftLesen } from '../installer/quelle.js';
 import { anzeigeVersion } from './instanz.js';
 import { vorText } from './zustand.js';
 
@@ -19,7 +19,8 @@ export function paketAngebot(stand: PaketStand, installer: InstallerZustand): st
 
 /** Was man vor dem Prüfen wissen sollte: ein Sprung der Hauptversion und eine fremde Quelle. */
 function hinweise({ neueste, installiert, quelle }: PaketStand): string[] {
-  const gelesen = quelleLesen(`https://${quelle}`);
+  // Die Herkunft hat der Installer geschrieben: ein anderer Host als GitHub ist die private Quelle und nie fremd.
+  const gelesen = herkunftLesen(quelle);
   return [
     ...(neueste !== undefined && semver.major(neueste) > semver.major(installiert) ? ['Neue Hauptversion: Sie kann Gewohntes ändern.'] : []),
     ...(gelesen.ok && !gelesen.fremd ? [] : ['Fremde Quelle: Installieren kann das nur ein Betriebs-Admin.']),

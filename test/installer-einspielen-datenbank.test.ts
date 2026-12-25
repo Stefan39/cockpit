@@ -146,7 +146,7 @@ describe.skipIf(!url)('Modul-Paket einspielen (echte Datenbank)', () => {
     it.each<[string, () => Paket, RegExp]>([
       ['gleiche Version mit anderem Inhalt', () => paketBauen(s, { rechte: 'SELECT 1;' }), /Version 1\.0\.0 ist schon mit anderem Inhalt installiert/],
       ['ältere Version', () => paketBauen(s, { version: '0.9.0' }), /0\.9\.0 ist älter als die installierte 1\.0\.0/],
-      ['andere Quelle', () => ({ ...paketBauen(s, { version: '2.0.0', manifest: { quelle: 'https://github.com/fremd/modul' } }), quelle: { besitzer: 'fremd', repo: 'modul', fremd: true } }), /stammt aus einer anderen Quelle/],
+      ['andere Quelle', () => ({ ...paketBauen(s, { version: '2.0.0', manifest: { quelle: 'https://github.com/fremd/modul' } }), quelle: { art: 'github', host: 'github.com', besitzer: 'fremd', repo: 'modul', fremd: true } }), /stammt aus einer anderen Quelle/],
       ['anderes Schema', () => paketBauen(`${s}x`, { version: '2.0.0' }), /liegt im Schema/],
     ])('lehnt ab und ändert nichts: %s', async (_name, paket, grund) => {
       await bisherInstalliert();

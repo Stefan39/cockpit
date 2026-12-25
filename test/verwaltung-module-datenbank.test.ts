@@ -39,6 +39,8 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
   let app: FastifyInstance;
   let rolle: Rolle;
   let betreiber: boolean;
+  let privateQuelle: string | undefined;
+  let angemeldet: () => Promise<Zugang>;
   let angemeldetVorMs: number;
   let zusatz: Recht[];
 
@@ -86,12 +88,18 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
     await installerMelden(pool, '2.8.0');
     rolle = 'betriebs_admin';
     betreiber = false;
+    privateQuelle = undefined;
     angemeldetVorMs = 0;
     zusatz = [];
     const zugang = (): Promise<Zugang> =>
       Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, betreiberInstanz: betreiber, ...(zusatz.length > 0 ? { rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: betreiber, zusatz }) } : {}), angemeldetSeit: new Date(Date.now() - angemeldetVorMs) });
+    await appBauen(zugang);
+  });
+
+  async function appBauen(zugang: () => Promise<Zugang> = angemeldet): Promise<void> {
+    angemeldet = zugang;
     app = buildApp(
-      { nodeEnv: 'test' },
+      { nodeEnv: 'test', privateQuelle },
       {
         pool,
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
@@ -100,7 +108,7 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       },
     );
     await app.ready();
-  });
+  }
 
   afterEach(async () => {
     await app.close();
@@ -138,6 +146,20 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
   });
 
   describe('Hinzufügen', () => {
+    it('nimmt eine Adresse der privaten Quelle, wenn der Server eine nennt, und sagt es am Feld', async () => {
+      const adresse = 'https://module.example.com/herausgeber/modul';
+      expect((await post(HINZUFUEGEN, { quelle: adresse, version: '1.0.0' })).statusCode).toBe(400);
+      expect((await get(HINZUFUEGEN)).body).not.toContain('module.example.com');
+
+      await app.close();
+      privateQuelle = 'module.example.com';
+      await appBauen();
+
+      expect((await get(HINZUFUEGEN)).body).toContain('https://module.example.com/besitzer/modul');
+      expect((await post(HINZUFUEGEN, { quelle: adresse, version: '1.0.0' })).statusCode).toBe(303);
+      expect(await pruefungen()).toBe(1);
+    });
+
     it('legt die Prüfung an und leitet auf ihre Seite', async () => {
       const marke = await protokollMarke(pool);
 
@@ -737,6 +759,126 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
 
       expect(seite).toContain('Für dieses Modul ist eine Installation offen');
       expect(seite).not.toContain('action="/einstellungen/modul-update"');
+    });
+  });
+
+  describe('Lizenz aus der privaten Quelle', () => {
+    const HERKUNFT = `module.example.com/herausgeber/lager@${'a'.repeat(40)}`;
+    const LIZENZ = `${MODULE}/lizenz`;
+    const tag = (vorTagen: number): string => new Date(Date.now() - vorTagen * 86_400_000).toISOString().slice(0, 10);
+
+    async function stand(art: 'kauf' | 'miete', bis: string | null = null, genannt: string[] = [KENNUNG], fehler: string | null = null): Promise<void> {
+      await pool.query('INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis) VALUES ($1, $2, $3)', [KENNUNG, art, bis]);
+      await pool.query(
+        `INSERT INTO cockpit.lizenz_pruefung (versucht_am, gelesen_am, genannt, fehler) VALUES (now() - interval '2 minutes', now() - interval '2 minutes', $1, $2)`,
+        [genannt, fehler],
+      );
+    }
+
+    beforeEach(async () => {
+      await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
+      privateQuelle = 'module.example.com';
+      await app.close();
+      await appBauen();
+      await modulInstalliert(pool, manifestBeispiel(), '1.0.0', 'f'.repeat(64), HERKUNFT);
+    });
+
+    afterAll(async () => {
+      await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
+    });
+
+    it.each([
+      ['gekauft', 'kauf', null, 'Gekauft.'],
+      ['gemietet', 'miete', null, 'Gemietet.'],
+    ] as const)('zeigt je Modul den Stand: %s', async (_fall, art, bis, text) => {
+      await stand(art, bis);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain(text);
+      expect(seite).toContain('Zuletzt gelesen');
+      expect(seite).toContain(`action="${LIZENZ}"`);
+    });
+
+    it('nennt ein abgelaufenes Mietende mit dem Herausgeber', async () => {
+      await stand('miete', tag(20));
+
+      expect((await get(MODULE)).body).toContain('Zum Verlängern wenden Sie sich an Beispiel GmbH.');
+    });
+
+    it('zeigt eine Störung und ein Modul, das die Datei nicht mehr nennt', async () => {
+      await stand('miete', null, [], 'Die Lizenzdatei ist ungültig.');
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain('Die Lizenzdatei ist ungültig.');
+      expect(seite).toContain('Die Lizenzdatei nennt dieses Modul nicht. Der letzte Stand bleibt.');
+    });
+
+    it('sagt, solange nie gelesen wurde, genau das', async () => {
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain('Noch nicht gelesen.');
+      expect(seite).not.toContain('nennt dieses Modul nicht');
+    });
+
+    it('zeigt ohne private Quelle und ohne Modul von dort nichts davon', async () => {
+      await installationenAbraeumen(pool);
+      privateQuelle = undefined;
+      await app.close();
+      await appBauen();
+      await modulInstalliert(pool, manifestBeispiel(), '1.0.0', 'f'.repeat(64), `github.com/beispiel/lager@${'a'.repeat(40)}`);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).not.toContain('Lizenz');
+    });
+
+    it('merkt „Jetzt prüfen“ einmal vor und hält es im Protokoll fest', async () => {
+      await stand('miete');
+      const marke = await protokollMarke(pool);
+
+      expect((await post(LIZENZ)).headers.location).toBe(`${MODULE}?lizenz=vorgemerkt`);
+      expect((await post(LIZENZ)).headers.location).toBe(`${MODULE}?lizenz=schon`);
+
+      expect((await pool.query('SELECT 1 FROM cockpit.lizenz_pruefung WHERE angefordert_am > versucht_am')).rowCount).toBe(1);
+      expect((await protokollSeit(pool, marke)).map((eintrag) => eintrag.art)).toEqual(['modul_lizenz_angefordert']);
+      expect((await get(`${MODULE}?lizenz=vorgemerkt`)).body).toContain('Die Prüfung der Lizenz ist vorgemerkt.');
+    });
+
+    it('nennt während des Vorrangs kein Mietende als Ruhen, sondern dass geprüft wird', async () => {
+      await stand('miete', tag(20));
+      await pool.query(`UPDATE cockpit.lizenz_pruefung SET gelesen_am = now() - interval '90 days'`);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain('Lizenz wird gerade geprüft.');
+      expect(seite).not.toContain('abgelaufen');
+    });
+
+    it('nimmt „Jetzt prüfen“ auch an, wenn die Zeitpunkte in der Zukunft liegen', async () => {
+      await stand('miete');
+      await pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = now() + interval '30 days', angefordert_am = now() + interval '31 days'`);
+
+      expect((await post(LIZENZ)).headers.location).toBe(`${MODULE}?lizenz=vorgemerkt`);
+    });
+
+    it('nennt eine offene Vormerkung und verspricht keine Sekunden', async () => {
+      await stand('miete');
+      expect((await get(MODULE)).body).not.toContain('noch nicht ausgeführt');
+      await post(LIZENZ);
+
+      const seite = (await get(`${MODULE}?lizenz=vorgemerkt`)).body;
+
+      expect(seite).toContain('Eine Prüfung ist vorgemerkt und noch nicht ausgeführt.');
+      expect(seite).not.toContain('in wenigen Sekunden');
+    });
+
+    it('lässt „Jetzt prüfen“ nur mit Recht und eigener Herkunft zu', async () => {
+      expect((await post(LIZENZ, {}, { host: HOST, origin: 'https://boese.example' })).statusCode).toBe(403);
+      rolle = 'betrieb_mitarbeiter';
+      expect((await post(LIZENZ)).statusCode).toBe(403);
+      expect((await pool.query('SELECT 1 FROM cockpit.lizenz_pruefung')).rowCount).toBe(0);
     });
   });
 });

@@ -63,6 +63,7 @@ HEAD verhält sich wie GET.
 | `GET /zeitplan` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module/:kennung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /module/:kennung/seiten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module/:kennung/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/uebernehmen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/zurueckgeben` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -108,6 +109,7 @@ HEAD verhält sich wie GET.
 | `GET /verwaltung/system/updates/module` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/updates/agenten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/updates/module/suchen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/module/lizenz` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/updates/module/:kennung/pruefen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/betrieb/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

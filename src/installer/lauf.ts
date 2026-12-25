@@ -8,18 +8,20 @@
  */
 import pg from 'pg';
 import { standLesen } from '../module/code/verzeichnis.js';
+import { manifestAusText } from '../module/manifest/schema.js';
 import type { PruefungSchritte } from '../module/installation-ansicht.js';
 import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
-import { codeAbgleichen, type CodeUmgebung } from './code-ablage.js';
+import { codeAbgleichen, type CodeUmgebung, type PausenZweck } from './code-ablage.js';
 import { installationPruefen, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
-import { tagsHolen } from './github.js';
+import type { PrivaterZugang } from './forgejo.js';
 import { installerMelden } from './installer-speicher.js';
+import { lizenzVerlangen } from './lizenz.js';
 import { kurzText } from './kurztext.js';
-import { PaketFehler, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
+import { PaketFehler, paketHolen, tagsHolen, type Paket, type PaketFehlerArt } from './paket.js';
 import { pruefungAbschliessen, type PruefungErgebnis } from './pruefung-speicher.js';
 import { erfolgVermerken, faelligesModulLesen, fehlerVermerken, versuchVermerken } from './quelle-stand-speicher.js';
-import { quelleLesen } from './quelle.js';
+import { herkunftLesen, quelleLesen, quelleOhneSchluesselLesen } from './quelle.js';
 import { agentRolleZu, modulRollenSperren } from './rollen.js';
 import { neuesteVersion } from './versionen.js';
 
@@ -35,7 +37,7 @@ const ABGLEICH = 'code-abgleich';
  * nicht kann, geht vielleicht bald; ein anderer Inhalt oder eine fehlende Erlaubnis bleibt. Ein neuer Antrag für das Modul hebt die Pause auf.
  */
 const NACHFUELLEN_MS: Readonly<Record<PaketFehlerArt, number>> = { spaeter: 15 * 60_000, abgelehnt: 6 * 60 * 60_000 };
-const nachfuellen = (kennung: string): string => `code:${kennung}`;
+const nachfuellen = (kennung: string, zweck: PausenZweck = 'code'): string => `${zweck}:${kennung}`;
 
 /** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt, und so lange nach der Anfrage eine Prüfung versucht. */
 const HOECHSTENS = '30 minutes';
@@ -64,6 +66,8 @@ export interface LaufAbhaengigkeiten {
   readonly grenzen?: Grenzen;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode?: readonly string[];
+  /** `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL`; ohne Angabe nur GitHub. */
+  readonly zugang?: PrivaterZugang | undefined;
   /** Ohne Modulverzeichnis gibt es keine Module mit Code. */
   readonly code?: CodeUmgebung | undefined;
 }
@@ -96,7 +100,7 @@ async function standSicherstellen(abh: LaufAbhaengigkeiten, jetzt: Date): Promis
 }
 
 async function jetztAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<void> {
-  const { code, zugaenge, holen, fremderCode = [], log } = abh;
+  const { code, zugaenge, holen, fremderCode = [], zugang, log } = abh;
   if (code === undefined) {
     return;
   }
@@ -105,8 +109,12 @@ async function jetztAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<v
     await codeAbgleichen(zugaenge, code, {
       holen,
       fremderCode,
-      ruht: (kennung) => ruht(abh, nachfuellen(kennung), jetzt),
-      ruhenLassen: (kennung, art) => void abh.pausen.set(nachfuellen(kennung), jetzt.getTime() + NACHFUELLEN_MS[art]),
+      zugang,
+      ruht: (kennung, zweck) => ruht(abh, nachfuellen(kennung, zweck), jetzt),
+      ruhenLassen: (kennung, art, zweck) => void abh.pausen.set(nachfuellen(kennung, zweck), jetzt.getTime() + NACHFUELLEN_MS[art]),
+      // Ohne Ende: gilt, solange `pausen` lebt, also bis der Installer neu beginnt.
+      geprueft: (stand) => abh.pausen.has(`geprueft:${stand}`),
+      geprueftMerken: (stand) => void abh.pausen.set(`geprueft:${stand}`, Number.POSITIVE_INFINITY),
     });
   } catch (fehler) {
     log.error({ grund: kurzText(fehler instanceof Error ? fehler.message : 'unbekannt', 300) }, 'Abgleich des Modulverzeichnisses gescheitert');
@@ -165,6 +173,7 @@ async function antragBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<
   }
   if (antrag.status === 'freigegeben' && antrag.modulKennung !== undefined) {
     abh.pausen.delete(nachfuellen(antrag.modulKennung));
+    abh.pausen.delete(nachfuellen(antrag.modulKennung, 'paket'));
   }
   return mitPause(abh, schluessel, () => installieren(abh, antrag, schluessel, jetzt));
 }
@@ -177,13 +186,24 @@ async function scheitern(abh: LaufAbhaengigkeiten, id: number, grund: string, je
   return 'fehlgeschlagen';
 }
 
+/** Ein Paket aus der privaten Quelle braucht den Eintrag in der Lizenzdatei; wirft `PaketFehler`. Ein kaputtes Manifest lehnt das Einspielen ab. */
+async function lizenzZu(abh: LaufAbhaengigkeiten, paket: Paket, jetzt: Date): Promise<void> {
+  if (paket.quelle.art !== 'privat') {
+    return;
+  }
+  const gelesen = manifestAusText(paket.dateien.get('cockpit-modul.yaml') ?? '');
+  if (gelesen.ok) {
+    await lizenzVerlangen(abh, gelesen.manifest, jetzt);
+  }
+}
+
 /** Holt das Paket zu Quelle und Version; wirft `PaketFehler`. */
 async function holenZu(abh: LaufAbhaengigkeiten, adresse: string, version: string): Promise<Paket> {
-  const quelle = quelleLesen(adresse);
+  const quelle = abh.zugang === undefined ? quelleOhneSchluesselLesen(adresse) : quelleLesen(adresse, abh.zugang.host);
   if (!quelle.ok) {
     throw new PaketFehler('abgelehnt', quelle.grund);
   }
-  return paketHolen(quelle, version, abh.holen);
+  return paketHolen(quelle, version, abh.holen, abh.zugang);
 }
 
 async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluessel: string, jetzt: Date): Promise<LaufErgebnis> {
@@ -194,6 +214,7 @@ async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluess
   let paket: Paket;
   try {
     paket = await holenZu(abh, pruefung.quelle, pruefung.version);
+    await lizenzZu(abh, paket, jetzt);
   } catch (fehler) {
     if (!(fehler instanceof PaketFehler)) {
       throw fehler;
@@ -248,7 +269,7 @@ async function pruefungBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promis
     return 'nichts';
   }
   return mitPause(abh, `pruefung:${String(pruefung.id)}`, async () => {
-    const ergebnis = await abschliessen(kern, pruefung.id, await pruefen(abh, pruefung));
+    const ergebnis = await abschliessen(kern, pruefung.id, await pruefen(abh, pruefung, jetzt));
     abh.log.info({ pruefung: pruefung.id, status: ergebnis.status }, 'Prüfung abgeschlossen');
     return ergebnis.status === 'geprueft' ? 'geprueft' : 'fehlgeschlagen';
   });
@@ -274,7 +295,7 @@ function ablehnen(grund: string): PruefungErgebnis {
 }
 
 /** Ändert nichts; wirft nur bei einer Störung, dann bleibt die Prüfung offen. */
-async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePruefung): Promise<PruefungErgebnis> {
+async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePruefung, jetzt: Date): Promise<PruefungErgebnis> {
   let paket: Paket;
   try {
     paket = await holenZu(abh, quelle, version);
@@ -287,6 +308,14 @@ async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePrue
   const vorhaben = await installationPruefen(abh.zugaenge.kern, paket, abh.fremderCode, abh.code?.ordner);
   if (!vorhaben.ok) {
     return ablehnen(vorhaben.grund);
+  }
+  try {
+    await lizenzZu(abh, paket, jetzt);
+  } catch (fehler) {
+    if (fehler instanceof PaketFehler) {
+      return ablehnen(fehler.message);
+    }
+    throw fehler;
   }
   const { manifest } = vorhaben.inhalt;
   return {
@@ -312,11 +341,11 @@ async function versionenBearbeiten(abh: LaufAbhaengigkeiten): Promise<LaufErgebn
   await versuchVermerken(kern, modul);
   const { kennung } = modul;
   try {
-    const quelle = quelleLesen(`https://${modul.quelle}`);
+    const quelle = herkunftLesen(modul.quelle, abh.zugang?.host);
     if (!quelle.ok) {
       throw new PaketFehler('abgelehnt', quelle.grund);
     }
-    const neueste = neuesteVersion(await tagsHolen(quelle, abh.holen), modul.version);
+    const neueste = neuesteVersion(await tagsHolen(quelle, abh.holen, undefined, abh.zugang), modul.version);
     await erfolgVermerken(kern, kennung, neueste);
     abh.log.info({ modul: kennung, neueste: neueste ?? null }, 'Nach neuen Versionen gesucht');
   } catch (fehler) {
@@ -340,7 +369,7 @@ function schritteZu({ inhalt, schema, unveraendert, versionVorher }: Vorhaben): 
     unveraendert,
     migrationen: unveraendert ? [] : inhalt.migrationen.map((migration) => migration.datei),
     views: inhalt.views.map((view) => view.name),
-    agentenrolle: inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,
+    agentenrolle: schema !== undefined && inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,
     ...(inhalt.code === undefined ? {} : { code: inhalt.code }),
   };
 }

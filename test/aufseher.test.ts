@@ -25,7 +25,7 @@ const senden = (nachricht) => new Promise((fertig) => process.send(nachricht, fe
 const aus = process.env.COCKPIT_CODE_AUS === 'ja';
 const verhalten = JSON.parse(readFileSync(datei('verhalten.json'), 'utf8'));
 const art = aus ? verhalten.aus : (verhalten[nummerLesen()] ?? 'gut');
-console.log(JSON.stringify({ start: process.pid, aus, aufseher: process.env.COCKPIT_AUFSEHER }));
+console.log(JSON.stringify({ start: process.pid, aus, aufseher: process.env.COCKPIT_AUFSEHER, schluessel: 'COCKPIT_LIZENZSCHLUESSEL' in process.env }));
 process.on('disconnect', () => process.exit(1));
 // Wie das Cockpit nach dem Laden: In einer Endlosschleife läuft der Empfänger nie, und SIGTERM bleibt ohne Wirkung.
 if (art === 'stur' || art === 'haenger') process.on('SIGTERM', () => console.log('SIGTERM gehört'));
@@ -64,6 +64,7 @@ interface Zeile {
   readonly bereit?: number;
   readonly aus?: boolean;
   readonly aufseher?: string;
+  readonly schluessel?: boolean;
   readonly msg?: string;
 }
 
@@ -132,6 +133,15 @@ describe.concurrent('Aufseher', () => {
 
     expect(lauf.starts().every((zeile) => zeile.aus === false && zeile.aufseher === 'ja')).toBe(true);
     expect(lauf.starts().slice(0, -1).some((zeile) => lebt(zeile.start ?? 0))).toBe(false);
+  });
+
+  it('gibt den Lizenzschlüssel nicht an das Kind weiter und warnt einmal, ohne den Wert', async (test) => {
+    const lauf = await starten(test, 'gut', { umgebung: { COCKPIT_LIZENZSCHLUESSEL: 'kunde:probewert-nur-hier' } });
+    await lauf.warten(() => lauf.bereite().length === 1);
+
+    expect(lauf.starts().map((zeile) => zeile.schluessel)).toEqual([false]);
+    expect(lauf.ausgabe().match(/COCKPIT_LIZENZSCHLUESSEL gehört nur zum Installer/g)).toHaveLength(1);
+    expect(lauf.ausgabe()).not.toContain('probewert');
   });
 
   it('lässt ein gesundes Kind in Ruhe, auch wenn stand.json kurz unlesbar ist', async (test) => {

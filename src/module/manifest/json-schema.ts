@@ -16,7 +16,8 @@ const QUERPRUEFUNGEN =
   'eindeutig, Rechte müssen existieren, Menüpfade unter /module/<kennung>, Standardgröße nicht kleiner als das ' +
   'Minimum, Einstellungen vom Typ „auswahl“ brauchen optionen, Secrets haben keinen Standardwert, höchstens ' +
   'ein Agent mit datenbank, die Schwere ' +
-  '„sicherheit“ ist dem Kern vorbehalten, code.einstieg endet auf .mjs und code.stil auf .css.';
+  '„sicherheit“ ist dem Kern vorbehalten, code.einstieg endet auf .mjs und code.stil auf .css; ohne ansicht ist ' +
+  'code.rollen Pflicht und migrationen, widgets und agenten mit datenbank sind nicht möglich, mit ansicht gibt es kein code.rollen.';
 
 /** Das JSON-Schema des Manifests; deterministisch, damit der Vergleich mit der eingecheckten Datei trägt. */
 export function manifestJsonSchema(): Record<string, unknown> {

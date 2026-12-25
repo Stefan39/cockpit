@@ -189,6 +189,8 @@ export interface AppAbhaengigkeiten {
    * Route. Braucht die Datenbank.
    */
   readonly codeModule?: readonly CodeModul[];
+  /** Zeitlimit je Anfrage an Modulcode; nur für Tests anders als 10 Sekunden. */
+  readonly codeZeitlimitMs?: number;
   /** Was dieser Start aus dem Modulverzeichnis geladen hat, für die Verwaltung (COPI-261). Ohne Angabe gibt es keines. */
   readonly codeLauf?: CodeLauf;
 }
@@ -253,7 +255,7 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  * echten Port aufbauen können.
  */
 export function buildApp(
-  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain' | 'passkeyDirekt'>>,
+  env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain' | 'passkeyDirekt' | 'privateQuelle'>>,
   abhaengigkeiten: AppAbhaengigkeiten = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -388,7 +390,7 @@ export function buildApp(
   registerModulAnhangRoutes(app, seiten);
   if (pool && views && abhaengigkeiten.codeModule) {
     const { tresor, versand } = abhaengigkeiten;
-    registriereCodeModule(app, abhaengigkeiten.codeModule, { pool, views, zugangLesen, jetzt, tresor, mail: versand !== undefined, betreiberInstanz });
+    registriereCodeModule(app, abhaengigkeiten.codeModule, { pool, views, zugangLesen, jetzt, tresor, mail: versand !== undefined, betreiberInstanz, zeitlimitMs: abhaengigkeiten.codeZeitlimitMs });
   }
   registerBenutzerRoute(app, seiten);
   // Mein Konto zeigt seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth. Die Verwaltung (COPI-259) baut auf denselben Abhängigkeiten auf.
@@ -406,7 +408,7 @@ export function buildApp(
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
-    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, codeLauf: abhaengigkeiten.codeLauf });
+    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, codeLauf: abhaengigkeiten.codeLauf, privateQuelle: env.privateQuelle });
     registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });

@@ -83,7 +83,7 @@ async function modulZeile(pool: pg.Pool, summe: string | null, aktiv = true, vie
     `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit,
                                 paket_version, inhalt_summe, view_schema)
      VALUES ($1, 1, $2::jsonb, 'roh', $3, 'test', $4, CASE WHEN $4 THEN now() END, $5, $6, $7)`,
-    [KENNUNG, JSON.stringify(BLOCK), SUMME, aktiv, summe === null ? null : '1.0.0', summe, viewSchema],
+    [KENNUNG, JSON.stringify(BLOCK), SUMME, aktiv, summe === null ? null : '1.0.0', summe, summe === null ? viewSchema : (viewSchema ?? 'paket')],
   );
 }
 

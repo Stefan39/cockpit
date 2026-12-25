@@ -1023,6 +1023,24 @@ export function domainsEinsetzen(block: ModulBlock, ansicht: readonly Einstellun
 }
 
 /**
+ * Der Block eines Moduls ohne `ansicht` (COPI-261, H5): nur, was Navigation, Sichtbarkeit und Listen brauchen. Er steht nicht in der
+ * Datenbank, sondern entsteht aus dem Manifest (`blockOhneAnsicht`). Alles, was eine View beschreibt, fehlt; wer eine liest, prüft
+ * vorher `hatAnsicht`.
+ */
+export type BlockOhneAnsicht = { readonly [K in Exclude<keyof ModulBlock, 'kennung' | 'menuename' | 'art' | 'rollen' | 'spalten' | 'eingriffe'>]?: undefined } & Pick<
+  ModulBlock,
+  'kennung' | 'menuename' | 'art' | 'rollen' | 'spalten' | 'eingriffe'
+>;
+
+export function blockOhneAnsicht(kennung: string, menuename: string, art: ModulArt, rollen: ModulBlock['rollen']): BlockOhneAnsicht {
+  return { kennung, menuename, art, rollen, spalten: [], eingriffe: [] };
+}
+
+export function hatAnsicht<B extends { readonly view?: string | undefined }>(block: B): block is Exclude<B, { readonly view?: undefined }> {
+  return block.view !== undefined;
+}
+
+/**
  * Ein Block ohne Manifest darf kein Recht verlangen (E4) und keine Einstellung nennen: beides deklariert nur das Manifest
  * (`rechte`, `einstellungen`). Liefert den Grund der Ablehnung, sonst `undefined`.
  */

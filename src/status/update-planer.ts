@@ -4,7 +4,7 @@
  * Modus `direkt` sofort frei. **Es führt nichts aus.** Der Antrag ist dieselbe Zeile wie nach einem Klick (dazu
  * `automatisch`), ausgeführt wird er nur vom Admin-Agenten, mit dem Rückweg bei einem Fehlschlag.
  *
- * Ein Lauf je Minute (`server/index.ts`, Muster des Zweitkanals). Je Bereich:
+ * Ein Lauf je Minute (`server/aufbau.ts`, Muster des Zweitkanals). Je Bereich:
  *
  *   * **Cockpit-Image:** nur im Wartungsfenster Dienstag 07:00–09:00 (Europe/Berlin, wie im Vertrag mit dem Agenten; je
  *     Instanz `COCKPIT_WARTUNGSFENSTER=jederzeit`, dann ohne Fenster und ohne Tagesgrenze, COPI-235), nur

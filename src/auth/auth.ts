@@ -5,7 +5,7 @@
  *   npx auth@latest generate --config src/auth/auth.ts
  * Daher der Export unter dem von der CLI erwarteten Namen `auth`.
  *
- * Der Server selbst baut seine Instanz in `src/server/index.ts`, weil er
+ * Der Server selbst baut seine Instanz in `src/server/aufbau.ts`, weil er
  * denselben Verbindungspool auch für die Erststart-Tabelle braucht.
  */
 import { basisUrl, loadEnv } from '../server/env.js';

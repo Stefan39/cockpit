@@ -29,7 +29,9 @@ Dafür muss auf dem Server der **Installer** laufen (Betreuer-Handbuch,
 
 So fügen Sie ein Modul hinzu:
 
-1. **Modul hinzufügen** wählen, die Adresse des öffentlichen Repos auf github.com und die Version eingeben, **Paket prüfen**.
+1. **Modul hinzufügen** wählen, die Adresse des öffentlichen Repos auf github.com und die Version eingeben, **Paket prüfen**. Haben Sie eine Lizenz und hat Ihr
+   Betreuer die [private Modulquelle](../betreuer/ersteinrichtung.md#private-modulquelle-mit-lizenzschlüssel) eingerichtet, geht hier
+   auch deren Adresse; das Feld nennt sie.
 2. Warten. Die Seite lädt sich selbst neu und zeigt dann Name, Version, Herausgeber, Lizenz, Commit, Quelle, die Rechte
    (bei einem Update sind neue markiert), Einstellungen, Agenten, Views und die Migrationen im Paket. Name, Herausgeber und
    Lizenz sind Angaben des Pakets; das Cockpit prüft sie nicht.
@@ -46,7 +48,7 @@ und lassen Sie das Paket neu prüfen.
 
 ![Ein geprüftes Modul vor dem Installieren](../bilder/admin-modul-pruefung-desktop.png)
 
-**Fremde Quellen** (alles außerhalb von `github.com/Stefan39/`) installiert nur ein Betriebs-Admin, und nur mit dem Häkchen
+**Fremde Quellen** (alles außerhalb von `github.com/Stefan39/` und der privaten Modulquelle) installiert nur ein Betriebs-Admin, und nur mit dem Häkchen
 „Ich vertraue dieser Quelle“: Die Datenbank-Skripte des Moduls laufen auf Ihrer Instanz, und seine Views könnten lesen, was andere
 installierte Module anzeigen. Auf der Betreiber-Instanz darf das auch der Betreuer.
 
@@ -61,6 +63,15 @@ nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen o
 | „… Die Signatur ist gültig. …“ | Das Paket stammt vom Herausgeber des Cockpits und wurde nicht verändert. Sie können es installieren. |
 | „… aus einer fremden Quelle … auch Zugangsdaten. …“ | Der Code läuft ohne Schranke im Cockpit. Installieren Sie ihn nur, wenn Sie dem Herausgeber wirklich vertrauen, und setzen Sie dann das Häkchen „Ich vertraue diesem Herausgeber.“ Ohne Häkchen entsteht kein Antrag, und es gilt nur für diese eine Version: Bei jedem Update entscheiden Sie neu. |
 | ein Grund statt der Angaben, etwa zur Signatur oder zur Erlaubnis | Das Paket ist abgelehnt und lässt sich nicht installieren. Fremde Quellen mit Code muss erst Ihr Betreuer auf dem Server erlauben. |
+
+Manche Module bringen nur eigene Seiten mit und keine eigenen Daten. Die Prüfseite nennt dann keinen Datenbankbereich, keine
+Views und keine Migrationen; wer das Modul sieht, steht wie sonst bei „Sichtbar für“. Ein Update kann aus so einem Modul keines mit
+deklarierter Ansicht machen und umgekehrt. Läuft der Code eines solchen Moduls nicht, sagt seine Seite „Sein Code ist nicht geladen“;
+den Grund nennt Verwaltung → Module.
+
+Steht auf der Prüfseite „Dieses Modul liest die Daten der Entwicklungs-Pipeline.“, bekommt der Code des Moduls die Jobs, ihren
+Verlauf, Freigaben, Anbieter, Verbrauch und Kalkulation zum Lesen. Seiten, die davon etwas zeigen, sieht nur, wer die Technik sehen
+darf (Betreuung und Betreiber); alle anderen bekommen „Seite nicht gefunden“.
 
 Bei Installation und Update startet das Cockpit kurz neu und ist für einige Sekunden nicht erreichbar. Bleibt die Seite stehen, laden Sie sie nach einer Minute neu.
 Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
@@ -81,6 +92,35 @@ Ein Modul, das eingespielt wurde, ohne Quelle im Manifest, lässt sich nicht dur
 **Kaputtes Modul.** Passt die gespeicherte Beschreibung eines Moduls nicht zum Cockpit, steht es unter „Installierte Module“ mit
 „Das Manifest dieses Moduls ist ungültig.“ Ersetzen lässt es sich weiter: Paket prüfen und installieren. Die Prüfseite kann dann
 nicht mit dem installierten Stand vergleichen und markiert keine Rechte als neu.
+
+### Lizenz: Kauf und Miete (COPI-261)
+
+Ein Modul aus der privaten Modulquelle ist gekauft oder gemietet. Was gilt, steht in Ihrer Lizenzdatei; das Cockpit zeigt es unter
+**Verwaltung → Module** je Modul in der Zeile „Lizenz“:
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „Gekauft.“ | Das Modul läuft ohne Ende. |
+| „Gemietet.“ | Die Miete läuft. |
+| „Miete endet am …“ | Gekündigt; bis dahin ist bezahlt. |
+| „Miete endete am … Ab dem … ruht das Modul.“ | 14 Tage Nachfrist. |
+| „Die Lizenz konnte seit dem … nicht geprüft werden. Ab dem … ruht das Modul.“ | Seit mindestens 30 Tagen wurde die Datei nicht gelesen. Fragen Sie Ihren Betreuer. |
+
+Die Datei wird alle 6 Stunden gelesen; **Jetzt prüfen** im Abschnitt „Lizenz“ holt das sofort nach, etwa nach einer Verlängerung.
+Dort steht auch, wann zuletzt gelesen wurde und warum es gerade nicht geht. Eine Störung ändert am Stand nichts.
+
+**Ein gemietetes Modul ruht** ab dem 15. Tag nach dem Mietende oder wenn die Lizenz 60 Tage lang nicht geprüft werden konnte.
+Gekaufte Module ruhen nie. Solange es ruht:
+
+- Seine eigenen Seiten, Formulare, Knöpfe (Übernehmen, Freigeben, Entscheiden, Beauftragen, Erfassen) und Widgets sind aus; wer sie
+  aufruft, liest: „Die Mietzeit dieses Moduls ist am … abgelaufen. Ihre Daten bleiben erhalten und lesbar. Zum Verlängern wenden Sie
+  sich an …“.
+- Liste und Detailseiten bleiben lesbar, Menü und Rechte ändern sich nicht, die Agenten liefern weiter. Es wird nichts gelöscht.
+- Updates des Moduls werden abgelehnt.
+
+Schon vorher steht auf der Modulseite, wann die Miete endet. In der Glocke steht „Miete eines Moduls“, bei jedem, der Module
+installieren darf: wenn ein Ende eingetragen ist, sieben Tage vor dem Ruhen und beim Ruhen. Nach einer Verlängerung genügt
+**Jetzt prüfen**; das Modul läuft ohne Neustart wieder.
 
 ### Läuft der Code eines Moduls? (COPI-261)
 

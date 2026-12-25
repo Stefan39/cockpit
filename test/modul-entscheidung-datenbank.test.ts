@@ -7,6 +7,7 @@
  *
  * Läuft nur mit `TEST_DATABASE_URL`. Niemals gegen eine Kundendatenbank laufen lassen.
  */
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
@@ -17,7 +18,7 @@ import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { modulEinspielen } from '../src/module/modul-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { fachMigrationenEinspielen } from '../scripts/dev/fach-migrationen.js';
-import { formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf } from './hilfen.js';
+import { formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, sperrenLeeren, wieImBetrieb, betreuerDarf, modulVermieten } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -147,6 +148,73 @@ describe.skipIf(!datenbankUrl)('Entscheiden (echte Datenbank)', () => {
       await expect(
         pool.query(`INSERT INTO cockpit.entscheidung (modul_kennung, vorgang_id, wert, entschieden_von) VALUES ('auswahl', '1', 'offen', $1)`, [BEN.id]),
       ).rejects.toMatchObject({ constraint: 'entscheidung_wert_form' });
+    });
+  });
+
+  describe('zur Miete und ruhend (COPI-261)', () => {
+    // Ein vermietetes Modul ist ein Paket: seine Views liest nur die Leserolle, aus einem eigenen Schema.
+    const LESER = `miete_leser_${randomBytes(4).toString('hex')}`;
+    let leser: pg.Pool;
+    let ohneLeser: FastifyInstance;
+
+    async function vermieten(tageHer: number): Promise<void> {
+      await modulVermieten(pool, 'auswahl', tageHer);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SET LOCAL session_replication_role = replica');
+        await client.query(`UPDATE cockpit.modul SET view_schema = 'miete_sicht' WHERE kennung = 'auswahl'`);
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+    }
+
+    beforeAll(async () => {
+      const passwort = randomBytes(16).toString('hex');
+      await pool.query(`DROP SCHEMA IF EXISTS miete_sicht CASCADE; CREATE ROLE ${LESER} LOGIN PASSWORD '${passwort}'; CREATE SCHEMA miete_sicht`);
+      await pool.query(VIEW_SQL.replaceAll('cockpit.v_modul_auswahl', 'miete_sicht.v_modul_auswahl'));
+      await pool.query(`GRANT USAGE ON SCHEMA miete_sicht TO ${LESER}; GRANT SELECT ON miete_sicht.v_modul_auswahl TO ${LESER}`);
+      const adresse = new URL(datenbankUrl ?? '');
+      adresse.username = LESER;
+      adresse.password = passwort;
+      leser = new pg.Pool({ connectionString: adresse.toString(), max: 3 });
+      ohneLeser = app;
+      const basis = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle: wer.rolle, zweiterFaktorAktiv: true, benutzerId: wer.id });
+      app = buildApp({ nodeEnv: 'test' }, { pool, leser, jetzt: () => new Date(), sitzungLesen: MIT_FAKTOR, zugangLesen: basis });
+      await app.ready();
+    });
+
+    afterAll(async () => {
+      await app.close();
+      app = ohneLeser;
+      await leser.end();
+      await pool.query(`DROP SCHEMA miete_sicht CASCADE; DROP ROLE ${LESER}`);
+    });
+
+    it('sperrt Knöpfe und alte Formulare, lässt Liste, Detail und die Abfrage des Agenten offen', async () => {
+      const werte = await felder('entscheiden', 'interessant');
+      await vermieten(20);
+
+      const antwort = await app.inject({ method: 'POST', url: `${detail()}/entscheiden`, headers: { ...FORMULAR_KOPF, ...HERKUNFT }, payload: formular(werte) });
+      expect(antwort.statusCode).toBe(403);
+      expect(antwort.body).toContain('Die Mietzeit dieses Moduls ist am ');
+      expect(await geltend()).toEqual([]);
+
+      const karte = await seite();
+      expect(karte.status).toBe(200);
+      expect(karte.html).toContain('Beispiel-Vorschlag');
+      expect(karte.html).toContain('Ihre Daten bleiben erhalten und lesbar.');
+      expect(karte.html).not.toContain(`action="${detail()}/`);
+      expect((await seite('/module/auswahl')).html).toContain('Beispiel-Vorschlag');
+      expect((await abfragen()).status).toBe(200);
+    });
+
+    it('zeigt vor dem Ende den Hinweis und lässt alles offen', async () => {
+      await vermieten(-30);
+
+      expect((await seite()).html).toContain('Miete endet am ');
+      expect(await senden('entscheiden', await felder('entscheiden', 'interessant'))).toEqual({ status: 303, ort: detail() });
     });
   });
 

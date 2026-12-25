@@ -3,8 +3,8 @@
  * läse das Cockpit die View eines installierten Moduls mit seiner eigenen Rolle, könnte deren Code jede Tabelle des Cockpits lesen.
  * Deshalb gibt es zwei Wege, und nur diese Datei kennt sie:
  *
- *   - **Bestandsmodul** (`cockpit.modul.view_schema` ist `NULL`): die View liegt im Schema `cockpit`, gelesen mit dem Pool des Kerns.
- *   - **Installiertes Modul** (`view_schema` gesetzt, gleich worauf): gelesen nur mit dem Pool der Leserolle (`COCKPIT_LESER_URL`), die im
+ *   - **Bestandsmodul** (`cockpit.modul.paket_version` ist `NULL`): die View liegt im Schema `cockpit`, gelesen mit dem Pool des Kerns.
+ *   - **Installiertes Modul** (`paket_version` gesetzt, gleich welches `view_schema`): gelesen nur mit dem Pool der Leserolle (`COCKPIT_LESER_URL`), die im
  *     Schema `cockpit` nichts darf. Ohne diesen Pool ist das Modul nicht lesbar.
  *
  * **Name und Verbindung gehören zusammen.** Den Namen einer View gibt es nur vom `ViewLeser`, und den nur innerhalb von
@@ -16,7 +16,7 @@
  */
 import pg from 'pg';
 import type { Abfrager } from '../auth/protokoll.js';
-import type { AktivesModul } from './modul-speicher.js';
+import type { AktivesModul, ModulMitAnsicht } from './modul-speicher.js';
 
 const { escapeIdentifier } = pg;
 
@@ -49,13 +49,16 @@ const LESER_FEHLT = 'keine Leserolle eingerichtet (COCKPIT_LESER_URL)';
 /** Wo die Views eines Moduls liegen und ob es als Paket installiert ist: das entscheidet, wer sie liest, nicht der Name des Schemas. */
 export type ModulOrt = Pick<AktivesModul, 'viewSchema' | 'installiert'>;
 
-/** Der Ort aus der Spalte `cockpit.modul.view_schema`. */
-export function modulOrt(viewSchema: string | null): ModulOrt {
-  return { viewSchema: viewSchema ?? BESTAND_SCHEMA, installiert: viewSchema !== null };
+/**
+ * Der Ort aus `cockpit.modul.view_schema` und `paket_version`. Als Paket installiert ist, was eine `paket_version` hat: ein Modul ohne
+ * `ansicht` hat kein Schema (COPI-261, H5). Die Datenbank verlangt zu jedem Schema eine `paket_version` (Migration 0091).
+ */
+export function modulOrt(viewSchema: string | null, paketVersion: string | null): ModulOrt {
+  return { viewSchema: viewSchema ?? BESTAND_SCHEMA, installiert: paketVersion !== null };
 }
 
 /** Was jeder Leser vom Modul braucht. */
-export type LesbaresModul = Pick<AktivesModul, 'kennung' | 'block'> & ModulOrt;
+export type LesbaresModul = Pick<ModulMitAnsicht, 'kennung' | 'block'> & ModulOrt;
 
 /** Eine Verbindung, die die Views genau eines Moduls lesen darf, und deren Namen. Gilt nur innerhalb von `ViewZugang.lesen`. */
 export interface ViewLeser extends Abfrager {

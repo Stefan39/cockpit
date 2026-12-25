@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Stefan39/cockpit/schema/cockpit-modul.schema.json",
   "title": "Cockpit-Modul-Manifest",
-  "description": "Weitere Regeln prüft der Kern beim Einspielen, JSON-Schema kann sie nicht ausdrücken: Kennungen je Liste eindeutig, Rechte müssen existieren, Menüpfade unter /module/<kennung>, Standardgröße nicht kleiner als das Minimum, Einstellungen vom Typ „auswahl“ brauchen optionen, Secrets haben keinen Standardwert, höchstens ein Agent mit datenbank, die Schwere „sicherheit“ ist dem Kern vorbehalten, code.einstieg endet auf .mjs und code.stil auf .css.",
+  "description": "Weitere Regeln prüft der Kern beim Einspielen, JSON-Schema kann sie nicht ausdrücken: Kennungen je Liste eindeutig, Rechte müssen existieren, Menüpfade unter /module/<kennung>, Standardgröße nicht kleiner als das Minimum, Einstellungen vom Typ „auswahl“ brauchen optionen, Secrets haben keinen Standardwert, höchstens ein Agent mit datenbank, die Schwere „sicherheit“ ist dem Kern vorbehalten, code.einstieg endet auf .mjs und code.stil auf .css; ohne ansicht ist code.rollen Pflicht und migrationen, widgets und agenten mit datenbank sind nicht möglich, mit ansicht gibt es kein code.rollen.",
   "type": "object",
   "properties": {
     "manifest": {
@@ -439,6 +439,28 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "rollen": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "betreuer",
+              "betriebs_admin",
+              "betrieb_mitarbeiter"
+            ]
+          }
+        },
+        "liest": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pipeline"
+            ]
+          }
         }
       },
       "required": [

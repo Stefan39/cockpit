@@ -18,8 +18,11 @@
 import { hatModulRecht, hatRecht, RECHTE, type Recht, type Zugang } from '../../auth/berechtigung.js';
 import type { Abfrager } from '../../auth/protokoll.js';
 import { AKTIVE_MODULE_MIT_ZUGRIFF_SQL, betreuerZugriffOderStandard, type BetreuerZugriff } from '../betreuer-zugriff.js';
-import { blockOhneManifestPruefen, modulBlockPruefen, type ModulBlock } from '../block.js';
-import { angemeldetMitFaktor, modulZugriffErlaubt } from '../sichtbarkeit.js';
+import { blockOhneManifestPruefen, hatAnsicht, type BlockOhneAnsicht, type ModulBlock } from '../block.js';
+import { gespeicherterBlock } from '../modul-speicher.js';
+import { lizenzFeld, type LizenzZeile } from '../lizenz-speicher.js';
+import type { ModulLizenz } from '../lizenz.js';
+import { angemeldetMitFaktor, modulRuht, modulZugriffErlaubt } from '../sichtbarkeit.js';
 import { modulOrt, type ModulOrt } from '../view-zugang.js';
 import { manifestAusBlock } from './aus-block.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
@@ -36,7 +39,7 @@ export interface RegistriertesModul {
   /** true: kein Manifest in der Zeile, es wurde aus dem Block abgeleitet. */
   readonly ausBestand: boolean;
   /** Der gespeicherte Block (bei einer Manifest-Zeile gleich `manifest.ansicht`); für `modulZugriffErlaubt`. */
-  readonly block: ModulBlock;
+  readonly block: ModulBlock | BlockOhneAnsicht;
   readonly betreuerZugriff: BetreuerZugriff;
   /** Das Schema der Views (COPI-261), wie `AktivesModul.viewSchema`. */
   readonly viewSchema: string;
@@ -44,6 +47,8 @@ export interface RegistriertesModul {
   readonly installiert: boolean;
   /** Die Inhaltssumme des installierten Pakets, wie `AktivesModul.inhaltSumme`. */
   readonly inhaltSumme?: string;
+  /** Nur bei einem Modul aus der privaten Quelle, wie `AktivesModul.lizenz`. */
+  readonly lizenz?: ModulLizenz;
 }
 
 export interface RegistryStand {
@@ -59,6 +64,8 @@ interface Zeile {
   betreuer_zugriff: string | null;
   inhalt_summe: string | null;
   view_schema: string | null;
+  paket_version: string | null;
+  lizenz: LizenzZeile | null;
 }
 
 type ZeileErgebnis = { readonly ok: true; readonly modul: RegistriertesModul } | { readonly ok: false; readonly grund: string };
@@ -67,13 +74,13 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
   if (zeile.kennung === KERN_KENNUNG) {
     return { ok: false, grund: KERN_KENNUNG_MELDUNG };
   }
-  const block = modulBlockPruefen(zeile.block);
+  const block = gespeicherterBlock(zeile.kennung, zeile.block, zeile.manifest);
   if (!block.ok) {
     return { ok: false, grund: block.grund };
   }
   const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
-  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }) };
-  if (zeile.manifest === null) {
+  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema, zeile.paket_version), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }), ...lizenzFeld(zeile.lizenz) };
+  if (zeile.manifest === null && hatAnsicht(block.block)) {
     const ohneManifest = blockOhneManifestPruefen(block.block);
     return ohneManifest === undefined ? { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } } : { ok: false, grund: ohneManifest };
   }
@@ -198,14 +205,16 @@ function modulWidget(modul: RegistriertesModul, widget: ModulManifest['widgets']
   return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, ...widget.quelle, quelle: 'modul', ort: { viewSchema: modul.viewSchema, installiert: modul.installiert } };
 }
 
-export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintrag[] {
+export function widgetKatalog(stand: RegistryStand, zugang: Zugang, jetzt: Date = new Date()): WidgetEintrag[] {
   if (!angemeldetMitFaktor(zugang)) {
     return [];
   }
   const kern = KERN_MANIFEST.widgets
     .filter((widget) => widget.recht === undefined || hatRecht(zugang, widget.recht))
     .map((widget): WidgetEintrag => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen, quelle: 'kern', modulArt: undefined }));
-  const module = sichtbareModule(stand, zugang).flatMap((modul) =>
+  // Ein ruhendes Modul (COPI-261) bietet keine Widgets an und lädt keine; Menü und Rechte bleiben.
+  const laufende = sichtbareModule(stand, zugang).filter((modul) => !modulRuht(modul, jetzt));
+  const module = laufende.flatMap((modul) =>
     modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, modul.kennung, widget.recht)).map((widget) => modulWidget(modul, widget)),
   );
   return [...kern, ...module];

@@ -6,11 +6,12 @@
  * fehlende Rolle und eine abgelaufene Sitzung enden alle in derselben neutralen 404 — nicht in vieren.
  */
 import { hatModulRecht, ROLLE_ADMIN, ROLLE_BETREUER, type Zugang } from '../auth/berechtigung.js';
-import { entscheidungAlsAufgabe, freigabeErlaubt, istBetriebsmodul, type ModulBlock } from './block.js';
+import { lizenzStand, lizenzText, ruhtText, vorrang } from './lizenz.js';
+import { entscheidungAlsAufgabe, freigabeErlaubt, istBetriebsmodul, type BlockOhneAnsicht, type ModulBlock } from './block.js';
 import type { AktivesModul } from './modul-speicher.js';
 
 /** Was die Regel von einem Modul braucht: Kennung, Block und Betreuer-Zugriff. */
-export type SichtbaresModul = Pick<AktivesModul, 'kennung' | 'betreuerZugriff'> & { readonly block: ModulBlock };
+export type SichtbaresModul = Pick<AktivesModul, 'kennung' | 'betreuerZugriff'> & { readonly block: ModulBlock | BlockOhneAnsicht };
 
 /** Sitzung und aktiver zweiter Faktor: die Grundbedingung für alles, was ein Zugang im Cockpit sieht. */
 export function angemeldetMitFaktor(zugang: Zugang | undefined): zugang is Zugang {
@@ -67,12 +68,50 @@ export function modulEingriffErlaubt(zugang: Zugang | undefined, modul: Sichtbar
  * Gibt es in diesen (schon sichtbaren) Modulen Freigaben, die der Zugang erledigen kann — die Spalte „Freigaben" in „Zu tun"?
  * Dieselbe Regel wie die Freigaben im Posteingang (`modulEingriffErlaubt`): ein Modul mit `antwort_freigeben`, in dem der Zugang
  * handeln darf, oder mit Aufgaben (`entscheidung.aufgabe`) samt dem Modulrecht der Entscheidung, wenn sie eines verlangt (COPI-260).
- * Ein Betreuer mit nur lesendem Zugriff (COPI-134) bekommt so auch hier keine Freigabe, die er nicht erledigen kann.
+ * Ein Betreuer mit nur lesendem Zugriff (COPI-134) bekommt so auch hier keine Freigabe, die er nicht erledigen kann, und ein
+ * ruhendes Modul (`modulRuht`) hat für niemanden eine.
  */
-export function freigabenZuErledigen(zugang: Zugang, module: readonly SichtbaresModul[]): boolean {
+export function freigabenZuErledigen(zugang: Zugang, module: readonly (SichtbaresModul & Pick<AktivesModul, 'lizenz'>)[], jetzt: Date = new Date()): boolean {
   return module.some(
     (modul) =>
-      (freigabeErlaubt(modul.block) && modulEingriffErlaubt(zugang, modul, undefined)) ||
-      (entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht)),
+      !modulRuht(modul, jetzt) &&
+      ((freigabeErlaubt(modul.block) && modulEingriffErlaubt(zugang, modul, undefined)) ||
+        (entscheidungAlsAufgabe(modul.block) && modulEingriffErlaubt(zugang, modul, modul.block.entscheidung?.recht))),
   );
+}
+
+/** Der Start dieses Prozesses: für den Vorrang des Lesens nach einem Rückspielen (`lizenz.ts`). */
+const GESTARTET = new Date();
+
+/** Läuft gerade der Vorrang des Lesens nach dem Start (`lizenz.ts`)? Dann ist der Stand womöglich alt. */
+export function modulVorrang({ lizenz }: Pick<AktivesModul, 'lizenz'>, jetzt: Date = new Date(), gestartet: Date = GESTARTET): boolean {
+  return lizenz !== undefined && vorrang(lizenz, jetzt, gestartet);
+}
+
+/**
+ * Ruht dieses Modul, weil seine Miete zu Ende oder zu lange nicht geprüft ist (COPI-261, G7)? Eine eigene Regel neben den
+ * Rechten: Menü, Rechte, Liste und Detail bleiben, gesperrt sind Modulcode, Formulare, Aktionen und Widgets. Erst nach Sitzung
+ * und Sichtbarkeit fragen. Nur Module aus der privaten Quelle tragen eine `lizenz`.
+ */
+export function modulRuht({ lizenz }: Pick<AktivesModul, 'lizenz'>, jetzt: Date = new Date(), gestartet: Date = GESTARTET): boolean {
+  return lizenz !== undefined && lizenzStand(lizenz, jetzt).art === 'ruht' && !modulVorrang({ lizenz }, jetzt, gestartet);
+}
+
+type MitHerausgeber = Pick<AktivesModul, 'lizenz' | 'manifest'>;
+
+const herausgeberVon = ({ manifest }: MitHerausgeber): string => manifest?.herausgeber ?? 'den Herausgeber';
+
+/** Der Satz für die Hinweisseite eines ruhenden Moduls; `undefined`, solange es läuft. */
+export function modulRuhtText(modul: MitHerausgeber, jetzt: Date = new Date()): string | undefined {
+  const stand = modul.lizenz === undefined ? undefined : lizenzStand(modul.lizenz, jetzt);
+  return modul.lizenz !== undefined && stand?.art === 'ruht' && modulRuht(modul, jetzt) ? ruhtText(modul.lizenz, stand.grund, herausgeberVon(modul), jetzt) : undefined;
+}
+
+/** Der Hinweis auf Liste und Detail: warum das Modul ruht oder bald ruht; `undefined`, wenn nichts zu sagen ist. */
+export function modulLizenzHinweis(modul: MitHerausgeber, jetzt: Date = new Date()): string | undefined {
+  if (modul.lizenz === undefined) {
+    return undefined;
+  }
+  const { art } = lizenzStand(modul.lizenz, jetzt);
+  return art === 'endet' || art === 'keine-verbindung' ? lizenzText(modul.lizenz, herausgeberVon(modul), jetzt) : modulRuhtText(modul, jetzt);
 }

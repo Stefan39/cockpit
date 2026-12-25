@@ -41,7 +41,7 @@ Auf einer Instanz mit `COCKPIT_BETREIBER_INSTANZ=ja` verhält sich der Assistent
 
 Mit dem Installer kommen Module als Paket aus einem öffentlichen Repo auf github.com auf die Instanz, ohne Server-Kommando je Modul (COPI-261). Er ist ein eigener Dienst `cockpit-installer` aus demselben Image. **Ohne ihn läuft die Instanz unverändert weiter.** Er hat keinen Port und keinen Docker-Socket, startet keine fremden Programme und bekommt weder das Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
 
-Voraussetzungen: PostgreSQL 16 oder neuer, ein Superuser dieser Datenbank (einmalig, für die Rollen), Zugriff vom Server auf `api.github.com` und `codeload.github.com` über HTTPS. Das Cockpit ist auf dem Stand des Images (`migrieren`).
+Voraussetzungen: PostgreSQL 16 oder neuer, ein Superuser dieser Datenbank (einmalig, für die Rollen), Zugriff vom Server auf `api.github.com` und `codeload.github.com` über HTTPS (für eine [private Modulquelle](#private-modulquelle-mit-lizenzschlüssel) auch auf diese). Das Cockpit ist auf dem Stand des Images (`migrieren`).
 
 ### Bestehende Instanz: zuerst die Compose-Datei ergänzen
 
@@ -169,9 +169,59 @@ Den Verlauf zeigen `docker compose logs cockpit` (Zeilen mit `Aufseher:` und `Mo
 SELECT gemeldet_am, kennung, status, grund FROM cockpit.modul_code_meldung WHERE kennung IS NOT NULL ORDER BY id DESC LIMIT 20;
 ```
 
-**Nach dem Zurückspielen einer Sicherung** gleicht der Installer das Volume mit der Datenbank ab und holt fehlenden Code aus den
-eingetragenen Quellen. Steht nach einigen Minuten noch „Code nicht geladen“, etwa weil die Rolle des Moduls auf dem neuen Server fehlt
-oder das Repo die Version nicht mehr hat, installieren Sie das Modul neu.
+**Nach dem Zurückspielen einer Sicherung** gleicht der Installer das Volume mit der Datenbank ab. Fehlenden Code nimmt er aus den
+[aufgehobenen Paketen](../../modul-code.md#aufgehobene-pakete), sonst aus den eingetragenen Quellen. Steht nach einigen Minuten noch
+„Code nicht geladen“, etwa weil die Rolle des Moduls auf dem neuen Server fehlt oder zu einem unsignierten Modul das Repo die Version
+nicht mehr hat, installieren Sie das Modul neu.
+
+### Private Modulquelle mit Lizenzschlüssel
+
+Gekaufte oder gemietete Module kommen nicht von GitHub, sondern von einem eigenen Server des Herausgebers (ab Cockpit 2.13). Seine
+Adresse und den Lizenzschlüssel bekommen Sie mit der Lizenz. Beides steht in der `.env` neben der `compose.yaml`, in Coolify bei
+den Umgebungsvariablen des Service:
+
+```dotenv
+COCKPIT_PRIVATE_QUELLE=https://module.example.com
+COCKPIT_LIZENZSCHLUESSEL=<kunde>:<zugang>
+```
+
+Der Schlüssel ist ein Passwort: Er gehört in kein Repo, kein Ticket und keine Mail. Auf der Oberfläche des Cockpits wird er nicht
+eingegeben. Die Compose-Datei reicht die Adresse an `cockpit` und `cockpit-installer`, den Schlüssel nur an den Installer. Kommt der
+Schlüssel trotzdem beim Cockpit an, etwa über eine `env_file` für alle Dienste, entfernt es ihn beim Start und warnt im Log. Das
+ist nur ein Notbehelf, denn Modulcode könnte ihn dort weiter lesen. Erscheint die Warnung, nehmen Sie den Schlüssel aus der
+Umgebung des Cockpits.
+
+Der Zugang braucht auch Lesezugriff auf Ihr Lizenz-Repo auf demselben Server: Der Installer liest daraus, was gekauft oder
+gemietet ist ([Lizenzdatei](../../modul-manifest.md#lizenzdatei)). Eine ältere Datei bekommt diese Zeilen:
+
+```yaml
+services:
+  cockpit:
+    environment:
+      COCKPIT_PRIVATE_QUELLE: "${COCKPIT_PRIVATE_QUELLE:-}"
+  cockpit-installer:
+    environment:
+      COCKPIT_PRIVATE_QUELLE: "${COCKPIT_PRIVATE_QUELLE:-}"
+      COCKPIT_LIZENZSCHLUESSEL: "${COCKPIT_LIZENZSCHLUESSEL:-}"
+```
+
+Danach beide Dienste neu anlegen (`docker compose up -d`, in Coolify neu ausrollen). Steht nur einer der beiden Werte da oder hat
+einer die falsche Form, startet der Installer nicht und nennt den Grund im Log, ohne den Wert zu nennen. Der Server braucht Zugriff
+auf `module.example.com` über HTTPS. Unter **Verwaltung → Module → Hinzufügen** geben Sie dann
+`https://module.example.com/<besitzer>/<repo>` und die Version ein. Auf einer Instanz ohne private Module ändert sich ohne die beiden
+Werte nichts.
+
+**Kauf und Miete.** Ein Mietende tragen Sie nicht in der Instanz ein, sondern in der Lizenzdatei (`bis`: letzter bezahlter Tag, nie ein
+Datum vor heute). Ein gemietetes Modul ruht ab dem 15. Tag danach oder nach 60 Tagen ohne gelesene Datei; was dann gesperrt ist,
+steht unter [Wann ein Modul ruht](../../modul-manifest.md#lizenzdatei). Fällt Ihr Server aus oder wird er zurückgespielt, haben Sie
+damit 60 Tage, bevor ein gemietetes Modul ruht.
+
+**Lassen Sie beide Werte stehen, solange private Module installiert sind**, auch nach dem Ende einer Kauflizenz. Ohne die Adresse
+lädt das Cockpit deren Code nicht mehr. Entfernen Sie nur den Schlüssel, startet der Installer nicht. **Der Servername lässt sich
+später nicht wechseln:** Installierte Module hängen an ihm.
+
+Meldet die Prüfung „Das Modul ist mit diesem Lizenzschlüssel nicht erreichbar.“, stimmt der Schlüssel nicht, die Lizenz deckt das
+Modul nicht, oder Adresse oder Version sind falsch.
 
 ### 1. Passwörter und Adressen in die `.env`
 
@@ -298,6 +348,8 @@ dem es kam: eine Anfrage an `api.github.com`, ohne Token und ohne Angaben zur In
 eingespielte Module fragt er nie ab. Scheitert die Anfrage, bleiben die zuletzt gefundene Version und der Zeitpunkt der letzten
 gelungenen Prüfung stehen, und er versucht es nach einer Stunde wieder. Ein offener Antrag und eine offene Prüfung gehen immer vor.
 
+Bei Modulen aus der [privaten Modulquelle](#private-modulquelle-mit-lizenzschlüssel) fragt er dort, mit dem Lizenzschlüssel.
+
 Eine neue Version meldet das Cockpit innerhalb einer Minute als „Modul-Update verfügbar“, je Modul und Version einmal, an Konten mit
 dem Recht, Module zu installieren. Installiert wird sie nicht von selbst.
 
@@ -309,6 +361,9 @@ Den Stand und den Grund eines Fehlers zeigt `SELECT * FROM cockpit.modul_quelle_
 | `GitHub begrenzt gerade die Zahl der Anfragen. …` | ohne Anmeldung sind 60 Anfragen je Stunde und Adresse erlaubt |
 | `Das Repo … wurde nicht gefunden oder nicht öffentlich.` | das Repo wurde gelöscht oder auf privat gestellt |
 | `Die Antwort von GitHub ist zu groß.` | mehr als 1 MB, das Repo hat zu viele Tags mit `v` |
+| `Die private Quelle ist nicht erreichbar …` | Netz oder Server gestört; der nächste Versuch folgt |
+| `Das Modul ist mit diesem Lizenzschlüssel nicht erreichbar. …` | Schlüssel abgelaufen oder gesperrt, oder das Repo ist weg |
+| `Für Module aus privaten Quellen fehlt der Lizenzschlüssel …` | `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL` fehlen beim Installer |
 
 ### Update und Rückweg
 
@@ -323,6 +378,11 @@ Image kennt die Bindung nicht, und sie gälten dort für alle Module.
 Modulseiten mit einem Fehler, sein Installer ruht, und 2.10 installiert keine ältere Paketversion. Zurück geht es nur mit der
 Datenbanksicherung von vor dem Modul-Update, sonst nach vorn mit einer Korrektur. Legen Sie unmittelbar vor dem ersten
 solchen Modul-Update eine [Sicherung](sicherung.md) an ([Rückweg](../../installation.md#9-rückweg)).
+
+**Module ohne `ansicht`** (ab 2.13) machen den Rückweg auf 2.12.0 zu: Ist eines installiert, fallen im älteren Image alle Modulseiten
+aus. Zurück geht es nur mit der Datenbanksicherung von vor der Installation, sonst nach vorn mit einer Korrektur. Legen Sie unmittelbar
+vor der ersten Installation eines solchen Moduls eine [Sicherung](sicherung.md) an. Code von Modulen aus der privaten Quelle lädt 2.12.0
+nicht; deklarierte Seiten bleiben ([Rückweg](../../installation.md#9-rückweg)).
 
 Der Installer läuft immer mit demselben Image wie das Cockpit: bei jedem Update und jedem Rückweg beide auf denselben Digest, und der Installer wird vorher angehalten (`docker compose stop cockpit-installer`, in Coolify `docker stop <installer-container>`), weil ein laufender Schritt nicht unterbrochen wird ([Update](../../installation.md#8-update)). Er prüft das selbst: Ist die Datenbank neuer als sein Image oder meldet das Cockpit eine andere Version, nimmt er keine Arbeit an, meldet sich nicht mehr und schreibt `"msg":"Installer angehalten: …"` mit dem Grund ins Log. Sobald beide wieder passen, arbeitet er weiter.
 

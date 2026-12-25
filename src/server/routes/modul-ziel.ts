@@ -8,43 +8,65 @@ import { herkunftBelegt } from '../../auth/herkunft.js';
 import type pg from 'pg';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, istModulKennung } from '../../module/block.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
-import { modulEingriffErlaubt, modulHandelnErlaubt, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
+import { aktiveModule, mitAnsicht, type AktivesModul, type ModulMitAnsicht } from '../../module/modul-speicher.js';
+import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuhtText, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { viewZugangErstellen, type ViewZugang } from '../../module/view-zugang.js';
 import { VORGANG_ID_HOECHSTENS } from '../../module/vorgang-sperre.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { nichtGefunden } from './neutral.js';
 
-export interface ModulZiel {
+export interface ModulZiel<M extends AktivesModul = ModulMitAnsicht> {
   readonly zugang: Zugang | undefined;
-  readonly modul: AktivesModul;
+  readonly modul: M;
   readonly pool: pg.Pool;
   readonly views: ViewZugang;
+  /** Die Uhr der Anwendung; ohne Angabe die des Rechners. */
+  readonly jetzt?: () => Date;
 }
 
-export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: string } }>, reply: FastifyReply) => Promise<ModulZiel | undefined>;
+export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: string } }>, reply: FastifyReply, ohneAnsicht?: 'seiten') => Promise<ModulZiel | undefined>;
 
 /**
  * Das Modul mit dieser Kennung, wenn dieser Zugang es sehen darf — sonst `undefined`, und die neutrale 404 ist schon
  * gesendet. Eine ungültige Kennung, eine unbekannte oder inaktive und eine ohne Zugriff enden gleich.
  */
-export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined) {
-  return async (request: FastifyRequest, reply: FastifyReply, kennung: string): Promise<ModulZiel | undefined> => {
+export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined, jetzt?: () => Date) {
+  return async (request: FastifyRequest, reply: FastifyReply, kennung: string): Promise<ModulZiel<AktivesModul> | undefined> => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
-    const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === kennung) : undefined;
+    const ungueltig = (module: readonly string[]): void => request.log.warn({ module }, 'Ungültiges Modul-Manifest');
+    const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool, ungueltig)).find((eintrag) => eintrag.kennung === kennung) : undefined;
     if (pool === undefined || views === undefined || modul === undefined || !modulZugriffErlaubt(zugang, modul)) {
       request.log.warn('Module: Zugriff ohne Berechtigung abgewiesen');
       await nichtGefunden(app, reply);
       return undefined;
     }
-    return { zugang, modul, pool, views };
+    return { zugang, modul, pool, views, ...(jetzt === undefined ? {} : { jetzt }) };
   };
 }
 
-/** Wie `modulZielNachKennung` mit der Kennung aus der Adresse. */
-export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined): ModulZielFinder {
-  const finden = modulZielNachKennung(app, pool, views, zugangLesen);
-  return (request, reply) => finden(request, reply, request.params.kennung);
+/**
+ * Wie `modulZielNachKennung` mit der Kennung aus der Adresse, für die Seiten der `ansicht`: ein Modul ohne sie hat keine und endet in
+ * derselben neutralen 404. Nur `/module/:kennung` selbst leitet auf seine eigenen Seiten weiter (`ohneAnsicht`).
+ */
+export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined, jetzt?: () => Date): ModulZielFinder {
+  const finden = modulZielNachKennung(app, pool, views, zugangLesen, jetzt);
+  return async (request, reply, ohneAnsicht) => {
+    const ziel = await finden(request, reply, request.params.kennung);
+    if (ziel === undefined) {
+      return undefined;
+    }
+    const { modul } = ziel;
+    if (mitAnsicht(modul)) {
+      return { ...ziel, modul };
+    }
+    await (ohneAnsicht === undefined ? nichtGefunden(app, reply) : reply.redirect(`/module/${encodeURIComponent(modul.kennung)}/seiten`, 302));
+    return undefined;
+  };
+}
+
+/** Wohin „zurück“ führt: ohne `ansicht` leitet `/module/:kennung` nur auf die eigenen Seiten, also zur Liste der Module. */
+export function modulZurueck(modul: AktivesModul): string {
+  return mitAnsicht(modul) ? `/module/${encodeURIComponent(modul.kennung)}` : '/module';
 }
 
 export function detailPfad(kennung: string, id: string): string {
@@ -68,10 +90,32 @@ export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyRep
   return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
 }
 
+const CODE_FEHLT = 'Dieses Modul ist gerade nicht verfügbar: Sein Code ist nicht geladen. Den Grund nennt Verwaltung → Module.';
+
+/** Ein Modul ohne `ansicht`, das dieses Konto sieht, dessen Code aber nicht läuft: es hat sonst keine Seite. */
+export function codeFehltSenden(app: FastifyInstance, reply: FastifyReply, zugang: Zugang | undefined): Promise<FastifyReply> {
+  return modulHinweisSenden(app, reply, zugang, 503, CODE_FEHLT, '/module');
+}
+
+/**
+ * Ruht das Modul (COPI-261), ist die Hinweisseite gesendet (`403`) und das Ergebnis `true`. Erst nach Sitzung und Sichtbarkeit,
+ * vor dem Recht der Route: wer das Modul nicht sehen darf, erfährt nichts von der Miete.
+ */
+export async function ruhtBeantwortet(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, { zugang, modul, jetzt }: Pick<ModulZiel<AktivesModul>, 'zugang' | 'modul' | 'jetzt'>): Promise<boolean> {
+  const text = modulRuhtText(modul, jetzt?.());
+  if (text === undefined) {
+    return false;
+  }
+  request.log.info({ modul: modul.kennung }, 'Modul ruht: nichts ausgeführt');
+  const html = await app.render('benutzer-hinweis.eta', { titel: 'Modul ruht', nav: navigationFuerZugang('modul', zugang), text, zurueck: modulZurueck(modul) });
+  await reply.code(403).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+  return true;
+}
+
 /** Was eine Aktion an einem Vorgang nach den gemeinsamen Prüfungen in der Hand hat. */
 export interface VorgangAktion {
   readonly zugang: Zugang | undefined;
-  readonly modul: AktivesModul;
+  readonly modul: ModulMitAnsicht;
   readonly db: pg.Pool;
   /** Der Weg zur View des Moduls (COPI-261); über `aktionViews` lesen. Optional (Paket-API wie 2.0). */
   readonly views?: ViewZugang;
@@ -88,10 +132,10 @@ export function aktionViews(aktion: Pick<VorgangAktion, 'db' | 'views'>): ViewZu
 export type VorgangAktionPruefen = (
   request: FastifyRequest<{ Params: { kennung: string; id: string } }>,
   reply: FastifyReply,
-  erlaubt: (modul: AktivesModul) => boolean,
+  erlaubt: (modul: ModulMitAnsicht) => boolean,
   bezeichnung: string,
   /** Das Modulrecht, das der Eingriff verlangt (COPI-260, etwa `entscheidung.recht`); ohne Angabe keines. */
-  recht?: (modul: AktivesModul) => string | undefined,
+  recht?: (modul: ModulMitAnsicht) => string | undefined,
 ) => Promise<VorgangAktion | undefined>;
 
 /**
@@ -141,12 +185,15 @@ export async function eingriffPruefen(
   app: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  ziel: Pick<ModulZiel, 'zugang' | 'modul'>,
+  ziel: Pick<ModulZiel<AktivesModul>, 'zugang' | 'modul' | 'jetzt'>,
   recht: string | undefined,
   bezeichnung: string,
   zurueck: string,
 ): Promise<boolean> {
   const { zugang, modul } = ziel;
+  if (await ruhtBeantwortet(app, request, reply, ziel)) {
+    return false;
+  }
   if (!modulHandelnErlaubt(zugang, modul)) {
     request.log.warn(`${bezeichnung}: nur lesender Betreuer-Zugriff`);
     await modulHinweisSenden(app, reply, zugang, 403, NUR_LESEN_FEHLER, zurueck);

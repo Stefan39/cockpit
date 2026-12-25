@@ -34,7 +34,7 @@ import { istModulKennung } from '../../module/block.js';
 import { einstellungenLesen, einstellungenSpeichern, einstellungenStand, type Aenderung } from '../../module/einstellungen-speicher.js';
 import { modulEinstellungenAnsicht, type EinstellungAnsicht } from '../../module/einstellungen.js';
 import type { ModulManifest } from '../../module/manifest/schema.js';
-import { aktiveModule, type AktivesModul } from '../../module/modul-speicher.js';
+import { aktiveModule, mitAnsicht, type AktivesModul } from '../../module/modul-speicher.js';
 import { genannteVorlagen, vorlageLesen, vorlagenPfade } from '../../module/modul-vorlagen.js';
 import { aktiveInhaltSumme } from '../../status/modul-installation-speicher.js';
 import { text } from './formular.js';
@@ -146,7 +146,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     const summe = await aktiveInhaltSumme(pool, kennung);
     const vorhanden = summe === undefined ? new Set<string>() : await vorlagenPfade(pool, summe);
     return {
-      ...agentenPruefliste(manifest, { zugaenge: await gebundeneZugaenge(pool, kennung), vorhanden, schema: modul.installiert ? modul.viewSchema : undefined, jetzt: jetzt() }),
+      ...agentenPruefliste(manifest, { zugaenge: await gebundeneZugaenge(pool, kennung), vorhanden, schema: modul.installiert && mitAnsicht(modul) ? modul.viewSchema : undefined, jetzt: jetzt() }),
       erzeugen: agentTokenErlaubt(zugang, modul),
       ausPaket: modul.installiert,
     };

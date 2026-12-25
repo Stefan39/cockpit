@@ -122,3 +122,28 @@ der Admin-Agent mit `cockpit-update` oder, auf Servern mit Docker Compose, das S
 einer von beiden ([Nachtrag zu ADR 0002](0002-freigabe-direkt.md)). Das Skript läuft auf dem Server, nicht in einem Container: Weder Cockpit noch Installer
 bekommen den Docker-Socket. Es hält den Installer vor der Migration an und startet ihn danach mit demselben Image. Scheitert ein Update nach der
 Migration, läuft das alte Cockpit auf der neueren Datenbank weiter, und der Installer ruht bis zum nächsten gelungenen Update.
+
+## Nachtrag 25.12.2026 (COPI-261, Etappe 4d: Private Quelle mit Lizenzschlüssel)
+
+- **Neben GitHub genau eine private Quelle je Instanz:** ein Server mit Forgejo 16 (`COCKPIT_PRIVATE_QUELLE`). Tag, Commit, Archiv,
+  Prüfsumme und Paketprüfung sind dieselben; die Herkunft nennt den Host der Quelle. Ohne die neuen Werte ändert sich nichts.
+- **Der Lizenzschlüssel `<kunde>:<zugang>` steht nur auf dem Server, beim Installer.** Er wird nicht in der Oberfläche eingegeben und
+  steht in keinem Log, keiner Meldung und nicht in der Datenbank. An den Server geht nur `<zugang>`, als Kopf, nur an diesen Host
+  über `https`, nach jeder Weiterleitung neu geprüft. Das Cockpit kennt nur die Adresse.
+- **Jedes Paket aus der privaten Quelle braucht die Signatur des Herausgebers, auch ohne Code.** Wer den Server der Quelle übernimmt,
+  kann so keine eigenen Skripte ausliefern. Als fremd gilt die Quelle deshalb nicht.
+- **Ein Schlüssel je Kunde:** Er liest nur dessen Module und dessen Lizenzdatei. Forgejo 16 begrenzt einen Zugang dafür auf
+  ausgewählte Repos; fehlt das Recht, antwortet es wie bei einem fehlenden Repo (404).
+
+## Nachtrag 25.12.2026 (COPI-261, Etappe 4d: Kauf und Miete)
+
+- **Die Lizenz steht in einer Datei je Kunde** (`lizenzen/<kunde>/lizenz.yaml` auf der privaten Quelle), gelesen nur vom Installer,
+  nicht signiert. Ohne Eintrag wird nichts installiert.
+- **Eine Störung ist nie ein Lizenzende.** 401, 403, 404, Netzfehler, kaputte Datei und fehlender Eintrag lassen den letzten Stand
+  stehen; erst 60 Tage ohne gelesene Datei lassen eine Miete ruhen. Ein Kauf ruht nie.
+- **Ruhen ist eine eigene Regel neben den Rechten** (`modulRuht`): Modulcode, Formulare, Aktionen und Widgets sind aus, Liste,
+  Detail, Menü, Rechte und die Agenten-Schreibwege bleiben. Geprüft wird nach Sitzung und Sichtbarkeit je Anfrage.
+- **Ein alter Stand führt nicht sofort zum Ruhen:** In der ersten Stunde nach einem Start mit altem Stand ruht nichts, bis ein Abruf
+  gelingt. Die Stunde wird nicht gespeichert, weil ein Rückspielen sie sonst mit zurückspielen könnte; dafür verlängert jeder
+  Neustart sie.
+- **Kein Kopierschutz:** Wer die Datenbank oder das Image ändert, umgeht die Regel. Sie bildet den Vertrag ab, mehr nicht.

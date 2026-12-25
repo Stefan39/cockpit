@@ -45,9 +45,14 @@ describe.each<[string, () => string]>([
   });
 
   it('gibt dem Installer nur Datenbankzugänge und Modulverzeichnis, dem Cockpit nur den der Leserolle', () => {
-    expect(Object.keys(installer?.environment ?? {}).sort()).toEqual(['COCKPIT_FREMDER_CODE', 'COCKPIT_INSTALLER_URL', 'COCKPIT_LESER_URL', 'COCKPIT_MODULVERZEICHNIS', 'DATABASE_URL', 'NODE_ENV']);
+    expect(Object.keys(installer?.environment ?? {}).sort()).toEqual(['COCKPIT_FREMDER_CODE', 'COCKPIT_INSTALLER_URL', 'COCKPIT_LESER_URL', 'COCKPIT_LIZENZSCHLUESSEL', 'COCKPIT_MODULVERZEICHNIS', 'COCKPIT_PRIVATE_QUELLE', 'DATABASE_URL', 'NODE_ENV']);
     expect(cockpit?.environment).toHaveProperty('COCKPIT_LESER_URL');
     expect(cockpit?.environment).not.toHaveProperty('COCKPIT_INSTALLER_URL');
+  });
+
+  it('gibt dem Cockpit die Adresse der privaten Quelle, nie den Lizenzschlüssel', () => {
+    expect(cockpit?.environment).toHaveProperty('COCKPIT_PRIVATE_QUELLE');
+    expect(JSON.stringify(cockpit)).not.toContain('LIZENZSCHLUESSEL');
   });
 });
 

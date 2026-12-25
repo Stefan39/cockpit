@@ -96,11 +96,12 @@ der Kern unter `/module/<kennung>/seiten/stil.css` aus und bindet es auf den Sei
 
 | Aufruf | Bedeutung |
 | --- | --- |
-| `db.query(sql, werte?)` | auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen; auf eine Verbindung und je Abfrage wird höchstens 10 Sekunden gewartet |
+| `db.query(sql, werte?)` | nur mit `ansicht` ([ohne ansicht](#module-ohne-ansicht) fehlt `db`); auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen; auf eine Verbindung und je Abfrage wird höchstens 10 Sekunden gewartet |
 | `db.transaktion(arbeit)` | eine Transaktion von höchstens 10 Sekunden; wirft `arbeit`, wird sie zurückgenommen. Fängt `arbeit` einen Abfragefehler selbst ab, wirft `transaktion`, denn gespeichert ist nichts. Nach dem Ende nimmt ihr `db` nichts mehr an. Trifft die Frist oder ein Verbindungsverlust das Speichern selbst (`COMMIT`), sagt der Fehler, dass das Ergebnis nicht bekannt ist: erst prüfen, ob gespeichert wurde, dann wiederholen |
 | `einstellungen()` | die eigenen Werte samt Standardwerten und Secrets; Ungesetztes fehlt. Ohne `COCKPIT_SCHLUESSEL` gilt ein Secret als nicht gesetzt |
 | `ereignis(kennung, daten)` | eine Art aus `ereignisse`; für `daten` gilt dasselbe wie bei `POST /intern/ereignis` |
 | `protokoll(text)` | ein Eintrag `modul_meldung`: eine Zeile bis 200 Zeichen; Modul und Konto setzt der Kern |
+| `pipeline` | nur mit `code.liest: [pipeline]`: [Lesefunktionen der Pipeline](#lesefunktionen-der-pipeline) |
 
 Den Pool des Kerns, die Sitzung, die Umgebung, die Anwendung und die Passwörter anderer Module gibt die Kern-API nicht heraus. **Eine
 Sandbox ist das nicht:** Modulcode läuft im Prozess des Cockpits und könnte sie dort trotzdem lesen, auch `DATABASE_URL` und
@@ -139,6 +140,9 @@ starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modu
 **Der Aufseher.** Mit `COCKPIT_MODULVERZEICHNIS` startet das Cockpit als zwei Prozesse: Der Aufseher startet denselben Einstieg als
 Kind, liest nur `stand.json`, hat keine Datenbankverbindung und lädt keinen Modulcode. Ohne die Variable gibt es ihn nicht.
 
+Er lädt auch den Kern nicht: `dist/server/index.js` importiert statisch nur, was er braucht, und holt den Kern (`dist/server/aufbau.js`)
+erst im Kind, ohne Modulverzeichnis im selben Prozess. So kostet er im Leerlauf rund 12 MiB zusätzlich (gemessen 25.12.2026, vorher rund 56).
+
 | Anlass | Was er tut |
 | --- | --- |
 | neue `nummer` in `stand.json` | geordneter Neustart des Kindes, binnen etwa 2 Sekunden erkannt |
@@ -156,6 +160,55 @@ Log stehen von beiden die Art und höchstens zehn Stellen des Aufrufstapels (Dat
 
 Die Compose-Vorlagen geben dem Cockpit `stop_grace_period: 20s`, mehr als die 10 Sekunden des Aufsehers. Ohne die Zeile wartet Docker
 selbst nur 10 Sekunden und beendet dann beide.
+
+## Module ohne `ansicht`
+
+Für ein Modul [ohne `ansicht`](modul-manifest.md#module-ohne-ansicht) entfällt alles, was die Datenbank des Moduls betrifft:
+
+- Beim Laden entfallen Schritt 4 und die Anmeldung; `zugaenge.json` nennt es nicht, und `kern.db` gibt es nicht.
+- Die Installation legt den Code ab, schaltet um und trägt das Modul ein (Schritte 2, 4, 5 und 6 ohne Views). Eine Rücknahme stellt
+  den vorigen Code wieder ein; Migrationen, die bleiben könnten, gibt es nicht.
+- In der Registry hat es keinen Block und kein View-Schema; als Paket installiert ist es wie jedes andere an der `paket_version` zu
+  erkennen. Abgleich, aufgehobene Pakete und Miete gelten unverändert.
+- Es braucht eine Route `GET /`, sonst lädt sein Code nicht. Ist der Code nicht geladen oder aktiv ein anderes Paket als das
+  geladene, antwortet `/module/<kennung>/seiten` allen, die das Modul sehen, mit `503` „Sein Code ist nicht geladen“.
+- Nimmt der Kern sein Manifest nicht an, fehlt nur dieses Modul; Verwaltung → Module nennt es.
+- Ruht es, sind seine Seiten gesperrt; „Zurück“ führt zur Liste der Module. Die Warnung davor steht auf seinen Seiten.
+
+## Lesefunktionen der Pipeline
+
+Ab Cockpit 2.13 gilt: Mit `code: { liest: [pipeline] }` im Manifest hat `kern` zusätzlich `pipeline`, die Entwicklungs-Pipeline rein lesend; ohne die
+Angabe fehlt es ganz. Die Prüfseite sagt: „Dieses Modul liest die Daten der Entwicklungs-Pipeline.“ Die Typen stehen in
+`@stefan39/cockpit/modul-api` (`PipelineLesen`).
+
+| Funktion | Ergebnis | Grenzen der Eingaben |
+| --- | --- | --- |
+| `jobs({ status?, anzahl?, ab? })` | Jobs, neueste zuerst, mit `letzteMeldung` (Art des jüngsten Ereignisses) | `status` einer der fünf Werte; `anzahl` 1 bis 10 000, ohne sie 100; `ab` 0 bis 1 000 000 |
+| `anzahl({ status? })` | wie viele Jobs es gibt, ohne Grenze | `status` wie oben |
+| `job(id)` | der Job mit seinen Ereignissen, sonst `undefined` | eine UUID; alles andere findet nichts |
+| `freigaben()` | offene Freigaben, älteste zuerst | |
+| `anbieter()` | Zustand je Anbieter | |
+| `verbrauch({ von, bis })` | je Ticket, Werkzeug und Modell, dazu `gesamt`; reale Kosten nur bei Abrechnung über die API | zwei `Date`, ab `von` bis vor `bis`, höchstens 400 Tage |
+| `tickets({ freigabeMin, eskalationMin })` | Kalkulation je Ticket | zwei ganze Zahlen von 0 bis 240 |
+| `usdJeEur()` | der jüngste Wechselkurs, sonst `null` | |
+
+- **Recht.** Jeder Aufruf prüft, ob das Konto der laufenden Anfrage `technik_sehen` hat (Betreuung und Betreiber). Ohne das Recht
+  wirft er, und die Seite endet in der neutralen 404, auch wenn der Code den Fehler abfängt. `code.rollen` und die Freigabe an den
+  Betreuer gelten davor wie sonst: Wer das Modul nicht sieht, ruft nichts auf.
+- **Nur während der Anfrage.** Außerhalb eines Handlers, etwa aus einem Zeitgeber oder mit einem aufbewahrten `kern.pipeline`
+  nach der Antwort, wirft jeder Aufruf.
+- **Kein Weg zur Datenbank.** Der Code bekommt nur die Ergebnisse.
+- **Nicht über Anfragen hinweg zwischenspeichern.** Das Recht prüft der Kern beim Lesen, nicht beim Anzeigen: Was ein Modul in
+  einer Variablen aufbewahrt und in einer späteren Anfrage ausgibt, sieht auch, wer `technik_sehen` nicht hat.
+
+Ein Job ist schmal: `id`, `ticketKey`, `repo`, `kind`, `status`, `attempt`, `maxAttempts`, `leaseUntil`, `createdAt`,
+`updatedAt` und `titel` (`payload.titel`, wenn es Text ist, höchstens 300 Zeichen). `payload`, `result` und den Lease-Inhaber
+gibt es nicht. Ein Ereignis hat `runner`, `ts`, `type` und `data`. `titel`, `runner` und `data` sind die Angaben, die Koordinator
+und Runner gemeldet haben: Fremdtext, in Vorlagen maskiert ausgeben.
+
+Ohne `anzahl` liefert `jobs` nur die neuesten 100. Wer alle eines Status braucht, nennt `anzahl` (höchstens 10 000 je Aufruf,
+weiter mit `ab`). Den ältesten eines Status liefert `jobs({ status, anzahl: 1, ab: (await anzahl({ status })) - 1 })`, sofern es
+einen gibt.
 
 ## Was die Oberfläche zeigt
 
@@ -182,7 +235,7 @@ Ein Paket mit `code` nimmt der Installer nur an, wenn er ein beschreibbares Modu
 5. Auf die Meldung des Cockpits zu genau dieser `nummer` warten, höchstens 2 Minuten: Modul geladen, Cockpit lauscht, und in den 45 Sekunden
    danach kein zweiter Start. Lehnt die Datenbank die Anmeldung des Moduls ab, bekommt es einmal ein neues Passwort, und Schritt 4 beginnt
    noch einmal.
-6. Views ersetzen, Modul eintragen, Antrag erledigt.
+6. Views ersetzen, Modul eintragen, Paket aufheben ([Aufgehobene Pakete](#aufgehobene-pakete)), Antrag erledigt.
 
 **Was das für ein Modul heißt:** Bis zum Umschalten merkt das laufende Cockpit nichts. Der bisherige Code arbeitet also schon mit den
 neuen Migrationen, und neuer Code lädt, während noch die alten Views gelten. Migrationen müssen deshalb zum vorigen Code passen, und
@@ -224,10 +277,29 @@ Antrag vergleicht der Installer beides. Umgeschaltet, also neu gestartet, wird n
 | --- | --- |
 | `stand.json` fehlt | aus der Registry neu schreiben, ohne Module mit Code als leeren Stand; beginnt gerade eine Installation, vorher. Auch der erste leere Stand startet das Cockpit einmal neu |
 | `stand.json` oder `zugaenge.json` beschädigt | aus der Registry neu aufbauen; für die Zugänge gibt es neue Passwörter |
-| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Auch Kennung, Version und Quelle im Manifest müssen der Registry gleichen. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf |
+| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | zuerst das [aufgehobene Paket](#aufgehobene-pakete) ablegen; gibt es keins oder besteht es die Prüfung nicht, das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Auch Kennung, Version und Quelle im Manifest müssen der Registry gleichen. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf. Die Pause gilt nur für die Quelle, nicht für das aufgehobene Paket |
+| der Ordner stimmt, aber zu einem unterschriebenen Paket ist keins aufgehoben (installiert vor Cockpit 2.13) oder das aufgehobene besteht die Prüfung nicht (geprüft einmal je Start des Installers) | das Paket aus der Quelle holen und aufheben. Geht das nicht, bleibt das Modul, wie es ist; der nächste Versuch folgt nach 15 Minuten oder 6 Stunden, ohne Zugangserneuerung und Wiederherstellung aufzuhalten |
 | die Datenbank lehnte beim letzten Start die Anmeldung des Moduls ab (Passwort geändert, Datenbank ohne die Passwörter der Rollen wiederhergestellt) | einmal ein neues Passwort. Hilft es nicht oder gibt es die Rolle nicht mehr, bleibt das Modul aus, bis es neu installiert wird. Lässt sich das Verzeichnis nicht beschreiben, bleibt das alte Passwort, und der nächste Versuch folgt nach 15 Minuten; die übrigen Module hält das nicht auf |
 | Kennung oder Prüfsumme in der Registry haben nicht die erwartete Form | ins Log schreiben; das Modul kommt nicht in den Stand, und es entsteht kein Pfad daraus |
 | ein Eintrag oder Zugang gehört zu keinem installierten Modul mit Code | streichen, Rolle sperren |
 | zu dem Modul läuft gerade ein Antrag | nichts, das macht der Lauf |
 
 Alte Ordner räumt der Abgleich nicht auf, das macht die nächste Installation.
+
+### Aufgehobene Pakete
+
+Der Installer hebt in `cockpit.modul_paket` die Archive auf, so wie er sie geholt hat: je Modul mit Code den aktiven und den vorigen
+Stand, je höchstens 5 MB. Damit kommt der Code nach einem Restore auch dann zurück, wenn eine Lizenz beendet oder die Quelle nicht
+erreichbar ist; ob ein gemietetes Modul ruht, entscheidet davon unabhängig die [Lizenz](handbuch/admin/module.md#lizenz-kauf-und-miete-copi-261).
+
+- Gespeichert wird in derselben Transaktion wie der Eintrag des Moduls. Scheitert die Installation, bleibt der bisherige Stand
+  `aktiv`; dieselbe Version noch einmal verdrängt den vorigen nicht.
+- **Nur mit gültiger Signatur des Herausgebers**, geprüft am Archiv selbst, beim Speichern und beim Holen. Ein Eintrag in
+  `COCKPIT_FREMDER_CODE` reicht dafür nicht: Fremde Module ohne Signatur kommen weiter nur aus ihrer Quelle.
+- Die Tabelle gehört der Rolle des Cockpits, ihr Inhalt gilt deshalb als fremd. Kennung, Version und Prüfsumme müssen zum aktiven
+  Eintrag des Moduls passen, und das Paket besteht dieselben Prüfungen wie ein geholtes (Entpacken mit Grenzen, Manifest, Quelle,
+  Erlaubnis für Code). Besteht es sie nicht, steht das im Log, und der Installer fragt die Quelle.
+- Modulrollen dürfen die Tabelle nicht lesen. Gelöscht wird nie, die beiden Plätze werden überschrieben.
+- **Zurückziehen reicht nicht zurück in die Tabelle:** Eine Version, die in der Quelle zurückgezogen ist, bleibt echt signiert und
+  über die Tabelle einspielbar, solange sie dort liegt oder jemand mit Schreibzugriff auf die Datenbank sie wieder hineinlegt. Gegen
+  eine fehlerhafte Version hilft nur eine neue.

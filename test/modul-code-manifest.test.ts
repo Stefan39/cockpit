@@ -31,7 +31,8 @@ function grundVon(code: unknown): string {
 
 describe('code im Manifest', () => {
   it.each([{ api: 1, einstieg: 'code/index.mjs' }, CODE])('nimmt %j an', (code) => {
-    expect(grundVon(code)).toBe('');
+    // Ohne ansicht gehört rollen dazu (`modul-ohne-ansicht.test.ts`).
+    expect(grundVon({ ...code, rollen: ['betriebs_admin'] })).toBe('');
   });
 
   it('lehnt eine unbekannte Fassung der Kern-API ab', () => {
@@ -65,8 +66,8 @@ describe('code im Manifest', () => {
   });
 });
 
-const EIGEN = { besitzer: 'Stefan39', repo: 'modul', fremd: false };
-const FREMD = { besitzer: 'Beispiel', repo: 'Modul', fremd: true };
+const EIGEN = { art: 'github', host: 'github.com', besitzer: 'Stefan39', repo: 'modul', fremd: false } as const;
+const FREMD = { art: 'github', host: 'github.com', besitzer: 'Beispiel', repo: 'Modul', fremd: true } as const;
 const OHNE_SIGNATUR = 'Module mit Code von diesem Herausgeber brauchen eine gültige Signatur.';
 const NICHT_EINGETRAGEN = 'Code aus fremden Quellen erlaubt nur der Server: COCKPIT_FREMDER_CODE.';
 

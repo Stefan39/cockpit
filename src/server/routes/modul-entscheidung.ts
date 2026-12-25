@@ -36,7 +36,7 @@ import {
 import type { Meldung } from '../../module/liste-detail.js';
 import type { ViewZugang } from '../../module/view-zugang.js';
 import { modulZeileVorhanden } from '../../module/liste-detail.js';
-import type { AktivesModul } from '../../module/modul-speicher.js';
+import type { ModulMitAnsicht } from '../../module/modul-speicher.js';
 import { aktionViews, detailPfad, modulHinweisSenden, type VorgangAktionPruefen } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -116,7 +116,7 @@ export interface EntscheidungRouten {
   /** Die Karte der Detailseite; `undefined` ohne Eingriff `entscheiden`. */
   ansicht(
     zugang: Zugang | undefined,
-    modul: AktivesModul,
+    modul: ModulMitAnsicht,
     id: string,
     geltend: Entscheidung | undefined,
     entwurf: EntscheidungEntwurf | undefined,
@@ -126,11 +126,11 @@ export interface EntscheidungRouten {
   /** Der Verlauf der Detailseite, fertig für die Vorlage (`views/partials/entscheidung-verlauf.eta`). */
   verlauf(eintraege: readonly VerlaufEintrag[]): VerlaufAnsicht[];
   /** Die Marke einer Listenzeile, etwa „Interessant · Stefan", je `id`. */
-  marken(modul: AktivesModul, geltende: ReadonlyMap<string, Entscheidung>): Map<string, string>;
+  marken(modul: ModulMitAnsicht, geltende: ReadonlyMap<string, Entscheidung>): Map<string, string>;
 }
 
 /** Ob die Zeile gerade einen Entwurf hat (COPI-125); `undefined`, wenn die View nicht lesbar ist. */
-async function entwurfVorhanden(views: ViewZugang, modul: AktivesModul, id: string, log: Meldung): Promise<boolean | undefined> {
+async function entwurfVorhanden(views: ViewZugang, modul: ModulMitAnsicht, id: string, log: Meldung): Promise<boolean | undefined> {
   const gelesen = await entscheidungEntwurfLesen(views, modul, id, log);
   return gelesen.ok ? gelesen.wert !== undefined : undefined;
 }
@@ -169,7 +169,7 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
 
   function ansicht(
     zugang: Zugang | undefined,
-    modul: AktivesModul,
+    modul: ModulMitAnsicht,
     id: string,
     geltend: Entscheidung | undefined,
     entwurf: EntscheidungEntwurf | undefined,
@@ -249,7 +249,7 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
     }));
   }
 
-  function marken(modul: AktivesModul, geltende: ReadonlyMap<string, Entscheidung>): Map<string, string> {
+  function marken(modul: ModulMitAnsicht, geltende: ReadonlyMap<string, Entscheidung>): Map<string, string> {
     const optionen = modul.block.entscheidung?.optionen ?? [];
     return new Map(
       [...geltende].map(([id, geltend]) => [id, `${optionen.find((option) => option.wert === geltend.wert)?.kurz ?? geltend.wert} · ${vorname(geltend.von)}`]),
@@ -354,6 +354,6 @@ export function registerModulEntscheidungRoutes(app: FastifyInstance, jetzt: () 
 }
 
 /** Die geltenden Entscheidungen der gezeigten Zeilen, nur bei Eingriff `entscheiden` (sonst leer). */
-export async function entscheidungenFuer(db: Parameters<typeof geltendeEntscheidungen>[0], modul: AktivesModul, ids: readonly string[]): Promise<Map<string, Entscheidung>> {
+export async function entscheidungenFuer(db: Parameters<typeof geltendeEntscheidungen>[0], modul: ModulMitAnsicht, ids: readonly string[]): Promise<Map<string, Entscheidung>> {
   return entscheidenErlaubt(modul.block) ? geltendeEntscheidungen(db, modul.kennung, ids) : new Map();
 }
