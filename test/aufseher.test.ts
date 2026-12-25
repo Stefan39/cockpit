@@ -15,8 +15,8 @@ import { codeOrdnerEntfernen, leererOrdner } from './modul-code-hilfen.js';
 
 const ZEITEN = { taktMs: 25, stilleMs: 5_000, bereitMs: 10_000, fristMs: 300, pauseMs: 20 };
 
-/** Für Tests, in denen ein Kind hängt; überall sonst hat ein ausgelasteter Rechner länger Zeit. */
-const HAENGT = { stilleMs: 1_000 };
+/** Für Tests, in denen ein Kind hängt; überall sonst hat ein ausgelasteter Rechner länger Zeit. Auf die Frist nach SIGTERM darf dann nichts warten. */
+const HAENGT = { stilleMs: 1_000, fristMs: 60_000 };
 
 const KIND = `import { readFileSync, writeFileSync } from 'node:fs';
 const datei = (name) => new URL(name, import.meta.url);
@@ -27,7 +27,8 @@ const verhalten = JSON.parse(readFileSync(datei('verhalten.json'), 'utf8'));
 const art = aus ? verhalten.aus : (verhalten[nummerLesen()] ?? 'gut');
 console.log(JSON.stringify({ start: process.pid, aus, aufseher: process.env.COCKPIT_AUFSEHER }));
 process.on('disconnect', () => process.exit(1));
-if (art === 'stur') process.on('SIGTERM', () => console.log('SIGTERM gehört'));
+// Wie das Cockpit nach dem Laden: In einer Endlosschleife läuft der Empfänger nie, und SIGTERM bleibt ohne Wirkung.
+if (art === 'stur' || art === 'haenger') process.on('SIGTERM', () => console.log('SIGTERM gehört'));
 if (art === 'schema') process.exit(3);
 if (art === 'fehlstart') process.exit(7);
 if (art === 'wechsel') writeFileSync(datei('stand.json'), JSON.stringify({ nummer: verhalten.naechster, module: [] }));
@@ -153,6 +154,15 @@ describe.concurrent('Aufseher', () => {
     expect(lebt(lauf.starts()[0]?.start ?? 0)).toBe(false);
   });
 
+  it('beendet ein Kind bei neuem Stand geordnet, nicht sofort', async (test) => {
+    const lauf = await starten(test, 'stur');
+    await lauf.warten(() => lauf.bereite().length === 1);
+    await umschalten(lauf.ordner);
+    await lauf.warten(() => lauf.bereite().length === 2);
+
+    expect(lauf.ausgabe()).toContain('SIGTERM gehört');
+  });
+
   it('beendet ein Kind, das sich meldet, aber nie bereit wird', async (test) => {
     const lauf = await starten(test, 'stumm', { zeiten: { bereitMs: 1_000 } });
     await lauf.warten(() => lauf.starts().length === 2);
@@ -160,7 +170,7 @@ describe.concurrent('Aufseher', () => {
     expect(lauf.ausgabe()).toContain('nicht rechtzeitig bereit');
   });
 
-  it('beendet einen Hänger im Betrieb und startet neu', async (test) => {
+  it('beendet einen Hänger im Betrieb sofort und startet neu', async (test) => {
     const lauf = await starten(test, 'haenger', { zeiten: HAENGT });
     await lauf.warten(() => lauf.starts().length === 2);
 

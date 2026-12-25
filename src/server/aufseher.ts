@@ -184,15 +184,12 @@ export function aufseherStarten(einstieg: string, { ordner, zeiten }: AufseherOp
   function lebenszeichenPruefen(laufend: Kind): void {
     laufend.startMs += zeit.taktMs;
     laufend.stilleMs += zeit.taktMs;
-    const grund =
-      laufend.gemeldet && laufend.stilleMs > zeit.stilleMs
-        ? 'antwortet nicht mehr'
-        : !laufend.bereit && laufend.startMs > zeit.bereitMs
-          ? 'war nicht rechtzeitig bereit'
-          : undefined;
+    const haengt = laufend.gemeldet && laufend.stilleMs > zeit.stilleMs;
+    const grund = haengt ? 'antwortet nicht mehr' : !laufend.bereit && laufend.startMs > zeit.bereitMs ? 'war nicht rechtzeitig bereit' : undefined;
     if (grund !== undefined) {
       jsonLog.error({}, `Aufseher: das Cockpit ${grund} und wird beendet`);
-      beenden(laufend);
+      // Wer hängt, hört kein SIGTERM mehr.
+      beenden(laufend, haengt ? 'SIGKILL' : 'SIGTERM');
     }
   }
 

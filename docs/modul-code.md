@@ -138,8 +138,9 @@ Kind, liest nur `stand.json`, hat keine Datenbankverbindung und lädt keinen Mod
 
 | Anlass | Was er tut |
 | --- | --- |
-| neue `nummer` in `stand.json` | Neustart des Kindes, binnen etwa 2 Sekunden erkannt |
-| kein Lebenszeichen seit 30 Sekunden (Endlosschleife), nach 90 Sekunden nicht bereit (gerechnet ab dem Start und neu ab jedem Modul) | beenden; zählt wie ein Absturz |
+| neue `nummer` in `stand.json` | geordneter Neustart des Kindes, binnen etwa 2 Sekunden erkannt |
+| kein Lebenszeichen seit 30 Sekunden (Endlosschleife) | sofort `SIGKILL`, denn ein blockierter Prozess hört kein `SIGTERM`; zählt wie ein Absturz |
+| nach 90 Sekunden nicht bereit (gerechnet ab dem Start und neu ab jedem Modul) | geordnet beenden, nach 10 Sekunden `SIGKILL`; zählt wie ein Absturz |
 | Ende, bevor das erste Modul geladen wurde, auch ohne installierte Module oder mit `COCKPIT_CODE_AUS=ja` (etwa Datenbank weg, Exit 3: das Schema passt nicht) | kein Absturz: er endet mit demselben Exit-Code, und Docker startet den Container neu, wie ohne Aufseher |
 | Absturz: jedes unerwartete Ende danach, auch mit Exit 3 | Neustart nach 1 Sekunde, beim zweiten Mal nach 3 |
 | dritter Absturz in fünf Minuten | Neustart mit `COCKPIT_CODE_AUS=ja`, bis `stand.json` eine neue Nummer trägt oder der Container neu startet |
@@ -187,8 +188,8 @@ Hat der Installer in dem Moment kein Modulverzeichnis, bleibt `<schema>_code` of
 
 - Beendet ein anderes Modul in diesen 45 Sekunden das Cockpit, scheitert auch diese Installation.
 - Dasselbe gilt, wenn jemand den Container des Cockpits von Hand neu startet. Danach einfach neu beantragen.
-- Einen Hänger bemerkt der Aufseher nach 30 Sekunden, und bis zum zweiten Start vergehen gut 10 weitere. Hängt der Code erst einige
-  Sekunden nach dem Start, gilt die Installation als gelungen; der Aufseher startet dann neu und schaltet nach drei Abstürzen den Code ab.
+- Einen Hänger bemerkt der Aufseher nach 30 Sekunden, und nach etwa 33 meldet sich der zweite Start. Hängt der Code erst später als etwa
+  10 Sekunden nach dem Start, gilt die Installation als gelungen; der Aufseher startet dann neu und schaltet nach drei Abstürzen den Code ab.
 
 ### Abgleich
 
