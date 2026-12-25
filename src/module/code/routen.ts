@@ -73,52 +73,62 @@ function routenSegmente(pfad: unknown): string[] | undefined {
   return segmente.every((segment) => SEGMENT.test(segment)) && new Set(parameter).size === parameter.length ? segmente : undefined;
 }
 
-function routePruefen(route: unknown, rechte: ReadonlySet<string>, gesehen: Set<string>): string | undefined {
-  if (typeof route !== 'object' || route === null) {
-    return 'kein Objekt';
+type RouteGelesen = { readonly route: ModulRoute; readonly form: string } | { readonly grund: string };
+
+/** Liest jede Eigenschaft genau einmal (auch über den Prototyp): was geprüft ist, ist auch das, was läuft. */
+function routeLesen(roh: unknown, rechte: ReadonlySet<string>): RouteGelesen {
+  if (typeof roh !== 'object' || roh === null) {
+    return { grund: 'kein Objekt' };
   }
-  const { methode, pfad, recht, bearbeiten } = route as Record<string, unknown>;
+  const { methode, pfad, recht, bearbeiten } = roh as Record<string, unknown>;
   if (methode !== 'GET' && methode !== 'POST') {
-    return 'die Methode muss GET oder POST sein';
+    return { grund: 'die Methode muss GET oder POST sein' };
   }
   const segmente = routenSegmente(pfad);
   if (segmente === undefined) {
-    return 'unzulässiger Pfad (erlaubt: „/“, feste Teile aus a-z, 0-9, „_“, „-“ und Parameter wie „:id“)';
+    return { grund: 'unzulässiger Pfad (erlaubt: „/“, feste Teile aus a-z, 0-9, „_“, „-“ und Parameter wie „:id“)' };
   }
   if (typeof bearbeiten !== 'function') {
-    return 'bearbeiten ist keine Funktion';
+    return { grund: 'bearbeiten ist keine Funktion' };
   }
   if (recht !== undefined && (typeof recht !== 'string' || !rechte.has(recht))) {
-    return 'das Recht ist nicht in rechte deklariert';
+    return { grund: 'das Recht ist nicht in rechte deklariert' };
   }
   if (methode === 'POST' && recht === undefined) {
-    return 'POST braucht ein Recht';
+    return { grund: 'POST braucht ein Recht' };
   }
-  const form = `${methode} /${segmente.map((segment) => (segment.startsWith(':') ? ':' : segment)).join('/')}`;
-  if (gesehen.has(form)) {
-    return `die Route ${form} ist doppelt`;
-  }
-  gesehen.add(form);
-  return undefined;
+  const route: ModulRoute = {
+    methode,
+    pfad: pfad as string,
+    ...(recht === undefined ? {} : { recht }),
+    bearbeiten: (bearbeiten as ModulRoute['bearbeiten']).bind(roh),
+  };
+  return { route, form: `${methode} /${segmente.map((segment) => (segment.startsWith(':') ? ':' : segment)).join('/')}` };
 }
 
-/** Warum diese Routen nicht angemeldet werden dürfen (`routen` kommt ungeprüft aus dem Modul); sonst `undefined`. */
-export function routenPruefen(manifest: ModulManifest, routen: unknown): string | undefined {
+export type RoutenErgebnis = { readonly ok: true; readonly routen: readonly ModulRoute[] } | { readonly ok: false; readonly grund: string };
+
+/** Die Routen eines Moduls (`roh` kommt ungeprüft aus seinem Code) oder der Grund, warum sie nicht angemeldet werden dürfen. */
+export function routenLesen(manifest: ModulManifest, roh: unknown): RoutenErgebnis {
   try {
-    if (!Array.isArray(routen)) {
-      return 'routen ist keine Liste.';
+    if (!Array.isArray(roh)) {
+      return { ok: false, grund: 'routen ist keine Liste.' };
     }
     const rechte = new Set(manifest.rechte.map((recht) => recht.kennung));
     const gesehen = new Set<string>();
-    for (const [stelle, route] of (routen as unknown[]).entries()) {
-      const grund = routePruefen(route, rechte, gesehen);
-      if (grund !== undefined) {
-        return `Route ${String(stelle + 1)}: ${grund}.`;
+    const routen: ModulRoute[] = [];
+    for (const [stelle, eintrag] of (roh as unknown[]).entries()) {
+      const gelesen = routeLesen(eintrag, rechte);
+      const grund = 'grund' in gelesen ? gelesen.grund : gesehen.has(gelesen.form) ? `die Route ${gelesen.form} ist doppelt` : undefined;
+      if (grund !== undefined || 'grund' in gelesen) {
+        return { ok: false, grund: `Route ${String(stelle + 1)}: ${String(grund)}.` };
       }
+      gesehen.add(gelesen.form);
+      routen.push(gelesen.route);
     }
-    return undefined;
+    return { ok: true, routen };
   } catch {
-    return 'routen lässt sich nicht lesen.';
+    return { ok: false, grund: 'routen lässt sich nicht lesen.' };
   }
 }
 
@@ -171,14 +181,18 @@ async function mitZeitlimit<T>(arbeit: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Was vom Fehler ins Log darf. */
+/** Was vom Fehler ins Log darf. Der Wert kommt aus dem Modul: schon das Ansehen kann werfen. */
 function fehlerFuerLog(fehler: unknown): { readonly grund: string; readonly sqlstate?: string } {
-  if (fehler instanceof ModulCodeFehler) {
-    return { grund: fehler.message };
+  try {
+    if (fehler instanceof ModulCodeFehler) {
+      return { grund: fehler.message };
+    }
+    const code: unknown = (fehler as { code?: unknown } | null | undefined)?.code;
+    const grund = fehler instanceof Error ? String(fehler.constructor.name) : typeof fehler;
+    return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? { grund, sqlstate: code } : { grund };
+  } catch {
+    return { grund: 'unbekannt' };
   }
-  const code: unknown = (fehler as { code?: unknown } | null | undefined)?.code;
-  const grund = fehler instanceof Error ? fehler.constructor.name : typeof fehler;
-  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? { grund, sqlstate: code } : { grund };
 }
 
 async function kontoName(pool: pg.Pool, id: string): Promise<string> {
@@ -201,9 +215,19 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
   const rendern = ansichtenBauen(modul);
   const kern = kernApiBauen(modul, umgebung);
   const stil = modul.manifest.code?.stil;
-  // Kopien: eine spätere Änderung am Objekt des Moduls ändert weder Recht noch Handler.
-  const routen = modul.routen.map((route) => ({ ...route }));
+  const gelesen = routenLesen(modul.manifest, modul.routen);
+  if (!gelesen.ok) {
+    app.log.error({ modul: kennung, grund: gelesen.grund }, 'Modulcode: Routen abgewiesen');
+    return;
+  }
+  const { routen } = gelesen;
   const seiten = routen.filter((route) => route.methode === 'GET').map((route) => routenSegmente(route.pfad) ?? []);
+  const startseite = routen.find((route) => route.methode === 'GET' && route.pfad === '/');
+
+  /** Wohin „Zurück“ führt: auf die Startseite der Seiten, sonst auf die Modulseite. */
+  function zurueck(zugang: Zugang, ziel: ModulZiel): string {
+    return startseite !== undefined && routeErlaubt(zugang, ziel.modul, startseite) ? basis : `/module/${kennung}`;
+  }
 
   /** Das Modul, wenn dieser Zugang es sieht und genau das geladene Paket aktiv ist. */
   async function geladenesZiel(request: FastifyRequest, reply: FastifyReply): Promise<ModulZiel | undefined> {
@@ -227,13 +251,20 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
     };
   }
 
-  async function antworten(request: FastifyRequest, reply: FastifyReply, ziel: ModulZiel, antwort: ModulAntwort, ansicht: AnsichtHelfer): Promise<unknown> {
+  /**
+   * Macht aus der Antwort des Codes, was zu senden ist, samt Rendern, aber sendet noch nichts: so liegt alles im Zeitlimit.
+   */
+  async function vorbereiten(request: FastifyRequest, ziel: ModulZiel, antwort: ModulAntwort, ansicht: AnsichtHelfer): Promise<(reply: FastifyReply) => unknown> {
     switch (antwort.art) {
-      case 'weiter':
-        return reply.redirect(weiterAdresse(basis, antwort.pfad, seiten), 303);
+      case 'weiter': {
+        const adresse = weiterAdresse(basis, antwort.pfad, seiten);
+        return (reply) => reply.redirect(adresse, 303);
+      }
       case 'nicht-gefunden':
-        await nichtGefunden(app, reply);
-        return reply;
+        return async (reply) => {
+          await nichtGefunden(app, reply);
+          return reply;
+        };
       case 'seite': {
         const html = await app.render('modul-seite.eta', {
           titel: String(antwort.titel),
@@ -241,7 +272,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
           stil: stil === undefined ? undefined : `${basis}/stil.css?${modul.summe}`,
           inhalt: await rendern(antwort.ansicht, antwort.daten, ansicht),
         });
-        return seiteSenden(reply, html);
+        return (reply) => seiteSenden(reply, html);
       }
       default:
         throw new ModulCodeFehler('unbekannte Antwort');
@@ -255,32 +286,33 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
     }
     const { zugang } = ziel;
     const konto = zugang?.benutzerId;
-    if (zugang === undefined || konto === undefined || !routeErlaubt(zugang, ziel.modul, route)) {
-      request.log.warn({ modul: kennung }, 'Modulcode: Recht fehlt');
+    const parameter = { ...(request.params as Record<string, string>) };
+    // Fastify passt `/x/` auf `/x/:id` mit leerer `id`.
+    if (zugang === undefined || konto === undefined || !routeErlaubt(zugang, ziel.modul, route) || Object.values(parameter).includes('')) {
+      request.log.warn({ modul: kennung }, 'Modulcode: Recht oder Parameter fehlt');
       await nichtGefunden(app, reply);
       return reply;
     }
-    const parameter = { ...(request.params as Record<string, string>) };
     const aktuell = (routenSegmente(route.pfad) ?? []).map((segment) => (segment.startsWith(':') ? (parameter[segment.slice(1)] ?? '') : segment));
     let formular: Record<string, string> = {};
     if (route.methode === 'POST') {
-      if (!(await herkunftPruefen(app, request, reply, zugang, 'Modulcode', basis))) {
+      if (!(await herkunftPruefen(app, request, reply, zugang, 'Modulcode', zurueck(zugang, ziel)))) {
         return reply;
       }
       const { [FELD_BIS]: bis, [FELD_TOKEN]: token, ...felder } = textWerte(request.body);
       if (!bestaetigungPruefen(schluessel, { bis, token }, ZWECK, [konto, kennung, ...aktuell], umgebung.jetzt())) {
         request.log.warn({ modul: kennung }, 'Modulcode: Bestätigung ungültig oder abgelaufen');
-        return modulHinweisSenden(app, reply, zugang, 403, ABGELAUFEN_TEXT, basis);
+        return modulHinweisSenden(app, reply, zugang, 403, ABGELAUFEN_TEXT, zurueck(zugang, ziel));
       }
       formular = felder;
     }
     try {
       const anfrage: ModulAnfrage = { parameter, abfrage: textWerte(request.query), formular, konto: { id: konto, name: await kontoName(umgebung.pool, konto) } };
-      const antwort = await mitZeitlimit(() => route.bearbeiten(anfrage, kern(konto, request.log)));
-      return await antworten(request, reply, ziel, antwort, helfer(konto, aktuell));
+      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await route.bearbeiten(anfrage, kern(konto, request.log)), helfer(konto, aktuell)));
+      return await senden(reply);
     } catch (fehler) {
       request.log.error({ modul: kennung, route: `${route.methode} ${route.pfad}`, ...fehlerFuerLog(fehler) }, 'Modulcode: Anfrage gescheitert');
-      return modulHinweisSenden(app, reply, zugang, 500, FEHLER_TEXT, basis);
+      return modulHinweisSenden(app, reply, zugang, 500, FEHLER_TEXT, zurueck(zugang, ziel));
     }
   }
 
@@ -304,7 +336,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
   }
 }
 
-/** Meldet die Seiten geprüfter Module an (`routenPruefen` beim Laden). Muss nach dem Tor aufgerufen werden. */
+/** Meldet die Seiten geprüfter Module an (`routenLesen` beim Laden). Muss nach dem Tor aufgerufen werden. */
 export function registriereCodeModule(app: FastifyInstance, module: readonly CodeModul[], umgebung: CodeModulUmgebung): void {
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);

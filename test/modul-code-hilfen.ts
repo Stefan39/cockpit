@@ -1,6 +1,6 @@
 /** Werkzeug für die Tests der Module mit Code (COPI-261): Pakete mit `code` und Schlüssel, die erst im Test entstehen. */
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type pg from 'pg';
@@ -90,17 +90,27 @@ export function codeManifest(zusatz: Readonly<Record<string, unknown>> = {}): Mo
 }
 
 /** Trägt das Modul als installiertes Paket mit dieser Inhaltssumme in die Registry ein. */
-export async function codeModulEintragen(pool: pg.Pool, manifest: ModulManifest, summe: string): Promise<void> {
+export async function codeModulEintragen(pool: pg.Pool, manifest: ModulManifest, summe: string, viewSchema = 'codemodul'): Promise<void> {
   const geprueft = modulPruefen({ rohtext: stringify(manifest), manifest });
   if (!geprueft.ok) {
     throw new Error(geprueft.grund);
   }
-  await inTransaktion(pool, async (client) => modulEintragen(client, geprueft.modul, { akteur: 'konsole', paket: { version: manifest.version, inhaltSumme: summe, viewSchema: 'codemodul' } }));
+  await inTransaktion(pool, async (client) => modulEintragen(client, geprueft.modul, { akteur: 'konsole', paket: { version: manifest.version, inhaltSumme: summe, viewSchema } }));
+}
+
+const ordnerListe: string[] = [];
+
+/** Entfernt die Ordner, die `codeOrdner` in diesem Lauf angelegt hat. */
+export function codeOrdnerEntfernen(): void {
+  for (const ordner of ordnerListe.splice(0)) {
+    rmSync(ordner, { recursive: true, force: true });
+  }
 }
 
 /** Ein Ordner wie ein entpacktes Modul: `code/ansichten/<name>.eta` und `code/stil.css`. */
 export function codeOrdner(ansichten: Readonly<Record<string, string>>): string {
   const ordner = mkdtempSync(path.join(tmpdir(), 'codemodul-'));
+  ordnerListe.push(ordner);
   mkdirSync(path.join(ordner, 'code', 'ansichten'), { recursive: true });
   for (const [name, inhalt] of Object.entries(ansichten)) {
     writeFileSync(path.join(ordner, 'code', 'ansichten', `${name}.eta`), inhalt);

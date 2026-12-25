@@ -38,7 +38,7 @@ export default modul({
 
 Dieselbe Methode mit derselben Pfadform (`/:id` und `/:nummer`) gibt es nur einmal. `*`, `..`, `//`, kodierte Zeichen,
 `/intern`, `/pipeline` und alles außerhalb von `seiten` sind nicht möglich. Verstößt eine Route, wird das ganze Modul mit Grund
-abgewiesen (`routenPruefen`); die übrigen starten. Eine Zeile der Listen-View mit der `id` `seiten` hat bei einem solchen Modul
+abgewiesen (`routenLesen`); die übrigen starten. Jede Eigenschaft einer Route wird einmal beim Laden gelesen. Eine Zeile der Listen-View mit der `id` `seiten` hat bei einem solchen Modul
 keine erreichbare Detailseite.
 
 ## Was der Kern vor jedem Aufruf prüft
@@ -63,7 +63,8 @@ wiederholten Feldern gilt der letzte. Kopfzeilen, Cookies, Sitzung und Umgebung 
 | `{ art: 'weiter', pfad }` | `303` auf eine eigene `GET`-Seite, etwa `/` oder `/12?hinweis=ok` |
 | `{ art: 'nicht-gefunden' }` | die neutrale 404 |
 
-Wirft der Handler, braucht er länger als 10 Sekunden oder ist die Antwort ungültig, zeigt das Cockpit eine Fehlerseite (500). Im
+Ein leerer Parameter (`/x/` bei `/x/:id`) ergibt die neutrale 404. Wirft der Handler, dauern Handler und Vorlage zusammen länger als
+10 Sekunden oder ist die Antwort ungültig, zeigt das Cockpit eine Fehlerseite (500). Im
 Log stehen Modul, Route und die Art des Fehlers, nie sein Text. Ein spätes Ergebnis verfällt; was der Handler bis dahin
 geschrieben hat, bleibt.
 
@@ -91,8 +92,8 @@ der Kern unter `/module/<kennung>/seiten/stil.css` aus und bindet es auf den Sei
 
 | Aufruf | Bedeutung |
 | --- | --- |
-| `db.query(sql, werte?)` | auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen, je Abfrage 10 Sekunden |
-| `db.transaktion(arbeit)` | eine Transaktion; wirft `arbeit`, wird sie zurückgenommen. Nach dem Ende nimmt ihr `db` nichts mehr an |
+| `db.query(sql, werte?)` | auf dem Pool des Moduls mit der Rolle `<schema>_code`: höchstens 3 Verbindungen; auf eine Verbindung und je Abfrage wird höchstens 10 Sekunden gewartet |
+| `db.transaktion(arbeit)` | eine Transaktion von höchstens 10 Sekunden; wirft `arbeit`, wird sie zurückgenommen. Fängt `arbeit` einen Abfragefehler selbst ab, wirft `transaktion`, denn gespeichert ist nichts. Nach dem Ende nimmt ihr `db` nichts mehr an |
 | `einstellungen()` | die eigenen Werte samt Standardwerten und Secrets; Ungesetztes fehlt. Ohne `COCKPIT_SCHLUESSEL` gilt ein Secret als nicht gesetzt |
 | `ereignis(kennung, daten)` | eine Art aus `ereignisse`; für `daten` gilt dasselbe wie bei `POST /intern/ereignis` |
 | `protokoll(text)` | ein Eintrag `modul_meldung`: eine Zeile bis 200 Zeichen; Modul und Konto setzt der Kern |

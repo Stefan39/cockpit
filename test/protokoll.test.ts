@@ -60,7 +60,7 @@ describe('PROTOKOLL_ARTEN', () => {
         'modul_installation_beantragt',
         'modul_einstellung_geaendert',
         'modul_pruefung_angefordert',
-      'modul_meldung',
+        'modul_meldung',
         'modul_installiert',
         'modul_installation_fehlgeschlagen',
         'zweiter_faktor_hinzugefuegt',

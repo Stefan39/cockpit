@@ -1,5 +1,5 @@
 /**
- * Die Laufzeit der Module mit Code (COPI-261): was eine Route sein darf (`routenPruefen`), die Prüfungen vor jedem Aufruf,
+ * Die Laufzeit der Module mit Code (COPI-261): was eine Route sein darf (`routenLesen`), die Prüfungen vor jedem Aufruf,
  * Ansichten, Weiterleitung, Fehlerseite und Zeitlimit. Jede abgewiesene Anfrage steht mit dem Nachweis da, dass der
  * Modulcode nicht lief.
  *
@@ -12,12 +12,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
-import { modul, type ModulAnfrage, type ModulAntwort, type ModulRoute } from '../src/modul-api.js';
+import { modul, type KernApi, type ModulAnfrage, type ModulAntwort, type ModulRoute } from '../src/modul-api.js';
 import { codePoolBauen } from '../src/module/code/kern-api.js';
-import { routenPruefen } from '../src/module/code/routen.js';
+import { routenLesen } from '../src/module/code/routen.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen } from './hilfen.js';
-import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner, formularFelder } from './modul-code-hilfen.js';
+import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner, codeOrdnerEntfernen, formularFelder } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -32,12 +32,38 @@ function route(zusatz: Partial<Record<keyof ModulRoute, unknown>>): unknown {
   return { methode: 'GET', pfad: '/', bearbeiten: fertig, ...zusatz };
 }
 
-describe('routenPruefen', () => {
+describe('routenLesen', () => {
   const manifest = codeManifest();
 
   it('nimmt feste Pfade und Parameter an', () => {
     const routen = [route({}), route({ pfad: '/neu' }), route({ pfad: '/:id' }), route({ pfad: '/:id/stand_2' }), route({ methode: 'POST', pfad: '/neu', recht: 'pflegen' })];
-    expect(routenPruefen(manifest, routen)).toBeUndefined();
+    expect(routenLesen(manifest, routen)).toMatchObject({ ok: true });
+  });
+
+  it('liest jede Eigenschaft genau einmal, auch über den Prototyp, und bindet den Handler', async () => {
+    let gelesen = 0;
+    class Route {
+      readonly antwort: ModulAntwort = { art: 'weiter', pfad: '/' };
+      get methode() {
+        return 'POST' as const;
+      }
+      get pfad() {
+        return '/neu';
+      }
+      get recht() {
+        gelesen += 1;
+        return gelesen === 1 ? 'pflegen' : undefined;
+      }
+      bearbeiten(): Promise<ModulAntwort> {
+        return Promise.resolve(this.antwort);
+      }
+    }
+    const ergebnis = routenLesen(manifest, [new Route()]);
+
+    expect(ergebnis).toMatchObject({ ok: true, routen: [{ methode: 'POST', pfad: '/neu', recht: 'pflegen' }] });
+    expect(gelesen).toBe(1);
+    const handler = ergebnis.ok ? ergebnis.routen[0]?.bearbeiten : undefined;
+    expect(await handler?.({} as ModulAnfrage, {} as KernApi)).toEqual({ art: 'weiter', pfad: '/' });
   });
 
   it.each([
@@ -59,7 +85,7 @@ describe('routenPruefen', () => {
     ['Kernrecht', [route({ recht: 'technik_sehen' })], /nicht in rechte deklariert/],
     ['werfender Zugriff', [Object.defineProperty({}, 'methode', { get: () => { throw new Error('x'); } })], /nicht lesen/],
   ])('weist ab: %s', (_name, routen, grund) => {
-    expect(routenPruefen(manifest, routen)).toMatch(grund);
+    expect(routenLesen(manifest, routen)).toEqual({ ok: false, grund: expect.stringMatching(grund) as unknown });
   });
 
   it('modul() gibt die Beschreibung unverändert zurück', () => {
@@ -78,6 +104,27 @@ const BEN: Person = { id: 'konto-ben', name: 'Ben Beispiel', rolle: 'betreuer' }
 const CARLA: Person = { id: 'konto-carla', name: 'Carla Conrad', rolle: 'betriebs_admin' };
 const DORA: Person = { id: 'konto-dora', name: 'Dora Dorn', rolle: 'betrieb_mitarbeiter' };
 const EMIL: Person = { id: 'konto-emil', name: 'Emil Ernst', rolle: 'betriebs_admin' };
+
+/** Recht und Methode nur am Prototyp, das Recht beim zweiten Lesen weg: wie es ein Modul mit einer Klasse schreiben kann. */
+class KlassenRoute {
+  private gelesen = 0;
+  constructor(private readonly merken: (anfrage: ModulAnfrage) => Promise<ModulAntwort>) {}
+  get methode() {
+    return 'GET' as const;
+  }
+  get pfad() {
+    return '/klasse';
+  }
+  get recht() {
+    this.gelesen += 1;
+    return this.gelesen === 1 ? 'sehen' : undefined;
+  }
+  bearbeiten(anfrage: ModulAnfrage): Promise<ModulAntwort> {
+    return this.merken(anfrage);
+  }
+}
+
+const ZWEI = 'codezwei';
 
 const LISTE = `<p>Liste <%= it.name %></p>
 <form method="post" action="<%= it.pfad('/neu') %>"><%~ it.formular('/neu') %></form>
@@ -107,6 +154,11 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
     { methode: 'POST', pfad: '/neu', recht: 'pflegen', bearbeiten: merken },
     { methode: 'POST', pfad: '/:id/aendern', recht: 'pflegen', bearbeiten: merken },
   ];
+
+  const codeZwei = () => {
+    const ansicht = codeManifest().ansicht;
+    return codeManifest({ kennung: ZWEI, ansicht: { ...ansicht, kennung: ZWEI } });
+  };
 
   async function holen(url: string) {
     return app.inject({ method: 'GET', url, headers: { host: HOST } });
@@ -145,7 +197,10 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
         sitzungLesen: sitzung,
         zugangLesen: basis,
         logStrom: strom,
-        codeModule: [{ manifest: codeManifest(), ordner: codeOrdner({ liste: LISTE }), routen: ROUTEN, pool: modulPool, summe: SUMME }],
+        codeModule: [
+          { manifest: codeManifest(), ordner: codeOrdner({ liste: LISTE, haengt: '<% await it.nie %>' }), routen: [...ROUTEN, new KlassenRoute(merken) as ModulRoute], pool: modulPool, summe: SUMME },
+          { manifest: codeZwei(), ordner: codeOrdner({ liste: LISTE }), routen: ROUTEN, pool: modulPool, summe: SUMME },
+        ],
       },
     );
     await app.ready();
@@ -166,6 +221,7 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
       await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, $2, $3, true, $4)`, [person.id, person.name, `${person.id}@example.org`, person.rolle]);
     }
     await codeModulEintragen(pool, codeManifest(), SUMME);
+    await codeModulEintragen(pool, codeZwei(), SUMME, ZWEI);
   });
 
   afterAll(async () => {
@@ -175,6 +231,7 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
     await pool.query('DELETE FROM cockpit.modul');
     await modulPool.end();
     await pool.end();
+    codeOrdnerEntfernen();
   });
 
   describe('die Prüfungen vor dem Aufruf', () => {
@@ -279,6 +336,40 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
       expect(aufrufe).toEqual([]);
     });
 
+    it('nimmt die Bestätigung eines anderen Moduls nicht an', async () => {
+      const fremd = formularFelder((await holen(`/module/${ZWEI}/seiten`)).body, `/module/${ZWEI}/seiten/neu`);
+      expect((await senden('/neu', fremd)).statusCode).toBe(403);
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('prüft das Recht auch bei einer Route aus einer Klasse', async () => {
+      wer = DORA;
+      expect((await holen(`${BASIS}/klasse`)).statusCode).toBe(404);
+      expect(aufrufe).toEqual([]);
+      wer = CARLA;
+      expect((await holen(`${BASIS}/klasse`)).statusCode).toBe(303);
+    });
+
+    it('ruft bei HEAD ohne Zugriff nichts auf', async () => {
+      wer = DORA;
+      const antwortSeite = await app.inject({ method: 'HEAD', url: `${BASIS}/geheim`, headers: { host: HOST } });
+      expect(antwortSeite.statusCode).toBe(404);
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('beantwortet einen leeren Parameter mit der neutralen 404', async () => {
+      const antwortSeite = await holen(`${BASIS}/`);
+      expect(antwortSeite.statusCode).toBe(404);
+      expect(antwortSeite.body).toContain('Diese Seite gibt es nicht.');
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('führt „Zurück“ auf die Modulseite, wenn die Startseite der Seiten nicht erreichbar ist', async () => {
+      antwort = () => Promise.reject(new Error('x'));
+      expect((await holen(`${BASIS}/1`)).body).toContain(`<a href="${BASIS}" class="knopf`);
+      expect((await holen(`/module/${ZWEI}/seiten/1`)).body).toContain(`<a href="/module/${ZWEI}/seiten" class="knopf`);
+    });
+
     it('nimmt die Bestätigung für genau diesen Pfad an', async () => {
       expect((await senden('/7/aendern', await felder('/7/aendern'))).statusCode).toBe(303);
       expect(aufrufe.map((anfrage) => anfrage.parameter)).toEqual([{ id: '7' }]);
@@ -342,6 +433,40 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
       expect(antwortSeite.body).toContain('Dieses Modul konnte die Anfrage nicht beantworten.');
       expect(antwortSeite.body + log).not.toContain('sk-geheim');
       expect(log).toContain('Modulcode: Anfrage gescheitert');
+    });
+
+    const ohneKonstruktor = Object.assign(new Error('x'), { constructor: null });
+    it.each([
+      ['werfendem code', Object.defineProperty(new Error('x'), 'code', { get: () => { throw new Error('y'); } })],
+      ['null', null],
+      ['einem Fehler ohne Konstruktor', ohneKonstruktor],
+      ['einem Objekt ohne Prototyp', Object.create(null) as object],
+    ])('zeigt die Fehlerseite auch bei %s', async (_name, fehler) => {
+      // Modulcode kann alles werfen.
+      antwort = () => Promise.reject(fehler);
+      const antwortSeite = await holen(`${BASIS}/1`);
+      expect(antwortSeite.statusCode).toBe(500);
+      expect(antwortSeite.body).toContain('Dieses Modul konnte die Anfrage nicht beantworten.');
+    });
+
+    it('rechnet das Rendern ins Zeitlimit ein', async () => {
+      let gestartet: () => void = () => undefined;
+      const laeuft = new Promise<void>((los) => (gestartet = los));
+      antwort = () => {
+        gestartet();
+        return Promise.resolve({ art: 'seite', titel: 't', ansicht: 'haengt', daten: { nie: new Promise(() => undefined) } });
+      };
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const anfrage = holen(`${BASIS}/1`);
+        const status = anfrage.then((antwortSeite) => antwortSeite.statusCode);
+        await laeuft;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await status).toBe(500);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(log).toContain('Zeitlimit überschritten');
     });
 
     it('bricht nach 10 Sekunden ab und ignoriert das späte Ergebnis', async () => {

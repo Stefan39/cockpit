@@ -8,7 +8,6 @@
  */
 import pg from 'pg';
 import { protokollSchreiben } from '../../auth/protokoll.js';
-import { inTransaktion } from '../../datenbank/transaktion.js';
 import { ereignisAusloesen, type EreignisDaten } from '../../ereignisse/ausloesen.js';
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import { modulEreignisArt, modulEreignisDaten } from '../../intern/ereignis.js';
@@ -19,15 +18,16 @@ import { ereignisArten, registryLesen } from '../manifest/registry.js';
 import type { ModulManifest } from '../manifest/schema.js';
 
 const VERBINDUNGEN_HOECHSTENS = 3;
-const ABFRAGE_HOECHSTENS_MS = 10_000;
+const HOECHSTENS_MS = 10_000;
 
-/** Der Pool eines Moduls: wenige Verbindungen, und weder eine Abfrage noch eine offene Transaktion bleibt hängen. */
-export function codePoolBauen(connectionString: string): pg.Pool {
+/** Der Pool eines Moduls: wenige Verbindungen, und weder das Warten auf eine noch eine Abfrage oder offene Transaktion hängt. */
+export function codePoolBauen(connectionString: string, hoechstensMs = HOECHSTENS_MS): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
     max: VERBINDUNGEN_HOECHSTENS,
-    statement_timeout: ABFRAGE_HOECHSTENS_MS,
-    idle_in_transaction_session_timeout: ABFRAGE_HOECHSTENS_MS,
+    connectionTimeoutMillis: hoechstensMs,
+    statement_timeout: hoechstensMs,
+    idle_in_transaction_session_timeout: hoechstensMs,
   });
   // Eine abgebrochene freie Verbindung darf den Prozess nicht beenden; die nächste Abfrage meldet den Fehler.
   pool.on('error', () => undefined);
@@ -57,25 +57,67 @@ async function zeilen<T>(db: Abfragen, sql: string, werte?: readonly unknown[]):
   return { rows: ergebnis.rows as T[] };
 }
 
-function datenbank(pool: pg.Pool): KernApi['db'] {
+/**
+ * Wer ein `await` vergisst, soll nicht den Prozess beenden: die Ablehnung gilt als gehört, der Aufrufer bekommt dasselbe
+ * Versprechen.
+ */
+function gehoert<T>(versprechen: Promise<T>): Promise<T> {
+  versprechen.catch(() => undefined);
+  return versprechen;
+}
+
+/**
+ * Eine Transaktion auf dem Pool des Moduls. Sie endet spätestens nach `hoechstensMs` oder mit dem Verlust der Verbindung; der
+ * Pool verwirft dann die Verbindung. Solange sie ausgeliehen ist, hört nur dieser Teil auf ihre Fehler: ohne ihn beendete ein
+ * solcher Fehler den Prozess.
+ */
+async function inModulTransaktion<T>(pool: pg.Pool, hoechstensMs: number, arbeit: (db: Pick<KernApi['db'], 'query'>) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let offen = true;
+  let defekt: Error | undefined;
+  let abbrechen: (fehler: Error) => void = () => undefined;
+  const abbruch = gehoert(new Promise<never>((_erfuellen, ablehnen) => (abbrechen = ablehnen)));
+  const verwerfen = (fehler: Error): void => {
+    offen = false;
+    defekt ??= fehler;
+    abbrechen(fehler);
+  };
+  client.on('error', verwerfen);
+  const db = {
+    query: <Z>(sql: string, werte?: readonly unknown[]): Promise<{ rows: Z[] }> =>
+      gehoert(offen ? zeilen<Z>(client, sql, werte) : Promise.reject(new KernApiFehler('Die Transaktion ist beendet.'))),
+  };
+  const uhr = setTimeout(() => verwerfen(new KernApiFehler('Die Transaktion hat zu lange gedauert.')), hoechstensMs);
+  try {
+    await client.query('BEGIN');
+    const wert = await Promise.race([Promise.resolve().then(() => arbeit(db)), abbruch]);
+    offen = false;
+    clearTimeout(uhr);
+    if ((await client.query('COMMIT')).command === 'ROLLBACK') {
+      throw new KernApiFehler('Die Transaktion wurde zurückgenommen: eine Abfrage darin ist gescheitert und der Code hat den Fehler abgefangen.');
+    }
+    return wert;
+  } catch (fehler) {
+    offen = false;
+    if (defekt === undefined) {
+      await client.query('ROLLBACK').catch((grund: Error) => (defekt = grund));
+    }
+    throw fehler;
+  } finally {
+    clearTimeout(uhr);
+    // Eine verworfene Verbindung behält den Listener: sie kann noch einmal einen Fehler melden.
+    if (defekt === undefined) {
+      client.off('error', verwerfen);
+    }
+    client.release(defekt);
+  }
+}
+
+/** `db` der Kern-API auf dem Pool eines Moduls. */
+export function modulDatenbank(pool: pg.Pool, transaktionHoechstensMs = HOECHSTENS_MS): KernApi['db'] {
   return {
-    query: <T>(sql: string, werte?: readonly unknown[]) => zeilen<T>(pool, sql, werte),
-    async transaktion<T>(arbeit: (db: Pick<KernApi['db'], 'query'>) => Promise<T>): Promise<T> {
-      // Verpackt, weil `inTransaktion` ein `undefined` zurücknimmt, ein Modul aber nichts zurückgeben muss.
-      const ergebnis = await inTransaktion(pool, async (client) => {
-        let offen = true;
-        const db = {
-          query: <Z>(sql: string, werte?: readonly unknown[]): Promise<{ rows: Z[] }> =>
-            offen ? zeilen<Z>(client, sql, werte) : Promise.reject(new KernApiFehler('Die Transaktion ist beendet.')),
-        };
-        try {
-          return { wert: await arbeit(db) };
-        } finally {
-          offen = false;
-        }
-      });
-      return (ergebnis as { wert: T }).wert;
-    },
+    query: <T>(sql: string, werte?: readonly unknown[]) => gehoert(zeilen<T>(pool, sql, werte)),
+    transaktion: (arbeit) => gehoert(inModulTransaktion(pool, transaktionHoechstensMs, arbeit)),
   };
 }
 
@@ -136,15 +178,17 @@ export function kernApiBauen(modul: { readonly manifest: ModulManifest; readonly
     }
   }
 
-  const db = datenbank(modul.pool);
+  const db = modulDatenbank(modul.pool);
+
+  async function protokoll(konto: string, text: string): Promise<void> {
+    ohneSecret(String(text));
+    await protokollSchreiben(umgebung.pool, { art: 'modul_meldung', akteur: konto, einzelheiten: { modul: kennung, text } });
+  }
 
   return (konto: string, log: KernApiLog): KernApi => ({
     db,
-    einstellungen: () => einstellungen(log),
-    ereignis: (art, daten) => ereignis(art, daten, log),
-    async protokoll(text) {
-      ohneSecret(String(text));
-      await protokollSchreiben(umgebung.pool, { art: 'modul_meldung', akteur: konto, einzelheiten: { modul: kennung, text } });
-    },
+    einstellungen: () => gehoert(einstellungen(log)),
+    ereignis: (art, daten) => gehoert(ereignis(art, daten, log)),
+    protokoll: (text) => gehoert(protokoll(konto, text)),
   });
 }

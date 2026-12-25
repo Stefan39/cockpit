@@ -8,15 +8,15 @@ import { randomBytes } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import type { KernApi } from '../src/modul-api.js';
-import { codePoolBauen } from '../src/module/code/kern-api.js';
+import { codePoolBauen, kernApiBauen, modulDatenbank } from '../src/module/code/kern-api.js';
 import { einstellungenSpeichern, einstellungenStand, type Aenderung } from '../src/module/einstellungen-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { ereignisseAbraeumen, kontenLoeschen, protokollMarke, protokollSeit } from './hilfen.js';
-import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner } from './modul-code-hilfen.js';
+import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner, codeOrdnerEntfernen } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -124,6 +124,7 @@ describe.skipIf(!datenbankUrl)('Modulcode: Kern-API (echte Datenbank)', () => {
     await modulPool.query('DROP TABLE public.codemodul_zeile');
     await modulPool.end();
     await pool.end();
+    codeOrdnerEntfernen();
   });
 
   describe('db', () => {
@@ -178,6 +179,103 @@ describe.skipIf(!datenbankUrl)('Modulcode: Kern-API (echte Datenbank)', () => {
         await expect(spaeter.query(einfuegen, ['a'])).rejects.toThrow('beendet');
       });
       expect(await titel()).toEqual([]);
+    });
+  });
+
+  describe('hängende und gescheiterte Transaktionen', () => {
+    const KURZ = 200;
+    const warten = (ms: number): Promise<void> => new Promise((los) => setTimeout(los, ms));
+
+    async function mitPool(hoechstensMs: number, arbeit: (kurz: pg.Pool) => Promise<void>): Promise<void> {
+      const kurz = codePoolBauen(datenbankUrl ?? '', hoechstensMs);
+      try {
+        await arbeit(kurz);
+      } finally {
+        await kurz.end();
+      }
+    }
+
+    it('übersteht, dass Postgres die Verbindung mitten in der Transaktion beendet', async () => {
+      await mitPool(KURZ, async (kurz) => {
+        const db = modulDatenbank(kurz, 5_000);
+        await expect(
+          db.transaktion(async (tx) => {
+            await tx.query('SELECT 1');
+            await warten(3 * KURZ);
+          }),
+        ).rejects.toMatchObject({ code: '25P03' });
+        expect(await db.query('SELECT 1 AS eins')).toEqual({ rows: [{ eins: 1 }] });
+      });
+    });
+
+    it('gibt die Verbindung frei, wenn die Arbeit nie endet', async () => {
+      await mitPool(5_000, async (kurz) => {
+        const db = modulDatenbank(kurz, KURZ);
+        for (let lauf = 0; lauf < 4; lauf += 1) {
+          await expect(db.transaktion(() => new Promise<never>(() => undefined))).rejects.toThrow('zu lange');
+        }
+        expect(kurz.totalCount).toBe(0);
+        expect(await db.query('SELECT 1 AS eins')).toEqual({ rows: [{ eins: 1 }] });
+      });
+    });
+
+    it('wartet nicht ewig auf eine freie Verbindung', async () => {
+      await mitPool(KURZ, async (kurz) => {
+        const belegt = await Promise.all([kurz.connect(), kurz.connect(), kurz.connect()]);
+        await expect(kurz.query('SELECT 1')).rejects.toThrow(/timeout/i);
+        belegt.forEach((client) => client.release());
+      });
+    });
+
+    it('wirft, wenn der Code einen Abfragefehler in der Transaktion abfängt', async () => {
+      const db = modulDatenbank(modulPool);
+      await expect(
+        db.transaktion(async (tx) => {
+          await tx.query('INSERT INTO public.codemodul_zeile (titel) VALUES ($1)', ['a']);
+          await tx.query('SELECT * FROM gibt_es_nicht').catch(() => undefined);
+        }),
+      ).rejects.toThrow('zurückgenommen');
+      expect((await pool.query('SELECT 1 FROM public.codemodul_zeile')).rowCount).toBe(0);
+    });
+
+    it('verdeckt den ursprünglichen Fehler nicht, wenn auch das Zurücknehmen scheitert, und verwirft die Verbindung', async () => {
+      const gescheitert = new Error('Zurücknehmen gescheitert');
+      const release = vi.fn();
+      const client = { query: (sql: string) => (sql === 'ROLLBACK' ? Promise.reject(gescheitert) : Promise.resolve({ rows: [] })), on: vi.fn(), off: vi.fn(), release };
+      const db = modulDatenbank({ connect: () => Promise.resolve(client) } as unknown as pg.Pool);
+
+      await expect(db.transaktion(() => Promise.reject(new Error('der eigentliche Grund')))).rejects.toThrow('der eigentliche Grund');
+      expect(release).toHaveBeenCalledWith(gescheitert);
+    });
+  });
+
+  describe('vergessenes await', () => {
+    it('lässt keinen Aufruf der Kern-API als unbehandelte Ablehnung zurück', async () => {
+      const unbehandelt: unknown[] = [];
+      const merken = (grund: unknown): void => {
+        unbehandelt.push(grund);
+      };
+      const tot = new pg.Pool({ connectionString: datenbankUrl });
+      await tot.end();
+      const log = { warn: () => undefined, error: () => undefined };
+      const kern = kernApiBauen({ manifest: codeManifest(), pool: modulPool }, { pool: tot, tresor: undefined, mail: false, betreiberInstanz: false })(KONTO, log);
+      process.on('unhandledRejection', merken);
+      try {
+        void kern.protokoll('x'.repeat(201));
+        void kern.ereignis('neu', {});
+        void kern.einstellungen();
+        void kern.db.query('SELECT * FROM gibt_es_nicht');
+        void kern.db.transaktion(() => Promise.reject(new Error('x')));
+        await kern.db.transaktion(async (tx) => {
+          void tx.query('SELECT * FROM gibt_es_nicht');
+        }).catch(() => undefined);
+        const spaeter = await kern.db.transaktion((tx) => Promise.resolve(tx));
+        void spaeter.query('SELECT 1');
+        await new Promise((los) => setTimeout(los, 500));
+      } finally {
+        process.off('unhandledRejection', merken);
+      }
+      expect(unbehandelt).toEqual([]);
     });
   });
 
