@@ -1115,6 +1115,12 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
   'modul-update-bestaetigen.eta': MODUL_UPDATE_BESTAETIGEN,
   'freigabe-bestaetigen.eta': FREIGABE_BESTAETIGEN,
   'modul-anhang.eta': MODUL_ANHANG,
+  'modul-seite.eta': {
+    titel: 'Vorschläge',
+    nav: navBeispiel('modul'),
+    stil: '/module/lager/seiten/stil.css?abc',
+    inhalt: '<p>Inhalt des Moduls</p>',
+  },
   'modul-erfassen.eta': {
     titel: 'Neue Buchung',
     nav: navBeispiel('modul'),
@@ -1755,6 +1761,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
         'modul-detail.eta',
         'modul-erfassen.eta',
         'modul-kennzahlen.eta',
+        'modul-seite.eta',
         'modul-update-bestaetigen.eta',
         'modul.eta',
         'module.eta',

@@ -25,13 +25,12 @@ export interface ModulZiel {
 export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: string } }>, reply: FastifyReply) => Promise<ModulZiel | undefined>;
 
 /**
- * Das Modul aus der Adresse, wenn dieser Zugang es sehen darf — sonst `undefined`, und die neutrale 404 ist schon
+ * Das Modul mit dieser Kennung, wenn dieser Zugang es sehen darf — sonst `undefined`, und die neutrale 404 ist schon
  * gesendet. Eine ungültige Kennung, eine unbekannte oder inaktive und eine ohne Zugriff enden gleich.
  */
-export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined): ModulZielFinder {
-  return async (request, reply) => {
+export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined) {
+  return async (request: FastifyRequest, reply: FastifyReply, kennung: string): Promise<ModulZiel | undefined> => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
-    const { kennung } = request.params;
     const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === kennung) : undefined;
     if (pool === undefined || views === undefined || modul === undefined || !modulZugriffErlaubt(zugang, modul)) {
       request.log.warn('Module: Zugriff ohne Berechtigung abgewiesen');
@@ -42,6 +41,12 @@ export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined,
   };
 }
 
+/** Wie `modulZielNachKennung` mit der Kennung aus der Adresse. */
+export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined): ModulZielFinder {
+  const finden = modulZielNachKennung(app, pool, views, zugangLesen);
+  return (request, reply) => finden(request, reply, request.params.kennung);
+}
+
 export function detailPfad(kennung: string, id: string): string {
   return `/module/${encodeURIComponent(kennung)}/${encodeURIComponent(id)}`;
 }
@@ -50,10 +55,12 @@ export function seiteSenden(reply: FastifyReply, html: string): FastifyReply {
   return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
 }
 
-/** Eine Hinweisseite mit Status (`403` nicht erlaubt, `503` nicht verfügbar) und dem Weg zurück. */
-export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyReply, zugang: Zugang | undefined, status: 403 | 503, text: string, zurueck: string): Promise<FastifyReply> {
+const HINWEIS_TITEL = { 403: 'Nicht erlaubt', 500: 'Fehler', 503: 'Nicht verfügbar' } as const;
+
+/** Eine Hinweisseite mit Status (`403` nicht erlaubt, `500` Fehler, `503` nicht verfügbar) und dem Weg zurück. */
+export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyReply, zugang: Zugang | undefined, status: 403 | 500 | 503, text: string, zurueck: string): Promise<FastifyReply> {
   const html = await app.render('benutzer-hinweis.eta', {
-    titel: status === 403 ? 'Nicht erlaubt' : 'Nicht verfügbar',
+    titel: HINWEIS_TITEL[status],
     nav: navigationFuerZugang('modul', zugang),
     text,
     zurueck,

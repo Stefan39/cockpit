@@ -1,0 +1,378 @@
+/**
+ * Die Laufzeit der Module mit Code (COPI-261): was eine Route sein darf (`routenPruefen`), die Prüfungen vor jedem Aufruf,
+ * Ansichten, Weiterleitung, Fehlerseite und Zeitlimit. Jede abgewiesene Anfrage steht mit dem Nachweis da, dass der
+ * Modulcode nicht lief.
+ *
+ * Die Datenbanktests laufen nur mit `TEST_DATABASE_URL`. Niemals gegen eine Kundendatenbank laufen lassen.
+ */
+import { PassThrough } from 'node:stream';
+import type { FastifyInstance } from 'fastify';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
+import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
+import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
+import { modul, type ModulAnfrage, type ModulAntwort, type ModulRoute } from '../src/modul-api.js';
+import { codePoolBauen } from '../src/module/code/kern-api.js';
+import { routenPruefen } from '../src/module/code/routen.js';
+import { buildApp } from '../src/server/app.js';
+import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen } from './hilfen.js';
+import { CODE_KENNUNG, codeManifest, codeModulEintragen, codeOrdner, formularFelder } from './modul-code-hilfen.js';
+import { testDatenbankUrl } from './testdatenbank.js';
+
+const datenbankUrl = testDatenbankUrl;
+const HOST = 'cockpit.example.org';
+const HERKUNFT = { host: HOST, origin: `https://${HOST}` };
+const BASIS = `/module/${CODE_KENNUNG}/seiten`;
+const SUMME = 'a'.repeat(64);
+
+const fertig = (): Promise<ModulAntwort> => Promise.resolve({ art: 'nicht-gefunden' });
+
+function route(zusatz: Partial<Record<keyof ModulRoute, unknown>>): unknown {
+  return { methode: 'GET', pfad: '/', bearbeiten: fertig, ...zusatz };
+}
+
+describe('routenPruefen', () => {
+  const manifest = codeManifest();
+
+  it('nimmt feste Pfade und Parameter an', () => {
+    const routen = [route({}), route({ pfad: '/neu' }), route({ pfad: '/:id' }), route({ pfad: '/:id/stand_2' }), route({ methode: 'POST', pfad: '/neu', recht: 'pflegen' })];
+    expect(routenPruefen(manifest, routen)).toBeUndefined();
+  });
+
+  it.each([
+    ['keine Liste', 'routen', /Liste/],
+    ['kein Objekt', [null], /Route 1/],
+    ['Methode', [route({ methode: 'DELETE' })], /GET oder POST/],
+    ['ohne Handler', [route({ bearbeiten: 'x' })], /bearbeiten/],
+    ['Stern', [route({ pfad: '/*' })], /Pfad/],
+    ['Punkte', [route({ pfad: '/../intern' })], /Pfad/],
+    ['doppelter Schrägstrich', [route({ pfad: '//intern' })], /Pfad/],
+    ['kodierter Schrägstrich', [route({ pfad: '/a%2fb' })], /Pfad/],
+    ['ohne Schrägstrich', [route({ pfad: 'neu' })], /Pfad/],
+    ['Schrägstrich am Ende', [route({ pfad: '/neu/' })], /Pfad/],
+    ['Stylesheet', [route({ pfad: '/stil.css' })], /Pfad/],
+    ['Parameter doppelt', [route({ pfad: '/:id/:id' })], /Pfad/],
+    ['doppelte Route', [route({ pfad: '/:id' }), route({ pfad: '/:nummer' })], /doppelt/],
+    ['POST ohne Recht', [route({ methode: 'POST' })], /POST braucht ein Recht/],
+    ['unbekanntes Recht', [route({ recht: 'loeschen' })], /nicht in rechte deklariert/],
+    ['Kernrecht', [route({ recht: 'technik_sehen' })], /nicht in rechte deklariert/],
+    ['werfender Zugriff', [Object.defineProperty({}, 'methode', { get: () => { throw new Error('x'); } })], /nicht lesen/],
+  ])('weist ab: %s', (_name, routen, grund) => {
+    expect(routenPruefen(manifest, routen)).toMatch(grund);
+  });
+
+  it('modul() gibt die Beschreibung unverändert zurück', () => {
+    const beschreibung = { routen: [] };
+    expect(modul(beschreibung)).toBe(beschreibung);
+  });
+});
+
+interface Person {
+  readonly id: string;
+  readonly name: string;
+  readonly rolle: Rolle;
+}
+
+const BEN: Person = { id: 'konto-ben', name: 'Ben Beispiel', rolle: 'betreuer' };
+const CARLA: Person = { id: 'konto-carla', name: 'Carla Conrad', rolle: 'betriebs_admin' };
+const DORA: Person = { id: 'konto-dora', name: 'Dora Dorn', rolle: 'betrieb_mitarbeiter' };
+const EMIL: Person = { id: 'konto-emil', name: 'Emil Ernst', rolle: 'betriebs_admin' };
+
+const LISTE = `<p>Liste <%= it.name %></p>
+<form method="post" action="<%= it.pfad('/neu') %>"><%~ it.formular('/neu') %></form>
+<form method="post" action="<%= it.pfad('/7/aendern') %>"><%~ it.formular('/7/aendern') %></form>
+<a href="<%= it.pfad('/') %>">zur Liste</a>`;
+
+describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
+  let pool: pg.Pool;
+  let modulPool: pg.Pool;
+  let app: FastifyInstance;
+  let wer: Person;
+  let angemeldet: boolean;
+  let faktor: boolean;
+  let jetzt: Date;
+  let log: string;
+  const aufrufe: ModulAnfrage[] = [];
+  let antwort: () => Promise<ModulAntwort>;
+
+  const merken = (anfrage: ModulAnfrage): Promise<ModulAntwort> => {
+    aufrufe.push(anfrage);
+    return antwort();
+  };
+  const ROUTEN: readonly ModulRoute[] = [
+    { methode: 'GET', pfad: '/', bearbeiten: () => Promise.resolve({ art: 'seite', titel: '<Titel>', ansicht: 'liste', daten: { name: '<script>x</script>' } }) },
+    { methode: 'GET', pfad: '/:id', bearbeiten: merken },
+    { methode: 'GET', pfad: '/geheim', recht: 'sehen', bearbeiten: merken },
+    { methode: 'POST', pfad: '/neu', recht: 'pflegen', bearbeiten: merken },
+    { methode: 'POST', pfad: '/:id/aendern', recht: 'pflegen', bearbeiten: merken },
+  ];
+
+  async function holen(url: string) {
+    return app.inject({ method: 'GET', url, headers: { host: HOST } });
+  }
+
+  async function senden(pfad: string, werte: Record<string, string | readonly string[]>, kopf: Record<string, string> = HERKUNFT) {
+    return app.inject({ method: 'POST', url: `${BASIS}${pfad}`, headers: { ...FORMULAR_KOPF, ...kopf }, payload: formular(werte) });
+  }
+
+  async function felder(pfad = '/neu'): Promise<Record<string, string>> {
+    return formularFelder((await holen(BASIS)).body, `${BASIS}${pfad}`);
+  }
+
+  beforeAll(async () => {
+    pool = new pg.Pool({ connectionString: datenbankUrl });
+    modulPool = codePoolBauen(datenbankUrl ?? '');
+    const basis = (): Promise<Zugang> =>
+      Promise.resolve({
+        angemeldet,
+        rolle: wer.rolle,
+        zweiterFaktorAktiv: faktor,
+        benutzerId: wer.id,
+        // Carla und Emil haben alle Rechte des Moduls, Dora keines.
+        modulRechte: new Set(wer === DORA ? [] : [`${CODE_KENNUNG}.pflegen`, `${CODE_KENNUNG}.sehen`]),
+      });
+    const sitzung: SitzungLesen = () => Promise.resolve({ sitzungVorhanden: angemeldet, zweiterFaktorAktiv: faktor });
+    const strom = new PassThrough();
+    strom.on('data', (stueck: Buffer) => {
+      log += stueck.toString();
+    });
+    app = buildApp(
+      { nodeEnv: 'test' },
+      {
+        pool,
+        jetzt: () => jetzt,
+        sitzungLesen: sitzung,
+        zugangLesen: basis,
+        logStrom: strom,
+        codeModule: [{ manifest: codeManifest(), ordner: codeOrdner({ liste: LISTE }), routen: ROUTEN, pool: modulPool, summe: SUMME }],
+      },
+    );
+    await app.ready();
+  });
+
+  beforeEach(async () => {
+    wer = CARLA;
+    angemeldet = true;
+    faktor = true;
+    jetzt = new Date();
+    log = '';
+    aufrufe.length = 0;
+    antwort = () => Promise.resolve({ art: 'weiter', pfad: '/' });
+    await betreuerZugriffeAbraeumen(pool);
+    await kontenLoeschen(pool);
+    await pool.query('DELETE FROM cockpit.modul');
+    for (const person of [BEN, CARLA, DORA, EMIL]) {
+      await pool.query(`INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle) VALUES ($1, $2, $3, true, $4)`, [person.id, person.name, `${person.id}@example.org`, person.rolle]);
+    }
+    await codeModulEintragen(pool, codeManifest(), SUMME);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await betreuerZugriffeAbraeumen(pool);
+    await kontenLoeschen(pool);
+    await pool.query('DELETE FROM cockpit.modul');
+    await modulPool.end();
+    await pool.end();
+  });
+
+  describe('die Prüfungen vor dem Aufruf', () => {
+    it('ruft mit allem genau einmal auf und antwortet auf „weiter“ mit 303', async () => {
+      const antwortSeite = await senden('/neu', { ...(await felder()), titel: ['alt', 'neu'] });
+
+      expect(antwortSeite.statusCode).toBe(303);
+      expect(antwortSeite.headers.location).toBe(BASIS);
+      expect(aufrufe).toEqual([{ parameter: {}, abfrage: {}, formular: { titel: 'neu' }, konto: { id: CARLA.id, name: CARLA.name } }]);
+    });
+
+    it('reicht Parameter und Abfrage durch, ohne Formular', async () => {
+      await holen(`${BASIS}/12?hinweis=a&hinweis=b`);
+      expect(aufrufe).toEqual([{ parameter: { id: '12' }, abfrage: { hinweis: 'b' }, formular: {}, konto: { id: CARLA.id, name: CARLA.name } }]);
+    });
+
+    it.each([
+      ['anonym', () => (angemeldet = false)],
+      ['ohne zweiten Faktor', () => (faktor = false)],
+    ])('ruft %s nicht auf', async (_name, aendern) => {
+      const werte = await felder();
+      aendern();
+      expect((await holen(`${BASIS}/12`)).statusCode).not.toBe(200);
+      expect((await senden('/neu', werte)).headers.location).not.toBe(BASIS);
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('antwortet ohne Recht mit der neutralen 404', async () => {
+      const werte = await felder();
+      wer = DORA;
+      for (const antwortSeite of [await holen(`${BASIS}/geheim`), await senden('/neu', werte)]) {
+        expect(antwortSeite.statusCode).toBe(404);
+        expect(antwortSeite.body).toContain('Diese Seite gibt es nicht.');
+      }
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('antwortet dem Betreuer ohne Freigabe mit 404', async () => {
+      const werte = await felder();
+      wer = BEN;
+      expect((await holen(`${BASIS}/12`)).statusCode).toBe(404);
+      expect((await senden('/neu', werte)).statusCode).toBe(404);
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('lässt den Betreuer mit „nur lesen“ lesen, aber nicht senden', async () => {
+      await betreuerDarf(pool, CODE_KENNUNG, 'lesen');
+      wer = BEN;
+      const werte = await felder();
+      expect((await senden('/neu', werte)).statusCode).toBe(404);
+      expect(aufrufe).toEqual([]);
+      expect((await holen(`${BASIS}/12`)).statusCode).toBe(303);
+    });
+
+    it('lässt den Betreuer mit „entscheiden“ senden', async () => {
+      await betreuerDarf(pool, CODE_KENNUNG);
+      wer = BEN;
+      expect((await senden('/neu', await felder())).statusCode).toBe(303);
+      expect(aufrufe).toHaveLength(1);
+    });
+
+    it.each([
+      ['eines inaktiven Moduls', 'UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL'],
+      ['eines ausgetauschten Moduls', undefined],
+    ])('ruft den Code %s nicht auf, ohne Neustart', async (_name, sql) => {
+      const werte = await felder();
+      if (sql === undefined) {
+        await codeModulEintragen(pool, codeManifest(), 'b'.repeat(64));
+      } else {
+        await pool.query(sql);
+      }
+      expect((await holen(`${BASIS}/12`)).statusCode).toBe(404);
+      expect((await senden('/neu', werte)).statusCode).toBe(404);
+      expect((await holen(`${BASIS}/stil.css`)).statusCode).toBe(404);
+      expect(aufrufe).toEqual([]);
+    });
+
+    it.each([
+      ['fremder', { host: HOST, origin: 'https://boese.example.org' }],
+      ['fehlender', { host: HOST }],
+    ])('weist %s Herkunft ab', async (_name, kopf) => {
+      const antwortSeite = await senden('/neu', await felder(), kopf);
+      expect(antwortSeite.statusCode).toBe(403);
+      expect(antwortSeite.body).toContain('nicht von dieser Seite');
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('weist eine fehlende, fremde und abgelaufene Bestätigung ab', async () => {
+      const gueltig = await felder();
+      const andereRoute = await felder('/7/aendern');
+      wer = EMIL;
+      const anderesKonto = await felder();
+      wer = CARLA;
+
+      for (const werte of [{}, andereRoute, anderesKonto]) {
+        expect((await senden('/neu', werte)).statusCode).toBe(403);
+      }
+      // Dieselbe Route mit anderem Parameterwert.
+      expect((await senden('/8/aendern', andereRoute)).statusCode).toBe(403);
+      jetzt = new Date(jetzt.getTime() + BESTAETIGUNG_GUELTIG_MS + 1);
+      expect((await senden('/neu', gueltig)).body).toContain('zu lange geöffnet');
+      expect(aufrufe).toEqual([]);
+    });
+
+    it('nimmt die Bestätigung für genau diesen Pfad an', async () => {
+      expect((await senden('/7/aendern', await felder('/7/aendern'))).statusCode).toBe(303);
+      expect(aufrufe.map((anfrage) => anfrage.parameter)).toEqual([{ id: '7' }]);
+    });
+  });
+
+  describe('Ansichten und Antworten', () => {
+    it('setzt die maskierte Ansicht in den Rahmen des Kerns, mit dem Stylesheet des Moduls', async () => {
+      const antwortSeite = await holen(BASIS);
+
+      expect(antwortSeite.statusCode).toBe(200);
+      expect(antwortSeite.body).toContain('Liste &lt;script&gt;x&lt;/script&gt;');
+      expect(antwortSeite.body).not.toContain('<script>x');
+      expect(antwortSeite.body).toContain('<h1>&lt;Titel&gt;</h1>');
+      expect(antwortSeite.body).toContain(`<link rel="stylesheet" href="${BASIS}/stil.css?${SUMME}" />`);
+      expect(antwortSeite.body).toContain(`<a href="${BASIS}">zur Liste</a>`);
+      expect(antwortSeite.body).toContain('class="app-inhalt"');
+      expect(antwortSeite.headers['content-security-policy']).toContain("script-src 'self'");
+      expect(antwortSeite.headers['cache-control']).toBe('no-store');
+    });
+
+    it('liefert das Stylesheet', async () => {
+      const antwortSeite = await holen(`${BASIS}/stil.css?${SUMME}`);
+      expect(antwortSeite.statusCode).toBe(200);
+      expect(antwortSeite.headers['content-type']).toBe('text/css; charset=utf-8');
+      expect(antwortSeite.body).toBe('p { margin: 0; }\n');
+    });
+
+    it('beantwortet „nicht-gefunden“ mit der neutralen 404', async () => {
+      antwort = fertig;
+      const antwortSeite = await holen(`${BASIS}/12`);
+      expect(antwortSeite.statusCode).toBe(404);
+      expect(antwortSeite.body).toContain('Diese Seite gibt es nicht.');
+    });
+
+    it('löst „weiter“ unter den Seiten des Moduls auf', async () => {
+      antwort = () => Promise.resolve({ art: 'weiter', pfad: '/12?hinweis=für sie' });
+      expect((await holen(`${BASIS}/1`)).headers.location).toBe(`${BASIS}/12?hinweis=f%C3%BCr%20sie`);
+    });
+
+    it.each(['https://boese.example.org/', '//boese.example.org', '/../../konto', '/%2e%2e/konto', '/module/andere/seiten', '/a\\b', 'konto'])(
+      'beantwortet „weiter“ auf %s mit 500 und Logeintrag',
+      async (pfad) => {
+        antwort = () => Promise.resolve({ art: 'weiter', pfad });
+        const antwortSeite = await holen(`${BASIS}/1`);
+        expect(antwortSeite.statusCode).toBe(500);
+        expect(antwortSeite.headers.location).toBeUndefined();
+        expect(log).toContain('Weiterleitung außerhalb der eigenen Seiten');
+      },
+    );
+
+    it.each([
+      ['werfender Code', () => Promise.reject(new TypeError('Schlüssel sk-geheim abgelehnt'))],
+      ['unbekannte Antwort', () => Promise.resolve({ art: 'roh' } as unknown as ModulAntwort)],
+      ['Vorlage außerhalb des Ordners', () => Promise.resolve({ art: 'seite', titel: 't', ansicht: '../stil.css' } satisfies ModulAntwort)],
+      ['fehlende Vorlage', () => Promise.resolve({ art: 'seite', titel: 't', ansicht: 'sk-geheim' } satisfies ModulAntwort)],
+    ])('zeigt bei %s die Fehlerseite ohne Text der Ausnahme', async (_name, liefern) => {
+      antwort = liefern;
+      const antwortSeite = await holen(`${BASIS}/1`);
+      expect(antwortSeite.statusCode).toBe(500);
+      expect(antwortSeite.body).toContain('Dieses Modul konnte die Anfrage nicht beantworten.');
+      expect(antwortSeite.body + log).not.toContain('sk-geheim');
+      expect(log).toContain('Modulcode: Anfrage gescheitert');
+    });
+
+    it('bricht nach 10 Sekunden ab und ignoriert das späte Ergebnis', async () => {
+      let ablehnen: (fehler: Error) => void = () => undefined;
+      let gestartet: () => void = () => undefined;
+      const laeuft = new Promise<void>((los) => (gestartet = los));
+      antwort = () =>
+        new Promise<ModulAntwort>((_los, nein) => {
+          ablehnen = nein;
+          gestartet();
+        });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        let status: number | undefined;
+        const anfrage = holen(`${BASIS}/1`).then((antwortSeite) => (status = antwortSeite.statusCode));
+        await laeuft;
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(status).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        await anfrage;
+        expect(status).toBe(500);
+      } finally {
+        vi.useRealTimers();
+      }
+      ablehnen(new Error('zu spät'));
+      expect(log).toContain('Zeitlimit überschritten');
+    });
+  });
+
+  it('gibt dem Code weder Anfrage noch Kopfzeilen', async () => {
+    await holen(`${BASIS}/12`);
+    expect(Object.keys(aufrufe[0] ?? {}).sort()).toEqual(['abfrage', 'formular', 'konto', 'parameter']);
+  });
+});

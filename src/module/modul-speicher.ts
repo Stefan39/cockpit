@@ -281,6 +281,8 @@ export interface AktivesModul {
   readonly installiert: boolean;
   /** Nur bei installierten Paketen (COPI-261). */
   readonly paketVersion?: string;
+  /** Die Inhaltssumme des installierten Pakets: geladener Modulcode gilt nur für genau sie. */
+  readonly inhaltSumme?: string;
   /** Was der Kunde dem Betreuer an diesem Modul freigegeben hat (COPI-134); bei `art: betrieb` ohne Bedeutung. */
   readonly betreuerZugriff: BetreuerZugriff;
   /** Das eingespielte Manifest (COPI-258); bei einer Bestandszeile vor 1.9.0 nicht gesetzt (siehe `manifest/registry.ts`). */
@@ -295,6 +297,7 @@ interface AktivZeile {
   readonly eingespielt_am: Date;
   readonly betreuer_zugriff: string | null;
   readonly paket_version: string | null;
+  readonly inhalt_summe: string | null;
   readonly view_schema: string | null;
 }
 
@@ -317,6 +320,7 @@ function modulAusZeile(zeile: AktivZeile): GeleseneZeile {
     betreuerZugriff: betreuerZugriffOderStandard(zeile.betreuer_zugriff),
     ...modulOrt(zeile.view_schema),
     ...(zeile.paket_version === null ? {} : { paketVersion: zeile.paket_version }),
+    ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }),
   };
   // Ein kaputtes Manifest nimmt dem Bestandsaufrufer den Block nicht weg; die Registry meldet die Zeile als fehlerhaft.
   const manifest = zeile.manifest === null ? undefined : manifestPruefen(zeile.manifest);

@@ -13,6 +13,7 @@ import { registerUebersichtRoute } from './routes/uebersicht.js';
 import { registerAgentenRoutes } from './routes/agenten.js';
 import { registerModulAnhangRoutes } from './routes/modul-anhaenge.js';
 import { registerModulRoutes } from './routes/module.js';
+import { registriereCodeModule, type CodeModul } from '../module/code/routen.js';
 import { registerBenutzerRoute } from './routes/benutzer.js';
 import { ChatEreignisse } from '../chat/ereignisse.js';
 import { kanalBesitzer, pushAnhaengen, WEB_PUSH, type PushKonfiguration, type Versender } from '../chat/push.js';
@@ -182,6 +183,11 @@ export interface AppAbhaengigkeiten {
    * `erweiterungen.ts`. Ohne Angabe (das Kundenimage) gibt es keine zusätzliche Route und keinen zusätzlichen Eintrag.
    */
   readonly erweiterungen?: readonly Erweiterung[];
+  /**
+   * Die geladenen und geprüften Module mit Code (COPI-261, `module/code/routen.ts`). Ohne Angabe gibt es keine zusätzliche
+   * Route. Braucht die Datenbank.
+   */
+  readonly codeModule?: readonly CodeModul[];
 }
 
 const OHNE_SITZUNG: SitzungLesen = () =>
@@ -376,6 +382,10 @@ export function buildApp(
   registerAgentDetailRoute(app, seiten);
   registerModulRoutes(app, seiten);
   registerModulAnhangRoutes(app, seiten);
+  if (pool && views && abhaengigkeiten.codeModule) {
+    const { tresor, versand } = abhaengigkeiten;
+    registriereCodeModule(app, abhaengigkeiten.codeModule, { pool, views, zugangLesen, jetzt, tresor, mail: versand !== undefined, betreiberInstanz });
+  }
   registerBenutzerRoute(app, seiten);
   // Mein Konto zeigt seit COPI-94 die zweiten Faktoren; deren Ersatzcodes der App zählt Better Auth. Die Verwaltung (COPI-259) baut auf denselben Abhängigkeiten auf.
   registerEinstellungenRoute(app, { ...seiten, ...(auth && pool ? { auth } : {}) });

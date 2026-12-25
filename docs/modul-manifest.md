@@ -333,7 +333,8 @@ demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, a
 
 Ein Modul kann mit `code` eigenen Code mitbringen. **Stand heute:** Der Installer prüft alles Folgende und lehnt das Paket danach
 mit „Diese Instanz ist für Module mit Code nicht eingerichtet.“ ab; installiert und ausgeführt wird noch kein Code.
-`modul-einspielen` nimmt ein Manifest mit `code` nicht an.
+`modul-einspielen` nimmt ein Manifest mit `code` nicht an. Was der Code
+zur Laufzeit darf (Seiten, Kern-API), steht unter [Modulcode](modul-code.md).
 
 ```yaml
 code:

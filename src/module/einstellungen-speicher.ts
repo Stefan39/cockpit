@@ -1,6 +1,7 @@
 /**
  * Der Speicher der Moduleinstellungen (COPI-261, Migration 0083): nur angehängt, je Modul und Einstellung gilt die jüngste
- * Zeile. Der Inhalt eines Secrets wird nie gelesen, nur dass es eines gibt.
+ * Zeile. Den Inhalt eines Secrets liest nur `geheimnisseLesen` für die Kern-API des eigenen Moduls; die Oberfläche erfährt
+ * nur, dass es eines gibt.
  */
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
@@ -38,6 +39,18 @@ export async function einstellungenJeModul(db: Abfrager, module: readonly string
 
 export async function einstellungenLesen(db: Abfrager, modul: string): Promise<ReadonlyMap<string, GespeicherterWert>> {
   return (await einstellungenJeModul(db, [modul])).get(modul) ?? new Map();
+}
+
+/** Die verschlüsselten Secrets eines Moduls, je Einstellung das geltende; zurückgesetzte fehlen. */
+export async function geheimnisseLesen(db: Abfrager, modul: string): Promise<Map<string, Buffer>> {
+  const ergebnis = await db.query<{ einstellung: string; geheimnis: Buffer | null }>(
+    `SELECT DISTINCT ON (einstellung) einstellung, geheimnis
+       FROM cockpit.modul_einstellung
+      WHERE modul_kennung = $1
+      ORDER BY einstellung, id DESC`,
+    [modul],
+  );
+  return new Map(ergebnis.rows.flatMap(({ einstellung, geheimnis }) => (geheimnis === null ? [] : [[einstellung, geheimnis] as const])));
 }
 
 /**

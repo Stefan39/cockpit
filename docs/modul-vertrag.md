@@ -182,7 +182,7 @@ Spalten mit Label (siehe unten), am Desktop weiterhin mit der kompakten Liste li
 
 | Spalte | Postgres-Typ (genau dieser) | Bedeutung |
 | --- | --- | --- |
-| `id` | `text` | Eindeutig je Zeile, stabil über die Zeit; steht in der Adresse der Detailseite (`/module/<kennung>/<id>`). Die `id` `erfassen` ist reserviert: `/module/<kennung>/erfassen` ist das Formular des Eingriffs `erfassen`, eine Zeile mit dieser `id` hat keine erreichbare Detailseite (ab Cockpit 2.1). |
+| `id` | `text` | Eindeutig je Zeile, stabil über die Zeit; steht in der Adresse der Detailseite (`/module/<kennung>/<id>`). Die `id` `erfassen` ist reserviert: `/module/<kennung>/erfassen` ist das Formular des Eingriffs `erfassen`, eine Zeile mit dieser `id` hat keine erreichbare Detailseite (ab Cockpit 2.1). Bei Modulen mit Code gilt das auch für die `id` `seiten` ([Modulcode](modul-code.md)). |
 | `titel` | `text` | Zeilentext der Liste und Überschrift der Detailseite. |
 | `status` | `text` | `gruen`, `gelb` oder `rot` — gezeigt als Punkt und Wort („Läuft", „Achtung", „Störung"). |
 | `aktualisiert_am` | `timestamp with time zone` | Stand der Zeile, formatiert wie jeder Zeitpunkt im Cockpit. |

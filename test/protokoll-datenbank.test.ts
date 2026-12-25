@@ -373,11 +373,11 @@ describe.skipIf(!datenbankUrl)('Migration 0019: Protokollarten als Tabelle (echt
     return ergebnis.rows.map((zeile) => zeile.art);
   }
 
-  it('übernimmt die 19 Arten der bisherigen Bedingung, dazu die späterer Migrationen (0020, 0022, 0023, 0027, 0030, 0035, 0038, 0042, 0044, 0045, 0048, 0050, 0065, 0066, 0067, 0069, 0074, 0077, 0081, 0082, 0083)', async () => {
+  it('übernimmt die 19 Arten der bisherigen Bedingung, dazu die späterer Migrationen (0020, 0022, 0023, 0027, 0030, 0035, 0038, 0042, 0044, 0045, 0048, 0050, 0065, 0066, 0067, 0069, 0074, 0077, 0081, 0082, 0083, 0084)', async () => {
     await migrationenAnwenden(pool);
 
     expect(await arten()).toEqual([...PROTOKOLL_ARTEN].sort());
-    expect(await arten()).toHaveLength(67);
+    expect(await arten()).toHaveLength(68);
   });
 
   it('übernimmt auch eine Art, die ein Eintrag nutzt, aber nicht mehr in der Bedingung steht', async () => {
