@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { inTransaktion } from '../src/datenbank/transaktion.js';
 import { codeAbgleichen, type Bezug } from '../src/installer/code-ablage.js';
 import type { PrivaterZugang } from '../src/installer/forgejo.js';
-import { paketDa, paketEintrag, paketHolen, paketMerken } from '../src/installer/paket-speicher.js';
+import { paketDa, paketEintrag, paketHolen, paketMerken, vomHerausgeber } from '../src/installer/paket-speicher.js';
 import type { Paket } from '../src/installer/paket.js';
 import type * as Signatur from '../src/module/code/signatur.js';
 import { summeBilden } from '../src/module/code/signatur.js';
@@ -48,6 +48,12 @@ function unsigniert(wunsch: CodeWunsch = {}): Paket {
   return { ...paket, inhaltSumme: summeBilden(paket.roh) };
 }
 
+/** Wie `signiert`, mit diesen Dateien statt oder neben den eigenen. */
+function signiertMit(dateien: Readonly<Record<string, string>>): Paket {
+  const paket = unterschreiben(mitDateien(codePaket(), dateien), PAAR.privat);
+  return { ...paket, inhaltSumme: summeBilden(paket.roh) };
+}
+
 const EINS = signiert();
 const ZWEI = signiert({ version: '1.1.0' });
 const DREI = signiert({ version: '1.2.0' });
@@ -59,6 +65,7 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
   let ordner: string;
   let zeilen: string[];
   let pausen: Set<string>;
+  let geprueft: Set<string>;
   let anfragen: number;
 
   beforeAll(() => {
@@ -71,6 +78,7 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
     ordner = leererOrdner();
     zeilen = [];
     pausen = new Set();
+    geprueft = new Set();
     anfragen = 0;
   });
 
@@ -136,6 +144,35 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
       expect(await holen(EINS)).toBeUndefined();
     });
 
+    it('nimmt kein Archiv über 5 MB, auch wenn die Grenze der Tabelle fehlt', async () => {
+      const dick = signiertMit({ 'code/gross.txt': randomBytes(6 * 1024 * 1024).toString('base64') });
+      expect(dick.archiv.byteLength).toBeGreaterThan(5 * 1024 * 1024);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('ALTER TABLE cockpit.modul_paket DROP CONSTRAINT modul_paket_archiv_groesse');
+        await client.query(`INSERT INTO cockpit.modul_paket (kennung, platz, version, summe, herkunft, archiv) VALUES ($1, 'aktiv', $2, $3, 'x', $4)`, [
+          KENNUNG,
+          dick.version,
+          dick.inhaltSumme,
+          Buffer.from(dick.archiv),
+        ]);
+
+        expect(await paketHolen(client, KENNUNG, dick.version, dick.inhaltSumme)).toBeUndefined();
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+
+    it('liest kein Manifest über 256 KB, auch nicht für die Signatur', () => {
+      const text = EINS.dateien.get('cockpit-modul.yaml') ?? '';
+      const dick = signiertMit({ 'cockpit-modul.yaml': `${text}\n# ${'x'.repeat(256 * 1024)}\n` });
+
+      expect(vomHerausgeber(EINS.roh, KENNUNG, '1.0.0')).toBe(true);
+      expect(vomHerausgeber(dick.roh, KENNUNG, '1.0.0')).toBe(false);
+    });
+
     it('hält nach zwei Updates genau zwei Pakete, und dieselbe Version noch einmal verdrängt den vorigen Stand nicht', async () => {
       await merken(EINS);
       await merken(ZWEI);
@@ -178,6 +215,8 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
         fremderCode: ['beispiel/modul'],
         ruht: (kennung) => pausen.has(kennung),
         ruhenLassen: (kennung) => void pausen.add(kennung),
+        geprueft: (stand) => geprueft.has(stand),
+        geprueftMerken: (stand) => void geprueft.add(stand),
         ...zusatz,
       });
     }
@@ -258,6 +297,25 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
       expect(await plaetze()).toEqual(['aktiv:1.0.0']);
     });
 
+    it('ersetzt eine unbrauchbare Zeile und prüft eine gute nur einmal', async () => {
+      await installiert(EINS);
+      paketAblegen(ordner, EINS);
+      await merken(EINS);
+      await unterschieben(Buffer.from('unsinn'));
+
+      await abgleichen([]);
+      expect(await holen(EINS)).toBeUndefined();
+      pausen.clear();
+      await abgleichen([EINS]);
+      expect(await holen(EINS)).toBeDefined();
+      const danach = anfragen;
+      await abgleichen([EINS]);
+      await unterschieben(Buffer.from('unsinn'));
+      await abgleichen([EINS]);
+
+      expect(anfragen).toBe(danach);
+    });
+
     it('fragt für ein Paket ohne Signatur nie nach', async () => {
       const paket = unsigniert();
       await installiert(paket);
@@ -297,7 +355,7 @@ describe.skipIf(!url)('Pakete aufheben (echte Datenbank)', () => {
       const quelle = githubNachbauen([EINS]);
       const still = (): void => undefined;
 
-      await codeAbgleichen({ installer: pool, kern }, { ordner, log: { info: still, warn: still, error: still } }, { holen: quelle, fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: still });
+      await codeAbgleichen({ installer: pool, kern }, { ordner, log: { info: still, warn: still, error: still } }, { holen: quelle, fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: still, geprueft: () => false, geprueftMerken: still });
 
       expect(await liegt(EINS)).toBe(true);
       expect(await plaetze()).toEqual([]);

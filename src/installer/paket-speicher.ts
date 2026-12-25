@@ -8,7 +8,7 @@
 import type { Abfrager } from '../auth/protokoll.js';
 import { signaturPruefenModul, summeBilden } from '../module/code/signatur.js';
 import { manifestAusText } from '../module/manifest/schema.js';
-import { archivEntpacken, MANIFEST_DATEI, PaketFehler, type Paket } from './paket.js';
+import { ARCHIV_HOECHSTENS, archivEntpacken, MANIFEST_DATEI, MANIFEST_HOECHSTENS, PaketFehler, type Paket } from './paket.js';
 import { herkunftText } from './quelle.js';
 
 /** Ein Paket, wie es in die Tabelle kommt. */
@@ -27,7 +27,12 @@ export function paketEintrag(kennung: string, { quelle, version, commit, inhaltS
 
 /** Ob diese Dateien ein Paket mit Code sind, das der Herausgeber für genau dieses Modul in dieser Version unterschrieben hat. */
 export function vomHerausgeber(dateien: ReadonlyMap<string, Uint8Array>, kennung: string, version: string): boolean {
-  const gelesen = manifestAusText(Buffer.from(dateien.get(MANIFEST_DATEI) ?? []).toString('utf8'));
+  const inhalt = Buffer.from(dateien.get(MANIFEST_DATEI) ?? []);
+  // Vor dem Parsen: dieselbe Grenze wie beim Holen.
+  if (inhalt.length > MANIFEST_HOECHSTENS) {
+    return false;
+  }
+  const gelesen = manifestAusText(inhalt.toString('utf8'));
   return (
     gelesen.ok &&
     gelesen.manifest.kennung === kennung &&
@@ -85,10 +90,10 @@ export async function paketDa(db: Abfrager, kennung: string, version: string, su
 
 /** Das Archiv zu genau diesem Stand, wenn es die Prüfung besteht. */
 export async function paketHolen(db: Abfrager, kennung: string, version: string, summe: string): Promise<Buffer | undefined> {
-  const ergebnis = await db.query<{ archiv: Buffer }>('SELECT archiv FROM cockpit.modul_paket WHERE kennung = $1 AND version = $2 AND summe = $3 ORDER BY platz', [
-    kennung,
-    version,
-    summe,
-  ]);
+  // Die Grenze gilt schon beim Lesen: Die der Tabelle kann ihr Eigentümer entfernen.
+  const ergebnis = await db.query<{ archiv: Buffer }>(
+    'SELECT archiv FROM cockpit.modul_paket WHERE kennung = $1 AND version = $2 AND summe = $3 AND octet_length(archiv) <= $4 ORDER BY platz',
+    [kennung, version, summe, ARCHIV_HOECHSTENS],
+  );
   return ergebnis.rows.find(({ archiv }) => echt({ kennung, version, summe, archiv }))?.archiv;
 }

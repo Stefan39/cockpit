@@ -588,6 +588,19 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       expect(await ordnerPruefen(ordner, eintragZu(pakete()[2] ?? eins()))).toBe(true);
     });
 
+    it('ein gescheitertes Nachtragen hält die Erneuerung eines abgelehnten Zugangs nicht auf', async () => {
+      await installieren(pakete(), '1.0.0');
+      await e.pool.query('TRUNCATE cockpit.modul_paket');
+      const vorher = await zugang();
+      await nochmalStarten('abgelehnt');
+
+      await laufSchritt(abhaengigkeiten([]), new Date());
+
+      expect((await zugang())?.passwort).not.toBe(vorher?.passwort);
+      expect((await stand())[0]?.grund).toBeUndefined();
+      expect(await aufgehoben()).toEqual([]);
+    });
+
     it('nach einer Rücknahme ist der aktive Stand der alte', async () => {
       await installieren(pakete(), '1.0.0');
       verhalten = (neu) => (neu.module[0]?.version === '1.1.0' ? { grund: 'kaputt' } : 'geladen');
@@ -982,7 +995,7 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     });
 
     describe('passt die Registry nicht zum Paket', () => {
-      const BEZUG = (pakete: readonly Paket[]): Bezug => ({ holen: githubNachbauen(pakete), fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: () => undefined });
+      const BEZUG = (pakete: readonly Paket[]): Bezug => ({ holen: githubNachbauen(pakete), fremderCode: ['beispiel/modul'], ruht: () => false, ruhenLassen: () => undefined, geprueft: () => false, geprueftMerken: () => undefined });
       /** Die Registry selbst lässt manche dieser Zeilen nicht zu; hier kommen sie trotzdem. */
       const kernMit = (zeile: object): pg.Pool =>
         ({

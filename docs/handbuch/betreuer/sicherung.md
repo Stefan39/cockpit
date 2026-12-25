@@ -83,3 +83,7 @@ Sicherung darin geschrieben haben.
    `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu: unterschriebene Pakete aus der Datenbank, also auch nach dem
    Ende einer Lizenz oder ohne die Quelle, alle anderen aus ihrer Quelle. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
    das Modul noch einmal.
+   - `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL` bleiben in der `.env` stehen, auch nach dem Ende einer Lizenz: Updates,
+     Lizenzprüfung und alles, was nicht aufgehoben ist, brauchen sie.
+   - Ein vor Cockpit 2.13 installiertes Modul hat erst nach dem ersten Abgleich mit erreichbarer Quelle ein aufgehobenes Paket. Ist
+     bis dahin das Volume leer und die Quelle weg, bleibt es ohne Code.

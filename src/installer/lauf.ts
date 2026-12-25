@@ -12,7 +12,7 @@ import { manifestAusText } from '../module/manifest/schema.js';
 import type { PruefungSchritte } from '../module/installation-ansicht.js';
 import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
-import { codeAbgleichen, type CodeUmgebung } from './code-ablage.js';
+import { codeAbgleichen, type CodeUmgebung, type PausenZweck } from './code-ablage.js';
 import { installationPruefen, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
 import type { PrivaterZugang } from './forgejo.js';
 import { installerMelden } from './installer-speicher.js';
@@ -37,7 +37,7 @@ const ABGLEICH = 'code-abgleich';
  * nicht kann, geht vielleicht bald; ein anderer Inhalt oder eine fehlende Erlaubnis bleibt. Ein neuer Antrag für das Modul hebt die Pause auf.
  */
 const NACHFUELLEN_MS: Readonly<Record<PaketFehlerArt, number>> = { spaeter: 15 * 60_000, abgelehnt: 6 * 60 * 60_000 };
-const nachfuellen = (kennung: string): string => `code:${kennung}`;
+const nachfuellen = (kennung: string, zweck: PausenZweck = 'code'): string => `${zweck}:${kennung}`;
 
 /** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt, und so lange nach der Anfrage eine Prüfung versucht. */
 const HOECHSTENS = '30 minutes';
@@ -110,8 +110,11 @@ async function jetztAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<v
       holen,
       fremderCode,
       zugang,
-      ruht: (kennung) => ruht(abh, nachfuellen(kennung), jetzt),
-      ruhenLassen: (kennung, art) => void abh.pausen.set(nachfuellen(kennung), jetzt.getTime() + NACHFUELLEN_MS[art]),
+      ruht: (kennung, zweck) => ruht(abh, nachfuellen(kennung, zweck), jetzt),
+      ruhenLassen: (kennung, art, zweck) => void abh.pausen.set(nachfuellen(kennung, zweck), jetzt.getTime() + NACHFUELLEN_MS[art]),
+      // Ohne Ende: gilt, solange `pausen` lebt, also bis der Installer neu beginnt.
+      geprueft: (stand) => abh.pausen.has(`geprueft:${stand}`),
+      geprueftMerken: (stand) => void abh.pausen.set(`geprueft:${stand}`, Number.POSITIVE_INFINITY),
     });
   } catch (fehler) {
     log.error({ grund: kurzText(fehler instanceof Error ? fehler.message : 'unbekannt', 300) }, 'Abgleich des Modulverzeichnisses gescheitert');
@@ -170,6 +173,7 @@ async function antragBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<
   }
   if (antrag.status === 'freigegeben' && antrag.modulKennung !== undefined) {
     abh.pausen.delete(nachfuellen(antrag.modulKennung));
+    abh.pausen.delete(nachfuellen(antrag.modulKennung, 'paket'));
   }
   return mitPause(abh, schluessel, () => installieren(abh, antrag, schluessel, jetzt));
 }

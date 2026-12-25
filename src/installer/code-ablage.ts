@@ -436,16 +436,24 @@ async function inArbeitLesen(kern: Abfrager): Promise<ReadonlySet<string>> {
   return new Set(ergebnis.rows.map((zeile) => zeile.kennung));
 }
 
+export type PausenZweck = 'code' | 'paket';
+
 export interface Bezug {
   readonly holen: typeof fetch;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode: readonly string[];
   /** Die private Quelle; ohne Angabe nur GitHub. */
   readonly zugang?: PrivaterZugang | undefined;
-  /** Ob für dieses Modul gerade weder Code geholt noch ein abgelehnter Zugang erneuert wird. */
-  readonly ruht: (kennung: string) => boolean;
+  /**
+   * Ob für dieses Modul gerade nichts versucht wird: ohne `zweck` weder Code holen noch einen abgelehnten Zugang erneuern, mit
+   * `paket` nur das Nachtragen und Aufheben des Pakets. Beide Pausen sind getrennt.
+   */
+  readonly ruht: (kennung: string, zweck?: PausenZweck) => boolean;
   /** Es ging nicht; wie lange er ruht, hängt daran, ob es bald gehen kann. */
-  readonly ruhenLassen: (kennung: string, art: PaketFehlerArt) => void;
+  readonly ruhenLassen: (kennung: string, art: PaketFehlerArt, zweck?: PausenZweck) => void;
+  /** Ob das aufgehobene Paket dieses Standes seit dem Start des Installers schon einmal die Prüfung bestanden hat. */
+  readonly geprueft: (stand: string) => boolean;
+  readonly geprueftMerken: (stand: string) => void;
 }
 
 function ablehnen(grund: string): never {
@@ -524,15 +532,32 @@ async function aufheben(kern: pg.Pool, log: Log, kennung: string, paket: Paket, 
       return true;
     });
   } catch (fehler) {
-    bezug.ruhenLassen(kennung, 'spaeter');
+    bezug.ruhenLassen(kennung, 'spaeter', 'paket');
     log.warn({ modul: kennung, grund: meldungVon(fehler) }, 'Paket des Moduls nicht aufgehoben');
   }
 }
 
-/** Holt das Paket eines Moduls nach, das vor dem Aufheben installiert wurde. Ohne Signatur des Herausgebers gäbe es nichts aufzuheben. */
+/** Ob zum installierten Stand ein Paket liegt, das die Prüfung besteht; geladen wird es dafür nur einmal je Start des Installers. */
+async function brauchbarAufgehoben(kern: pg.Pool, { kennung, version, inhaltSumme }: InstallierterCode, bezug: Bezug): Promise<boolean> {
+  if (!(await paketDa(kern, kennung, version, inhaltSumme))) {
+    return false;
+  }
+  const stand = `${kennung}:${inhaltSumme}`;
+  if (bezug.geprueft(stand)) {
+    return true;
+  }
+  const brauchbar = (await aufgehobenesHolen(kern, kennung, version, inhaltSumme)) !== undefined;
+  if (brauchbar) {
+    bezug.geprueftMerken(stand);
+  }
+  return brauchbar;
+}
+
+/** Holt das Paket eines Moduls nach, das vor dem Aufheben installiert wurde oder dessen Zeile nicht taugt. Ohne Signatur des Herausgebers gäbe es nichts aufzuheben. */
 async function nachtragen(kern: pg.Pool, log: Log, modul: InstallierterCode, bezug: Bezug, dateien: ReadonlyMap<string, Uint8Array>): Promise<void> {
-  const { kennung, version, inhaltSumme } = modul;
-  if (bezug.ruht(kennung) || !vomHerausgeber(dateien, kennung, version) || (await paketDa(kern, kennung, version, inhaltSumme))) {
+  const { kennung, version } = modul;
+  // Erst die billige Frage an die Datenbank: Summe und Signatur rechnet nur, wem das Paket fehlt.
+  if (bezug.ruht(kennung, 'paket') || (await brauchbarAufgehoben(kern, modul, bezug)) || !vomHerausgeber(dateien, kennung, version)) {
     return;
   }
   let paket: Paket;
@@ -542,7 +567,7 @@ async function nachtragen(kern: pg.Pool, log: Log, modul: InstallierterCode, bez
     if (!(fehler instanceof PaketFehler)) {
       throw fehler;
     }
-    bezug.ruhenLassen(kennung, fehler.art);
+    bezug.ruhenLassen(kennung, fehler.art, 'paket');
     log.warn({ modul: kennung, grund: kurz(fehler.message) }, 'Paket des Moduls noch nicht aufgehoben');
     return;
   }

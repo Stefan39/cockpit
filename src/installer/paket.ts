@@ -19,7 +19,7 @@ import { istQuelle, type Quelle } from './quelle.js';
 export { PaketFehler, type PaketFehlerArt, type PaketQuelle } from './netz.js';
 
 const MB = 1024 * 1024;
-const ARCHIV_HOECHSTENS = 5 * MB;
+export const ARCHIV_HOECHSTENS = 5 * MB;
 const ENTPACKT_HOECHSTENS = 20 * MB;
 const DATEIEN_HOECHSTENS = 1000;
 const ZEIT_MS = 30_000;
@@ -28,7 +28,7 @@ const TAGS_ZEIT_MS = 10_000;
 
 export const MANIFEST_DATEI = 'cockpit-modul.yaml';
 /** Das Manifest wird geparst und geprüft; ein übergroßes soll den Installer nicht aufhalten. */
-const MANIFEST_HOECHSTENS = 256 * 1024;
+export const MANIFEST_HOECHSTENS = 256 * 1024;
 const VORLAGE_HOECHSTENS = MB;
 export const VIEW_ORDNER = 'sql/views/';
 export const RECHTE_DATEI = 'sql/rechte.sql';
