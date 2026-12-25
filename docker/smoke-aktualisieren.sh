@@ -532,15 +532,28 @@ fall_docker_haengt() {
 }
 
 fall_zu_wenig_platz() {
-  for WAS in MIN_PLATZ_MB MIN_SPEICHER_MB; do
-    neu
-    grenze "$WAS" 99999999
-    beantragen "$(digest gut)" 2.91.0
-    skript 0
-    gescheitert Platz
-    unveraendert
-    sicherungen 0
-  done
+  neu
+  grenze MIN_PLATZ_MB 99999999
+  beantragen "$(digest gut)" 2.91.0
+  skript 0
+  gescheitert Platz
+  unveraendert
+  sicherungen 0
+
+  # Ohne Arbeitsspeicher startet nicht einmal der Container für `start`; der Antrag wartet.
+  neu
+  grenze MIN_SPEICHER_MB 99999999
+  beantragen "$(digest gut)" 2.91.0
+  skript 0
+  log_sagt 'Zu wenig freier Arbeitsspeicher'
+  hat_status freigegeben
+  if grep -q ' run --rm ' /smoke/aufrufe; then fehler 'trotz zu wenig Arbeitsspeicher startete ein Hilfscontainer'; fi
+  unveraendert
+  sicherungen 0
+  grenze MIN_SPEICHER_MB 1
+  skript 0
+  hat_status erledigt
+  laeuft_mit gut
 }
 
 fall_falsche_antworten() {
@@ -861,6 +874,41 @@ fall_andere_compose_datei() {
   rm "$STACK/andere.yaml"
 }
 
+# Die Datenbank kommt während eines Updates aus einer Sicherung von davor: Der Antrag steht wieder am Anfang, der neue Stand läuft schon.
+fall_datenbank_zurueckgespielt() {
+  for WIEDER in freigegeben beantragt; do
+    neu
+    beantragen "$(digest gut)" 2.91.0
+    [ "$WIEDER" = freigegeben ] || {
+      sql "UPDATE cockpit.eingriff SET status = 'zurueckgezogen' WHERE id = $ANTRAG"
+      ANTRAG=$(sql "INSERT INTO cockpit.eingriff (art, ziel_digest, digest_vorher, beantragt_von, freigabe_modus) VALUES ('cockpit-image', '$(digest gut)', '$(digest alt)', 'smoke', 'direkt') RETURNING id")
+    }
+    docker exec "$NAME-db-1" pg_dump -h 127.0.0.1 -U cockpit -Fc -f /tmp/sicherung cockpit
+    [ "$WIEDER" = freigegeben ] || sql "UPDATE cockpit.eingriff SET status = 'freigegeben', ziel_version = '2.91.0' WHERE id = $ANTRAG"
+    regel nach 'up -d --no-deps cockpit' "$ABBRUCH"
+    unterbrochen
+    dc stop cockpit
+    sql 'DROP DATABASE cockpit WITH (FORCE)' postgres
+    sql 'CREATE DATABASE cockpit' postgres
+    docker exec "$NAME-db-1" pg_restore -h 127.0.0.1 -U cockpit --exit-on-error -d cockpit /tmp/sicherung
+    hat_status "$WIEDER"
+    env_nennt "$(digest gut)"
+
+    skript 0
+    log_sagt 'steht wieder auf'
+    hat_status "$WIEDER"
+    laeuft_mit alt
+    skript 0
+    if [ "$WIEDER" = freigegeben ]; then
+      hat_status erledigt
+      laeuft_mit gut
+    else
+      [ ! -s /smoke/log ] || fehler 'ohne Freigabe tut der Lauf danach etwas'
+      laeuft_mit alt
+    fi
+  done
+}
+
 # Das Beispiel aus der Doku, mit den Namen dieses Stacks.
 fall_sicherung_aus_der_doku() {
   neu
@@ -872,7 +920,9 @@ fall_sicherung_aus_der_doku() {
   if grep -q '<[a-z]*>' /usr/local/sbin/cockpit-sichern; then fehler 'im Beispiel steht ein unbekannter Platzhalter'; fi
   mkdir -p "$ABLAGE"
   touch "$ABLAGE/2020-01-01-000000.dump.teil"
-  for TAG in 01 02 03 04 05 06 07 08 09 10 11 12; do touch "$ABLAGE/2020-02-$TAG-000000.sql" "$ABLAGE/2020-02-$TAG-000000.dump"; done
+  # Zwanzig Tage mit je einer Sicherung, dann zwölf an einem Tag.
+  for NUMMER in $(seq -w 1 20); do touch "$ABLAGE/2020-02-$NUMMER-000000.sql" "$ABLAGE/2020-02-$NUMMER-000000.dump"; done
+  for NUMMER in $(seq -w 1 12); do touch "$ABLAGE/2020-03-01-${NUMMER}0000.sql" "$ABLAGE/2020-03-01-${NUMMER}0000.dump"; done
   beantragen "$(digest gut)" 2.91.0
   skript 0
   hat_status erledigt
@@ -881,7 +931,11 @@ fall_sicherung_aus_der_doku() {
   docker exec -i "$NAME-db-1" pg_restore -f - <"$NEUESTE" | grep -q 'eingriff' || fehler 'die Sicherung ist nicht lesbar'
   grep -q 'CREATE ROLE' "${NEUESTE%.dump}.sql" || fehler 'die Rollen fehlen in der Sicherung'
   [ "$(find "$ABLAGE" -name '*.teil' | wc -l)" -eq 0 ] || fehler 'der Rest einer abgebrochenen Sicherung bleibt liegen'
-  for ENDUNG in sql dump; do [ "$(find "$ABLAGE" -name "*.$ENDUNG" | wc -l)" -eq 10 ] || fehler "es bleiben nicht zehn Sicherungen (.$ENDUNG)"; done
+  # Die neueste und neun vom 1. März sind die letzten zehn. Dazu je eine von zwölf Tagen im Februar: zusammen 14 Tage.
+  { echo "${NEUESTE%.dump}"; seq -f "$ABLAGE/2020-03-01-%02g0000" 4 12; seq -f "$ABLAGE/2020-02-%02g-000000" 9 20; } | sort >/smoke/soll
+  for ENDUNG in sql dump; do
+    find "$ABLAGE" -name "*.$ENDUNG" | sed "s/\.$ENDUNG\$//" | sort | cmp -s - /smoke/soll || fehler "es bleiben nicht die richtigen Sicherungen (.$ENDUNG)"
+  done
 
   # Von außen beendet: kein Rest.
   regel statt 'pg_dump -U' 'echo halb; exec sleep 600'
@@ -906,7 +960,7 @@ meldet_sich_lauscht_nicht abbruch_vor_start abbruch_nach_schritt_3 abbruch_vor_m
 erledigt_im_letzten_moment abbruch_nach_schritt_7 rueckzug datenbank_faellt_aus docker_haengt zu_wenig_platz falsche_antworten kleinere_version versionsvergleich grenze_je_tag
 einrichtung_falsch von_hand_eingegriffen
 exec_haengt_im_container start_kommt_verspaetet erfundener_antrag altes_image_meldet_nicht up_haengt_mittendrin altes_cockpit_antwortet_nicht
-log_des_fehlstarts erledigt_ohne_neuen_stand ausgabe_der_sicherung andere_compose_datei sicherung_aus_der_doku'
+log_des_fehlstarts erledigt_ohne_neuen_stand ausgabe_der_sicherung andere_compose_datei datenbank_zurueckgespielt sicherung_aus_der_doku'
 
 innen() {
   # Der Test selbst nimmt immer das echte `docker`; das Skript unter Test setzt seinen eigenen PATH.

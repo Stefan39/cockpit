@@ -32,7 +32,11 @@ docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
 Die Reihenfolge ist: anhalten, Rollen, Datenbank, Image. **Zurück geht die ganze Datenbank**, auch was andere Dienste seit der
 Sicherung darin geschrieben haben.
 
-1. Alles anhalten, was diese Datenbank benutzt, den Installer zuerst:
+1. **Führt [`cockpit-aktualisieren.sh`](../../installation.md#8-update) die Updates aus, es zuerst abschalten**, sonst startet es mitten im
+   Zurückspielen einen Dienst: `sudo mv /etc/cron.d/cockpit-aktualisieren /root/`. Warten Sie, bis auch ein laufender Durchgang zu Ende
+   ist: `sudo flock /var/lib/cockpit-aktualisieren/sperre true` kehrt dann zurück.
+
+   Dann alles anhalten, was diese Datenbank benutzt, den Installer zuerst:
 
    ```bash
    docker compose stop cockpit-installer
@@ -67,6 +71,11 @@ Sicherung darin geschrieben haben.
    Dienste und zuletzt `cockpit-installer`.
 6. Prüfen: anmelden, ein installiertes Modul öffnen, im Log des Installers `Installer arbeitet` suchen. Erst wenn alles stimmt,
    entfernen Sie `<datenbank>_vorher`.
-7. Bei [Modulen mit eigenem Code](ersteinrichtung.md#störung-bei-einem-modul-mit-code) unter Verwaltung → Module nachsehen. Das Volume
+7. **Das Update-Skript erst jetzt wieder einschalten.** Liegt noch eine Schrittdatei `/var/lib/cockpit-aktualisieren/schritt`, gehört sie zu
+   einem Update vor dem Zurückspielen: Der nächste Lauf kann es zurücknehmen und den Digest aus ihrer Zeile `alt=` in die `.env` eintragen.
+   Ist das nicht das Image aus Schritt 5, oder läuft schon alles, wie es soll, löschen Sie die Datei. Steht unter Verwaltung → Updates
+   wieder ein freigegebener Antrag, führt das Skript ihn nach dem Einschalten aus. Dann:
+   `sudo mv /root/cockpit-aktualisieren /etc/cron.d/`.
+8. Bei [Modulen mit eigenem Code](ersteinrichtung.md#störung-bei-einem-modul-mit-code) unter Verwaltung → Module nachsehen. Das Volume
    `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
    das Modul noch einmal.

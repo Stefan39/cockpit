@@ -262,6 +262,7 @@ Digest aus der `.env` liest. Fehlt eines davon, zuerst [bestehende Server umstel
    umask 077
    ZIEL=/var/backups/cockpit
    BEHALTEN=10
+   TAGE=14
    NEU=$ZIEL/$(date +%Y-%m-%d-%H%M%S)
    mkdir -p "$ZIEL"
    # Nie zwei zugleich, etwa die nächtliche Sicherung und die vor einem Update.
@@ -283,16 +284,21 @@ Digest aus der `.env` liest. Fehlt eines davon, zuerst [bestehende Server umstel
    docker compose exec -T <postgres-dienst> pg_restore --list <"$NEU.dump.teil" >/dev/null
    mv "$NEU.sql.teil" "$NEU.sql"
    mv "$NEU.dump.teil" "$NEU.dump"
-   # Erst jetzt gehen die ältesten: Eine gescheiterte Sicherung löscht nie eine gute.
+   # Erst jetzt gehen alte: Eine gescheiterte Sicherung löscht nie eine gute. Es bleiben die letzten zehn und dazu von den letzten
+   # 14 Tagen mit einer Sicherung je die neueste, damit viele Updates an einem Tag die älteren nicht verdrängen.
    for ENDUNG in sql dump; do
-     find "$ZIEL" -name "*.$ENDUNG" | sort | head -n "-$BEHALTEN" | xargs -r rm -f --
+     find "$ZIEL" -name "*.$ENDUNG" | sort -r | awk -F / -v behalten="$BEHALTEN" -v tage="$TAGE" '
+       { tag = substr($NF, 1, 10); neu = (tag != letzter); letzter = tag; n += neu }
+       NR > behalten && !(neu && n <= tage)' | xargs -r rm -f --
    done
    ```
 
    Dass die Sicherung vollständig ist, belegt der Exit-Code von `pg_dump`, an dem `set -e` das Skript sonst beendet. `pg_restore --list`
    liest nur das Inhaltsverzeichnis: Es erkennt eine leere oder fremde Datei, keine beschädigten Daten. Ob sie sich
-   zurückspielen lässt, zeigt erst ein [Versuch auf einem Testserver](handbuch/betreuer/sicherung.md#zurückspielen). Im Ordner bleiben die letzten zehn Sicherungen, gleich wie alt; legen Sie dort nichts
-   anderes ab. Die Dateien liegen auf demselben Server; eine Kopie außerhalb ersetzen sie nicht.
+   zurückspielen lässt, zeigt erst ein [Versuch auf einem Testserver](handbuch/betreuer/sicherung.md#zurückspielen). Im Ordner bleiben die letzten
+   zehn Sicherungen und von den letzten 14 Tagen mit einer Sicherung je die neueste, zusammen höchstens 24; legen Sie dort nichts anderes
+   ab. **Kopieren Sie die Sicherungen täglich auf einen anderen Rechner:** Diese hier liegen auf demselben Server, gehen mit ihm verloren,
+   und nach spätestens 14 Tagen mit Updates ist auch die älteste ersetzt.
 
 2. **Skript und Konfiguration**, beide aus dem Repo beim Tag Ihrer Version:
 
@@ -343,6 +349,7 @@ Verwaltung → Updates und das Log.
 | „Der Status ist nicht lesbar …“, „Der Fehlschlag ließ sich nicht melden …“ | Meist antwortet die Datenbank nicht. Läuft sie wieder, macht das Skript selbst weiter |
 | „Der alte Stand ließ sich nicht starten …“ | Es versucht es weiter. Bleibt es dabei: `docker compose up -d --no-deps cockpit` und die Meldung lesen |
 | „… der Installer startet nicht …“ | Das Update ist erledigt. `docker compose up -d --no-deps cockpit-installer` und die Meldung lesen |
+| „Zu wenig freier Arbeitsspeicher“, „Antrag … wartet …“ | Es ist nichts geändert, der Antrag bleibt freigegeben. Das Skript beginnt, sobald 400 MB frei sind |
 | „Die Compose-Datei nimmt den Digest nicht überall aus der .env …“, „… braucht genau eine Zeile COCKPIT_IMAGE_DIGEST …“ | Compose-Datei, `.env` und Konfiguration vergleichen; vorher arbeitet das Skript nicht |
 | „Das laufende Cockpit wurde mit anderen Compose-Dateien gestartet …“ | `COMPOSE_ORDNER` und `COMPOSE_DATEI` prüfen, oder das Cockpit nur mit dieser Datei neu starten |
 | „Das laufende Cockpit stammt nicht aus dem Digest der .env …“ | Jemand hat die `.env` geändert, aber nicht gestartet: Digest prüfen, dann `docker compose up -d --no-deps cockpit` |

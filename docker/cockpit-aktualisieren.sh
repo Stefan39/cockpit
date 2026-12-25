@@ -304,9 +304,13 @@ heute_ausgefuehrt() {
   printf '%s\n' "$ANZAHL"
 }
 
-genug_platz() {
+genug_speicher() {
   FREI=$(sed -n 's/^MemAvailable: *\([0-9]*\) kB$/\1/p' /proc/meminfo)
   passt '[0-9]+' "$FREI" && [ $((FREI / 1024)) -ge "$MIN_SPEICHER_MB" ] || { melden 'Zu wenig freier Arbeitsspeicher.'; return 1; }
+}
+
+genug_platz() {
+  genug_speicher || return 1
   lauf "$ZEIT_KURZ" docker info --format '{{.DockerRootDir}}' || return 1
   for ORDNER in "$(head -c 500 "$AUS")" "$COMPOSE_ORDNER" "$ZUSTAND"; do
     FREI=$(df -Pk -- "$ORDNER" 2>/dev/null | awk 'NR == 2 { print $4 }')
@@ -488,6 +492,9 @@ beginnen() {
   else
     ERSTER=version
   fi
+
+  # Schon `start` braucht einen eigenen Container. Der Antrag bleibt freigegeben, bis wieder Speicher frei ist.
+  genug_speicher || { melden "Antrag $ANTRAG wartet, der nächste Lauf versucht es wieder."; return 0; }
 
   schritt_schreiben "$ERSTER" || { melden "$SCHRITT ließ sich nicht schreiben. Es passiert nichts."; return 1; }
   # Nie über das laufende Cockpit: Sonst löste eine erfundene Antwort Sicherung und Update aus.
