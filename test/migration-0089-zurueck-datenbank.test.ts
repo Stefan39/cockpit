@@ -45,5 +45,6 @@ describe.skipIf(!testDatenbankUrl)('Migration 0089', { timeout: LEERE_DATENBANK_
     expect((await pool.query(`SELECT to_regclass('cockpit.modul_lizenz') AS a, to_regclass('cockpit.lizenz_pruefung') AS b, to_regclass('cockpit.modul_lizenz_meldung') AS c`)).rows[0]).toEqual({ a: null, b: null, c: null });
     expect(await index()).toContain('kern.update-fehlgeschlagen');
     expect(await index()).not.toContain('kern.modul-miete');
+    expect((await pool.query(`SELECT 1 FROM cockpit.protokoll_art WHERE art = 'modul_lizenz_angefordert'`)).rowCount).toBe(0);
   });
 });

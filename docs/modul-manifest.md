@@ -278,6 +278,12 @@ Module von GitHub und Bestandsmodule ruhen nie.
 
 Geprüft wird bei jeder Anfrage nach Sitzung und Sichtbarkeit und vor dem Recht; eine Verlängerung wirkt ohne Neustart. Eigene
 Prüfungen dafür braucht ein Modul nicht.
+Ein laufendes Modul kann ein ruhendes weiter beauftragen; gesperrt ist nur, was vom ruhenden selbst ausgeht.
+
+**Nach einer Störung.** Liegt der letzte gelungene Abruf länger als 6 Stunden zurück, versucht es der Installer alle 5 Minuten, nach
+einer Stunde stündlich. Lag er beim Start des Cockpits länger als 7 Stunden zurück (etwa nach dem Zurückspielen einer Sicherung),
+ruht in der ersten Stunde nichts; nur ein gelungener Abruf oder der Ablauf der Stunde beendet das. Bekannte Grenze: Jeder Neustart
+des Cockpits gibt wieder diese Stunde.
 
 ```text
 cockpit-modul.yaml                 Manifest, im Wurzelverzeichnis

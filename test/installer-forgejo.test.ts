@@ -376,6 +376,31 @@ describe.skipIf(!testDatenbankUrl)('Installer mit privater Quelle (echte Datenba
   });
 
   it.each([
+    ['ohne Eintrag', 'module: {}', 'Für dieses Modul steht keine Lizenz in Ihrer Lizenzdatei.'],
+    ['bei beendeter Miete', `module:\n  ${KENNUNG}: { art: miete, bis: 2020-01-31 }\n`, 'Die Mietzeit dieses Moduls ist am 31.01.2020 abgelaufen.'],
+  ])('lehnt %s die Prüfung ab und ebenso den Antrag zu einer früheren Prüfung', async (_fall, datei, grund) => {
+    const paket = signiert();
+    const ohne = abhaengigkeiten(forgejo(paket, { [`https://${HOST}/api/v1/repos/lizenzen/${KUNDE}/raw/lizenz.yaml`]: () => new Response(datei) }).holen);
+    const abgelehnt = await pruefungAnfragen(e.pool, { quelle: ADRESSE, version: '1.0.0', konto: 'konto-1' });
+
+    expect(await laufSchritt(ohne, new Date())).toBe('fehlgeschlagen');
+    expect((await pruefungLesen(e.pool, abgelehnt))?.grund).toContain(grund);
+
+    const geprueft = await pruefungAnfragen(e.pool, { quelle: ADRESSE, version: '1.0.0', konto: 'konto-1' });
+    expect(await laufSchritt(abhaengigkeiten(forgejo(paket).holen), new Date())).toBe('geprueft');
+    const antrag = await e.pool.query<{ id: number }>(
+      `INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, beantragt_von) VALUES ('modul-installieren', $1, $2, 'konto-1') RETURNING id::int AS id`,
+      [KENNUNG, geprueft],
+    );
+    await e.pool.query(`UPDATE cockpit.eingriff SET status = 'freigegeben' WHERE id = $1`, [antrag.rows[0]?.id]);
+
+    expect(await laufSchritt(ohne, new Date())).toBe('fehlgeschlagen');
+    const eingriff = await e.pool.query<{ zeile: string }>('SELECT to_jsonb(t)::text AS zeile FROM cockpit.eingriff t WHERE id = $1', [antrag.rows[0]?.id]);
+    expect(eingriff.rows[0]?.zeile).toContain(grund);
+    expect((await e.pool.query('SELECT 1 FROM cockpit.modul WHERE kennung = $1', [KENNUNG])).rowCount).toBe(0);
+  });
+
+  it.each([
     'https://module.example.com:8443/herausgeber/modul',
     'http://module.example.com/herausgeber/modul',
     'https://name@module.example.com/herausgeber/modul',

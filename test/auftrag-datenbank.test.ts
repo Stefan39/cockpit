@@ -16,7 +16,7 @@ import { modulBlockPruefen } from '../src/module/block.js';
 import { modulViewPruefen } from '../src/module/registry.js';
 import { buildApp } from '../src/server/app.js';
 import { AUFTRAG_RECHT, deaktivieren, einspielen, quelleAbbauen, quelleAnlegen, TICKET_AUFTRAG, wartetAufSperre, wissenManifest, zielManifest } from './auftrag-hilfen.js';
-import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, wieImBetrieb } from './hilfen.js';
+import { betreuerDarf, betreuerZugriffeAbraeumen, formular, FORMULAR_KOPF, kontenLoeschen, protokollMarke, protokollSeit, wieImBetrieb, modulVermieten } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -361,6 +361,17 @@ describe.skipIf(!datenbankUrl)('Aufträge zwischen Modulen (echte Datenbank)', (
 
       expect((await senden(BEAUFTRAGEN, werte)).status).toBe(404);
       expect(await zeilen()).toEqual([]);
+    });
+  });
+
+  describe('das beauftragende Modul ruht (COPI-261)', () => {
+    it('nimmt auch ein altes Formular nicht an und zeigt keines mehr', async () => {
+      const werte = await formularVon(BEAUFTRAGEN);
+      await modulVermieten(pool, 'wissen', 20);
+
+      expect((await senden(BEAUFTRAGEN, werte)).status).toBe(403);
+      expect(await zeilen()).toEqual([]);
+      expect(felder(await seite(), BEAUFTRAGEN)).toBeUndefined();
     });
   });
 

@@ -81,13 +81,18 @@ export function freigabenZuErledigen(zugang: Zugang, module: readonly Sichtbares
 /** Der Start dieses Prozesses: für den Vorrang des Lesens nach einem Rückspielen (`lizenz.ts`). */
 const GESTARTET = new Date();
 
+/** Läuft gerade der Vorrang des Lesens nach dem Start (`lizenz.ts`)? Dann ist der Stand womöglich alt. */
+export function modulVorrang({ lizenz }: Pick<AktivesModul, 'lizenz'>, jetzt: Date = new Date(), gestartet: Date = GESTARTET): boolean {
+  return lizenz !== undefined && vorrang(lizenz, jetzt, gestartet);
+}
+
 /**
  * Ruht dieses Modul, weil seine Miete zu Ende oder zu lange nicht geprüft ist (COPI-261, G7)? Eine eigene Regel neben den
  * Rechten: Menü, Rechte, Liste und Detail bleiben, gesperrt sind Modulcode, Formulare, Aktionen und Widgets. Erst nach Sitzung
  * und Sichtbarkeit fragen. Nur Module aus der privaten Quelle tragen eine `lizenz`.
  */
 export function modulRuht({ lizenz }: Pick<AktivesModul, 'lizenz'>, jetzt: Date = new Date(), gestartet: Date = GESTARTET): boolean {
-  return lizenz !== undefined && lizenzStand(lizenz, jetzt).art === 'ruht' && !vorrang(lizenz, jetzt, gestartet);
+  return lizenz !== undefined && lizenzStand(lizenz, jetzt).art === 'ruht' && !modulVorrang({ lizenz }, jetzt, gestartet);
 }
 
 type MitHerausgeber = Pick<AktivesModul, 'lizenz' | 'manifest'>;

@@ -142,7 +142,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
   // Nur im Speicher dieses Prozesses (wie beim Update-Antrag): nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
-  const modulZiel = modulZielFinder(app, pool, viewZugang, zugangLesen);
+  const modulZiel = modulZielFinder(app, pool, viewZugang, zugangLesen, jetzt);
   // Erfassen (COPI-260): `/module/:kennung/erfassen` ist statisch und gewinnt gegen `/module/:kennung/:id`.
   const erfassung = registerModulErfassungRoutes(app, jetzt, modulZiel);
 

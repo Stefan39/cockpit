@@ -297,7 +297,7 @@ describe.skipIf(!datenbankUrl)('Modulcode: Routen (echte Datenbank)', () => {
       await codeModulEintragen(pool, codeManifest(), SUMME, 'codemodul', `module.example.com/herausgeber/codemodul@${'a'.repeat(40)}`);
       await pool.query('TRUNCATE cockpit.modul_lizenz, cockpit.lizenz_pruefung');
       await pool.query(`INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis, gelesen_am) VALUES ($1, 'miete', current_date - $2::int, now())`, [CODE_KENNUNG, tageHer]);
-      await pool.query('INSERT INTO cockpit.lizenz_pruefung (versucht_am) VALUES (now())');
+      await pool.query('INSERT INTO cockpit.lizenz_pruefung (versucht_am, gelesen_am) VALUES (now(), now())');
     }
 
     afterAll(async () => {

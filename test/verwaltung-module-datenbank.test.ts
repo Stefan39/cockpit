@@ -846,6 +846,34 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
       expect((await get(`${MODULE}?lizenz=vorgemerkt`)).body).toContain('Die Prüfung der Lizenz ist vorgemerkt.');
     });
 
+    it('nennt während des Vorrangs kein Mietende als Ruhen, sondern dass geprüft wird', async () => {
+      await stand('miete', tag(20));
+      await pool.query(`UPDATE cockpit.lizenz_pruefung SET gelesen_am = now() - interval '90 days'`);
+
+      const seite = (await get(MODULE)).body;
+
+      expect(seite).toContain('Lizenz wird gerade geprüft.');
+      expect(seite).not.toContain('abgelaufen');
+    });
+
+    it('nimmt „Jetzt prüfen“ auch an, wenn die Zeitpunkte in der Zukunft liegen', async () => {
+      await stand('miete');
+      await pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = now() + interval '30 days', angefordert_am = now() + interval '31 days'`);
+
+      expect((await post(LIZENZ)).headers.location).toBe(`${MODULE}?lizenz=vorgemerkt`);
+    });
+
+    it('nennt eine offene Vormerkung und verspricht keine Sekunden', async () => {
+      await stand('miete');
+      expect((await get(MODULE)).body).not.toContain('noch nicht ausgeführt');
+      await post(LIZENZ);
+
+      const seite = (await get(`${MODULE}?lizenz=vorgemerkt`)).body;
+
+      expect(seite).toContain('Eine Prüfung ist vorgemerkt und noch nicht ausgeführt.');
+      expect(seite).not.toContain('in wenigen Sekunden');
+    });
+
     it('lässt „Jetzt prüfen“ nur mit Recht und eigener Herkunft zu', async () => {
       expect((await post(LIZENZ, {}, { host: HOST, origin: 'https://boese.example' })).statusCode).toBe(403);
       rolle = 'betrieb_mitarbeiter';

@@ -9,7 +9,7 @@ import { lizenzStand, lizenzText, vorrang, type ModulLizenz } from '../src/modul
 const am = (tag: string, uhrzeit = '12:00:00Z'): Date => new Date(`${tag}T${uhrzeit}`);
 const plus = (tag: string, tage: number): string => new Date(am(tag).getTime() + tage * 86_400_000).toISOString().slice(0, 10);
 
-const miete = (zusatz: Partial<ModulLizenz> = {}): ModulLizenz => ({ art: 'miete', bis: undefined, gelesenAm: am('2027-03-01'), installiertAm: am('2027-01-01'), versuchtAm: undefined, ...zusatz });
+const miete = (zusatz: Partial<ModulLizenz> = {}): ModulLizenz => ({ art: 'miete', bis: undefined, gelesenAm: am('2027-03-01'), installiertAm: am('2027-01-01'), quelleGelesenAm: undefined, ...zusatz });
 
 /** Art und, falls vorhanden, Grund am Tag `tag`. */
 const stand = (lizenz: ModulLizenz, tag: string): string => {
@@ -101,13 +101,15 @@ describe('Vorrang für das Lesen nach einem Rückspielen', () => {
   const minuten = (anzahl: number): Date => new Date(start.getTime() + anzahl * 60_000);
 
   it.each([
-    ['nie versucht', undefined, 59, true],
-    ['alter Stand, in der ersten Stunde', am('2027-03-01'), 59, true],
-    ['alter Stand, nach der Stunde', am('2027-03-01'), 60, false],
-    ['vor dem Start frisch gelesen', minuten(-5 * 60), 10, false],
-    ['seit dem Start gelesen', minuten(1), 10, false],
-  ])('%s', (_name, versuchtAm, nach, erwartet) => {
-    expect(vorrang(miete({ versuchtAm }), minuten(nach), start)).toBe(erwartet);
+    ['nie gelungen gelesen', undefined, 59, true],
+    ['alter Erfolg, in der ersten Stunde', am('2027-03-01'), 59, true],
+    ['alter Erfolg, nach der Stunde', am('2027-03-01'), 60, false],
+    // Ob der Installer es seither schon versucht hat, zählt nicht: nur ein Erfolg beendet den Vorrang.
+    ['Erfolg kurz vor dem Start', minuten(-5 * 60), 10, false],
+    ['Erfolg seit dem Start', minuten(1), 10, false],
+    ['Erfolg in der Zukunft (die Uhr ging vor)', minuten(24 * 60), 10, true],
+  ])('%s', (_name, quelleGelesenAm, nach, erwartet) => {
+    expect(vorrang(miete({ quelleGelesenAm }), minuten(nach), start)).toBe(erwartet);
   });
 });
 

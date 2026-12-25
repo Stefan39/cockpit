@@ -203,7 +203,7 @@ function modulWidget(modul: RegistriertesModul, widget: ModulManifest['widgets']
   return modul.ausBestand ? { ...gemeinsam, quelle: 'bestand' } : { ...gemeinsam, ...widget.quelle, quelle: 'modul', ort: { viewSchema: modul.viewSchema, installiert: modul.installiert } };
 }
 
-export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintrag[] {
+export function widgetKatalog(stand: RegistryStand, zugang: Zugang, jetzt: Date = new Date()): WidgetEintrag[] {
   if (!angemeldetMitFaktor(zugang)) {
     return [];
   }
@@ -211,7 +211,7 @@ export function widgetKatalog(stand: RegistryStand, zugang: Zugang): WidgetEintr
     .filter((widget) => widget.recht === undefined || hatRecht(zugang, widget.recht))
     .map((widget): WidgetEintrag => ({ schluessel: schluessel(KERN_KENNUNG, widget.kennung), modul: KERN_KENNUNG, titel: widget.titel, groessen: widget.groessen, quelle: 'kern', modulArt: undefined }));
   // Ein ruhendes Modul (COPI-261) bietet keine Widgets an und lädt keine; Menü und Rechte bleiben.
-  const laufende = sichtbareModule(stand, zugang).filter((modul) => !modulRuht(modul));
+  const laufende = sichtbareModule(stand, zugang).filter((modul) => !modulRuht(modul, jetzt));
   const module = laufende.flatMap((modul) =>
     modul.manifest.widgets.filter((widget) => rechtErfuellt(zugang, modul.kennung, widget.recht)).map((widget) => modulWidget(modul, widget)),
   );

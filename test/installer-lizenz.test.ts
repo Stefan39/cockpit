@@ -167,6 +167,54 @@ describe.skipIf(!testDatenbankUrl)('Lizenz im Installer (echte Datenbank)', () =
     expect(anfragen).toHaveLength(4);
   });
 
+  const versuchAltern = async (spanne: string): Promise<void> => void (await e.pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = versucht_am - $1::interval, gelesen_am = gelesen_am - $1::interval`, [spanne]));
+
+  it('wiederholt nach einer Störung alle 5 Minuten, nach einer Stunde stündlich, und nach dem Erfolg wieder alle 6 Stunden', async () => {
+    let kaputt = false;
+    const abh = abhaengigkeiten(quelle(() => (kaputt ? new Response('', { status: 503 }) : new Response(DATEI))));
+    const schritt = async (spanne: string): Promise<number> => {
+      await versuchAltern(spanne);
+      const vorher = anfragen.length;
+      await lizenzSchritt(abh, new Date());
+      return anfragen.length - vorher;
+    };
+    await lizenzSchritt(abh, new Date());
+    kaputt = true;
+    expect(await schritt('6 hours')).toBe(1);
+    for (let versuch = 2; versuch <= 12; versuch += 1) {
+      expect(await schritt('4 minutes')).toBe(0);
+      expect(await schritt('1 minute')).toBe(1);
+    }
+    expect(await schritt('59 minutes')).toBe(0);
+    expect(await schritt('1 minute')).toBe(1);
+    kaputt = false;
+    expect(await schritt('1 hour')).toBe(1);
+    expect(await schritt('5 hours')).toBe(0);
+  });
+
+  it.each(['versucht_am', 'gelesen_am', 'angefordert_am'])('hält ein Zeitpunkt in der Zukunft den Takt nicht an und flutet nicht (%s)', async (spalte) => {
+    const abh = abhaengigkeiten();
+    await lizenzSchritt(abh, new Date());
+    await e.pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = now() - interval '10 minutes'`);
+    await e.pool.query(`UPDATE cockpit.lizenz_pruefung SET ${spalte} = now() + interval '30 days'`);
+
+    for (let takt = 0; takt < 3; takt += 1) {
+      await lizenzSchritt(abh, new Date());
+    }
+
+    // `angefordert_am` in der Zukunft stammt nicht von einem Knopfdruck eben: es löst nichts aus.
+    expect(anfragen).toHaveLength(spalte === 'angefordert_am' ? 1 : 2);
+  });
+
+  it('hält eine Uhr, die bei einer Störung der Datenbank vorging, nicht an', async () => {
+    const abh = abhaengigkeiten();
+    abh.pausen.set('lizenz', Date.now() + 30 * 24 * 60 * 60_000);
+
+    await lizenzSchritt(abh, new Date());
+
+    expect(anfragen).toHaveLength(1);
+  });
+
   it('tut ohne private Quelle nichts und meldet eine Störung nur als Warnung, ohne Kunde und Schlüssel', async () => {
     await lizenzSchritt({ ...abhaengigkeiten(), zugang: undefined }, new Date());
     expect(anfragen).toEqual([]);

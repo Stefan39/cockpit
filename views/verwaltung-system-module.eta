@@ -2,7 +2,7 @@
 <%/*
   Verwaltung → System → Module (COPI-261). Angaben: `installer` (`verbunden`, `fehlt`, `nie`) und `installerText`, `hinweis`, `fehler`,
   `module` (je `name`, `version`, `herkunft`, `art`, `href`, `einrichten`, `fehlt`: Namen der fehlenden Pflichtwerte) und `antraege` (je `name`, `version`, `quelle`, `stand`, `grund`,
-  `pruefungId`), `lizenz` (`gelesen`, `fehler`; nur mit privater Quelle) und je Modul von dort `lizenz` (`text`, `stoert`, `hinweis`), `verzeichnis` und je Modul `code` (`module/code/zustand.ts`: `text`, `hinweis`, `bereit` bzw. `laeuft`), `ungueltig` (Kennungen aktiver Module mit kaputter Zeile). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
+  `pruefungId`), `lizenz` (`gelesen`, `fehler`, `offen`; nur mit privater Quelle) und je Modul von dort `lizenz` (`text`, `stoert`, `hinweis`), `verzeichnis` und je Modul `code` (`module/code/zustand.ts`: `text`, `hinweis`, `bereit` bzw. `laeuft`), `ungueltig` (Kennungen aktiver Module mit kaputter Zeile). Name, Version und Herkunft stammen aus Paketen: maskiert, nie verlinkt.
 */%>
 <div class="seite-schmal umbrechen">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
@@ -24,7 +24,10 @@
 <% if (it.lizenz) { %>
 <section class="seiten-abschnitt" aria-labelledby="lizenz-titel">
   <h2 id="lizenz-titel">Lizenz</h2>
-  <p class="bereich-satz">Der Installer liest die Lizenzdatei alle 6 Stunden. <%= it.lizenz.gelesen %></p>
+  <p class="bereich-satz">Der Installer liest die Lizenzdatei alle 6 Stunden, nach einer Störung öfter. <%= it.lizenz.gelesen %></p>
+  <% if (it.lizenz.offen) { %>
+  <p class="bereich-satz">Eine Prüfung ist vorgemerkt und noch nicht ausgeführt. Bleibt das so, läuft der Installer nicht.</p>
+  <% } %>
   <% if (it.lizenz.fehler) { %>
   <%~ include('partials/hinweis', { art: 'fehler', text: it.lizenz.fehler }) %>
   <% } %>

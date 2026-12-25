@@ -28,6 +28,7 @@ import { installerZustand, type InstallerZustand } from '../../installer/install
 import { zeitText } from '../../chat/ansicht.js';
 import { lizenzAnfordern, lizenzPruefungLesen, type LizenzPruefung } from '../../module/lizenz-speicher.js';
 import { lizenzStand, lizenzText } from '../../module/lizenz.js';
+import { modulRuht } from '../../module/sichtbarkeit.js';
 import { pruefungAnfragen, pruefungAnfragenEinmal, pruefungLesen, type PruefungDaten } from '../../installer/pruefung-speicher.js';
 import { paketStaendeLesen, suchenAnfordern } from '../../installer/quelle-stand-speicher.js';
 import { quelleLesen } from '../../installer/quelle.js';
@@ -116,8 +117,8 @@ const FEHLER = {
 
 /** Rückmeldung zu „Jetzt prüfen“ der Lizenzdatei. */
 const LIZENZ_HINWEIS: Readonly<Record<string, string>> = {
-  vorgemerkt: 'Die Prüfung der Lizenz ist vorgemerkt. Der Installer liest die Datei in wenigen Sekunden; laden Sie die Seite dann neu.',
-  schon: 'Die Lizenz wird gerade erst geprüft. Bitte warten Sie eine Minute.',
+  vorgemerkt: 'Die Prüfung der Lizenz ist vorgemerkt. Laden Sie die Seite gleich neu.',
+  schon: 'Eine Prüfung ist schon vorgemerkt, oder die letzte ist keine Minute her.',
 };
 
 const NICHT_GENANNT = 'Die Lizenzdatei nennt dieses Modul nicht. Der letzte Stand bleibt.';
@@ -128,6 +129,10 @@ function lizenzAnsicht({ kennung, lizenz, manifest }: AktivesModul, pruefung: Li
     return undefined;
   }
   const { art } = lizenzStand(lizenz, jetzt);
+  // Während des Vorrangs ist noch nichts gesperrt: dann auch kein Ruhen behaupten.
+  if (art === 'ruht' && !modulRuht({ lizenz }, jetzt)) {
+    return { text: 'Lizenz wird gerade geprüft.', stoert: false, hinweis: undefined };
+  }
   return {
     text: lizenzText(lizenz, manifest?.herausgeber ?? 'den Herausgeber', jetzt),
     stoert: art === 'ruht' || art === 'keine-verbindung',
@@ -136,11 +141,11 @@ function lizenzAnsicht({ kennung, lizenz, manifest }: AktivesModul, pruefung: Li
 }
 
 /** Der Abschnitt zum Lesen der Datei: nur mit privater Quelle oder einem Modul von dort. */
-function lizenzAbschnitt(sichtbar: boolean, { gelesenAm, fehler }: LizenzPruefung, jetzt: Date) {
+function lizenzAbschnitt(sichtbar: boolean, { gelesenAm, fehler, offen }: LizenzPruefung, jetzt: Date) {
   if (!sichtbar) {
     return undefined;
   }
-  return { gelesen: gelesenAm === undefined ? 'Noch nicht gelesen.' : `Zuletzt gelesen: ${zeitText(gelesenAm, jetzt)}.`, fehler };
+  return { gelesen: gelesenAm === undefined ? 'Noch nicht gelesen.' : `Zuletzt gelesen: ${zeitText(gelesenAm, jetzt)}.`, fehler, offen };
 }
 
 export function darfModuleInstallieren(zugang: Zugang | undefined): zugang is Zugang {

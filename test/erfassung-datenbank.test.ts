@@ -11,6 +11,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
+import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
 import { BESTAETIGUNG_GUELTIG_MS } from '../src/auth/bestaetigung.js';
 import { erfassungUebernehmen } from '../src/module/erfassung.js';
 import { modulBlockAusText } from '../src/module/block.js';
@@ -198,6 +199,11 @@ describe.skipIf(!datenbankUrl)('Eingriff erfassen (echte Datenbank)', () => {
       expect(html).toContain('Offene Idee');
       expect(html).not.toContain('Idee erfassen<');
       expect(html).not.toContain('/verwerfen');
+      // Der Agent liefert weiter: er darf die offene Erfassung übernehmen.
+      const { token } = await apiTokenAnlegen(pool, { name: 'ideen-agent', scopes: ['modul_schreiben'] });
+      const agent = await app.inject({ method: 'POST', url: `/intern/vorgaenge/erfassungen/${id}/uebernommen?modul=ideen`, headers: { authorization: `Bearer ${token}` }, payload: { vorgang_id: 'idee-9' } });
+      expect(agent.statusCode).toBe(200);
+      expect((await pool.query('SELECT vorgang_id FROM cockpit.erfassung WHERE id = $1', [id])).rows).toEqual([{ vorgang_id: 'idee-9' }]);
     });
   });
 

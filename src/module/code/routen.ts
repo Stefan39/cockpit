@@ -265,7 +265,7 @@ function routeErlaubt(zugang: Zugang, modul: ModulZiel['modul'], route: ModulRou
 function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: CodeModulUmgebung, schluessel: Buffer): void {
   const { kennung } = modul.manifest;
   const basis = `/module/${kennung}/seiten`;
-  const zielFinden = modulZielNachKennung(app, umgebung.pool, umgebung.views, umgebung.zugangLesen);
+  const zielFinden = modulZielNachKennung(app, umgebung.pool, umgebung.views, umgebung.zugangLesen, umgebung.jetzt);
   const rendern = ansichtenBauen(modul);
   const kern = kernApiBauen(modul, umgebung);
   const stil = modul.manifest.code?.stil;

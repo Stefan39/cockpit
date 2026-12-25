@@ -372,7 +372,7 @@ export async function modulVermieten(pool: pg.Pool, kennung: string, tageHer: nu
        ON CONFLICT (modul_kennung) DO UPDATE SET bis = EXCLUDED.bis, gelesen_am = EXCLUDED.gelesen_am`,
       [kennung, tageHer],
     );
-    await client.query('INSERT INTO cockpit.lizenz_pruefung (versucht_am) VALUES (now()) ON CONFLICT (id) DO UPDATE SET versucht_am = now()');
+    await client.query('INSERT INTO cockpit.lizenz_pruefung (versucht_am, gelesen_am) VALUES (now(), now()) ON CONFLICT (id) DO UPDATE SET versucht_am = now(), gelesen_am = now()');
     await client.query('COMMIT');
   } finally {
     client.release();

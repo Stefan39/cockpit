@@ -143,4 +143,7 @@ Migration, läuft das alte Cockpit auf der neueren Datenbank weiter, und der Ins
   stehen; erst 60 Tage ohne gelesene Datei lassen eine Miete ruhen. Ein Kauf ruht nie.
 - **Ruhen ist eine eigene Regel neben den Rechten** (`modulRuht`): Modulcode, Formulare, Aktionen und Widgets sind aus, Liste,
   Detail, Menü, Rechte und die Agenten-Schreibwege bleiben. Geprüft wird nach Sitzung und Sichtbarkeit je Anfrage.
+- **Ein alter Stand führt nicht sofort zum Ruhen:** In der ersten Stunde nach einem Start mit altem Stand ruht nichts, bis ein Abruf
+  gelingt. Die Stunde wird nicht gespeichert, weil ein Rückspielen sie sonst mit zurückspielen könnte; dafür verlängert jeder
+  Neustart sie.
 - **Kein Kopierschutz:** Wer die Datenbank oder das Image ändert, umgeht die Regel. Sie bildet den Vertrag ab, mehr nicht.

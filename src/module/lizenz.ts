@@ -20,9 +20,14 @@ export const HINWEIS_AB_TAGEN = 30;
 export const MELDUNG_VORHER_TAGE = 7;
 /** So oft liest der Installer die Lizenzdatei. */
 export const LESEN_TAKT_MS = 6 * 60 * 60_000;
+/** So schnell versucht es der Installer nach einer Störung wieder, solange der letzte Erfolg älter als ein Takt ist. */
+export const WIEDERHOLEN_MS = 5 * 60_000;
+/** Nach so vielen Fehlschlägen in Folge (eine Stunde) nur noch stündlich. */
+export const KURZE_VERSUCHE = 12;
+export const WIEDERHOLEN_LANG_MS = 60 * 60_000;
 /** So lange hat nach einem Rückspielen das Lesen Vorrang, bevor ein alter Stand zum Ruhen führt. */
 export const VORRANG_MS = 60 * 60_000;
-/** Um so viel darf `gelesen_am` der Uhr des Cockpits voraus sein, bevor es als Datum in der Zukunft gilt. */
+/** Um so viel darf ein Zeitpunkt der Uhr voraus sein, bevor er als Datum in der Zukunft gilt. */
 export const UHR_TOLERANZ_MS = 5 * 60_000;
 
 export type LizenzArt = 'kauf' | 'miete';
@@ -35,8 +40,8 @@ export interface ModulLizenz {
   readonly gelesenAm: Date | undefined;
   /** Seit wann das Modul aus der privaten Quelle installiert ist. */
   readonly installiertAm: Date;
-  /** Wann der Installer die Datei zuletzt zu lesen versucht hat. */
-  readonly versuchtAm: Date | undefined;
+  /** Wann der Installer die Datei zuletzt **gelungen** gelesen hat, gleich für welches Modul. */
+  readonly quelleGelesenAm: Date | undefined;
 }
 
 export type RuhtGrund = 'beendet' | 'keine-verbindung';
@@ -100,11 +105,13 @@ export function lizenzStand(lizenz: ModulLizenz, jetzt: Date): LizenzStand {
 }
 
 /**
- * Nach einem Rückspielen ist der Stand alt, ohne dass die Lizenz es wäre. War beim Start des Cockpits länger als ein Takt und eine
- * Stunde nicht gelesen worden, ruht in der ersten Stunde danach nichts; sobald der Installer gelesen hat, gilt wieder die Regel.
+ * Nach einem Rückspielen oder einer langen Störung ist der Stand alt, ohne dass die Lizenz es wäre. Lag beim Start des Cockpits der
+ * letzte Erfolg länger als ein Takt und eine Stunde zurück, ruht in der ersten Stunde danach nichts. Nur ein gelungenes Lesen oder
+ * der Ablauf der Stunde beendet das, nicht schon ein Versuch. Bekannte Grenze: Jeder Neustart gibt wieder eine Stunde.
  */
-export function vorrang({ versuchtAm }: Pick<ModulLizenz, 'versuchtAm'>, jetzt: Date, gestartet: Date): boolean {
-  const altBeimStart = versuchtAm === undefined || gestartet.getTime() - versuchtAm.getTime() > LESEN_TAKT_MS + VORRANG_MS;
+export function vorrang({ quelleGelesenAm }: Pick<ModulLizenz, 'quelleGelesenAm'>, jetzt: Date, gestartet: Date): boolean {
+  const erfolg = gelesen({ gelesenAm: quelleGelesenAm }, jetzt);
+  const altBeimStart = erfolg === undefined || gestartet.getTime() - erfolg.getTime() > LESEN_TAKT_MS + VORRANG_MS;
   return altBeimStart && jetzt.getTime() - gestartet.getTime() < VORRANG_MS;
 }
 

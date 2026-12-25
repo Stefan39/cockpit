@@ -20,6 +20,8 @@ export interface ModulZiel {
   readonly modul: AktivesModul;
   readonly pool: pg.Pool;
   readonly views: ViewZugang;
+  /** Die Uhr der Anwendung; ohne Angabe die des Rechners. */
+  readonly jetzt?: () => Date;
 }
 
 export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: string } }>, reply: FastifyReply) => Promise<ModulZiel | undefined>;
@@ -28,7 +30,7 @@ export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: stri
  * Das Modul mit dieser Kennung, wenn dieser Zugang es sehen darf — sonst `undefined`, und die neutrale 404 ist schon
  * gesendet. Eine ungültige Kennung, eine unbekannte oder inaktive und eine ohne Zugriff enden gleich.
  */
-export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined) {
+export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined, jetzt?: () => Date) {
   return async (request: FastifyRequest, reply: FastifyReply, kennung: string): Promise<ModulZiel | undefined> => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
     const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === kennung) : undefined;
@@ -37,13 +39,13 @@ export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undef
       await nichtGefunden(app, reply);
       return undefined;
     }
-    return { zugang, modul, pool, views };
+    return { zugang, modul, pool, views, ...(jetzt === undefined ? {} : { jetzt }) };
   };
 }
 
 /** Wie `modulZielNachKennung` mit der Kennung aus der Adresse. */
-export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined): ModulZielFinder {
-  const finden = modulZielNachKennung(app, pool, views, zugangLesen);
+export function modulZielFinder(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined, jetzt?: () => Date): ModulZielFinder {
+  const finden = modulZielNachKennung(app, pool, views, zugangLesen, jetzt);
   return (request, reply) => finden(request, reply, request.params.kennung);
 }
 
@@ -72,8 +74,8 @@ export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyRep
  * Ruht das Modul (COPI-261), ist die Hinweisseite gesendet (`403`) und das Ergebnis `true`. Erst nach Sitzung und Sichtbarkeit,
  * vor dem Recht der Route: wer das Modul nicht sehen darf, erfährt nichts von der Miete.
  */
-export async function ruhtBeantwortet(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, { zugang, modul }: Pick<ModulZiel, 'zugang' | 'modul'>): Promise<boolean> {
-  const text = modulRuhtText(modul);
+export async function ruhtBeantwortet(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, { zugang, modul, jetzt }: Pick<ModulZiel, 'zugang' | 'modul' | 'jetzt'>): Promise<boolean> {
+  const text = modulRuhtText(modul, jetzt?.());
   if (text === undefined) {
     return false;
   }
@@ -156,7 +158,7 @@ export async function eingriffPruefen(
   app: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  ziel: Pick<ModulZiel, 'zugang' | 'modul'>,
+  ziel: Pick<ModulZiel, 'zugang' | 'modul' | 'jetzt'>,
   recht: string | undefined,
   bezeichnung: string,
   zurueck: string,

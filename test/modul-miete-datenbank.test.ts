@@ -6,6 +6,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { modulGlockenEreignisseLesen } from '../src/ereignisse/speicher.js';
+import type { PrivaterZugang } from '../src/installer/forgejo.js';
+import { lizenzSchritt } from '../src/installer/lizenz.js';
 import { glockenRechtZiel, glockenTitel } from '../src/ereignisse/kern-ereignisse.js';
 import { buildApp } from '../src/server/app.js';
 import { menueEintraege, registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
@@ -118,7 +120,7 @@ describe.skipIf(!testDatenbankUrl)('Modul zur Miete (echte Datenbank)', () => {
     const in_ = (tage: number): Date => new Date(Date.now() + tage * TAG_MS);
     const frisch = async (jetzt: Date): Promise<void> => {
       await pool.query('UPDATE cockpit.modul_lizenz SET gelesen_am = $1', [jetzt]);
-      await pool.query('UPDATE cockpit.lizenz_pruefung SET versucht_am = $1', [jetzt]);
+      await pool.query('UPDATE cockpit.lizenz_pruefung SET gelesen_am = $1', [jetzt]);
       await melden(jetzt);
       await melden(jetzt);
     };
@@ -136,6 +138,52 @@ describe.skipIf(!testDatenbankUrl)('Modul zur Miete (echte Datenbank)', () => {
       { stand: 'bald', am: tag(25) },
       { stand: 'ruht', am: tag(25) },
     ]);
+  });
+
+  it('lässt nach dem Rückspielen auch beim Fehlschlag laufen, bis das Lesen gelingt, und meldet nichts Falsches', async () => {
+    await lizenz('miete', null);
+    await pool.query(`UPDATE cockpit.modul_lizenz SET gelesen_am = now() - interval '90 days'`);
+    await pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = now() - interval '90 days', gelesen_am = now() - interval '90 days'`);
+    let status = 503;
+    const abh = {
+      zugaenge: { kern: pool },
+      holen: (): Promise<Response> => Promise.resolve(new Response(`module:\n  ${KENNUNG}: { art: miete }\n`, { status })),
+      zugang: { host: 'module.example.com', schluessel: 'kunde-beispiel:zugang' } satisfies PrivaterZugang,
+      log: { info: () => undefined, warn: () => undefined, error: () => undefined },
+      pausen: new Map<string, number>(),
+    };
+
+    await lizenzSchritt(abh, new Date());
+    await melden();
+
+    expect(modulRuht(await modul())).toBe(false);
+    expect(await ereignisse()).toEqual([]);
+
+    status = 200;
+    await pool.query(`UPDATE cockpit.lizenz_pruefung SET versucht_am = versucht_am - interval '5 minutes'`);
+    await lizenzSchritt(abh, new Date());
+
+    expect(modulRuht(await modul(), new Date(Date.now() + 2 * 60 * 60_000))).toBe(false);
+  });
+
+  it('meldet eine erneute Kündigung zum selben Datum wieder', async () => {
+    await lizenz('miete', tag(30));
+    await melden();
+    await pool.query('UPDATE cockpit.modul_lizenz SET bis = NULL');
+    await melden();
+    await pool.query('UPDATE cockpit.modul_lizenz SET bis = $1', [tag(30)]);
+    await melden();
+    await melden();
+
+    expect((await ereignisse()).map((eintrag) => eintrag.stand)).toEqual(['endet', 'endet']);
+  });
+
+  it('rechnet Widgets und Hinweisseite mit der Uhr der Anwendung', async () => {
+    await lizenz('miete', tag(30));
+    const app = buildApp({ nodeEnv: 'test' }, { pool, jetzt: () => new Date(Date.now() + 90 * TAG_MS), sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }), zugangLesen: () => Promise.resolve(ADMIN) });
+
+    expect((await app.inject({ method: 'GET', url: `/widget/${KENNUNG}.bestand` })).statusCode).toBe(404);
+    await app.close();
   });
 
   it('meldet nichts bei Kauf und laufender Miete', async () => {

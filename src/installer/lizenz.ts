@@ -10,7 +10,7 @@ import { parse } from 'yaml';
 import type pg from 'pg';
 import { z } from 'zod';
 import { inTransaktion } from '../datenbank/transaktion.js';
-import { LESEN_TAKT_MS, lizenzStand, ruhtText, type LizenzArt } from '../module/lizenz.js';
+import { KURZE_VERSUCHE, LESEN_TAKT_MS, lizenzStand, ruhtText, UHR_TOLERANZ_MS, WIEDERHOLEN_LANG_MS, WIEDERHOLEN_MS, type LizenzArt } from '../module/lizenz.js';
 import { privateGegenstelle, type PrivaterZugang } from './forgejo.js';
 import type { Log } from './lauf.js';
 import { abgelehnt, dateiHolen, PaketFehler, type Gegenstelle } from './netz.js';
@@ -19,6 +19,7 @@ const DATEI_HOECHSTENS = 64 * 1024;
 const ZEIT_MS = 20_000;
 /** So lange ruht das Lesen, wenn die Datenbank es nicht annimmt. */
 const PAUSE_MS = 5 * 60_000;
+const FEHLVERSUCHE = 'lizenz-fehlversuche';
 const SCHRITT = 'lizenz';
 
 const UNGUELTIG = 'Die Lizenzdatei ist ungültig.';
@@ -107,31 +108,44 @@ interface Abhaengigkeiten {
   readonly pausen: Map<string, number>;
 }
 
-async function faellig(kern: pg.Pool): Promise<boolean> {
+/**
+ * Dran ist es nach 6 Stunden, auf „Jetzt prüfen“ und, solange der letzte Erfolg älter ist, schon nach `wiederholenMs`. Ein
+ * Zeitpunkt in der Zukunft (die Uhr ging vor) hält nichts an: `versucht_am` gilt dann als fällig, `gelesen_am` als alt und ein
+ * solches `angefordert_am` als keins.
+ */
+async function faellig(kern: pg.Pool, wiederholenMs: number): Promise<boolean> {
   const ergebnis = await kern.query<{ faellig: boolean }>(
-    `SELECT versucht_am IS NULL OR versucht_am <= now() - $1 * interval '1 millisecond' OR coalesce(angefordert_am > versucht_am, false) AS faellig
+    `SELECT versucht_am IS NULL OR versucht_am > now() + $3 * interval '1 millisecond'
+         OR coalesce(angefordert_am > versucht_am AND angefordert_am <= now() + $3 * interval '1 millisecond', false)
+         OR versucht_am <= now() - interval '1 millisecond' *
+              CASE WHEN gelesen_am BETWEEN now() - $1 * interval '1 millisecond' AND now() + $3 * interval '1 millisecond' THEN $1::bigint ELSE $2::bigint END AS faellig
        FROM cockpit.lizenz_pruefung`,
-    [LESEN_TAKT_MS],
+    [LESEN_TAKT_MS, wiederholenMs, UHR_TOLERANZ_MS],
   );
   return ergebnis.rows[0]?.faellig ?? true;
 }
 
 /** Liest, wenn es dran ist. Ohne private Quelle geschieht nichts. */
 export async function lizenzSchritt({ zugaenge: { kern }, holen, zugang, log, pausen }: Abhaengigkeiten, jetzt: Date): Promise<void> {
-  if (zugang === undefined || (pausen.get(SCHRITT) ?? 0) > jetzt.getTime()) {
+  const pause = (pausen.get(SCHRITT) ?? 0) - jetzt.getTime();
+  // Eine Pause, die länger wäre als jede gesetzte, stammt von einer Uhr, die vorging: sie zählt nicht.
+  if (zugang === undefined || (pause > 0 && pause <= PAUSE_MS)) {
     return;
   }
+  const fehlversuche = pausen.get(FEHLVERSUCHE) ?? 0;
   try {
-    if (pausen.has(SCHRITT) && !(await faellig(kern))) {
+    if (pausen.has(SCHRITT) && !(await faellig(kern, fehlversuche < KURZE_VERSUCHE ? WIEDERHOLEN_MS : WIEDERHOLEN_LANG_MS))) {
       return;
     }
     pausen.set(SCHRITT, 0);
     await lizenzLesen(kern, zugang, holen);
+    pausen.set(FEHLVERSUCHE, 0);
   } catch (fehler) {
     if (!(fehler instanceof PaketFehler)) {
       pausen.set(SCHRITT, jetzt.getTime() + PAUSE_MS);
       throw fehler;
     }
+    pausen.set(FEHLVERSUCHE, fehlversuche + 1);
     log.warn({ grund: fehler.message }, 'Lizenzdatei nicht gelesen, der letzte Stand bleibt');
   }
 }
@@ -145,7 +159,7 @@ export async function lizenzVerlangen({ zugaenge: { kern }, holen, zugang }: Abh
   if (eintrag === undefined) {
     throw abgelehnt(KEINE_LIZENZ);
   }
-  const lizenz = { ...eintrag, gelesenAm: jetzt, installiertAm: jetzt, versuchtAm: jetzt };
+  const lizenz = { ...eintrag, gelesenAm: jetzt, installiertAm: jetzt, quelleGelesenAm: jetzt };
   const stand = lizenzStand(lizenz, jetzt);
   if (stand.art === 'ruht') {
     throw abgelehnt(ruhtText(lizenz, stand.grund, herausgeber, jetzt));
