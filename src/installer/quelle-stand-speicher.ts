@@ -9,6 +9,7 @@
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
+import { HERKUNFT_PAKET_MUSTER } from './quelle.js';
 import { nochNeuer } from './versionen.js';
 
 /** So lange gilt eine gelungene Prüfung (H1). */
@@ -17,7 +18,7 @@ const NACH_FEHLER = '1 hour';
 
 /** Die aktiven Pakete, mit ihrer Quelle: die Herkunft eines Pakets ist `<host>/<besitzer>/<repo>@<commit>`. */
 const PAKETE = `SELECT kennung, paket_version AS version, split_part(herkunft, '@', 1) AS quelle FROM cockpit.modul
-                 WHERE aktiv AND paket_version IS NOT NULL AND herkunft ~ '^[a-z0-9-]+([.][a-z0-9-]+)+/[^/@]+/[^/@]+@'`;
+                 WHERE aktiv AND paket_version IS NOT NULL AND herkunft ~ '${HERKUNFT_PAKET_MUSTER}'`;
 
 export interface FaelligesModul {
   readonly kennung: string;

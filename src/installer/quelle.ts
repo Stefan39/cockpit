@@ -98,7 +98,10 @@ export function herkunftLesen(herkunft: string, privat?: string): QuelleErgebnis
   return quelleLesen(`https://${herkunft}`, privat ?? herkunft.split('/', 1)[0]);
 }
 
+/** Woran SQL die Herkunft eines Pakets erkennt: `<host>/<besitzer>/<repo>@…` (Operator `~`). */
+export const HERKUNFT_PAKET_MUSTER = '^[a-z0-9-]+([.][a-z0-9-]+)+/[^/@]+/[^/@]+@';
+
 /** Die Herkunft, wie sie in der Registry steht. Die Version gehört nicht hinein: den Stand nennt der Commit. */
-export function herkunftText({ host, besitzer, repo }: Quelle, _version: string, commit: string): string {
+export function herkunftText({ host, besitzer, repo }: Quelle, commit: string): string {
   return `${host}/${besitzer}/${repo}@${commit}`;
 }

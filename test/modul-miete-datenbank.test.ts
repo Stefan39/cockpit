@@ -5,6 +5,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
+import { berlinerTag } from '../src/chat/tageslimit.js';
 import { modulGlockenEreignisseLesen } from '../src/ereignisse/speicher.js';
 import type { PrivaterZugang } from '../src/installer/forgejo.js';
 import { lizenzSchritt } from '../src/installer/lizenz.js';
@@ -23,7 +24,8 @@ const ADMIN: Zugang = { angemeldet: true, zweiterFaktorAktiv: true, rolle: 'betr
 
 describe.skipIf(!testDatenbankUrl)('Modul zur Miete (echte Datenbank)', () => {
   let pool: pg.Pool;
-  const tag = (inTagen: number): string => new Date(Date.now() + inTagen * TAG_MS).toISOString().slice(0, 10);
+  /** Berliner Kalendertage, wie der Kern rechnet; vom Mittag aus gezählt, damit keine Umstellung der Uhr den Tag verschiebt. */
+  const tag = (inTagen: number): string => new Date(Date.parse(`${berlinerTag(new Date())}T12:00:00Z`) + inTagen * TAG_MS).toISOString().slice(0, 10);
   const manifest = manifestBeispiel({ widgets: [{ kennung: 'bestand', titel: 'Bestand', groessen: { min: '1x1', standard: '1x1' }, quelle: { view: 'v_modul_lager' } }] });
 
   const leeren = async (): Promise<void> => {

@@ -445,6 +445,9 @@ code:
   Modul sehen (`503`).
 - **Kein Wechsel:** Ein Update kann eine `ansicht` weder hinzufügen noch entfernen; dafür braucht das Modul eine neue Kennung.
 - Installieren kann es nur der Installer; `modul-einspielen` nimmt es nicht an.
+- **Kein Rückweg auf 2.12.0 allein über das Image:** Ist ein solches Modul installiert, fallen dort alle Modulseiten aus. Vor der
+  ersten Installation eines solchen Moduls die Datenbank [sichern](handbuch/betreuer/sicherung.md). Code aus der privaten Quelle lädt
+  2.12.0 außerdem nicht, deklarierte Seiten bleiben ([Rückweg](installation.md#9-rückweg)).
 
 ### Datenbankrolle für den Code
 

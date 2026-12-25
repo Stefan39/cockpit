@@ -163,8 +163,8 @@ async function mitDatei<T>(datei: string, arbeit: () => Promise<T>): Promise<T> 
   }
 }
 
-function herkunftZu({ quelle, version, commit }: Paket): string {
-  return herkunftText(quelle, version, commit);
+function herkunftZu({ quelle, commit }: Paket): string {
+  return herkunftText(quelle, commit);
 }
 
 /**

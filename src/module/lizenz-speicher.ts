@@ -5,11 +5,12 @@
 import type pg from 'pg';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
+import { HERKUNFT_PAKET_MUSTER } from '../installer/quelle.js';
 import { UHR_TOLERANZ_MS, type LizenzArt, type ModulLizenz } from './lizenz.js';
 
 /** Ein Paket, das nicht von GitHub kam, stammt aus der privaten Quelle: die Herkunft ist `<host>/<besitzer>/<repo>@<commit>`. */
 const privat = (zeile: string): string =>
-  `${zeile}.paket_version IS NOT NULL AND ${zeile}.herkunft ~ '^[a-z0-9-]+([.][a-z0-9-]+)+/[^/@]+/[^/@]+@' AND ${zeile}.herkunft NOT LIKE 'github.com/%'`;
+  `${zeile}.paket_version IS NOT NULL AND ${zeile}.herkunft ~ '${HERKUNFT_PAKET_MUSTER}' AND ${zeile}.herkunft NOT LIKE 'github.com/%'`;
 
 /**
  * Die Spalte `lizenz` zur Modulzeile `m`: `NULL` für Module aus GitHub und Bestandsmodule, für die nichts weiter gelesen wird.

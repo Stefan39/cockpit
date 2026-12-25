@@ -76,7 +76,7 @@ async function zuTunLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetz
       posteingang: zugang.posteingang,
       module,
       nachrichten: hatRecht(zugang, 'chat_nutzen') || postfaecher.length > 0,
-      freigaben: freigabenZuErledigen(zugang, sichtbar),
+      freigaben: freigabenZuErledigen(zugang, sichtbar, jetzt),
       pipelineFreigaben: mitPipeline && hatRecht(zugang, 'technik_sehen') ? await offeneFreigaben(pool) : undefined,
       jetzt,
     });

@@ -263,8 +263,8 @@ describe('die private Quelle', () => {
   });
 
   it('schreibt die Herkunft mit ihrem Host, die von GitHub wie bisher', () => {
-    expect(herkunftText(quelle(), '1.0.0', COMMIT)).toBe(`${HOST}/herausgeber/modul@${COMMIT}`);
-    expect(herkunftText(quelleLesen('https://github.com/Stefan39/Modul') as Quelle, '1.0.0', COMMIT)).toBe(`github.com/Stefan39/Modul@${COMMIT}`);
+    expect(herkunftText(quelle(), COMMIT)).toBe(`${HOST}/herausgeber/modul@${COMMIT}`);
+    expect(herkunftText(quelleLesen('https://github.com/Stefan39/Modul') as Quelle, COMMIT)).toBe(`github.com/Stefan39/Modul@${COMMIT}`);
   });
 });
 

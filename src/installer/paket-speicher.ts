@@ -22,7 +22,7 @@ export interface GespeichertesPaket {
 }
 
 export function paketEintrag(kennung: string, { quelle, version, commit, inhaltSumme, archiv }: Paket): GespeichertesPaket {
-  return { kennung, version, summe: inhaltSumme, herkunft: herkunftText(quelle, version, commit), archiv };
+  return { kennung, version, summe: inhaltSumme, herkunft: herkunftText(quelle, commit), archiv };
 }
 
 /** Ob diese Dateien ein Paket mit Code sind, das der Herausgeber für genau dieses Modul in dieser Version unterschrieben hat. */

@@ -191,6 +191,14 @@ describe('„Zu tun“: Spalte Freigaben', () => {
     expect(freigabenZuErledigen(mitModulRechten(zugang('betriebs_admin')), [WISSEN])).toBe(false);
   });
 
+  it('für ein ruhendes Modul keine (wie der Posteingang)', () => {
+    const jetzt = new Date();
+    const lizenz = { art: 'miete' as const, bis: '2000-01-01', gelesenAm: jetzt, installiertAm: jetzt, quelleGelesenAm: jetzt };
+
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betriebs_admin')), [{ ...mitAufgabe(undefined), lizenz }], jetzt)).toBe(false);
+    expect(freigabenZuErledigen(mitModulRechten(zugang('betriebs_admin')), [{ ...mitAufgabe(undefined), lizenz: { ...lizenz, art: 'kauf' as const } }], jetzt)).toBe(true);
+  });
+
   it('dem Betreuer mit Freigabe „Lesen“ keine, weder Aufgaben noch Antwort-Freigaben (wie der Posteingang)', () => {
     const lesend = (block: RegistriertesModul['block']): RegistriertesModul => ({ ...WISSEN, betreuerZugriff: 'lesen', block });
     const antwort = { ...(WISSEN.block as ModulBlock), eingriffe: ['antwort_freigeben' as const], freigabe: {} as NonNullable<RegistriertesModul['block']['freigabe']> };
