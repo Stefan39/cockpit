@@ -211,6 +211,8 @@ export interface PruefUmgebung {
   readonly rollen: ReadonlySet<string>;
   /** `COCKPIT_FREMDER_CODE`; ohne Angabe keines. */
   readonly fremderCode?: readonly string[];
+  /** Die Kennungen der aktiven Module mit `code`; ohne Angabe keine. */
+  readonly mitCodeInstalliert?: ReadonlySet<string>;
   /** Ohne Angabe `HERAUSGEBER_SCHLUESSEL`; nur für Tests. */
   readonly herausgeberSchluessel?: readonly string[];
 }
@@ -401,12 +403,16 @@ function codeDateienPruefen({ roh, pfade }: Paket, code: NonNullable<ModulManife
   }
 }
 
-function codePruefen(paket: Paket, manifest: ModulManifest, { fremderCode = [], herausgeberSchluessel }: PruefUmgebung): Pick<PaketInhalt, 'code'> {
+function codePruefen(paket: Paket, manifest: ModulManifest, { fremderCode = [], mitCodeInstalliert, herausgeberSchluessel }: PruefUmgebung): Pick<PaketInhalt, 'code'> {
+  const signatur = signaturPruefenModul(paket, manifest, herausgeberSchluessel);
   if (manifest.code === undefined) {
+    // Sonst nähme ein unsigniertes Paket einem eigenen Modul den Code und ersetzte dabei Views und Migrationen.
+    if (!paket.quelle.fremd && mitCodeInstalliert?.has(manifest.kennung) === true && signatur !== 'gueltig') {
+      throw abgelehnt('Die installierte Version dieses Moduls hat eigenen Code. Auch ein Update ohne Code braucht deshalb eine gültige Signatur des Herausgebers.');
+    }
     return {};
   }
   codeDateienPruefen(paket, manifest.code);
-  const signatur = signaturPruefenModul(paket, manifest, herausgeberSchluessel);
   const erlaubnis = codeErlaubt(paket.quelle, signatur, fremderCode);
   if (!erlaubnis.ok) {
     throw abgelehnt(erlaubnis.grund);

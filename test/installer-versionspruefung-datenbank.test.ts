@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { MeldeUmgebung } from '../src/ereignisse/melden.js';
 import type { Zugaenge } from '../src/installer/einspielen.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
+import { PaketFehler } from '../src/installer/paket.js';
 import { modulUpdatesMelden } from '../src/status/modul-update-melden.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -153,6 +154,19 @@ describe.skipIf(!url)('Update-Prüfung (echte Datenbank)', () => {
 
       expect(await schritt()).toBe('versionen');
       expect(await schritt()).toBe('nichts');
+    });
+
+    it('kürzt den Grund für Seite und Log', async () => {
+      await modul('lager');
+      const zeilen: object[] = [];
+      const fehler = new PaketFehler('spaeter', `Zeile 1\nZeile 2 ${'x'.repeat(900)}`);
+
+      await laufSchritt({ ...abhaengigkeiten(), holen: () => Promise.resolve({ ok: true, status: 200, headers: new Headers(), get body(): never { throw fehler; } } as unknown as Response), log: { ...STUMM, warn: (felder) => zeilen.push(felder) } }, new Date());
+
+      const grund = (await stand())?.fehler;
+      expect(grund).toMatch(/^Zeile 1 Zeile 2 x+…$/);
+      expect(grund?.length).toBeLessThanOrEqual(300);
+      expect(zeilen).toEqual([{ modul: 'lager', grund }]);
     });
 
     it('schreibt den Versuch vor der Anfrage, damit ein Abbruch mitten darin nicht zur Schleife wird', async () => {

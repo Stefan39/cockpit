@@ -10,6 +10,9 @@ const GRUND_HOECHSTENS = 1000;
 /** Der Wert von `grund_art`, wenn die Datenbank die Anmeldung des Moduls ablehnt. */
 const ANMELDUNG = 'anmeldung';
 
+/** Der Grund, wenn der Aufseher den Code nach Abstürzen abgeschaltet hat: Dann hat das Modul vorher geladen, und erst danach ging es schief. */
+export const AUFSEHER_GRUND = 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.';
+
 export interface CodeStart {
   /** Eine UUID je Start. */
   readonly id: string;

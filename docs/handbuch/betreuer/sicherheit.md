@@ -175,8 +175,7 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
   besitzt, nirgends anlegen darf, `TRIGGER` auf keiner Tabelle ihres Schemas hat und an keine Tabelle, View oder Folge außerhalb
   kommt, auch nicht über `PUBLIC`; sonst scheitert die Installation. Nicht geprüft sind Funktionen in anderen Schemata
   (`SECURITY DEFINER` erreicht sie nur mit `USAGE` auf dem Schema), temporäre Objekte und was die Rolle an sich selbst ändert
-  (Passwort, Einstellungen; ein neu eingerichteter Zugang setzt beides zurück). Noch installiert der Installer keine Module mit
-  Code.
+  (Passwort, Einstellungen; ein neu eingerichteter Zugang setzt beides zurück).
 - **Was die Leserolle sieht, prüft der Installer zweimal:** vor dem Abschluss und noch einmal danach. Hat sich dazwischen etwas
   geändert, nimmt er der Leserolle das ganze Schema. Dann zeigt auch die bisherige Version des Moduls keine Daten mehr, bis eine
   Installation gelingt. Installieren Sie die bisherige Version noch einmal: Das stellt ihre Views und Rechte wieder her.

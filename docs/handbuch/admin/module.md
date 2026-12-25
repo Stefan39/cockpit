@@ -93,8 +93,10 @@ Bei einem Modul mit eigenem Code nennt **Verwaltung → Module** unter „Eigene
 | „Code abgeschaltet“ | Entweder hat Ihr Betreuer den Code aller Module auf dem Server abgeschaltet, oder das Cockpit hat es nach drei Abstürzen in fünf Minuten selbst getan. Welches von beiden, steht darunter. | Nach Abstürzen eine korrigierte Version des zuletzt geänderten Moduls installieren, sonst den Betreuer fragen. |
 
 Solange der Code nicht läuft, fehlen die Menüeinträge des Moduls. Seine Daten bleiben, und das Cockpit samt der übrigen Module arbeitet
-weiter. In der Glocke steht dann „Modul mit Code gestört“, bei jedem, der Module installieren darf; je Grund einmal, und sie verschwindet
-von selbst, sobald der Code wieder läuft. Unter [Kanäle](kanaele.md) können Sie sich das auch schicken lassen.
+weiter. Scheitert der Code beim Start des Cockpits oder schaltet es ihn ab, steht in der Glocke „Modul mit Code gestört“, bei jedem, der
+Module installieren darf; je Grund einmal, und sie verschwindet von selbst, sobald der Code wieder läuft oder das Modul keinen mehr hat.
+Fehlt der Code auf dem Server ganz, etwa weil das Modulverzeichnis entfernt wurde, meldet die Glocke nichts: Dann steht es nur unter
+„Eigener Code“. Unter [Kanäle](kanaele.md) können Sie sich die Meldung auch schicken lassen.
 
 ### Module einrichten (COPI-261)
 

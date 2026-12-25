@@ -186,6 +186,26 @@ describe.skipIf(!testDatenbankUrl)('Module mit Code in der Oberfläche (echte Da
       expect(await antraege()).toBe(0);
     });
 
+    it('warnt, wenn das Manifest Code nennt, der Befund aber nicht, und wenn die Signatur nicht gilt', async () => {
+      const ohneBefund = await pruefungGeprueft(pool, { fremd: false, quelle: EIGENE_QUELLE, manifest });
+      expect(await get(pruefseite(ohneBefund))).toContain(FREMD);
+
+      const ohneSignatur = await pruefungGeprueft(pool, { fremd: false, quelle: EIGENE_QUELLE, manifest, signatur: 'keine' });
+      expect(await get(pruefseite(ohneSignatur))).toContain(FREMD);
+    });
+
+    it('sagt, wenn ein Update keinen Code mehr mitbringt; bei fremder Quelle bleibt das Häkchen Pflicht', async () => {
+      await modulInstalliert(pool, manifest);
+      const id = await pruefungGeprueft(pool, { versionVorher: '0.9.0' });
+      const seite = await get(pruefseite(id));
+
+      expect(seite).toContain('Die installierte Version bringt eigenen Code mit, diese nicht mehr. Nach der Installation startet das Cockpit kurz neu.');
+      expect(seite).toContain('Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.');
+      expect((await installieren(id, {})).statusCode).toBe(400);
+      expect(await antraege()).toBe(0);
+      expect((await installieren(id, { vertraut: 'ja' })).statusCode).toBe(303);
+    });
+
     it('sagt bei einem Modul ohne Code nichts davon', async () => {
       const seite = await get(pruefseite(await pruefungGeprueft(pool)));
 
@@ -240,8 +260,8 @@ describe.skipIf(!testDatenbankUrl)('Module mit Code in der Oberfläche (echte Da
     const umgebung = () => ({ pool, versand: undefined, jetzt: new Date(), log: { error: () => undefined }, betreiberInstanz: false });
 
     /** Ein Start, der das Modul mit diesem Ergebnis meldet, und der Takt danach. */
-    async function start(ergebnis: CodeErgebnis, summe = SUMME): Promise<void> {
-      const eigener: CodeStart = { id: randomUUID(), stand: laufMit(ergebnis, summe).stand };
+    async function start(ergebnis: CodeErgebnis, summe = SUMME, stand = laufMit(ergebnis, summe).stand): Promise<void> {
+      const eigener: CodeStart = { id: randomUUID(), stand };
       await moduleMelden(pool, eigener, ergebnis);
       await modulCodeStoerungenMelden(umgebung(), eigener);
       await modulCodeStoerungenMelden(umgebung(), eigener);
@@ -277,6 +297,39 @@ describe.skipIf(!testDatenbankUrl)('Module mit Code in der Oberfläche (echte Da
       await start(gescheitert('Kein Einstieg.'));
       expect(await inGlocke()).toBe(1);
       expect(await ereignisse()).toHaveLength(2);
+    });
+
+    it('meldet Abstürze nach dem Laden je Stand einmal, auch wenn der Container dazwischen neu startet', async () => {
+      const { stand } = laufMit(laeuft);
+      const abgestuerzt = codeAbgeschaltet(stand, 'aufseher');
+      await start(laeuft, SUMME, stand);
+      await start(abgestuerzt, SUMME, stand);
+      expect(await inGlocke()).toBe(1);
+
+      await start(laeuft, SUMME, stand);
+      expect(await inGlocke()).toBe(0);
+      await start(abgestuerzt, SUMME, stand);
+      expect(await ereignisse()).toHaveLength(1);
+      expect(await inGlocke()).toBe(1);
+
+      await start(laeuft);
+      await start(abgestuerzt);
+      expect(await ereignisse()).toHaveLength(2);
+    });
+
+    it('verschwindet aus der Glocke, wenn das Modul abgeschaltet wird oder ein Update keinen Code mehr hat', async () => {
+      await start(gescheitert('Kein Einstieg.'));
+      expect(await inGlocke()).toBe(1);
+
+      await pool.query('UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = $1', [KENNUNG]);
+      expect(await inGlocke()).toBe(0);
+
+      await pool.query(
+        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, paket_version, inhalt_summe, view_schema)
+         SELECT kennung, 2, block, manifest - 'code', block_roh, pruefsumme, eingespielt_von, true, now(), '1.1.0', $2, view_schema FROM cockpit.modul WHERE kennung = $1`,
+        [KENNUNG, ALTE_SUMME],
+      );
+      expect(await inGlocke()).toBe(0);
     });
 
     it('meldet nichts, wenn eine neue Version während ihrer Installation scheitert', async () => {

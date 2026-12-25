@@ -105,14 +105,26 @@ describe('routenLesen', () => {
 
     expect(stapel[0]).toMatch(/^at tief .*modul-code-routen\.test\.ts:\d+:\d+/);
     expect(stapel.every((zeile) => zeile.startsWith('at '))).toBe(true);
-    expect(stapelFuerLog(Object.assign(new Error('x'), { stack: `Error: x${'\n    at a (b:1:1)'.repeat(12)}` }))).toHaveLength(10);
+    expect(stapelFuerLog(Object.assign(new Error('x'), { stack: `Error: x${`\n    at a (${import.meta.url}:1:1)`.repeat(12)}` }))).toHaveLength(10);
     expect(stapel.join()).not.toContain('sk-geheim');
   });
+
+  it('nennt den Stapel auch ohne Text und mit der Kennung eines Node-Fehlers', () => {
+    expect(stapelFuerLog(new Error())[0]).toMatch(/^at /);
+    expect(stapelFuerLog(Object.assign(new TypeError('x'), { stack: 'TypeError [ERR_X]: x\n    at new Promise (<anonymous>)\n    at async node:internal/a:1:2' }))).toEqual(['at async node:internal/a:1:2']);
+  });
+
+  /** Wie in Node, sobald jemand den Stapel gelesen hat: Er behält den Text, den der Fehler da hatte. */
+  const geaendert = (erst: string, danach: string): Error => Object.assign(new Error(erst), { stack: `Error: ${erst}\n    at laden (${import.meta.url}:1:1)`, message: danach });
 
   it.each([
     ['geworfener Text', 'at sk-geheim'],
     ['kein Stapel', Object.assign(new Error('x'), { stack: undefined })],
-    ['nachträglich geänderter Text', Object.assign(new Error('at sk-geheim\n    at sk-geheim'), { message: 'x' })],
+    ['nachträglich geänderter Text', geaendert('at sk-geheim\n    at sk-geheim', 'x')],
+    ['nachträglich gekürzter Text', geaendert('x\n    at sk-geheim:1:1\n    at sk-geheim (zeile:1:1)', 'x')],
+    ['nachträglich gekürzter Text mit einer Stelle im Code', geaendert('x\n    at sk-geheim (file:///gibt-es-nicht.js:1:1)', 'x')],
+    ['nachträglich geänderter Text mit Stellen im Code', geaendert('Schritt x\n    at sk-geheim (file:///a.js:1:1)', 'x')],
+    ['nachträglich geleerter Text', geaendert('at sk-geheim (file:///a.js:1:1)', '')],
     ['werfender Zugriff', Object.defineProperty(new Error('x'), 'stack', { get: () => { throw new Error('sk-geheim'); } })],
   ])('gibt auch dann nichts preis: %s', (_name, fehler) => {
     expect(stapelFuerLog(fehler).join()).not.toContain('sk-geheim');

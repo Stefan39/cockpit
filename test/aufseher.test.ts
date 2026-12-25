@@ -41,11 +41,12 @@ if (art === 'erst-absturz') {
   writeFileSync(datei('verhalten.json'), JSON.stringify({ ...verhalten, [nummerLesen()]: 'wechsel', nachWechsel: 'absturz' }));
   process.exit(1);
 }
+if (art === 'falscher-stand') await senden({ art: 'stand', nummer: verhalten.naechster });
 if (art === 'exit-3') process.exit(3);
 if (art === 'schleife') for (;;);
 if (art === 'langsam') {
   for (let modul = 0; modul < 5; modul += 1) {
-    await new Promise((weiter) => setTimeout(weiter, 700));
+    await new Promise((weiter) => setTimeout(weiter, 1_200));
     await senden({ art: 'laden' });
   }
 }
@@ -226,7 +227,8 @@ describe.concurrent('Aufseher', () => {
   });
 
   it('gibt jedem Modul die Zeit bis zur Bereitschaft neu', async (test) => {
-    const lauf = await starten(test, 'langsam', { zeiten: { bereitMs: 2_000 } });
+    // Zusammen laden die Module 6 Sekunden. Die Frist gilt auch für den Start von Node, der auf einem ausgelasteten Rechner dauert.
+    const lauf = await starten(test, 'langsam', { zeiten: { bereitMs: 5_000 } });
     await lauf.warten(() => lauf.bereite().length === 1);
 
     expect(lauf.starts()).toHaveLength(1);
@@ -238,6 +240,15 @@ describe.concurrent('Aufseher', () => {
     await pause(600);
 
     expect(lauf.starts()).toHaveLength(1);
+  });
+
+  it('glaubt keine Nummer mehr, sobald Modulcode läuft', async (test) => {
+    const lauf = await starten(test, 'falscher-stand', { weitere: { naechster: randomUUID() } });
+    await lauf.warten(() => lauf.bereite().length === 1);
+    await pause(600);
+
+    expect(lauf.starts()).toHaveLength(1);
+    expect(lauf.ausgabe()).not.toContain('neuer Stand');
   });
 
   it('beginnt mit einer Nummer, die erst das Kind meldet, neu zu zählen', async (test) => {

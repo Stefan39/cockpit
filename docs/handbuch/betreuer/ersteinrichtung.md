@@ -90,12 +90,14 @@ services:
     stop_grace_period: 20s
     environment:
       COCKPIT_MODULVERZEICHNIS: "/module"
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
       COCKPIT_CODE_AUS: "${COCKPIT_CODE_AUS:-}"
     volumes:
       - cockpit-module:/module:ro
   cockpit-installer:
     environment:
       COCKPIT_MODULVERZEICHNIS: "/module"
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
     volumes:
       - cockpit-module:/module
 volumes:
@@ -133,8 +135,10 @@ gleich, in der `.env` oder in Coolify als Umgebungsvariable:
 COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes
 ```
 
-Danach `docker compose up -d`. Das heißt volles Vertrauen: Der Code läuft im Cockpit und könnte dessen Zugangsdaten lesen. Der
-Betriebs-Admin muss außerdem bei jeder Installation und jedem Update zustimmen.
+Danach `docker compose up -d`. Der Wert kommt nur an, wenn die Zeile `COCKPIT_FREMDER_CODE` von oben bei beiden Diensten steht. Der
+Eintrag heißt volles Vertrauen: Der Code läuft im Cockpit und könnte dessen Zugangsdaten lesen. Der Betriebs-Admin muss außerdem bei
+jeder Installation und jedem Update zustimmen. Erlaubt ist nur ein Name: Streichen Sie den Eintrag, wenn das Repo umgezogen ist oder den
+Besitzer gewechselt hat, denn den frei gewordenen Namen könnte jemand anderes übernehmen.
 
 Ohne diese Zeilen läuft die Instanz unverändert weiter, nur ohne Module mit Code. Mit ihnen besteht das Cockpit aus zwei Prozessen,
 einem kleinen Aufseher und dem eigentlichen Cockpit ([Laden und Aufseher](../../modul-code.md#laden-und-aufseher)). Prüfen:

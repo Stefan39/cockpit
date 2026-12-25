@@ -4,6 +4,7 @@ import { codeErlaubt, fremderCodeAus } from '../src/module/code/signatur.js';
 import { paketPruefen, type PruefUmgebung } from '../src/installer/paket.js';
 import { manifestPruefen } from '../src/module/manifest/schema.js';
 import { loadEnv } from '../src/server/env.js';
+import { KENNUNG } from './installer-hilfen.js';
 import { CODE, codePaket, schluesselPaar, unterschreiben } from './modul-code-hilfen.js';
 
 const MINIMAL = {
@@ -147,6 +148,18 @@ describe('ein Paket mit Code', () => {
 
     expect(ergebnis).toMatchObject({ ok: true });
     expect(ergebnis).not.toHaveProperty('code');
+  });
+
+  it('verlangt sie auch ohne code, wenn die installierte Version eines eigenen Moduls welchen hat', () => {
+    const ohneCode = codePaket({ ...eigen, version: '1.1.0', manifest: { code: undefined } });
+    const installiert = { ...umgebung, mitCodeInstalliert: new Set([KENNUNG]) };
+
+    for (const paket of [ohneCode, unterschreiben(ohneCode, schluesselPaar().privat), unterschreiben(ohneCode, paar.privat, 'andere Version')]) {
+      expect(paketPruefen(paket, installiert)).toEqual({ ok: false, grund: 'Die installierte Version dieses Moduls hat eigenen Code. Auch ein Update ohne Code braucht deshalb eine gültige Signatur des Herausgebers.' });
+    }
+    expect(paketPruefen(unterschreiben(ohneCode, paar.privat), installiert).ok).toBe(true);
+    expect(paketPruefen(ohneCode, { ...umgebung, mitCodeInstalliert: new Set(['anderes']) }).ok).toBe(true);
+    expect(paketPruefen(codePaket({ manifest: { code: undefined } }), installiert).ok).toBe(true);
   });
 
   it.each(['code/index.mjs', 'code/stil.css', 'code/ansichten/liste.eta'])('nennt den Pfad, wenn %s fehlt', (datei) => {

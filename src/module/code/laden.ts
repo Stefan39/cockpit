@@ -11,10 +11,11 @@ import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { MANIFEST_DATEI } from '../../installer/paket.js';
 import { quelleLesen } from '../../installer/quelle.js';
-import { codeRolleZu } from '../../installer/rollen.js';
+import { adresseAlsRolle, codeRolleZu } from '../../installer/rollen.js';
 import { kernFehler, manifestAusText, type ModulManifest } from '../manifest/schema.js';
 import { ModulCodeFehler } from './ansichten.js';
 import { codePoolBauen } from './kern-api.js';
+import { AUFSEHER_GRUND } from './meldung-speicher.js';
 import { fehlerFuerLog, mitZeitlimit, routenLesen, type CodeModul } from './routen.js';
 import { codeErlaubt, signaturPruefenModul } from './signatur.js';
 import { ordnerLesen, zugaengeLesen, type CodeEintrag, type CodeStand, type CodeZugang } from './verzeichnis.js';
@@ -103,17 +104,20 @@ function adresseBauen(databaseUrl: string, manifest: ModulManifest, { liste, feh
   if (zugang.rolle !== rolle) {
     throw new ModulCodeFehler(`Der Datenbankzugang in zugaenge.json gehört nicht zur Rolle ${rolle}.`);
   }
-  const adresse = new URL(databaseUrl);
-  adresse.username = rolle;
-  adresse.password = zugang.passwort;
-  return adresse.toString();
+  return adresseAlsRolle(databaseUrl, rolle, zugang.passwort);
 }
 
+/** Meldet sich an und fragt, als wer: Mit den Rechten einer anderen Rolle, etwa der des Kerns, läuft kein Modul. */
 async function einmalAnmelden(adresse: string): Promise<void> {
-  const client = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: ANMELDEN_HOECHSTENS_MS });
+  const client = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: ANMELDEN_HOECHSTENS_MS, query_timeout: ANMELDEN_HOECHSTENS_MS });
   client.on('error', () => undefined);
   try {
     await client.connect();
+    const rolle = new URL(adresse).username;
+    const antwort = await client.query<{ richtig: boolean }>('SELECT session_user = $1 AND current_user = $1 AS richtig', [rolle]).catch(() => undefined);
+    if (antwort?.rows[0]?.richtig !== true) {
+      throw new ModulCodeFehler(`Die Datenbank meldet das Modul nicht als Rolle ${rolle} an. Prüfen Sie DATABASE_URL.`);
+    }
   } finally {
     // Nicht darauf warten: eine Datenbank, die nicht mehr antwortet, soll den Start nicht aufhalten.
     client.end().catch(() => undefined);
@@ -121,12 +125,15 @@ async function einmalAnmelden(adresse: string): Promise<void> {
 }
 
 /**
- * Nur eine Ablehnung (SQLSTATE-Klasse 28) hält das Modul auf. Ist die Datenbank nicht erreichbar oder voll, sagt das nichts über den Zugang.
+ * Nur eine Ablehnung (SQLSTATE-Klasse 28) oder eine andere Rolle hält das Modul auf. Ist die Datenbank nicht erreichbar oder voll, sagt das nichts über den Zugang.
  */
 async function anmeldungPruefen(adresse: string, anmelden = einmalAnmelden): Promise<void> {
   try {
     await anmelden(adresse);
   } catch (fehler) {
+    if (fehler instanceof ModulCodeFehler) {
+      throw fehler;
+    }
     if (String((fehler as { code?: unknown } | null)?.code).startsWith('28')) {
       throw new AnmeldungAbgelehnt(`Die Datenbank lehnt die Anmeldung als Rolle ${new URL(adresse).username} ab.`);
     }
@@ -207,7 +214,7 @@ export async function codeModuleLaden(verzeichnis: string, stand: CodeStand, umg
 }
 
 const ABGESCHALTET_GRUND: Readonly<Record<CodeAbschalter, string>> = {
-  aufseher: 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.',
+  aufseher: AUFSEHER_GRUND,
   server: 'Der Code ist auf dem Server abgeschaltet (COCKPIT_CODE_AUS).',
 };
 

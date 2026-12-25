@@ -7,6 +7,7 @@
  * steht nur die Art im Log, nie der Text: er könnte ein Secret tragen.
  */
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -199,9 +200,25 @@ export function fehlerFuerLog(fehler: unknown): { readonly grund: string; readon
   }
 }
 
+/** Was im Stapel vor dem Text steht, etwa `TypeError [ERR_X]: `. */
+const NAME = /^[\w$.]+(?: \[\w+\])?(?:: )?$/;
+/** Eine Zeile des Stapels mit einer Stelle im Code; der zweite Teil ist die Datei oder ein Modul von Node. */
+const AUFRUF = /^at (?:async )?(?:[^\n]+ \()?((?:file:\/\/)?\/[^()\n]+|node:[^()\n]+):\d+:\d+\)?$/;
+/** Eine Zeile des Stapels ohne Stelle; sie kommt nicht ins Log. */
+const AUFRUF_OHNE_STELLE = /^at [^\n]+ \((?:<anonymous>|native|index \d+)\)$/;
+
+function aufrufEcht(zeile: string): boolean {
+  const stelle = AUFRUF.exec(zeile)?.[1];
+  if (stelle === undefined) {
+    return AUFRUF_OHNE_STELLE.test(zeile);
+  }
+  return stelle.startsWith('node:') || existsSync(stelle.startsWith('file:') ? new URL(stelle) : stelle);
+}
+
 /**
- * Die Aufrufe aus dem Stapel des Fehlers, ohne seinen Text: Der steht am Anfang des Stapels und wird abgeschnitten, und danach zählen nur
- * Zeilen `at …` mit einer Stelle im Code.
+ * Die Aufrufe aus dem Stapel des Fehlers, ohne seinen Text. Der Stapel beginnt mit Name und Text, danach folgen nur Aufrufe. Ist es nicht
+ * genau so, wurde `message` nachträglich geändert, und eine Zeile kann noch aus dem alten Text stammen: dann keine. Auch ein nur
+ * gekürzter Text fällt so auf, denn jede Zeile muss eine Datei nennen, die es gibt.
  */
 export function stapelFuerLog(fehler: unknown): string[] {
   try {
@@ -209,9 +226,13 @@ export function stapelFuerLog(fehler: unknown): string[] {
     if (typeof stack !== 'string' || typeof message !== 'string') {
       return [];
     }
-    const nachText = stack.includes(message) ? stack.slice(stack.indexOf(message) + message.length) : stack;
-    const zeilen = nachText.split('\n').map((zeile) => zeile.trim());
-    return zeilen.filter((zeile) => /^at .+:\d+:\d+\)?$/.test(zeile)).slice(0, STAPEL_HOECHSTENS);
+    const beginn = stack.indexOf('\n    at ', stack.indexOf(message) + message.length);
+    const kopf = stack.slice(0, beginn);
+    if (beginn < 0 || !kopf.endsWith(message) || !NAME.test(kopf.slice(0, kopf.length - message.length))) {
+      return [];
+    }
+    const zeilen = stack.slice(beginn + 1).split('\n').map((zeile) => zeile.trim());
+    return zeilen.every(aufrufEcht) ? zeilen.filter((zeile) => AUFRUF.test(zeile)).slice(0, STAPEL_HOECHSTENS) : [];
   } catch {
     return [];
   }

@@ -6,26 +6,27 @@
  * Die Wahrheit ist `cockpit.modul`, das Verzeichnis ist ein Zwischenspeicher: Der vorige Stand steht deshalb nirgends extra, er ergibt
  * sich aus der Registry, auch nach einem Abbruch mitten im Lauf. Passwörter stehen nur in `zugaenge.json`, in keiner Meldung.
  *
- * Alte Ordner bleiben liegen; aufgeräumt wird hier nicht.
+ * Nach einer Installation bleiben nur der Ordner des neuen und der des vorigen Pakets.
  */
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as warten } from 'node:timers/promises';
 import type pg from 'pg';
 import type { Abfrager } from '../auth/protokoll.js';
 import { startsLesen, zugangErneuerbar } from '../module/code/meldung-speicher.js';
 import { codeErlaubt, signaturPruefenModul } from '../module/code/signatur.js';
-import { ordnerLesen, ordnerPruefen, standLesen, standSchreiben, zugaengeLesen, zugaengeSchreiben, type CodeEintrag, type CodeStand, type CodeZugang } from '../module/code/verzeichnis.js';
+import { eintragGueltig, ordnerLesen, ordnerPruefen, standLesen, standSchreiben, SUMME, zugaengeLesen, zugaengeSchreiben, type CodeEintrag, type CodeStand, type CodeZugang } from '../module/code/verzeichnis.js';
 import { BEOBACHTEN_MS } from '../module/code/zeiten.js';
 import { manifestAusText } from '../module/manifest/schema.js';
 import { INSTALLATION_ART } from '../status/eingriff.js';
 import { kurzText } from './kurztext.js';
 import type { Log } from './lauf.js';
 import { MANIFEST_DATEI, PaketFehler, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
-import { quelleLesen } from './quelle.js';
+import { istQuelle, quelleLesen } from './quelle.js';
 import { codeRolleSperren, codeRolleZu, codeZugangErneuern, InstallationsFehler } from './rollen.js';
+import { fremdeViewsGelten } from './view-vermerk.js';
 
 export interface Wartezeiten {
   /** So lange darf es dauern, bis das Cockpit mit dem neuen Stand lauscht. */
@@ -76,12 +77,15 @@ async function imVerzeichnis<T>(arbeit: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Legt den Inhalt des Pakets unter `<kennung>/<inhaltSumme>` ab, erst in einen Ordner mit der Endung `.neu`. Die Pfade hat `archivLesen`
- * geprüft. Nach `abbruch` gehört beides schon dem nächsten Installer und bleibt, wie es ist.
+ * Legt den Inhalt des Pakets unter `<kennung>/<inhaltSumme>` ab, erst in einen Ordner mit der Endung `.neu`. Die Pfade darin hat
+ * `archivLesen` geprüft. Nach `abbruch` gehört beides schon dem nächsten Installer und bleibt, wie es ist.
  */
 export async function codeAblegen(ordner: string, paket: Paket, kennung: string, abbruch?: AbortSignal): Promise<void> {
   const { version, inhaltSumme } = paket;
   const eintrag = { kennung, version, inhaltSumme };
+  if (!eintragGueltig(eintrag)) {
+    throw new InstallationsFehler('Kennung oder Prüfsumme des Moduls haben nicht die erwartete Form.');
+  }
   if (await ordnerPruefen(ordner, eintrag)) {
     return;
   }
@@ -195,18 +199,20 @@ class ZugangNichtErneuert extends InstallationsFehler {}
 /**
  * Vergibt ein neues Passwort. Das laufende Cockpit kennt nur das alte und braucht danach einen neuen Stand. Damit den auch ein Abbruch
  * dazwischen nicht verschluckt, steht er vorher im Eintrag des Moduls, unter derselben Nummer. Ein beschädigter Stand wird ohnehin neu.
+ * Lässt sich `zugaenge.json` nicht schreiben, bleibt das alte Passwort: Das neue kennte sonst niemand.
  */
 async function zugangErneuern(installer: pg.Pool, { ordner, abbruch }: CodeUmgebung, kennung: string, schema: string): Promise<void> {
   const zugaenge = await zugaengeLesen(ordner, beschaedigt);
   let defekt = false;
   const stand = await standLesen(ordner, () => (defekt = true));
   const vermerken = !defekt && stand.module.some((eintrag) => eintrag.kennung === kennung);
+  abbruch?.throwIfAborted();
+  await imVerzeichnis(() => zugaengeSchreiben(ordner, zugaenge));
   if (vermerken) {
-    abbruch?.throwIfAborted();
     const module = stand.module.map((eintrag) => (eintrag.kennung === kennung ? { ...eintrag, grund: WIRD_ERNEUERT } : eintrag));
     await imVerzeichnis(() => standSchreiben(ordner, { nummer: stand.nummer, module }));
+    abbruch?.throwIfAborted();
   }
-  abbruch?.throwIfAborted();
   let zugang: CodeZugang;
   try {
     zugang = await codeZugangErneuern(installer, schema);
@@ -261,14 +267,11 @@ export interface WechselAngaben {
   readonly vorher: CodeEintrag | undefined;
   /** Ob das Paket Code mitbringt. */
   readonly mitCode: boolean;
-  /** Ob der Lauf eine andere aktive Version ablöst: Dann hatte sie auch andere Views. */
-  readonly ersetzt: boolean;
 }
 
 /** Der Wechsel des Codes in einem Lauf: hin, bei einem Fehlschlag zurück, und am Ende aufgeräumt. */
 export class CodeWechsel {
   private umgeschaltet = false;
-  private viewsNeu = false;
 
   constructor(
     private readonly db: CodeDatenbank,
@@ -299,11 +302,6 @@ export class CodeWechsel {
     }
   }
 
-  /** Die Views des Pakets gelten jetzt; eine Rücknahme holt die vorigen nicht zurück. */
-  viewsMerken(): void {
-    this.viewsNeu = true;
-  }
-
   private async umschalten(eintrag: CodeEintrag | undefined): Promise<WarteErgebnis> {
     const { ordner, abbruch, zeiten = WARTEZEITEN } = this.umgebung;
     const { nachher } = await standUmschalten(ordner, mitEintrag(this.angaben.kennung, eintrag), abbruch);
@@ -313,7 +311,8 @@ export class CodeWechsel {
 
   /**
    * Schaltet nach einem Fehlschlag zurück und wartet, bis das Cockpit wieder läuft. Gibt den Satz für den Antrag zurück; `undefined`, wenn
-   * dieser Lauf noch nicht umgeschaltet hatte. Wirft nicht: Der Grund des Fehlschlags soll in den Antrag kommen.
+   * dieser Lauf noch nicht umgeschaltet hatte. Der Grund des Fehlschlags soll in den Antrag kommen: Deshalb wirft er nur, wenn sich am Ende
+   * die Datenbank nicht fragen lässt, denn dann nimmt sie auch den Antrag nicht an.
    */
   async zuruecknehmen(): Promise<string | undefined> {
     if (!this.umgeschaltet) {
@@ -332,11 +331,11 @@ export class CodeWechsel {
     } catch (fehler) {
       log.error({ modul: kennung, grund: meldungVon(fehler) }, 'Der vorige Stand ist nicht bestätigt');
     }
-    return this.ruecknahmeSatz(bestaetigt);
+    return this.ruecknahmeSatz(bestaetigt, await fremdeViewsGelten(this.db.kern, kennung));
   }
 
-  private ruecknahmeSatz(bestaetigt: boolean): string {
-    const viewsBleiben = this.viewsNeu && this.angaben.ersetzt;
+  /** `viewsBleiben`: Dieser oder ein früherer Lauf hat die Views schon ersetzt; die Rücknahme holt die vorigen nicht zurück. */
+  private ruecknahmeSatz(bestaetigt: boolean, viewsBleiben: boolean): string {
     const was = viewsBleiben ? 'Der vorige Code' : 'Der vorige Stand';
     const stand = !this.umgeschaltet
       ? `${was} ließ sich nicht wiederherstellen, der Installer versucht es weiter`
@@ -348,8 +347,27 @@ export class CodeWechsel {
       : `${stand}; die Migrationen bleiben eingespielt.`;
   }
 
-  /** Nach dem Eintrag: Hat das Modul keinen Code mehr, meldet sich auch keiner mehr an. Scheitert es, holt es der Abgleich nach. */
+  /** Nach dem Eintrag. Was hier scheitert, steht nur im Log: Das Modul ist installiert. */
   async abschliessen(): Promise<void> {
+    await this.zugangSchliessen();
+    await this.aufraeumen();
+  }
+
+  /** Lässt nur die Ordner des neuen und des vorigen Pakets liegen. Eine Wiederholung derselben Version kennt das vorige nicht und löscht nichts. */
+  private async aufraeumen(): Promise<void> {
+    const { kennung, paket, vorher } = this.angaben;
+    if (vorher?.inhaltSumme === paket.inhaltSumme) {
+      return;
+    }
+    try {
+      await alteOrdnerEntfernen(this.umgebung, kennung, [paket.inhaltSumme, ...(vorher === undefined ? [] : [vorher.inhaltSumme])]);
+    } catch (fehler) {
+      this.umgebung.log.warn({ modul: kennung, grund: (fehler as NodeJS.ErrnoException).code ?? meldungVon(fehler) }, 'Alte Ordner des Moduls nicht entfernt');
+    }
+  }
+
+  /** Hat das Modul keinen Code mehr, meldet sich auch keiner mehr an. Scheitert es, holt es der Abgleich nach. */
+  private async zugangSchliessen(): Promise<void> {
     const { ordner, log } = this.umgebung;
     const { kennung, mitCode } = this.angaben;
     if (mitCode) {
@@ -359,6 +377,25 @@ export class CodeWechsel {
       await zugangEntfernen(this.db.installer, ordner, kennung);
     } catch (fehler) {
       log.warn({ modul: kennung, grund: meldungVon(fehler) }, 'Zugang des entfernten Codes noch nicht gesperrt');
+    }
+  }
+}
+
+/**
+ * Löscht im Ordner des Moduls die Pakete, die weder in `behalten` noch im Stand stehen, und Reste mit der Endung `.neu`. Nur echte Ordner,
+ * die genau wie eine Prüfsumme heißen: einer Verknüpfung folgt es nicht, und alles andere bleibt.
+ */
+async function alteOrdnerEntfernen({ ordner, abbruch }: CodeUmgebung, kennung: string, behalten: readonly string[]): Promise<void> {
+  const oben = path.join(ordner, kennung);
+  const stand = await standLesen(ordner, beschaedigt);
+  const bleiben = new Set([...behalten, ...stand.module.filter((eintrag) => eintrag.kennung === kennung).map(({ inhaltSumme }) => inhaltSumme)]);
+  if (!(await lstat(oben)).isDirectory()) {
+    return;
+  }
+  for (const eintrag of await readdir(oben, { withFileTypes: true })) {
+    if (eintrag.isDirectory() && SUMME.test(eintrag.name.replace(/\.neu$/, '')) && !bleiben.has(eintrag.name)) {
+      abbruch?.throwIfAborted();
+      await rm(path.join(oben, eintrag.name), { recursive: true, force: true });
     }
   }
 }
@@ -376,12 +413,18 @@ interface InstallierterCode extends CodeEintrag {
   readonly quelle: string;
 }
 
-async function installierteLesen(kern: Abfrager): Promise<readonly InstallierterCode[]> {
+async function installierteLesen(kern: Abfrager, log: Log): Promise<readonly InstallierterCode[]> {
   const ergebnis = await kern.query<InstallierterCode>(
     `SELECT kennung, paket_version AS version, inhalt_summe AS "inhaltSumme", view_schema AS schema, 'https://' || split_part(herkunft, '@', 1) AS quelle
        FROM cockpit.modul WHERE aktiv AND manifest ? 'code' AND paket_version IS NOT NULL AND inhalt_summe IS NOT NULL AND view_schema IS NOT NULL ORDER BY kennung`,
   );
-  return ergebnis.rows;
+  return ergebnis.rows.filter((modul) => {
+    const gueltig = eintragGueltig(modul);
+    if (!gueltig) {
+      log.error({ modul: kurz(modul.kennung) }, 'Ungültiger Eintrag in der Registry: Kennung oder Prüfsumme des Moduls, es bleibt ohne Code');
+    }
+    return gueltig;
+  });
 }
 
 /** Module, an denen ein Antrag in Arbeit ist: Deren Code gehört diesem Lauf. */
@@ -394,7 +437,7 @@ export interface Bezug {
   readonly holen: typeof fetch;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode: readonly string[];
-  /** Ob der Code dieses Moduls gerade nicht noch einmal geholt wird. */
+  /** Ob für dieses Modul gerade weder Code geholt noch ein abgelehnter Zugang erneuert wird. */
   readonly ruht: (kennung: string) => boolean;
   /** Es ging nicht; wie lange er ruht, hängt daran, ob es bald gehen kann. */
   readonly ruhenLassen: (kennung: string, art: PaketFehlerArt) => void;
@@ -422,6 +465,10 @@ async function wiederAblegen({ ordner, abbruch }: CodeUmgebung, modul: Installie
   if (!manifest.ok) {
     return ablehnen(manifest.grund);
   }
+  const { kennung, version, quelle: genannt = '' } = manifest.manifest;
+  if (kennung !== modul.kennung || version !== modul.version || !istQuelle(genannt, quelle)) {
+    return ablehnen('Das Manifest des Pakets passt nicht zum installierten Modul (Kennung, Version oder Quelle).');
+  }
   const erlaubnis = codeErlaubt(quelle, signaturPruefenModul(paket, manifest.manifest), fremderCode);
   if (!erlaubnis.ok) {
     return ablehnen(erlaubnis.grund);
@@ -441,7 +488,7 @@ async function ordnerHerstellen(umgebung: CodeUmgebung, modul: InstallierterCode
     return undefined;
   }
   if (bezug.ruht(kennung)) {
-    return bisher?.grund ?? inhalt.grund;
+    return bisher?.grund ?? kurz(inhalt.grund);
   }
   try {
     await wiederAblegen(umgebung, modul, bezug);
@@ -481,14 +528,23 @@ async function eintragHerstellen({ installer, kern }: CodeDatenbank, umgebung: C
     return { ...eintrag, grund: nichtHergestellt(fehler) };
   }
   // Die Datenbank lehnte die Anmeldung ab. Ein Versuch; ob er half, zeigt der nächste Start.
+  if (bezug.ruht(kennung)) {
+    return bisher ?? eintrag;
+  }
   try {
     await zugangErneuern(installer, umgebung, kennung, schema);
     umgebung.log.warn({ modul: kennung }, 'Anmeldung des Moduls abgelehnt, sein Zugang ist erneuert');
   } catch (fehler) {
-    if (!(fehler instanceof ZugangNichtErneuert)) {
+    if (fehler instanceof ZugangNichtErneuert) {
+      umgebung.log.error({ modul: kennung, grund: meldungVon(fehler) }, 'Anmeldung des Moduls abgelehnt und Zugang nicht erneuert, bitte das Modul neu installieren');
+    } else if (fehler instanceof InstallationsFehler) {
+      umgebung.log.error({ modul: kennung, grund: meldungVon(fehler) }, 'Anmeldung des Moduls abgelehnt und Zugang nicht erneuert, neuer Versuch folgt');
+      bezug.ruhenLassen(kennung, 'spaeter');
+      // So, wie er jetzt dort steht: Ein Vermerk bleibt, und das Cockpit startet nicht umsonst neu.
+      return (await standLesen(umgebung.ordner)).module.find((anderer) => anderer.kennung === kennung) ?? eintrag;
+    } else {
       throw fehler;
     }
-    umgebung.log.error({ modul: kennung, grund: meldungVon(fehler) }, 'Anmeldung des Moduls abgelehnt und Zugang nicht erneuert, bitte das Modul neu installieren');
   }
   return { ...eintrag, zugangErneuertNach: stand.nummer };
 }
@@ -515,7 +571,7 @@ export async function codeAbgleichen({ installer, kern }: CodeDatenbank, umgebun
     defekt = true;
     log.warn({ grund }, 'Stand der Module beschädigt, er wird neu aufgebaut');
   });
-  const installiert = await installierteLesen(kern);
+  const installiert = await installierteLesen(kern, log);
   const inArbeit = await inArbeitLesen(kern);
   await beschaedigteZugaengeErsetzen(umgebung);
 

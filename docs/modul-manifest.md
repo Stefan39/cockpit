@@ -385,17 +385,21 @@ Modulcode läuft ohne Sandbox im Prozess des Cockpits und könnte dessen Umgebun
 Wer hier zugelassen ist, dem vertrauen Sie also ganz.
 
 - **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. **Noch ist kein Schlüssel hinterlegt**, deshalb gilt
-  bis dahin keine Signatur.
+  bis dahin keine Signatur. Hat die installierte Version `code`, braucht auch ein Update ohne `code` diese Signatur, sonst lehnt der
+  Installer es bei der Prüfung und noch einmal bei der Installation ab. Alle anderen Pakete ohne `code` brauchen keine.
 - **Fremde Repos**: nur, wenn der Server sie erlaubt: `COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes` in der Umgebung von
   `cockpit-installer` und `cockpit`. Groß- und Kleinschreibung ist gleich; in jeder anderen Form starten beide nicht. Eine
   Signatur braucht es dort nicht. Liegt aber eine `cockpit-modul.sig` im Paket, die nicht vom Herausgeber des Cockpits stammt,
-  wird das Paket abgelehnt.
+  wird das Paket abgelehnt. Der Eintrag vertraut einem Namen, nicht einer Person: Streichen Sie ihn, wenn das Repo umgezogen ist oder den
+  Besitzer gewechselt hat, denn den frei gewordenen Namen könnte jemand anderes übernehmen.
 
 ### Signatur
 
 `cockpit-modul.sig` im Wurzelverzeichnis ist eine Ed25519-Signatur (base64) über den Text
 `cockpit-modul\n<kennung>\n<version>\n<summe>` (ohne Zeilenende). `<summe>` ist die Prüfsumme des Inhalts wie unter
 [Paketaufbau](#paketaufbau-installer), aber ohne die Datei `cockpit-modul.sig`.
+
+Auch ein Manifest ohne `code` lässt sich so unterschreiben: nötig für das Update, mit dem ein eigenes Modul seinen Code aufgibt.
 
 Erzeugt wird sie auf dem Rechner des Herausgebers, in einem Checkout des Cockpits (braucht `git`, keine Datenbank; geben Sie
 absolute Pfade an):

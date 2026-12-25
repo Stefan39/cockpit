@@ -158,7 +158,7 @@ export function aufseherStarten(einstieg: string, { ordner, zeiten }: AufseherOp
     });
   }
 
-  /** Auch Modulcode kann im Kind senden: Was keine der Nachrichten ist, zählt nur als Lebenszeichen. */
+  /** Auch Modulcode kann im Kind senden: Was keine der Nachrichten ist, zählt nur als Lebenszeichen, ebenso ein `stand` nach dem ersten `laden`. */
   function nachrichtVerarbeiten(von: Kind, nachricht: unknown): void {
     const { art, nummer: gelesen } = (nachricht ?? {}) as { art?: unknown; nummer?: unknown };
     if (art === 'laden') {
@@ -166,7 +166,7 @@ export function aufseherStarten(einstieg: string, { ordner, zeiten }: AufseherOp
       von.startMs = 0;
     } else if (art === 'bereit') {
       von.bereit = true;
-    } else if (art === 'stand' && typeof gelesen === 'string') {
+    } else if (art === 'stand' && !von.laedt && typeof gelesen === 'string') {
       standVomKind(von, gelesen);
     }
   }

@@ -78,13 +78,23 @@ function scramPruefwert(passwort: string): string {
   return `SCRAM-SHA-256$${String(runden)}:${salz.toString('base64')}$${gespeichert}:${hmac('Server Key').toString('base64')}`;
 }
 
+/**
+ * Dieselbe Adresse mit dieser Rolle. Der Treiber zieht `?user=` und `?password=` den Angaben vor dem `@` vor: Blieben sie stehen, meldete
+ * sich das Modul als der an, dem die Adresse gehört.
+ */
+export function adresseAlsRolle(url: string, rolle: string, passwort: string): string {
+  const adresse = new URL(url);
+  adresse.username = rolle;
+  adresse.password = passwort;
+  adresse.searchParams.delete('user');
+  adresse.searchParams.delete('password');
+  return adresse.toString();
+}
+
 /** Eine Verbindung derselben Datenbank als andere Rolle. Der Aufrufer prüft, wer wirklich angemeldet ist. */
 export function verbindenAlsErstellen(installerUrl: string): (rolle: string, passwort: string) => Promise<pg.Client> {
   return async (rolle, passwort) => {
-    const adresse = new URL(installerUrl);
-    adresse.username = rolle;
-    adresse.password = passwort;
-    const client = new pg.Client({ connectionString: adresse.toString(), connectionTimeoutMillis: VERBINDEN_MS, application_name: 'cockpit-installer' });
+    const client = new pg.Client({ connectionString: adresseAlsRolle(installerUrl, rolle, passwort), connectionTimeoutMillis: VERBINDEN_MS, application_name: 'cockpit-installer' });
     // Bricht die Verbindung ab, meldet es die laufende Abfrage; ohne Empfänger endete der Prozess.
     client.on('error', () => undefined);
     await client.connect();

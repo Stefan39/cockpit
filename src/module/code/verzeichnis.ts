@@ -18,7 +18,7 @@ const ZUGAENGE_DATEI = 'zugaenge.json';
 
 /** Wie im Manifest; Kennung und Summe werden zu einem Pfad. */
 const KENNUNG = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const SUMME = /^[0-9a-f]{64}$/;
+export const SUMME = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export interface CodeEintrag {
@@ -95,6 +95,11 @@ function eintragLesen(roh: unknown): CodeEintrag | undefined {
     return undefined;
   }
   return { kennung, version, inhaltSumme, ...(grund === undefined ? {} : { grund }), ...(zugangErneuertNach === undefined ? {} : { zugangErneuertNach }) };
+}
+
+/** Ob Kennung und Prüfsumme die Form haben, aus der ein Pfad werden darf; alles andere nimmt `stand.json` nicht auf. */
+export function eintragGueltig(eintrag: CodeEintrag): boolean {
+  return eintragLesen(eintrag) !== undefined;
 }
 
 /** Der geltende Stand. Ohne Datei oder mit einer unlesbaren ist er leer; ein ungültiger Eintrag bleibt weg. `melden` sagt, was nicht stimmt. */
@@ -177,7 +182,7 @@ async function sammeln(ordner: string, vorsatz: string, dateien: Map<string, Uin
 
 /** Der Inhalt eines Pakets im Verzeichnis, wenn er genau der ist, den die Summe des Eintrags nennt. */
 export async function ordnerLesen(verzeichnis: string, eintrag: CodeEintrag): Promise<OrdnerErgebnis> {
-  if (eintragLesen(eintrag) === undefined) {
+  if (!eintragGueltig(eintrag)) {
     return { ok: false, grund: 'Der Eintrag nennt keine gültige Kennung oder Prüfsumme.' };
   }
   const oben = path.join(verzeichnis, eintrag.kennung);

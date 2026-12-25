@@ -28,10 +28,11 @@ import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './
 import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
 import { codeRolleZu, InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung } from './rollen.js';
+import { mitVermerk } from './view-vermerk.js';
 
 export { STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 
-const { escapeIdentifier } = pg;
+const { escapeIdentifier, escapeLiteral } = pg;
 
 export interface Zugaenge {
   /** Die Rolle des Installers. */
@@ -91,12 +92,12 @@ export async function modulInstallieren(
 }
 
 /** `undefined`, wenn am Code nichts zu tun ist: Dann bleibt der Stand, und das Cockpit startet nicht neu. */
-function codeWechselZu(zugaenge: Zugaenge, paket: Paket, { inhalt, schema, codeVorher, versionVorher, unveraendert }: Vorhaben, code: CodeUmgebung | undefined): CodeWechsel | undefined {
+function codeWechselZu(zugaenge: Zugaenge, paket: Paket, { inhalt, schema, codeVorher }: Vorhaben, code: CodeUmgebung | undefined): CodeWechsel | undefined {
   const mitCode = inhalt.code !== undefined;
   if (code === undefined || (!mitCode && codeVorher === undefined)) {
     return undefined;
   }
-  return new CodeWechsel(zugaenge, code, { kennung: inhalt.manifest.kennung, schema, paket, vorher: codeVorher, mitCode, ersetzt: versionVorher !== undefined && !unveraendert });
+  return new CodeWechsel(zugaenge, code, { kennung: inhalt.manifest.kennung, schema, paket, vorher: codeVorher, mitCode });
 }
 
 /** Alles, was sich ohne Änderung sagen lässt: das Paket selbst und ob es zu dem passt, was schon da ist. */
@@ -178,6 +179,12 @@ async function rollenLesen(db: Abfrager): Promise<ReadonlySet<string>> {
   return new Set(ergebnis.rows.map((zeile) => zeile.name));
 }
 
+/** Die aktiven Module mit eigenem Code. */
+async function mitCodeLesen(db: Abfrager): Promise<ReadonlySet<string>> {
+  const ergebnis = await db.query<{ kennung: string }>(`SELECT kennung FROM cockpit.modul WHERE aktiv AND manifest ? 'code'`);
+  return new Set(ergebnis.rows.map((zeile) => zeile.kennung));
+}
+
 interface BisherigesModul {
   readonly aktiv: boolean;
   readonly paket_version: string | null;
@@ -236,7 +243,7 @@ function codeVon(bisher: BisherigesModul | undefined, kennung: string): CodeEint
 }
 
 async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonly string[], modulverzeichnis: string | undefined): Promise<Vorhaben> {
-  const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern), rollen: await rollenLesen(kern), fremderCode });
+  const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern), rollen: await rollenLesen(kern), fremderCode, mitCodeInstalliert: await mitCodeLesen(kern) });
   if (!inhalt.ok) {
     return abbruch(inhalt.grund);
   }
@@ -296,7 +303,7 @@ export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorh
       await rollen.sperren();
       await wechsel.vollziehen();
     }
-    await lauf.viewsErsetzen(leserRolle, () => wechsel?.viewsMerken());
+    await lauf.viewsErsetzen(leserRolle, paket.inhaltSumme);
     await lauf.nachpruefen(leserRolle);
   } catch (fehler) {
     await rollen.sperren().catch((sperrFehler: unknown) => {
@@ -378,7 +385,18 @@ class ModulLauf {
       return;
     }
     const [modulSchema, rolle] = [escapeIdentifier(schema), escapeIdentifier(codeRolleZu(schema))];
-    await this.verbunden(({ db }) => db.query(`REVOKE CREATE ON SCHEMA ${modulSchema} FROM ${rolle}; REVOKE TRIGGER ON ALL TABLES IN SCHEMA ${modulSchema} FROM ${rolle};`));
+    await this.verbunden(async ({ db }) => {
+      await db.query(`REVOKE CREATE ON SCHEMA ${modulSchema} FROM ${rolle}`);
+      // Nur die eigenen: An der Tabelle einer Erweiterung hat die Modulrolle vielleicht kein Recht, und `ON ALL TABLES` scheiterte daran.
+      const eigene = await db.query<{ name: string }>(
+        `SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND pg_catalog.pg_get_userbyid(c.relowner) = $2`,
+        [schema, this.rollen.modulRolle],
+      );
+      if (eigene.rows.length > 0) {
+        await db.query(`REVOKE TRIGGER ON ${eigene.rows.map(({ name }) => `${modulSchema}.${escapeIdentifier(name)}`).join(', ')} FROM ${rolle}`);
+      }
+    });
   }
 
   async rechteVergeben(): Promise<void> {
@@ -392,10 +410,10 @@ class ModulLauf {
   /**
    * Alte Views weg, neue da, geprüft und lesbar: alles oder nichts. Was sich auf das COMMIT verschieben lässt, liefe nach der Prüfung, auch
    * nach `SET CONSTRAINTS ALL IMMEDIATE` (ein Trigger kann sich selbst wieder aufschieben). Aufschiebbare Trigger sind deshalb nicht erlaubt;
-   * andere Wege, etwa über den Ausdruck eines aufgeschobenen Ausschlusses, findet `nachpruefen`. `ersetzt` läuft, sobald die neuen gelten
-   * oder gelten könnten: eine Rücknahme holt die alten nicht zurück.
+   * andere Wege, etwa über den Ausdruck eines aufgeschobenen Ausschlusses, findet `nachpruefen`. Jede View trägt danach `inhaltSumme` im
+   * Kommentar (`view-vermerk.ts`).
    */
-  async viewsErsetzen(leserRolle: string, ersetzt: () => void): Promise<void> {
+  async viewsErsetzen(leserRolle: string, inhaltSumme: string): Promise<void> {
     const { inhalt, schema } = this.vorhaben;
     const namen = inhalt.views.map((eintrag) => eintrag.name);
     const liste = (auswahl: readonly string[]): string => auswahl.map((name) => `${escapeIdentifier(schema)}.${escapeIdentifier(name)}`).join(', ');
@@ -425,18 +443,25 @@ class ModulLauf {
       await db.query(`REVOKE ALL ON ALL ROUTINES IN SCHEMA ${modulSchema} FROM ${rolle}`);
       await db.query(`GRANT USAGE ON SCHEMA ${modulSchema} TO ${rolle}`);
       await db.query(`GRANT SELECT ON ${liste(namen)} TO ${rolle}`);
+      await this.viewsVermerken(db, inhaltSumme);
       try {
         await db.query('COMMIT');
-        ersetzt();
       } catch (fehler) {
         // Ob es galt, ist offen: der Code des Pakets kann die Verbindung während des COMMIT verlieren lassen, und die Datenbank schließt es ab.
         if (!(await this.sicherVerworfen(transaktion))) {
-          ersetzt();
           await this.nachpruefen(leserRolle);
         }
         throw fehler;
       }
     });
+  }
+
+  private async viewsVermerken(db: Abfrager, inhaltSumme: string): Promise<void> {
+    for (const { name } of this.vorhaben.inhalt.views) {
+      const view = `${escapeIdentifier(this.vorhaben.schema)}.${escapeIdentifier(name)}`;
+      const bisher = await db.query<{ text: string | null }>(`SELECT obj_description($1::regclass, 'pg_class') AS text`, [view]);
+      await db.query(`COMMENT ON VIEW ${view} IS ${escapeLiteral(mitVermerk(bisher.rows[0]?.text ?? null, inhaltSumme))}`);
+    }
   }
 
   /**

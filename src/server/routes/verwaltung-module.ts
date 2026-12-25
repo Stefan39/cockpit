@@ -274,7 +274,8 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
         installerText: INSTALLER_TEXT[installer],
         paket: manifest === undefined ? undefined : paketAnsicht(manifest, schritte, bisher),
         unveraendert,
-        code: codeHinweis(pruefung, schritte),
+        code: codeHinweis(manifest, pruefung, schritte) ?? (bisher?.code === undefined ? undefined : CODE_HINWEIS.entfaellt),
+        mitCode: manifest?.code !== undefined,
         kaputt: ungueltig.find((kennung) => kennung === manifest?.kennung),
         umstellbar: darfModusUmstellen(zugang),
         antrag: antragAnsicht(zugang, lage),
@@ -458,14 +459,15 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
 const CODE_HINWEIS = {
   eigen: 'Dieses Modul bringt eigenen Code mit. Die Signatur ist gültig. Nach der Installation startet das Cockpit kurz neu.',
   fremd: 'Dieses Modul bringt eigenen Code aus einer fremden Quelle mit. Er kann alles lesen, was das Cockpit lesen kann, auch Zugangsdaten. Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.',
+  entfaellt: 'Die installierte Version bringt eigenen Code mit, diese nicht mehr. Nach der Installation startet das Cockpit kurz neu.',
 } as const;
 
-/** Was zum Code eines Pakets zu sagen ist, nach dem Befund des Installers. Eigener Code ohne gültige Signatur kommt nie so weit. */
-function codeHinweis({ fremd }: PruefungDaten, { code }: PruefungSchritte): string | undefined {
-  if (code === undefined) {
+/** Was zum Code eines Pakets zu sagen ist. Ob es welchen hat, sagt das Manifest; ohne Befund einer gültigen Signatur gilt er als fremd. */
+function codeHinweis(manifest: ModulManifest | undefined, { fremd }: PruefungDaten, { code }: PruefungSchritte): string | undefined {
+  if (manifest?.code === undefined) {
     return undefined;
   }
-  return fremd === false && code.signatur === 'gueltig' ? CODE_HINWEIS.eigen : CODE_HINWEIS.fremd;
+  return fremd === false && code?.signatur === 'gueltig' ? CODE_HINWEIS.eigen : CODE_HINWEIS.fremd;
 }
 
 /** Ein aktives Modul in der Liste; verlinkt ist nur, was das Konto sehen darf. */

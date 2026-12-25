@@ -323,8 +323,9 @@ async function versionenBearbeiten(abh: LaufAbhaengigkeiten): Promise<LaufErgebn
     if (!(fehler instanceof PaketFehler)) {
       throw fehler;
     }
-    await fehlerVermerken(kern, kennung, fehler.message);
-    abh.log.warn({ modul: kennung, grund: fehler.message }, 'Suche nach neuen Versionen gescheitert');
+    const grund = kurzText(fehler.message, 300);
+    await fehlerVermerken(kern, kennung, grund);
+    abh.log.warn({ modul: kennung, grund }, 'Suche nach neuen Versionen gescheitert');
   }
   return 'versionen';
 }

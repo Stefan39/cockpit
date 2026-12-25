@@ -3,11 +3,15 @@
  * Rollen. Hier läuft nur der Teil in der Datenbank, `datenbankEinspielen`, mit einem Vorhaben, dem der Test `code` mitgibt; die ganze
  * Installation prüft `installer-code-datenbank.test.ts`. Läuft nur mit `TEST_DATABASE_URL`.
  */
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { datenbankEinspielen, installationPruefen, STANDARD_GRENZEN } from '../src/installer/einspielen.js';
-import { codeZugangErneuern, ModulRollen, modulRollenSperren } from '../src/installer/rollen.js';
-import { adresseAls, einrichtungAnlegen, listenView, paketBauen, registryLeeren, type Einrichtung, type PaketWunsch } from './installer-hilfen.js';
+import { codeZugangErneuern, ModulRollen, modulRollenSperren, verbindenAlsErstellen } from '../src/installer/rollen.js';
+import { codeModuleLaden, type CodeErgebnis } from '../src/module/code/laden.js';
+import { zugaengeSchreiben } from '../src/module/code/verzeichnis.js';
+import { adresseAls, einrichtungAnlegen, grundMigration, KENNUNG, listenView, paketBauen, registryLeeren, type Einrichtung, type PaketWunsch } from './installer-hilfen.js';
+import { codeOrdnerEntfernen, codePaket, leererOrdner, mitDateien, paketAblegen } from './modul-code-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const url = testDatenbankUrl;
@@ -142,6 +146,18 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
     });
   });
 
+  it('eine Tabelle, die der Modulrolle nicht gehört, hält das Zurücknehmen der Rechte nicht auf', async () => {
+    await einspielen();
+    // Wie die Tabelle einer Erweiterung: sie gehört dem Superuser, und die Modulrolle hat kein Recht an ihr.
+    await e.pool.query(`CREATE TABLE ${s}.fremd (a int); ALTER EXTENSION plpgsql ADD TABLE ${s}.fremd; ALTER EXTENSION plpgsql ADD TYPE ${s}.fremd`);
+    try {
+      // Die Migration danach ist erreicht; sie bricht ab, damit nur dieser Schritt geprüft ist.
+      await expect(einspielen({ version: '1.1.0', migrationen: [grundMigration(s), 'SELECT 1/0;'] })).rejects.toThrow(/0002_schritt\.sql: division by zero/);
+    } finally {
+      await e.pool.query(`ALTER EXTENSION plpgsql DROP TYPE ${s}.fremd; ALTER EXTENSION plpgsql DROP TABLE ${s}.fremd; DROP TABLE ${s}.fremd`);
+    }
+  });
+
   it.each<[string, () => PaketWunsch, RegExp]>([
     ['rechte.sql gibt ihr mit GRANT ALL auch TRIGGER', () => ({ rechte: `${rechte} GRANT ALL ON ALL TABLES IN SCHEMA ${s} TO ${e.codeRolle};` }), /sie hat TRIGGER auf .*zeile/],
     ['rechte.sql macht sie zum Mitglied der Modulrolle', () => ({ rechte: `${rechte} GRANT ${e.modulRolle} TO ${e.codeRolle};` }), /rechte\.sql/],
@@ -180,6 +196,61 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
     } finally {
       await e.pool.query(zuruecknehmen());
     }
+  });
+
+  describe('Modulcode läuft nie mit einer anderen Rolle', () => {
+    async function laden(abfrage: string, passwort?: string): Promise<CodeErgebnis> {
+      const { rolle, passwort: echt } = await codeZugangErneuern(e.zugaenge.installer, s);
+      const ordner = leererOrdner();
+      await zugaengeSchreiben(ordner, new Map([[KENNUNG, { rolle, passwort: passwort ?? echt }]]));
+      const paket = mitDateien(codePaket({ schema: s }), { 'code/index.mjs': "export default { routen: [{ methode: 'GET', pfad: '/', bearbeiten: async () => ({ art: 'nicht-gefunden' }) }] };" });
+      const stand = { nummer: randomUUID(), module: [paketAblegen(ordner, paket)] };
+      return codeModuleLaden(ordner, stand, { databaseUrl: `${url ?? ''}${abfrage}`, fremderCode: ['beispiel/modul'], kern: '2.10.0' });
+    }
+
+    /** Rolle und Passwort des Kerns als Parameter: der Treiber zieht sie der Angabe davor vor. */
+    const alsKern = (): string => {
+      const { username, password } = new URL(url ?? '');
+      return `?user=${username}&password=${password}`;
+    };
+
+    beforeEach(async () => {
+      await einspielen();
+    });
+
+    afterEach(codeOrdnerEntfernen);
+
+    it('auch wenn DATABASE_URL Rolle und Passwort als Parameter nennt', async () => {
+      const { geladen, gescheitert } = await laden(alsKern());
+      try {
+        expect(gescheitert).toEqual([]);
+        expect((await geladen[0]?.pool.query('SELECT session_user AS sitzung, current_user AS wer'))?.rows).toEqual([{ sitzung: e.codeRolle, wer: e.codeRolle }]);
+      } finally {
+        await geladen[0]?.pool.end();
+      }
+
+      expect(await laden(alsKern(), 'falsch')).toMatchObject({ geladen: [], gescheitert: [{ kennung: KENNUNG, anmeldungAbgelehnt: true }] });
+    });
+
+    it('meldet die Datenbank eine andere Rolle, lädt es nicht, und ein neues Passwort gälte nicht als Abhilfe', async () => {
+      await e.pool.query(`GRANT ${e.leserRolle} TO ${e.codeRolle}`);
+      const ergebnis = await laden(`?options=${encodeURIComponent(`-c role=${e.leserRolle}`)}`).finally(() => e.pool.query(`REVOKE ${e.leserRolle} FROM ${e.codeRolle}`));
+
+      expect(ergebnis.geladen).toEqual([]);
+      expect(ergebnis.gescheitert).toEqual([{ kennung: KENNUNG, grund: `Die Datenbank meldet das Modul nicht als Rolle ${e.codeRolle} an. Prüfen Sie DATABASE_URL.` }]);
+    });
+
+    it('und der Installer meldet sich als Modulrolle an, auch wenn seine Adresse eine andere nennt', async () => {
+      const passwort = await rollen().oeffnen();
+      const { username, password } = new URL(e.installerUrl);
+      const client = await verbindenAlsErstellen(`${e.installerUrl}?user=${username}&password=${password}`)(e.modulRolle, passwort);
+      try {
+        expect((await client.query('SELECT session_user AS wer')).rows).toEqual([{ wer: e.modulRolle }]);
+      } finally {
+        await client.end();
+        await rollen().sperren();
+      }
+    });
   });
 
   it('temporäre Tabellen des laufenden Codes halten ein Update nicht auf', async () => {

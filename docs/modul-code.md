@@ -129,7 +129,8 @@ Beim Start prüft das Cockpit für jedes Modul des Stands selbst, bevor dessen e
 4. `zugaenge.json` ist lesbar und nennt einen Zugang für genau die Rolle `<schema>_code`.
 
 Dann meldet es sich einmal als `<schema>_code` an. Lehnt die Datenbank das ab (SQLSTATE-Klasse 28), lädt es das Modul nicht und meldet
-`grund_art` = `anmeldung`; ist sie nur nicht erreichbar, geht es weiter. Danach lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
+`grund_art` = `anmeldung`; ist sie nur nicht erreichbar, geht es weiter. Nennt sie eine andere Rolle als `<schema>_code`, lädt es das Modul
+ebenfalls nicht, mit eigenem Grund und ohne neues Passwort. `user` und `password` als Parameter in `DATABASE_URL` gelten für Module nicht. Danach lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
 starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modul_code_meldung`: je Start eine Zeile je Modul
 (`geladen` oder `gescheitert` mit Grund) und eine mit `kennung` NULL, sobald das Cockpit lauscht. Ein unlesbarer Stand zählt als leer.
 
@@ -189,11 +190,19 @@ beim Laden darf sich Code nicht auf die neuen Views verlassen. Die Seiten des Mo
 passen nicht), schaltet der Installer auf den vorigen Stand zurück und wartet, bis das Cockpit damit läuft. Erst dann endet der Antrag,
 mit dem Grund. Code und Manifest sind die alten; die Migrationen bleiben eingespielt, ein erneuerter Zugang bleibt erneuert. Bestätigt das
 Cockpit auch den vorigen Stand nicht, steht das im Antrag. Scheitert erst die Prüfung nach dem Wechsel der Views oder das Eintragen, sind
-**die Views schon die neuen**: Der Installer stellt die alten nicht wieder her, der Antrag bittet darum, die vorige Version neu zu installieren. Bricht der Installer selbst ab, setzt der
+**die Views schon die neuen**: Der Installer stellt die alten nicht wieder her, der Antrag bittet darum, die vorige Version neu zu installieren.
+Das weiß auch ein späterer Lauf: Jede View trägt am Ende ihres Kommentars `cockpit-paket: <inhaltSumme>`, gesetzt in derselben Transaktion.
+Views von vor diesem Vermerk zählen als die alten. Bricht der Installer selbst ab, setzt der
 nächste den Lauf fort; keine Migration läuft zweimal, das Cockpit startet dabei noch einmal neu.
 
 **Lässt ein Update `code` weg**, nimmt der Installer das Modul aus `stand.json`, und erst wenn das neue Paket eingetragen ist, streicht er den
-Zugang und sperrt `<schema>_code` (keine Anmeldung, kein Passwort, keine offene Sitzung).
+Zugang und sperrt `<schema>_code` (keine Anmeldung, kein Passwort, keine offene Sitzung). Bei einem eigenen Repo braucht auch dieses Update
+eine gültige Signatur ([Wer Code mitbringen darf](modul-manifest.md#wer-code-mitbringen-darf)); die Prüfseite sagt, dass das Modul keinen Code
+mehr mitbringt.
+
+**Alte Ordner:** Nach dem Eintrag bleiben nur der Ordner des neuen und der des vorigen Pakets. Gelöscht werden nur Ordner dieses Moduls, die
+genau wie eine Prüfsumme heißen (auch mit `.neu`), nie über Verknüpfungen und nie, was `stand.json` nennt. Scheitert das, steht es nur im
+Log, und die nächste Installation einer anderen Version räumt mit auf.
 
 Hat der Installer in dem Moment kein Modulverzeichnis, bleibt `<schema>_code` offen, bis er wieder eines hat; dann schließt der Abgleich sie.
 
@@ -213,9 +222,10 @@ Antrag vergleicht der Installer beides. Umgeschaltet, also neu gestartet, wird n
 | --- | --- |
 | `stand.json` fehlt | aus der Registry neu schreiben, ohne Module mit Code als leeren Stand; beginnt gerade eine Installation, vorher. Auch der erste leere Stand startet das Cockpit einmal neu |
 | `stand.json` oder `zugaenge.json` beschädigt | aus der Registry neu aufbauen; für die Zugänge gibt es neue Passwörter |
-| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf |
-| die Datenbank lehnte beim letzten Start die Anmeldung des Moduls ab (Passwort geändert, Datenbank ohne die Passwörter der Rollen wiederhergestellt) | einmal ein neues Passwort. Hilft es nicht oder gibt es die Rolle nicht mehr, bleibt das Modul aus, bis es neu installiert wird |
+| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Auch Kennung, Version und Quelle im Manifest müssen der Registry gleichen. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf |
+| die Datenbank lehnte beim letzten Start die Anmeldung des Moduls ab (Passwort geändert, Datenbank ohne die Passwörter der Rollen wiederhergestellt) | einmal ein neues Passwort. Hilft es nicht oder gibt es die Rolle nicht mehr, bleibt das Modul aus, bis es neu installiert wird. Lässt sich das Verzeichnis nicht beschreiben, bleibt das alte Passwort, und der nächste Versuch folgt nach 15 Minuten; die übrigen Module hält das nicht auf |
+| Kennung oder Prüfsumme in der Registry haben nicht die erwartete Form | ins Log schreiben; das Modul kommt nicht in den Stand, und es entsteht kein Pfad daraus |
 | ein Eintrag oder Zugang gehört zu keinem installierten Modul mit Code | streichen, Rolle sperren |
 | zu dem Modul läuft gerade ein Antrag | nichts, das macht der Lauf |
 
-Ordner früherer Versionen bleiben liegen, auch die, die für eine Rücknahme nicht mehr gebraucht werden; sie räumt noch niemand auf.
+Alte Ordner räumt der Abgleich nicht auf, das macht die nächste Installation.

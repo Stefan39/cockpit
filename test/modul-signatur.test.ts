@@ -179,6 +179,23 @@ describe('modul-signieren', () => {
     expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
   });
 
+  it('unterschreibt auch ein Modul ohne code, für das Update, das ihn weglässt', async () => {
+    const datei = join(repo, 'cockpit-modul.yaml');
+    const vorher = readFileSync(datei, 'utf8');
+    const ohneCode = manifestAusText(vorher);
+    writeFileSync(datei, stringify({ ...(ohneCode.ok ? ohneCode.manifest : {}), code: undefined }));
+    committen();
+
+    expect(await laufen(['modul-signieren', repo, '--schluessel', schluessel])).toMatchObject({ code: 0, stderr: '' });
+    committen();
+    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
+
+    expect(manifestVon(paket).code).toBeUndefined();
+    expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
+    writeFileSync(datei, vorher);
+    committen();
+  });
+
   it('weigert sich bei uncommitteten Änderungen, in einem Unterordner und bei falscher Passphrase', async () => {
     const aufruf = ['modul-signieren', repo, '--schluessel', schluessel];
     expect(await laufen(['modul-signieren', join(repo, 'code'), '--schluessel', schluessel])).toMatchObject({ code: 1, stdout: '', stderr: expect.stringContaining('Wurzel') as string });

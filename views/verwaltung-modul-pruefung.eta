@@ -3,7 +3,7 @@
   Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
   `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
   `neuPruefen`), `unveraendert`, `kaputt` (Kennung, wenn das installierte Modul eine kaputte Zeile hat), `umstellbar`,
-  `code` (Satz zum eigenen Code, nur bei einem Modul mit Code), `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
+  `code` (Satz zum eigenen Code, auch wenn ein Update ihn weglässt), `mitCode` (das Paket hat welchen), `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
   Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
 */%>
 <div class="seite-schmal umbrechen">
@@ -131,7 +131,7 @@
   <h2 id="installieren-titel" class="bereich-name">Installieren</h2>
   <p class="bereich-satz">Legen Sie vorher eine Sicherung der Datenbank an.</p>
   <% if (it.pruefung.fremd) { %>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen.' + (it.code ? '' : ' Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.') }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen.' + (it.mitCode ? '' : ' Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.') }) %>
   <% } %>
   <%~ include('partials/freigabe-ankuendigung', {
     modus: it.bestaetigen.modus,
@@ -146,7 +146,7 @@
     <input type="hidden" name="bis" value="<%= it.bestaetigen.bis %>" />
     <input type="hidden" name="token" value="<%= it.bestaetigen.token %>" />
     <% if (it.pruefung.fremd) { %>
-    <label class="warn-bestaetigen" for="vertraut"><input type="checkbox" id="vertraut" name="vertraut" value="ja" required /> <span><%= it.code ? 'Ich vertraue diesem Herausgeber.' : 'Ich vertraue dieser Quelle und will das Modul installieren.' %></span></label>
+    <label class="warn-bestaetigen" for="vertraut"><input type="checkbox" id="vertraut" name="vertraut" value="ja" required /> <span><%= it.mitCode ? 'Ich vertraue diesem Herausgeber.' : 'Ich vertraue dieser Quelle und will das Modul installieren.' %></span></label>
     <% } %>
     <div class="knopf-reihe">
       <%~ include('partials/knopf', { text: it.bestaetigen.modus === 'direkt' ? 'Freigeben und installieren' : 'Installation beantragen' }) %>
