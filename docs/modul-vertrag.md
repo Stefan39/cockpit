@@ -872,7 +872,7 @@ abgelehnt (Grund auf stderr), `2` falsche Bedienung.
 `modul-einspielen` sie als Modul-Manifest: Schema prüfen, dann `kern` (SemVer-Bereich) gegen die Version dieses Cockpits
 halten (`COCKPIT_VERSION`, sonst `package.json`) — passt sie nicht, lautet die Meldung „Das Modul <kennung> braucht
 Cockpit <bereich>, installiert ist <version>." Ein Manifest braucht in 1.9 eine `ansicht` (Module ohne Seite kommen mit
-Cockpit 2); `code` wird abgelehnt (Installer). Gespeichert wird der `ansicht`-Block als `block`, das geprüfte Manifest
+Cockpit 2); ein Manifest mit `code` wird abgelehnt ([Module mit Code](modul-manifest.md#module-mit-code)). Gespeichert wird der `ansicht`-Block als `block`, das geprüfte Manifest
 in `cockpit.modul.manifest`, der ganze Text als `block_roh` (Prüfsumme über das ganze Dokument); die Katalogprüfung der
 View und die Versionszählung je Kennung sind unverändert. `module-auflisten` nennt je Modul das Format (`Block` oder
 `Manifest <version>`).

@@ -1,6 +1,6 @@
 # Das Modul-Manifest
 
-Stand: 24.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
+Stand: 25.12.2026. Ab Cockpit 1.9 beschreibt ein Modul sich in **einer Datei**, dem
 Manifest (üblicherweise `cockpit-modul.yaml` im Wurzelverzeichnis des Pakets). Das Manifest bündelt, was ein Modul dem
 Cockpit gibt: Navigationsgruppe, Menüeinträge, Widgets für die Übersicht, Einstellungen, eigene Rechte, Agenten-Vorlagen,
 Ereignisse, Fachmigrationen und optional den bisherigen `cockpit:`-Block als `ansicht` ([Modul-Vertrag](modul-vertrag.md)).
@@ -45,7 +45,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
 | `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
-| `code` | nein | wird immer abgelehnt | Reserviert für Code-Module, siehe „Was in 1.9 noch nicht geht" |
+| `code` | nein | Objekt, siehe [Module mit Code](#module-mit-code) | Eigener Code des Moduls; geprüft, aber noch nicht installiert |
 
 ### `gruppe`
 
@@ -328,6 +328,57 @@ gleich bleibt. Ältere Versionen lehnt der Installer ab, ebenso dieselbe Version
 Modul von Hand eingespielt, zählt die Version in dessen Manifest, und dieselbe Version darf es übernehmen. Dieselbe Version mit
 demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, aber keine Migration.
 
+## Module mit Code
+
+Ein Modul kann mit `code` eigenen Code mitbringen. **Stand heute:** Der Installer prüft alles Folgende und lehnt das Paket danach
+mit „Diese Instanz ist für Module mit Code nicht eingerichtet.“ ab; installiert und ausgeführt wird noch kein Code.
+`modul-einspielen` nimmt ein Manifest mit `code` nicht an.
+
+```yaml
+code:
+  api: 1
+  einstieg: code/index.mjs
+  ansichten: code/ansichten
+  stil: code/stil.css
+```
+
+| Feld | Pflicht | Regel | Bedeutung |
+| --- | --- | --- | --- |
+| `api` | ja | genau `1` | Fassung der Kern-API; eine andere wird mit „Diese Fassung der Kern-API kennt das Cockpit nicht.“ abgelehnt |
+| `einstieg` | ja | relativer Pfad wie bei `migrationen`, endet auf `.mjs` | Das Modul, das geladen wird |
+| `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
+| `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
+
+Jede genannte Datei liegt im Paket, der Ordner enthält mindestens eine.
+
+### Wer Code mitbringen darf
+
+- **Eigene Repos** (`Stefan39`): nur mit gültiger Signatur des Herausgebers. **Noch ist kein Schlüssel hinterlegt**, deshalb gilt
+  bis dahin keine Signatur.
+- **Fremde Repos**: nur, wenn der Server sie erlaubt: `COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes` in der Umgebung von
+  `cockpit-installer` und `cockpit`. Groß- und Kleinschreibung ist gleich; in jeder anderen Form starten beide nicht. Eine
+  Signatur braucht es dort nicht. Liegt aber eine `cockpit-modul.sig` im Paket, die nicht vom Herausgeber des Cockpits stammt,
+  wird das Paket abgelehnt.
+
+### Signatur
+
+`cockpit-modul.sig` im Wurzelverzeichnis ist eine Ed25519-Signatur (base64) über den Text
+`cockpit-modul\n<kennung>\n<version>\n<summe>` (ohne Zeilenende). `<summe>` ist die Prüfsumme des Inhalts wie unter
+[Paketaufbau](#paketaufbau-installer), aber ohne die Datei `cockpit-modul.sig`.
+
+Erzeugt wird sie auf dem Rechner des Herausgebers, in einem Checkout des Cockpits (braucht `git`, keine Datenbank; geben Sie
+absolute Pfade an):
+
+```bash
+npm run cli -- modul-signieren schluessel /pfad/herausgeber.pem
+npm run cli -- modul-signieren /pfad/modul-repo --schluessel /pfad/herausgeber.pem
+```
+
+Der erste Befehl legt einmalig `herausgeber.pem` (privat, mit Passphrase, AES-256, nur für Sie lesbar) und
+`herausgeber.pem.pub` (öffentlich) an und überschreibt nichts. Der private Schlüssel gehört in kein Repo. Der zweite
+unterschreibt den Stand von `HEAD` und läuft nur in der Wurzel eines Repos ohne uncommittete Änderungen. Danach:
+`cockpit-modul.sig` committen und erst dann den Tag `v<version>` setzen. Jede spätere Änderung macht die Signatur ungültig.
+
 ## Der Kern als Manifest
 
 Der Kern beschreibt seinen Beitrag selbst im gleichen Vokabular (`src/module/manifest/kern.ts`). Er geht nie durch die
@@ -389,7 +440,7 @@ Abschnitt „Manifest statt Block".
 
 ## Was in 1.9 noch nicht geht
 
-- **`code`** wird erkannt und abgelehnt („Code-Module brauchen den Installer (ab Cockpit 2.x)"). Deklarative Module
+- **`code`** lehnt 1.9 ab. Was heute damit geschieht, steht unter [Module mit Code](#module-mit-code); deklarative Module
   (Ansichten über SQL-Views) gehen ohne.
 - **Module ohne `ansicht`** nimmt `modul-einspielen` in 1.9 nicht an; sie kommen mit Cockpit 2.0.
 - **Einstellungen und Rechte** werden mit dem Manifest geprüft und gespeichert, wirken aber erst ab Cockpit 2.0 (eigene

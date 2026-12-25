@@ -148,10 +148,10 @@ describe.skipIf(!testDatenbankUrl)('Server-Kommando: Manifeste (echte Datenbank)
   });
 
   it('lehnt ein Manifest mit code ab', async () => {
-    const lauf = await laufen(['modul-einspielen'], manifestBauen({ zusatz: ['code: { start: "x" }'] }));
+    const lauf = await laufen(['modul-einspielen'], manifestBauen({ zusatz: ['code: { api: 1, einstieg: code/index.mjs }'] }));
 
     expect(lauf.code).toBe(1);
-    expect(lauf.stderr).toContain('Installer');
+    expect(lauf.stderr).toContain('Module mit Code spielt nur der Installer ein.');
     expect(await zeilen()).toEqual([]);
   });
 

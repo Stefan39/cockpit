@@ -11,8 +11,8 @@
  * **Keine Secrets im Manifest.** Eine Einstellung vom Typ `secret` hat nie einen `standard`; der Wert kommt zur
  * Laufzeit vom Betreiber, nie aus dem Paket.
  *
- * **Kein Code in Etappe 1.** Das Feld `code` ist reserviert und wird immer abgelehnt: ausführbare Module brauchen den
- * Installer (ab Cockpit 2.x). Deklarative Module (Ansichten über SQL-Views) gehen ohne.
+ * **Code** (COPI-261): `code` nennt, was ein Modul an eigenem Code mitbringt. Hier wird nur die Angabe geprüft; ob die
+ * Dateien da sind und der Code erlaubt ist, prüft der Installer (`installer/paket.ts`, `code/signatur.ts`).
  *
  * **Manifest oder Block.** `istManifestDokument` unterscheidet beide am obersten Schlüssel `manifest: 1`; ein Block
  * trägt ihn nie (`block.ts` kennt das Feld nicht, ein Block mit `manifest` wäre dort ein unbekanntes Feld).
@@ -63,6 +63,22 @@ const RELATIVER_PFAD = z
   .refine((pfad) => !pfad.startsWith('/') && !pfad.includes('\\') && !pfad.split('/').includes('..'), {
     message: 'erwartet: ein relativer Pfad im Paket, ohne „..“, ohne führenden „/“.',
   });
+
+/** Die Fassung der Kern-API, gegen die ein Modul mit Code geschrieben ist. */
+export const KERN_API = 1;
+
+const KERN_API_MELDUNG = 'Diese Fassung der Kern-API kennt das Cockpit nicht.';
+
+function pfadAuf(endung: string) {
+  return RELATIVER_PFAD.refine((pfad) => pfad.endsWith(endung), { message: `erwartet: ein Pfad auf ${endung}` });
+}
+
+const CODE_SCHEMA = z.strictObject({
+  api: z.literal(KERN_API),
+  einstieg: pfadAuf('.mjs'),
+  ansichten: RELATIVER_PFAD.optional(),
+  stil: pfadAuf('.css').optional(),
+});
 
 /** Die Quelle des Moduls: eine https- oder git+https-Adresse. */
 const QUELLE = z.string().refine(
@@ -190,7 +206,7 @@ export const MANIFEST_SCHEMA = z
     bietet: z.array(FAEHIGKEIT_SCHEMA).max(10).optional(),
     migrationen: RELATIVER_PFAD.optional(),
     ansicht: ANSICHT_SCHEMA.optional(),
-    code: z.unknown().optional(),
+    code: CODE_SCHEMA.optional(),
   })
   .superRefine((manifest, ctx) => {
     const melden = (pfad: (string | number)[], message: string): void => {
@@ -198,9 +214,6 @@ export const MANIFEST_SCHEMA = z
     };
     if (manifest.kennung === KERN_KENNUNG) {
       melden(['kennung'], KERN_KENNUNG_MELDUNG);
-    }
-    if (manifest.code !== undefined) {
-      melden(['code'], 'Code-Module brauchen den Installer (ab Cockpit 2.x).');
     }
     if (manifest.ansicht !== undefined && manifest.ansicht.kennung !== manifest.kennung) {
       melden(['ansicht', 'kennung'], `Die Kennung des Blocks („${manifest.ansicht.kennung}“) muss der des Manifests („${manifest.kennung}“) gleichen.`);
@@ -364,6 +377,10 @@ function fehlerBeschreiben(fehler: z.ZodError): string {
     if (issue.path[0] === 'manifest') {
       // Vor jeder Heuristik: ein falsches `manifest:` ist immer eine Formatfrage, nie ein Typfehler.
       teile.add(`manifest: unbekanntes Manifest-Format, dieser Kern liest nur Format ${MANIFEST_FORMAT}.`);
+      continue;
+    }
+    if (pfad === 'code.api') {
+      teile.add(`${pfad}: ${KERN_API_MELDUNG}`);
       continue;
     }
     if (issue.code === 'unrecognized_keys') {

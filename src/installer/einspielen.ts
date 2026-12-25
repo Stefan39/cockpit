@@ -56,10 +56,10 @@ export interface Vorhaben {
  * Spielt ein Paket zu einem laufenden Antrag ein. Gründe des Pakets und der Einrichtung kommen als `grund` zurück, so wie sie in den Antrag
  * passen; geworfen wird nur bei einer Störung (Datenbank nicht erreichbar), dann bleibt der Antrag in Arbeit.
  */
-export async function modulInstallieren(zugaenge: Zugaenge, paket: Paket, eingriffId: number, grenzen: Grenzen = STANDARD_GRENZEN): Promise<InstallationErgebnis> {
+export async function modulInstallieren(zugaenge: Zugaenge, paket: Paket, eingriffId: number, grenzen: Grenzen = STANDARD_GRENZEN, fremderCode: readonly string[] = []): Promise<InstallationErgebnis> {
   try {
     await modulRollenSperren(zugaenge.installer);
-    const vorhaben = await vorhabenPruefen(zugaenge.kern, paket);
+    const vorhaben = await vorhabenPruefen(zugaenge.kern, paket, fremderCode);
     await antragPruefen(zugaenge.kern, paket, vorhaben, eingriffId);
     await datenbankEinspielen(zugaenge, paket, vorhaben, grenzen);
     await eintragen(zugaenge.kern, paket, vorhaben, eingriffId);
@@ -70,9 +70,9 @@ export async function modulInstallieren(zugaenge: Zugaenge, paket: Paket, eingri
 }
 
 /** Alles, was sich ohne Änderung sagen lässt: das Paket selbst und ob es zu dem passt, was schon da ist. */
-export async function installationPruefen(kern: pg.Pool, paket: Paket): Promise<({ readonly ok: true } & Vorhaben) | { readonly ok: false; readonly grund: string }> {
+export async function installationPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonly string[] = []): Promise<({ readonly ok: true } & Vorhaben) | { readonly ok: false; readonly grund: string }> {
   try {
-    return { ok: true, ...(await vorhabenPruefen(kern, paket)) };
+    return { ok: true, ...(await vorhabenPruefen(kern, paket, fremderCode)) };
   } catch (fehler) {
     return { ok: false, grund: grundAus(fehler) };
   }
@@ -202,8 +202,8 @@ function ersetzbarPruefen(bisher: BisherigesModul, paket: Paket, kennung: string
   }
 }
 
-async function vorhabenPruefen(kern: pg.Pool, paket: Paket): Promise<Vorhaben> {
-  const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern), rollen: await rollenLesen(kern) });
+async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonly string[]): Promise<Vorhaben> {
+  const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern), rollen: await rollenLesen(kern), fremderCode });
   if (!inhalt.ok) {
     return abbruch(inhalt.grund);
   }
@@ -216,6 +216,10 @@ async function vorhabenPruefen(kern: pg.Pool, paket: Paket): Promise<Vorhaben> {
   const bisher = await bisherigesLesen(kern, manifest.kennung);
   if (bisher !== undefined) {
     ersetzbarPruefen(bisher, paket, manifest.kennung, schema);
+  }
+  // Nach allen Prüfungen: die Installation von Code gibt es noch nicht.
+  if (inhalt.code !== undefined) {
+    abbruch('Diese Instanz ist für Module mit Code nicht eingerichtet.');
   }
   return {
     inhalt,

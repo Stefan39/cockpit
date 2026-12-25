@@ -81,6 +81,7 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | Web Push: `docker compose run --rm cockpit node dist/cli/index.js vapid-erzeugen`, je Instanz eigen, ins Zugangsdatenblatt. Beide oder keins. Ein neues Paar entwertet alle Abos |
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
 | `COCKPIT_INSTALLER_URL`, `COCKPIT_LESER_URL` | optional, nur mit dem Installer für Module, siehe [„Installer einrichten“](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig). Ohne sie ändert sich nichts |
+| `COCKPIT_FREMDER_CODE` | optional: fremde Repos (`besitzer/repo`, mit Komma), deren Module eigenen Code mitbringen dürfen, für `cockpit` und `cockpit-installer`, siehe [Module mit Code](modul-manifest.md#module-mit-code). In anderer Form starten beide nicht. Noch wird kein Code installiert |
 | `COCKPIT_SCHLUESSEL` | optional, 32 Byte base64 (`openssl rand -base64 32`): Schlüssel für die Geheimnisse der Kanäle (Slack, Telegram); ohne ihn sind beide nicht wählbar |
 
 Ohne `SMTP_HOST` und `SMTP_FROM` startet das Cockpit zwar, registriert die Einladungsroute aber nicht — der

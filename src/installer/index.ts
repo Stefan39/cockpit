@@ -6,6 +6,7 @@
  */
 import pg from 'pg';
 import { startpruefung } from '../datenbank/migrationen.js';
+import { fremderCodeAus } from '../module/code/signatur.js';
 import { gemeldeteVersion } from '../status/instanz.js';
 import { installerDienst } from './dienst.js';
 import { rollenAusAdressen } from './einrichten-sql.js';
@@ -33,6 +34,14 @@ function umgebung(name: string): string {
   return process.env[name]?.trim() || abbrechen(`${name} ist nicht gesetzt (docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“).`);
 }
 
+function fremderCode(): readonly string[] {
+  try {
+    return fremderCodeAus(process.env.COCKPIT_FREMDER_CODE);
+  } catch (fehler) {
+    return abbrechen((fehler as Error).message);
+  }
+}
+
 async function mitPool<T>(url: string, arbeit: (pool: pg.Pool) => Promise<T>): Promise<T> {
   const pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10_000 });
   pool.on('error', () => undefined);
@@ -47,6 +56,7 @@ async function starten(signal: AbortSignal): Promise<void> {
   const installerUrl = umgebung('COCKPIT_INSTALLER_URL');
   const kernUrl = umgebung('DATABASE_URL');
   const rollen = rollenAusAdressen(installerUrl, umgebung('COCKPIT_LESER_URL'));
+  const erlaubterCode = fremderCode();
   if ('fehler' in rollen) {
     abbrechen(rollen.fehler);
   }
@@ -58,7 +68,7 @@ async function starten(signal: AbortSignal): Promise<void> {
   if (gruende.length > 0) {
     abbrechen(gruende.join('\n'));
   }
-  await installerDienst({ installerUrl, kernUrl, leserRolle: rollen.leser, holen: fetch, log, version: gemeldeteVersion(), signal });
+  await installerDienst({ installerUrl, kernUrl, leserRolle: rollen.leser, holen: fetch, log, version: gemeldeteVersion(), signal, fremderCode: erlaubterCode });
 }
 
 const ende = new AbortController();

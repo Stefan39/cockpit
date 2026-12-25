@@ -48,6 +48,8 @@ export interface LaufAbhaengigkeiten {
   /** Was wegen einer Störung ruht, mit dem Zeitpunkt, ab dem es wieder drankommt. Beginnt leer. */
   readonly pausen: Map<string, number>;
   readonly grenzen?: Grenzen;
+  /** `COCKPIT_FREMDER_CODE`. */
+  readonly fremderCode?: readonly string[];
 }
 
 export type LaufErgebnis = 'nichts' | 'geprueft' | 'installiert' | 'fehlgeschlagen' | 'versionen';
@@ -153,7 +155,7 @@ async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluess
   if (paket.commit !== pruefung.commit || paket.inhaltSumme !== pruefung.inhaltSumme) {
     return scheitern(abh, id, GEAENDERT, jetzt);
   }
-  const ergebnis = await modulInstallieren(abh.zugaenge, paket, id, abh.grenzen);
+  const ergebnis = await modulInstallieren(abh.zugaenge, paket, id, abh.grenzen, abh.fremderCode);
   if (!ergebnis.ok) {
     return scheitern(abh, id, ergebnis.grund, jetzt);
   }
@@ -227,7 +229,7 @@ async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePrue
     }
     throw fehler;
   }
-  const vorhaben = await installationPruefen(abh.zugaenge.kern, paket);
+  const vorhaben = await installationPruefen(abh.zugaenge.kern, paket, abh.fremderCode);
   if (!vorhaben.ok) {
     return ablehnen(vorhaben.grund);
   }
@@ -283,5 +285,6 @@ function schritteZu({ inhalt, schema, unveraendert, versionVorher }: Vorhaben): 
     migrationen: unveraendert ? [] : inhalt.migrationen.map((migration) => migration.datei),
     views: inhalt.views.map((view) => view.name),
     agentenrolle: inhalt.manifest.agenten.some((agent) => agent.datenbank === true) ? agentRolleZu(schema) : null,
+    ...(inhalt.code === undefined ? {} : { code: inhalt.code }),
   };
 }

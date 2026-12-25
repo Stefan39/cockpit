@@ -18,6 +18,7 @@ import { zugangLesenMitPosteingang } from '../src/posteingang/lesen.js';
 import { buildApp } from '../src/server/app.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
 import { instanzAngaben, paketVersionLesen } from '../src/status/instanz.js';
+import { codePaket } from './modul-code-hilfen.js';
 import { einrichtungAnlegen, githubNachbauen, grundMigration, KENNUNG, listenView, migration, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -127,6 +128,18 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
         schritte: { version_vorher: null, migrationen: [`sql/${s}/0001_schritt.sql`, `sql/${s}/0002_schritt.sql`], views: ['v_modul_anzahl', 'v_modul_liste'], agentenrolle: `${s}_agent` },
       });
       expect((await e.pool.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [s])).rowCount).toBe(0);
+    });
+
+    it('lehnt ein Modul mit Code erst nach seinen Prüfungen ab, weil die Instanz dafür nicht eingerichtet ist', async () => {
+      const paket = codePaket({ schema: s });
+      const pruefen = async (fremderCode: readonly string[], version: string): Promise<unknown> => {
+        const id = await pruefungNeu(version);
+        await laufSchritt({ ...abhaengigkeiten(githubNachbauen([paket])), fremderCode }, new Date());
+        return pruefungLesen(e.pool, id);
+      };
+
+      expect(await pruefen([], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: 'Code aus fremden Quellen erlaubt nur der Server: COCKPIT_FREMDER_CODE.' });
+      expect(await pruefen(['beispiel/modul'], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: 'Diese Instanz ist für Module mit Code nicht eingerichtet.' });
     });
 
     it('installiert einen freigegebenen Antrag, und die Seite des Moduls antwortet', async () => {

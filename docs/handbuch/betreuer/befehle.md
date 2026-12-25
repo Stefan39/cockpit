@@ -81,6 +81,9 @@ genau einmal in der Ausgabe und wird nirgends gespeichert (in der Datenbank nur 
 Hash). Exit-Codes: `0` erledigt, `1` abgelehnt oder fehlgeschlagen, `2` falsche
 Bedienung (auch ein fehlendes `DATABASE_URL`).
 
+**Signieren (`modul-signieren`).** Nur für Herausgeber von Modulen mit eigenem Code, auf dem eigenen Rechner: siehe
+[Signatur](../../modul-manifest.md#signatur).
+
 **`modul-freigabe` entfällt (COPI-259).** Den Betreuer-Zugriff auf ein Fachmodul setzt der Betriebs-Admin unter Verwaltung › Betrieb und Daten › Betreuung; auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) tut das der Betreuer dort selbst. Der alte Befehl antwortet mit Exit-Code 2 und einem Hinweis darauf.
 
 **Manifest einspielen.** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster

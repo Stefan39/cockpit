@@ -404,7 +404,7 @@ describe('paketPruefen', () => {
     ['ohne quelle', mit({ quelle: undefined }), 'fehlt quelle'],
     ['fremde quelle', mit({ quelle: 'https://github.com/andere/modul' }), 'quelle'],
     ['quelle anderswo', mit({ quelle: 'https://example.org/modul' }), 'quelle'],
-    ['code', mit({ code: 'index.js' }), 'Code-Module'],
+    ['code in falscher Form', mit({ code: 'index.js' }), 'code: falscher Typ, erwartet: object.'],
     ['ohne ansicht', mit({ ansicht: undefined }), 'ansicht'],
     ['ohne fach', ansicht({ fach: undefined }), 'ansicht.fach'],
     ['Schema zu lang', ansicht({ fach: { schema: 'a'.repeat(42), mindestens: 1 } }), '41 Zeichen'],

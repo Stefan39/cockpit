@@ -67,6 +67,8 @@ services:
       COCKPIT_SCHLUESSEL: "${COCKPIT_SCHLUESSEL}"
       # Leserolle für die Views installierter Module (COPI-261). Leer, solange kein Installer eingerichtet ist.
       COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
+      # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"
     # Kein `ports`-Eintrag — Caddy erreicht den Dienst nur über das
     # `frontend`-Netz (Architektur-Vorschlag Abschnitt 3).
 
@@ -97,3 +99,5 @@ services:
       DATABASE_URL: "${COCKPIT_DATABASE_URL}"
       COCKPIT_INSTALLER_URL: "${COCKPIT_INSTALLER_URL:-}"
       COCKPIT_LESER_URL: "${COCKPIT_LESER_URL:-}"
+      # Fremde Repos (besitzer/repo, mit Komma), deren Module Code mitbringen dürfen (COPI-261). Leer: keines.
+      COCKPIT_FREMDER_CODE: "${COCKPIT_FREMDER_CODE:-}"

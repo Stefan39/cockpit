@@ -110,10 +110,6 @@ describe('manifestPruefen', () => {
     expect(grundVon(daten)).toContain('optionen');
   });
 
-  it('lehnt code ab', () => {
-    expect(grundVon({ ...MINIMAL, code: { eintritt: 'index.js' } })).toContain('Installer');
-  });
-
   it('lehnt ein Ereignis mit schwere sicherheit ab', () => {
     const daten = { ...MINIMAL, ereignisse: [{ kennung: 'einbruch', name: 'Einbruch', schwere: 'sicherheit' }] };
     expect(grundVon(daten)).toContain('sicherheit');

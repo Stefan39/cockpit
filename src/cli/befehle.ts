@@ -22,6 +22,7 @@
  *     von Hand auf ok oder aus (disabled) setzen (COPI-181).
  *   * `pipeline-freigaben` — die Pipeline-PRs auflisten, die auf Stefans Freigabe warten; nur lesend (COPI-184).
  *   * `umstellen-2-0` — bestehende Instanz auf 2.0 umstellen (Navigationsgruppen, Rollen-Dashboards); Probelauf oder `--ausfuehren` (COPI-259).
+ *   * `modul-signieren` — Schlüssel des Herausgebers erzeugen und ein Modul-Repo unterschreiben (COPI-261).
  *
  * Ausgabe: Ergebnisse und Token **nur auf stdout**, Fehler und Hinweise auf
  * stderr, nichts davon in einem Log. Exit-Codes: 0 erledigt, 1 abgelehnt oder
@@ -77,6 +78,7 @@ import { emailPlausibel } from '../server/routes/formular.js';
 import { registryLesen } from '../module/manifest/registry.js';
 import { kostenNeuBerechnen } from '../verbrauch/verbrauch-speicher.js';
 import { hauptbetreuerLesen, umstellPlanAusfuehren, umstellPlanBauen, umstellPlanText } from './umstellen.js';
+import { ordnerSignieren, passphraseVomTerminal, schluesselErzeugen, type PassphraseLesen } from './modul-signieren.js';
 import { agentZugangBlockBauen, apiTokenBlockBauen, einladungBlockBauen, entsperrungBlockBauen, modulEinspielenBlockBauen } from './ausgabe.js';
 
 export const EXIT_ERLEDIGT = 0;
@@ -186,6 +188,14 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Rechnet die Kosten aller Einträge im KI-Verbrauchsprotokoll neu aus der Preistabelle —
       nach einem nachgetragenen oder berichtigten Preis. Ändert sonst nichts.
 
+  modul-signieren schluessel <datei>
+      Erzeugt das Schlüsselpaar eines Herausgebers: <datei> (privat, mit Passphrase, nur für Sie lesbar) und
+      <datei>.pub (öffentlich). Überschreibt nichts, braucht keine Datenbank.
+
+  modul-signieren <ordner> --schluessel <datei>
+      Unterschreibt den Stand von HEAD des Modul-Repos in <ordner> und schreibt <ordner>/cockpit-modul.sig. Läuft nur
+      ohne uncommittete Änderungen. Danach committen und den Tag setzen. Die Passphrase wird am Terminal abgefragt.
+
   migrieren [--status | --zurueck --bestaetigt]
       Legt das Schema an und zieht es nach: wendet alle ausstehenden Migrationen an
       (zweiter Aufruf: nichts zu tun). --status zeigt den Stand und ändert nichts.
@@ -226,7 +236,9 @@ export type Befehl =
   | { readonly befehl: 'pipeline-freigaben' }
   | { readonly befehl: 'umstellen-2-0'; readonly ausfuehren: boolean }
   | { readonly befehl: 'pipeline-anbieter-setzen'; readonly anbieter: Anbieter; readonly zustand: SetzbarerZustand }
-  | { readonly befehl: 'verbrauch-kosten-neu' };
+  | { readonly befehl: 'verbrauch-kosten-neu' }
+  | { readonly befehl: 'modul-signieren-schluessel'; readonly datei: string }
+  | { readonly befehl: 'modul-signieren'; readonly ordner: string; readonly schluessel: string };
 
 /** Eine falsche Bedienung. Die Meldung wiederholt nie einen eingegebenen Wert. */
 export interface Bedienfehler {
@@ -241,6 +253,7 @@ const OPTIONEN = {
   'bisheriger-wird': { type: 'string' },
   name: { type: 'string' },
   herkunft: { type: 'string' },
+  schluessel: { type: 'string' },
   anbieter: { type: 'string' },
   zustand: { type: 'string' },
   // Mehrfach erlaubt bzw. auf genau eine Angabe geprüft: `parseArgs` würde bei einer wiederholten
@@ -257,7 +270,7 @@ const OPTIONEN = {
 } as const;
 
 type Optionen = Readonly<
-  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand' | 'schema', string | undefined>
+  Record<'email' | 'rolle' | 'an' | 'konto' | 'bisheriger-wird' | 'name' | 'scope' | 'id' | 'herkunft' | 'anbieter' | 'zustand' | 'schema' | 'schluessel', string | undefined>
 >;
 
 /** Die Nummer eines Zugangs: eine positive ganze Zahl ohne führende Nullen, die in eine Datenbank-`int` passt. */
@@ -293,6 +306,22 @@ function unerlaubteOptionen(optionen: Optionen, erlaubt: readonly string[]): Bed
   return fremd ? { fehler: `Die Option --${fremd[0]} gehört nicht zu diesem Befehl.` } : undefined;
 }
 
+/** So viele Wörter ohne `--` nimmt ein Befehl höchstens, er selbst eingeschlossen. */
+const HOECHSTENS_WOERTER: Readonly<Record<string, number>> = { 'agent-zugang': 2, 'modul-signieren': 3 };
+
+/** `modul-signieren schluessel <datei>` oder `modul-signieren <ordner> --schluessel <datei>`. */
+function signierenLesen(optionen: Optionen, [, erstes, datei]: readonly string[]): Befehl | Bedienfehler {
+  if (erstes === 'schluessel') {
+    const fremd = unerlaubteOptionen(optionen, []);
+    if (fremd) return fremd;
+    return datei === undefined ? { fehler: 'Es fehlt die Datei für den neuen Schlüssel.' } : { befehl: 'modul-signieren-schluessel', datei };
+  }
+  const fremd = unerlaubteOptionen(optionen, ['schluessel']);
+  if (fremd) return fremd;
+  if (erstes === undefined || datei !== undefined) return { fehler: 'Es wird genau ein Ordner unterschrieben.' };
+  return optionen.schluessel === undefined ? { fehler: 'Die Angabe --schluessel fehlt.' } : { befehl: 'modul-signieren', ordner: erstes, schluessel: optionen.schluessel };
+}
+
 /**
  * Liest die Argumente (ohne Interpreter und Skriptname). Reine Funktion: prüft
  * Befehl, Pflichtangaben, Werte und überzählige Optionen und liefert entweder den
@@ -321,7 +350,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
   if (positionals.length === 0) {
     return { fehler: 'Es fehlt ein Befehl.' };
   }
-  if (positionals.length > (positionals[0] === 'agent-zugang' ? 2 : 1)) {
+  if (positionals.length > (HOECHSTENS_WOERTER[positionals[0] ?? ''] ?? 1)) {
     return { fehler: 'Es ist genau ein Befehl erlaubt.' };
   }
 
@@ -342,6 +371,7 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
     anbieter: values.anbieter,
     zustand: values.zustand,
     schema: values.schema?.join(','),
+    schluessel: values.schluessel,
   };
 
   switch (positionals[0]) {
@@ -438,6 +468,9 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
         ? { befehl: 'agent-zugang', kennung }
         : { fehler: 'Es fehlt die Kennung eines Moduls (siehe module-auflisten).' };
     }
+    case 'modul-signieren': {
+      return signierenLesen(optionen, positionals);
+    }
     case 'verbrauch-kosten-neu': {
       return unerlaubteOptionen(optionen, []) ?? { befehl: 'verbrauch-kosten-neu' };
     }
@@ -522,6 +555,8 @@ export interface CliUmgebung {
   readonly leserUrl?: string | undefined;
   /** `COCKPIT_BETREIBER_INSTANZ`, wie in der Anwendung. */
   readonly betreiberInstanz?: boolean;
+  /** Für `modul-signieren`; ohne Angabe die Abfrage am Terminal. */
+  readonly passphraseLesen?: PassphraseLesen;
 }
 
 const EINLADUNG_STUNDEN = EINLADUNG_GUELTIGKEIT_MS / (60 * 60 * 1000);
@@ -776,6 +811,9 @@ function manifestPruefenFuerEinspielen(rohtext: string): { readonly manifest: Mo
     return { grund: geprueft.grund };
   }
   const manifest = geprueft.manifest;
+  if (manifest.code !== undefined) {
+    return { grund: 'Module mit Code spielt nur der Installer ein.' };
+  }
   const unpassend = kernFehler(manifest, kernVersion());
   if (unpassend !== undefined) {
     return { grund: unpassend };
@@ -990,6 +1028,18 @@ async function pipelineAnbieterSetzenAusfuehren(
   return EXIT_ERLEDIGT;
 }
 
+async function signierschluesselAusfuehren(umgebung: CliUmgebung, datei: string): Promise<number> {
+  await schluesselErzeugen(datei, umgebung.passphraseLesen ?? passphraseVomTerminal);
+  umgebung.ausgabe(`Schlüsselpaar angelegt: ${datei} (privat, sicher aufbewahren) und ${datei}.pub (öffentlich).`);
+  return EXIT_ERLEDIGT;
+}
+
+async function signierenAusfuehren(umgebung: CliUmgebung, ordner: string, schluessel: string): Promise<number> {
+  await ordnerSignieren(ordner, schluessel, umgebung.passphraseLesen ?? passphraseVomTerminal);
+  umgebung.ausgabe(`${ordner}/cockpit-modul.sig geschrieben. Committen Sie die Datei, erst dann den Tag setzen.`);
+  return EXIT_ERLEDIGT;
+}
+
 /** Führt einen Befehl aus und liefert den Exit-Code. Wirft nie: unerwartete Fehler werden zu Exit 1. */
 export async function cliAusfuehren(
   argumente: readonly string[],
@@ -1032,6 +1082,10 @@ export async function cliAusfuehren(
         return installerSqlAusfuehren(umgebung, gelesen.schemata);
       case 'agent-zugang':
         return await agentZugangAusfuehren(umgebung, gelesen.kennung);
+      case 'modul-signieren-schluessel':
+        return await signierschluesselAusfuehren(umgebung, gelesen.datei);
+      case 'modul-signieren':
+        return await signierenAusfuehren(umgebung, gelesen.ordner, gelesen.schluessel);
       case 'verbrauch-kosten-neu':
         return await verbrauchKostenNeuAusfuehren(umgebung);
       case 'pipeline-repo':

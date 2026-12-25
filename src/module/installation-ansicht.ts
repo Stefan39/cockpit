@@ -24,6 +24,8 @@ export interface PruefungSchritte {
   readonly migrationen?: readonly string[];
   readonly views?: readonly string[];
   readonly agentenrolle?: string | null;
+  /** Nur bei einem Modul mit `code`. */
+  readonly code?: { readonly signatur: 'gueltig' | 'keine' };
 }
 
 const SCHWERE_TEXT = { info: 'Info', achtung: 'Achtung', stoerung: 'Störung', sicherheit: 'Sicherheit' } as const;

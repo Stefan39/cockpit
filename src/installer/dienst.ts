@@ -47,6 +47,8 @@ export interface DienstOptionen {
   readonly meldeMs?: number;
   readonly stoppMs?: number;
   readonly grenzen?: Grenzen;
+  /** `COCKPIT_FREMDER_CODE`. */
+  readonly fremderCode?: readonly string[];
 }
 
 /** Arbeitet, bis `signal` abbricht. Verliert er die Datenbank, verbindet er sich neu. */
@@ -238,6 +240,7 @@ async function schritte(o: DienstOptionen, zugaenge: Zugaenge, stand: Stand, ver
     version: o.version,
     pausen: new Map(),
     grenzen: o.grenzen ?? STANDARD_GRENZEN,
+    fremderCode: o.fremderCode ?? [],
   };
   const schritt = async (): Promise<void> => {
     try {

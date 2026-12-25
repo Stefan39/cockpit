@@ -1,3 +1,4 @@
+import { fremderCodeAus } from '../module/code/signatur.js';
 import { wartungsfensterAus, type Wartungsfenster } from '../status/wartungsfenster.js';
 
 /**
@@ -87,6 +88,11 @@ export interface CockpitEnv {
   readonly cockpitSchluessel?: string | undefined;
   /** Das gemeinsame Geheimnis des Pipeline-Runners (COPI-145); ohne Wert ist jede Anfrage an `/pipeline` 401. */
   readonly pipelineGeheimnis: string | undefined;
+  /**
+   * Fremde Repos, deren Module Code mitbringen dürfen (COPI-261, `COCKPIT_FREMDER_CODE`, `besitzer/repo` mit Komma); in
+   * falscher Form startet das Cockpit nicht.
+   */
+  readonly fremderCode?: readonly string[];
 }
 
 /** Längster Instanzname: eine Beschriftung, kein Text. */
@@ -152,6 +158,7 @@ export function loadEnv(): CockpitEnv {
     passkeyDirekt: process.env.COCKPIT_PASSKEY_DIREKT !== 'aus',
     pipelineGeheimnis: process.env.COCKPIT_PIPELINE_SECRET,
     cockpitSchluessel: process.env.COCKPIT_SCHLUESSEL,
+    fremderCode: fremderCodeAus(process.env.COCKPIT_FREMDER_CODE),
   };
 }
 
