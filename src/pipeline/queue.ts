@@ -475,8 +475,13 @@ export async function letzteMeldungen(pool: pg.Pool, ids: readonly string[]): Pr
   return new Map(gelesen.rows.map((zeile) => [zeile.job_id, zeile.type]));
 }
 
-/** Jobs für die Liste, neueste zuerst; Filter sind optional, `limit` begrenzt die Anzahl, `offset` überspringt die ersten. Ohne Verlauf. */
-export async function jobsLesen(pool: pg.Pool, filter: { status?: JobStatus | undefined; ticketKey?: string | undefined; limit: number; offset?: number | undefined }): Promise<PipelineJob[]> {
+interface JobFilter {
+  readonly status?: JobStatus | undefined;
+  readonly ticketKey?: string | undefined;
+}
+
+/** Die Bedingung zu den Filtern und ihre Werte, ab `$1`. */
+function jobBedingung(filter: JobFilter): { wo: string; werte: unknown[] } {
   const bedingungen: string[] = [];
   const werte: unknown[] = [];
   if (filter.status !== undefined) {
@@ -487,12 +492,54 @@ export async function jobsLesen(pool: pg.Pool, filter: { status?: JobStatus | un
     werte.push(filter.ticketKey);
     bedingungen.push(`ticket_key = $${werte.length}`);
   }
-  werte.push(filter.limit);
-  werte.push(filter.offset ?? 0);
-  const gelesen = await pool.query<JobZeile>(
-    `SELECT ${JOB_SPALTEN} FROM cockpit.pipeline_job${bedingungen.length === 0 ? '' : ` WHERE ${bedingungen.join(' AND ')}`}
+  return { wo: bedingungen.length === 0 ? '' : ` WHERE ${bedingungen.join(' AND ')}`, werte };
+}
+
+async function jobZeilenLesen<Z extends pg.QueryResultRow>(pool: pg.Pool, spalten: string, filter: JobFilter & { limit: number; offset?: number | undefined }): Promise<Z[]> {
+  const { wo, werte } = jobBedingung(filter);
+  werte.push(filter.limit, filter.offset ?? 0);
+  const gelesen = await pool.query<Z>(
+    `SELECT ${spalten} FROM cockpit.pipeline_job${wo}
      ORDER BY created_at DESC, id DESC LIMIT $${werte.length - 1} OFFSET $${werte.length}`,
     werte,
   );
-  return gelesen.rows.map(jobAus);
+  return gelesen.rows;
+}
+
+/** Jobs für die Liste, neueste zuerst; Filter sind optional, `limit` begrenzt die Anzahl, `offset` überspringt die ersten. Ohne Verlauf. */
+export async function jobsLesen(pool: pg.Pool, filter: JobFilter & { limit: number; offset?: number | undefined }): Promise<PipelineJob[]> {
+  return (await jobZeilenLesen<JobZeile>(pool, JOB_SPALTEN, filter)).map(jobAus);
+}
+
+export async function jobsZaehlen(pool: pg.Pool, filter: JobFilter): Promise<number> {
+  const { wo, werte } = jobBedingung(filter);
+  const gelesen = await pool.query<{ anzahl: number }>(`SELECT count(*)::int AS anzahl FROM cockpit.pipeline_job${wo}`, werte);
+  return gelesen.rows[0]?.anzahl ?? 0;
+}
+
+/**
+ * Ein Job für Modulcode (`kern.pipeline`): ohne `payload` und `result` (ungeprüftes JSON) und ohne den Lease-Inhaber; vom
+ * `payload` nur der Titel. Diese Spalten lädt die Abfrage gar nicht erst.
+ */
+export interface SchmalerJob extends Pick<PipelineJob, 'id' | 'ticketKey' | 'repo' | 'kind' | 'status' | 'attempt' | 'maxAttempts' | 'leaseUntil' | 'createdAt' | 'updatedAt'> {
+  readonly titel: string | null;
+}
+
+const TITEL_HOECHSTENS = 300;
+
+const SCHMALE_SPALTEN = `id, ticket_key AS "ticketKey", repo, kind, status, attempt, max_attempts AS "maxAttempts", lease_until AS "leaseUntil",
+  created_at AS "createdAt", updated_at AS "updatedAt",
+  CASE WHEN jsonb_typeof(payload -> 'titel') = 'string' THEN left(payload ->> 'titel', ${String(TITEL_HOECHSTENS)}) END AS titel`;
+
+export function schmaleJobsLesen(pool: pg.Pool, filter: JobFilter & { limit: number; offset?: number | undefined }): Promise<SchmalerJob[]> {
+  return jobZeilenLesen<SchmalerJob>(pool, SCHMALE_SPALTEN, filter);
+}
+
+export async function schmalenJobLesen(pool: pg.Pool, id: string): Promise<{ job: SchmalerJob; ereignisse: Omit<JobEreignis, 'eventId'>[] } | undefined> {
+  const job = (await pool.query<SchmalerJob>(`SELECT ${SCHMALE_SPALTEN} FROM cockpit.pipeline_job WHERE id = $1`, [id])).rows[0];
+  if (job === undefined) {
+    return undefined;
+  }
+  const ereignisse = await pool.query<Omit<JobEreignis, 'eventId'>>('SELECT runner, ts, type, data FROM cockpit.pipeline_job_event WHERE job_id = $1 ORDER BY id', [id]);
+  return { job, ereignisse: ereignisse.rows };
 }

@@ -339,7 +339,7 @@ interface AktivZeile {
 
 type ModulMitRohblock = Omit<AktivesModul, 'block'> & { readonly block: ModulBlock | BlockOhneAnsicht };
 
-type GeleseneZeile = { readonly ok: true; readonly modul: ModulMitRohblock; readonly manifestUngueltig: boolean } | { readonly ok: false; readonly kennung: string; readonly grund: string };
+type GeleseneZeile = { readonly ok: true; readonly modul: ModulMitRohblock; readonly manifestUngueltig: boolean } | { readonly ok: false; readonly kennung: string; readonly grund: string; readonly ohneBlock: boolean };
 
 /** Der Block einer Zeile: der gespeicherte, ohne `ansicht` der aus dem Manifest. */
 export function gespeicherterBlock(kennung: string, block: unknown, manifest: unknown): { readonly ok: true; readonly block: ModulBlock | BlockOhneAnsicht } | { readonly ok: false; readonly grund: string } {
@@ -359,7 +359,7 @@ export function gespeicherterBlock(kennung: string, block: unknown, manifest: un
 function modulAusZeile(zeile: AktivZeile): GeleseneZeile {
   const geprueft = gespeicherterBlock(zeile.kennung, zeile.block, zeile.manifest);
   if (!geprueft.ok) {
-    return { ok: false, kennung: zeile.kennung, grund: geprueft.grund };
+    return { ok: false, kennung: zeile.kennung, grund: geprueft.grund, ohneBlock: zeile.block === null };
   }
   const modul: ModulMitRohblock = {
     kennung: zeile.kennung,
@@ -386,15 +386,24 @@ async function aktiveZeilenLesen(db: Abfrager): Promise<GeleseneZeile[]> {
 /**
  * Alle aktiven Module ohne die Kennung `kern`, sortiert nach Kennung, mit geprüftem Block. Wird pro Anfrage gelesen, nie
  * zwischengespeichert — die Registry lebt in der Datenbank, damit ein Modul-Update ohne Neustart wirkt
- * (ADR); ein Cache widerspräche genau dem. Ein ungültiger Block lässt das Lesen scheitern.
+ * (ADR); ein Cache widerspräche genau dem. Ein ungültiger gespeicherter Block lässt das Lesen scheitern. Ein Modul ohne
+ * `ansicht` hat keinen: Nimmt der Kern sein Manifest nicht an, fehlt nur dieses Modul, und `uebersprungen` nennt es.
  */
-export async function aktiveModule(db: Abfrager): Promise<AktivesModul[]> {
-  const module = (await aktiveZeilenLesen(db)).map((zeile) => {
-    if (!zeile.ok) {
+export async function aktiveModule(db: Abfrager, uebersprungen?: (kennungen: readonly string[]) => void): Promise<AktivesModul[]> {
+  const fehlen: string[] = [];
+  const module = (await aktiveZeilenLesen(db)).flatMap((zeile) => {
+    if (zeile.ok) {
+      return [zeile.modul];
+    }
+    if (!zeile.ohneBlock) {
       throw new Error(`Aktives Modul ${zeile.kennung} hat einen ungültigen Block: ${zeile.grund}`);
     }
-    return zeile.modul;
+    fehlen.push(zeile.kennung);
+    return [];
   });
+  if (fehlen.length > 0) {
+    uebersprungen?.(fehlen);
+  }
   return domainsAusEinstellungen(db, module);
 }
 

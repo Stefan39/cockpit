@@ -78,8 +78,8 @@ describe.skipIf(!url)('Update-Prüfung (echte Datenbank)', () => {
   async function modul(kennung: string, { version = '1.0.0', herkunft = `github.com/beispiel/${kennung}@${COMMIT}`, aktiv = true }: Modul = {}): Promise<void> {
     await pool.query('UPDATE cockpit.modul SET aktiv = false, aktiv_seit = NULL WHERE kennung = $1 AND aktiv', [kennung]);
     await pool.query(
-      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, aktiv, aktiv_seit, paket_version)
-       SELECT $1, coalesce(max(version), 0) + 1, '{}'::jsonb, '', $2, $3, 'installer', $4, CASE WHEN $4 THEN now() END, $5 FROM cockpit.modul WHERE kennung = $1`,
+      `INSERT INTO cockpit.modul (kennung, version, block, block_roh, pruefsumme, herkunft, eingespielt_von, aktiv, aktiv_seit, paket_version, view_schema)
+       SELECT $1, coalesce(max(version), 0) + 1, '{}'::jsonb, '', $2, $3, 'installer', $4, CASE WHEN $4 THEN now() END, $5, CASE WHEN $5::text IS NOT NULL THEN 'paket' END FROM cockpit.modul WHERE kennung = $1`,
       [kennung, 'a'.repeat(64), herkunft, aktiv, version],
     );
   }

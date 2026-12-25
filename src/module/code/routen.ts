@@ -19,7 +19,7 @@ import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaeti
 import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { ModulAnfrage, ModulAntwort, ModulRoute } from '../../modul-api.js';
 import { navigationFuerZugang } from '../../server/navigation.js';
-import { herkunftPruefen, modulHinweisSenden, modulZielNachKennung, modulZurueck, ruhtBeantwortet, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
+import { codeFehltSenden, herkunftPruefen, modulHinweisSenden, modulZielNachKennung, modulZurueck, ruhtBeantwortet, seiteSenden, type ModulZiel } from '../../server/routes/modul-ziel.js';
 import type { AktivesModul } from '../modul-speicher.js';
 import { nichtGefunden } from '../../server/routes/neutral.js';
 import type { ModulManifest } from '../manifest/schema.js';
@@ -50,6 +50,8 @@ export interface CodeModulUmgebung {
   readonly tresor: Tresor | undefined;
   readonly mail: boolean;
   readonly betreiberInstanz: boolean;
+  /** Je Anfrage; nur für Tests anders als 10 Sekunden. */
+  readonly zeitlimitMs?: number | undefined;
 }
 
 const ZEITLIMIT_MS = 10_000;
@@ -133,6 +135,10 @@ export function routenLesen(manifest: ModulManifest, roh: unknown): RoutenErgebn
       }
       gesehen.add(gelesen.form);
       routen.push(gelesen.route);
+    }
+    // Ohne ansicht führt `/module/<kennung>` nur auf die eigene Startseite.
+    if (manifest.ansicht === undefined && !gesehen.has('GET /')) {
+      return { ok: false, grund: 'Ohne ansicht braucht das Modul eine Route GET „/“.' };
     }
     return { ok: true, routen };
   } catch {
@@ -293,7 +299,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
       return ziel;
     }
     request.log.warn({ modul: kennung }, 'Modulcode: aktiv ist ein anderes Paket als das geladene');
-    await nichtGefunden(app, reply);
+    await (hatAnsicht(ziel.modul.block) ? nichtGefunden(app, reply) : codeFehltSenden(app, reply, ziel.zugang));
     return undefined;
   }
 
@@ -375,7 +381,7 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
     try {
       const anfrage: ModulAnfrage = { parameter, abfrage: textWerte(request.query), formular, konto: { id: konto, name: await kontoName(umgebung.pool, konto) } };
       const antworten = (): Promise<ModulAntwort> => inAufruf(aufruf, () => route.bearbeiten(anfrage, kern(konto, request.log)));
-      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await antworten(), helfer(konto, aktuell)));
+      const senden = await mitZeitlimit(async () => vorbereiten(request, ziel, await antworten(), helfer(konto, aktuell)), umgebung.zeitlimitMs);
       return aufruf.verweigert ? await verweigert() : await senden(reply);
     } catch (fehler) {
       if (aufruf.verweigert) {
@@ -383,6 +389,9 @@ function modulRegistrieren(app: FastifyInstance, modul: CodeModul, umgebung: Cod
       }
       request.log.error({ modul: kennung, route: `${route.methode} ${route.pfad}`, ...fehlerFuerLog(fehler) }, 'Modulcode: Anfrage gescheitert');
       return modulHinweisSenden(app, reply, zugang, 500, FEHLER_TEXT, zurueck(zugang, ziel));
+    } finally {
+      // Auch nach dem Zeitlimit: Der Handler läuft dann weiter, liest aber nichts mehr.
+      aufruf.offen = false;
     }
   }
 

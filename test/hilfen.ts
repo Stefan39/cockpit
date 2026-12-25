@@ -366,7 +366,7 @@ export async function modulVermieten(pool: pg.Pool, kennung: string, tageHer: nu
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL session_replication_role = replica');
-    await client.query(`UPDATE cockpit.modul SET paket_version = coalesce(paket_version, '1.0.0'), herkunft = $2 WHERE kennung = $1`, [kennung, `module.example.com/herausgeber/${kennung}@${'a'.repeat(40)}`]);
+    await client.query(`UPDATE cockpit.modul SET paket_version = coalesce(paket_version, '1.0.0'), view_schema = coalesce(view_schema, kennung), herkunft = $2 WHERE kennung = $1`, [kennung, `module.example.com/herausgeber/${kennung}@${'a'.repeat(40)}`]);
     await client.query(
       `INSERT INTO cockpit.modul_lizenz (modul_kennung, art, bis, gelesen_am) VALUES ($1, 'miete', current_date - $2::int, now())
        ON CONFLICT (modul_kennung) DO UPDATE SET bis = EXCLUDED.bis, gelesen_am = EXCLUDED.gelesen_am`,

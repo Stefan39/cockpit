@@ -13,7 +13,7 @@ import type { PipelineLesen } from '../../modul-api.js';
 import { anbieterLesen } from '../../pipeline/anbieter.js';
 import { offeneFreigaben } from '../../pipeline/freigaben.js';
 import { juengsterKurs, PAUSCHALE_HOECHSTENS, ticketKalkulation } from '../../pipeline/kalkulation.js';
-import { JOB_STATUS, jobLesen, jobsLesen, letzteMeldungen, type JobStatus } from '../../pipeline/queue.js';
+import { JOB_STATUS, jobsZaehlen, letzteMeldungen, schmaleJobsLesen, schmalenJobLesen, type JobStatus } from '../../pipeline/queue.js';
 import { verbrauchImZeitraum } from '../../pipeline/verbrauch.js';
 
 export class PipelineFehler extends Error {}
@@ -48,10 +48,9 @@ function rechtPruefen(): void {
   }
 }
 
-/** So viele Jobs liefert `jobs` höchstens auf einmal, wenn `anzahl` genannt ist. */
+/** So viele Jobs liefert `jobs` ohne `anzahl` und höchstens. */
+const ANZAHL_STANDARD = 100;
 const ANZAHL_HOECHSTENS = 10_000;
-/** Ohne `anzahl`: alle (der größte Wert, den `LIMIT` sicher nimmt). */
-const ALLE = 2_147_483_647;
 const VERSATZ_HOECHSTENS = 1_000_000;
 const ZEITRAUM_HOECHSTENS_MS = 400 * 86_400_000;
 const KENNUNG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,14 +69,18 @@ function objekt(name: string, wert: unknown): Record<string, unknown> {
   return wert as Record<string, unknown>;
 }
 
-function jobFilter(roh: unknown): { status: JobStatus | undefined; limit: number; offset: number } {
-  const { status, anzahl, ab } = objekt('filter', roh);
+function statusWert(status: unknown): JobStatus | undefined {
   if (status !== undefined && !JOB_STATUS.includes(status as JobStatus)) {
     throw new PipelineFehler(`status: erwartet ${JOB_STATUS.join(', ')}.`);
   }
+  return status as JobStatus | undefined;
+}
+
+function jobFilter(roh: unknown): { status: JobStatus | undefined; limit: number; offset: number } {
+  const { status, anzahl, ab } = objekt('filter', roh);
   return {
-    status: status as JobStatus | undefined,
-    limit: anzahl === undefined ? ALLE : ganzzahl('anzahl', anzahl, 1, ANZAHL_HOECHSTENS),
+    status: statusWert(status),
+    limit: anzahl === undefined ? ANZAHL_STANDARD : ganzzahl('anzahl', anzahl, 1, ANZAHL_HOECHSTENS),
     offset: ab === undefined ? 0 : ganzzahl('ab', ab, 0, VERSATZ_HOECHSTENS),
   };
 }
@@ -114,11 +117,12 @@ function lesend<A extends unknown[], T>(arbeit: (...werte: A) => Promise<T>): (.
 export function pipelineLesen(pool: pg.Pool): PipelineLesen {
   return Object.freeze<PipelineLesen>({
     jobs: lesend(async (filter) => {
-      const jobs = await jobsLesen(pool, jobFilter(filter));
+      const jobs = await schmaleJobsLesen(pool, jobFilter(filter));
       const meldungen = await letzteMeldungen(pool, jobs.map((job) => job.id));
       return jobs.map((job) => ({ ...job, letzteMeldung: meldungen.get(job.id) ?? null }));
     }),
-    job: lesend(async (id) => (typeof id === 'string' && KENNUNG.test(id) ? jobLesen(pool, id) : undefined)),
+    anzahl: lesend(async (filter) => jobsZaehlen(pool, { status: statusWert(filter === undefined ? undefined : objekt('filter', filter)['status']) })),
+    job: lesend(async (id) => (typeof id === 'string' && KENNUNG.test(id) ? schmalenJobLesen(pool, id) : undefined)),
     freigaben: lesend(() => offeneFreigaben(pool)),
     anbieter: lesend(() => anbieterLesen(pool)),
     verbrauch: lesend(async (roh) => {

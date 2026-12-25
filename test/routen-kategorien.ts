@@ -139,6 +139,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /zeitplan': 'geschuetzt',
   'GET /module': 'geschuetzt',
   'GET /module/:kennung': 'geschuetzt',
+  'GET /module/:kennung/seiten': 'geschuetzt',
   'GET /module/:kennung/:id': 'geschuetzt',
   'POST /module/:kennung/:id/uebernehmen': 'geschuetzt',
   'POST /module/:kennung/:id/zurueckgeben': 'geschuetzt',

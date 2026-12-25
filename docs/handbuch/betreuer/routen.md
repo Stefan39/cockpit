@@ -63,6 +63,7 @@ HEAD verhält sich wie GET.
 | `GET /zeitplan` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module/:kennung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /module/:kennung/seiten` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module/:kennung/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/uebernehmen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /module/:kennung/:id/zurueckgeben` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

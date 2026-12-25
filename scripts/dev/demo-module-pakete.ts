@@ -28,8 +28,8 @@ async function paketInstallieren(pool: pg.Pool, jetzt: Date): Promise<void> {
   const ansicht = { ...MANIFEST.ansicht, kennung: INSTALLIERT, menuename: 'Zeiterfassung', view: 'v_modul_demo_zeit', rollen: ['betreuer'], fach: undefined };
   const manifest = { ...MANIFEST, kennung: INSTALLIERT, name: 'Zeiterfassung', version: '1.2.0', quelle: `https://${INSTALLIERT_QUELLE}`, einstellungen: [], rechte: [], agenten: [], ansicht };
   await pool.query(
-    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft, paket_version)
-     VALUES ($1, 1, $2::jsonb, $3::jsonb, 'demo', $4, 'demo', true, $5, $6, '1.2.0')`,
+    `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft, paket_version, view_schema)
+     VALUES ($1, 1, $2::jsonb, $3::jsonb, 'demo', $4, 'demo', true, $5, $6, '1.2.0', 'demo_zeit')`,
     [INSTALLIERT, JSON.stringify(ansicht), JSON.stringify(manifest), 'b'.repeat(64), jetzt, `${INSTALLIERT_QUELLE}@${'3c9a1f2'.padEnd(40, '0')}`],
   );
   // Vor zwei Stunden geprüft.

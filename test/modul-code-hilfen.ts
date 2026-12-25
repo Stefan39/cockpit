@@ -64,7 +64,7 @@ export function paketOhneAnsicht({ version = '1.0.0', rollen = ['betriebs_admin'
     ...zusatz,
   };
   // Anders als `DATEIEN` mit einem Einstieg, den das Cockpit auch lädt.
-  const texte = { 'cockpit-modul.yaml': stringify(manifest), ...DATEIEN, 'code/index.mjs': 'export default { routen: [] };\n', ...dateien };
+  const texte = { 'cockpit-modul.yaml': stringify(manifest), ...DATEIEN, 'code/index.mjs': "export default { routen: [{ methode: 'GET', pfad: '/', bearbeiten: () => ({ art: 'nicht-gefunden' }) }] };\n", ...dateien };
   const roh = new Map(Object.entries(texte).map(([pfad, text]) => [pfad, Buffer.from(text)] as const));
   return {
     quelle: { art: 'github', host: 'github.com', besitzer: 'beispiel', repo: 'modul', fremd: true },

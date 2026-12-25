@@ -12,7 +12,7 @@ import { stringify } from 'yaml';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { modul, type ModulRoute } from '../src/modul-api.js';
-import type { CodeModul } from '../src/module/code/routen.js';
+import { routenLesen, type CodeModul } from '../src/module/code/routen.js';
 import { paketAnsicht } from '../src/module/installation-ansicht.js';
 import { betreuerZugriffSetzen } from '../src/module/betreuer-zugriff.js';
 import { manifestPruefen, type ModulManifest } from '../src/module/manifest/schema.js';
@@ -110,7 +110,7 @@ describe.skipIf(!testDatenbankUrl)('Module ohne ansicht (echte Datenbank)', () =
       ],
     }).routen;
 
-  async function starten(manifest: ModulManifest, herkunft?: string): Promise<void> {
+  async function starten(manifest: ModulManifest, herkunft?: string, geladenerCode = true): Promise<void> {
     await app?.close();
     await codeModulEintragen(pool, manifest, SUMME, null, herkunft);
     const geladen: CodeModul = { manifest, ordner: codeOrdner({ liste: '<p>db:<%= it.db %></p>' }), routen: routen(), summe: SUMME };
@@ -122,8 +122,11 @@ describe.skipIf(!testDatenbankUrl)('Module ohne ansicht (echte Datenbank)', () =
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
         zugangLesen: zugang,
         logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }),
-        codeLauf: { stand: { nummer: '00000000-0000-4000-8000-000000000000', module: [{ kennung: KENNUNG, version: manifest.version, inhaltSumme: SUMME }] }, ergebnis: { geladen: [geladen], gescheitert: [] } },
-        codeModule: [geladen],
+        codeLauf: {
+          stand: { nummer: '00000000-0000-4000-8000-000000000000', module: [{ kennung: KENNUNG, version: manifest.version, inhaltSumme: SUMME }] },
+          ergebnis: { geladen: geladenerCode ? [geladen] : [], gescheitert: geladenerCode ? [] : [{ kennung: KENNUNG, grund: 'Test' }] },
+        },
+        codeModule: geladenerCode ? [geladen] : [],
       },
     );
     await app.ready();
@@ -221,6 +224,35 @@ describe.skipIf(!testDatenbankUrl)('Module ohne ansicht (echte Datenbank)', () =
 
     expect(await betreuerZugriffSetzen(pool, { kennung: KENNUNG, stufe: 'lesen', konto: 'ansichtslos-konto' })).toMatchObject({ ok: true });
     expect((await get(BASIS)).status).toBe(200);
+  });
+
+  it('überspringt ein Modul mit ungültigem Manifest, nennt es in der Verwaltung und lässt die übrigen Seiten stehen', async () => {
+    await starten(ohneAnsicht());
+    await pool.query('BEGIN; SET LOCAL session_replication_role = replica; UPDATE cockpit.modul SET manifest = manifest || \'{"lizenz":5}\' WHERE kennung = \'ansichtslos\'; COMMIT');
+
+    expect((await aktiveModule(pool)).map((eintrag) => eintrag.kennung)).not.toContain(KENNUNG);
+    expect((await get(BASIS)).status).toBe(404);
+    expect((await get('/module')).status).toBe(200);
+    const verwaltung = await get('/verwaltung/system/module');
+    expect(verwaltung.status).toBe(200);
+    expect(verwaltung.text).toContain('Das Manifest dieses Moduls ist ungültig.');
+  });
+
+  it('zeigt bei nicht geladenem Code eine Erklärung statt der 404, aber nur, wer das Modul sieht', async () => {
+    await starten(ohneAnsicht(), undefined, false);
+
+    expect(await get(`/module/${KENNUNG}`)).toMatchObject({ status: 302, ziel: BASIS });
+    const seite = await get(BASIS);
+    expect(seite.status).toBe(503);
+    expect(seite.text).toContain('Sein Code ist nicht geladen.');
+    rolle = 'betrieb_mitarbeiter';
+    expect((await get(BASIS)).status).toBe(404);
+  });
+
+  it('lädt ohne ansicht nur Code mit einer Route GET /', () => {
+    const route = { methode: 'GET', pfad: '/neu', bearbeiten: () => undefined };
+    expect(routenLesen(ohneAnsicht(), [route])).toEqual({ ok: false, grund: 'Ohne ansicht braucht das Modul eine Route GET „/“.' });
+    expect(routenLesen(ohneAnsicht(), [{ ...route, pfad: '/' }])).toMatchObject({ ok: true });
   });
 
   it.each(['betriebs_admin', 'betreuer'] as const)('bricht für %s keine Seite, die Module auflistet', async (wer) => {

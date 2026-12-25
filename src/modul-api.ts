@@ -44,28 +44,23 @@ export interface KernApi {
 
 export type JobStatus = 'queued' | 'leased' | 'done' | 'failed' | 'parked';
 
+/** Ein Job, schmal: ohne `payload` und `result` und ohne den Lease-Inhaber. */
 export interface PipelineJob {
   readonly id: string;
   readonly ticketKey: string;
   readonly repo: string;
   readonly kind: 'implement' | 'rework' | 'review:codex' | 'review:gemini' | 'review:copilot';
-  readonly provider: 'claude' | 'codex' | 'gemini' | 'copilot';
   readonly status: JobStatus;
-  readonly priority: number;
-  /** `YYYY-MM-DD` oder `null`. */
-  readonly dueDate: string | null;
   readonly attempt: number;
   readonly maxAttempts: number;
-  readonly leaseOwner: string | null;
   readonly leaseUntil: Date | null;
-  readonly payload: Record<string, unknown>;
-  readonly result: Record<string, unknown> | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** `payload.titel`, wenn es Text ist, höchstens 300 Zeichen. */
+  readonly titel: string | null;
 }
 
 export interface JobEreignis {
-  readonly eventId: string | null;
   readonly runner: string | null;
   readonly ts: Date;
   readonly type: string;
@@ -85,7 +80,7 @@ export interface OffeneFreigabe {
 }
 
 export interface AnbieterZeile {
-  readonly provider: PipelineJob['provider'];
+  readonly provider: 'claude' | 'codex' | 'gemini' | 'copilot';
   readonly state: 'ok' | 'exhausted' | 'disabled';
   readonly until: Date | null;
   readonly updatedAt: Date;
@@ -138,8 +133,10 @@ export interface TicketKalkulation {
  * die Seite endet in der neutralen 404.
  */
 export interface PipelineLesen {
-  /** Neueste zuerst; ohne `anzahl` alle des Status. `letzteMeldung` ist die Art des jüngsten Ereignisses. */
+  /** Neueste zuerst; ohne `anzahl` höchstens 100, sonst höchstens 10 000. `letzteMeldung` ist die Art des jüngsten Ereignisses. */
   jobs(filter: { status?: JobStatus; anzahl?: number; ab?: number }): Promise<(PipelineJob & { letzteMeldung: string | null })[]>;
+  /** Wie viele Jobs es gibt, ohne Grenze; mit `status` nur die dieses Status. */
+  anzahl(filter?: { status?: JobStatus }): Promise<number>;
   job(id: string): Promise<{ job: PipelineJob; ereignisse: JobEreignis[] } | undefined>;
   freigaben(): Promise<OffeneFreigabe[]>;
   anbieter(): Promise<AnbieterZeile[]>;

@@ -16,7 +16,7 @@ import { manifestPruefen, type ModulManifest } from '../src/module/manifest/sche
 import type { AnbieterZeile as KernAnbieterZeile } from '../src/pipeline/anbieter.js';
 import type { OffeneFreigabe as KernFreigabe } from '../src/pipeline/freigaben.js';
 import { ticketKalkulation, type Pauschalen as KernPauschalen, type TicketKalkulation as KernKalkulation } from '../src/pipeline/kalkulation.js';
-import type { JobEreignis as KernEreignis, PipelineJob as KernJob } from '../src/pipeline/queue.js';
+import type { JobEreignis as KernEreignis, SchmalerJob } from '../src/pipeline/queue.js';
 import type { VerbrauchSumme as KernSumme } from '../src/pipeline/verbrauch.js';
 import { buildApp } from '../src/server/app.js';
 import { kontenLoeschen } from './hilfen.js';
@@ -75,8 +75,8 @@ describe('code.liest', () => {
   });
 
   it('hat in modul-api dieselben Typen wie der Kern', () => {
-    expectTypeOf<PipelineJob>().toEqualTypeOf<KernJob>();
-    expectTypeOf<JobEreignis>().toEqualTypeOf<KernEreignis>();
+    expectTypeOf<PipelineJob>().toEqualTypeOf<SchmalerJob>();
+    expectTypeOf<JobEreignis>().toEqualTypeOf<Omit<KernEreignis, 'eventId'>>();
     expectTypeOf<OffeneFreigabe>().toEqualTypeOf<KernFreigabe>();
     expectTypeOf<AnbieterZeile>().toEqualTypeOf<KernAnbieterZeile>();
     expectTypeOf<VerbrauchSumme>().toEqualTypeOf<KernSumme>();
@@ -93,6 +93,9 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
   let ergebnis: unknown;
   let fehler: string | undefined;
   let jobId: string;
+  let zeitlimitMs: number | undefined;
+  /** Hält Anfragen an, bis so viele gleichzeitig im Handler sind. */
+  let schranke: ((wer: string) => Promise<void>) | undefined;
 
   async function starten(manifest = manifestMit(['pipeline'])): Promise<void> {
     await app?.close();
@@ -103,7 +106,8 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
         {
           methode: 'GET',
           pfad: '/',
-          bearbeiten: async (_anfrage, kern) => {
+          bearbeiten: async (anfrage, kern) => {
+            await schranke?.(anfrage.konto.id);
             ergebnis = await arbeit(kern);
             return { art: 'seite', titel: 'Leser', ansicht: 'liste' };
           },
@@ -111,7 +115,11 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
       ],
     }).routen;
     const geladen: CodeModul = { manifest, ordner: codeOrdner({ liste: '<p>Inhalt der Seite</p>' }), routen, summe: SUMME };
-    const zugang = (): Promise<Zugang> => Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: 'pipeline-konto', angemeldetSeit: new Date() });
+    // Ohne Kopfzeile gilt `rolle`; zwei gleichzeitige Anfragen unterscheiden sich durch `x-wer`.
+    const zugang = (request: { headers: Record<string, unknown> }): Promise<Zugang> => {
+      const wer = request.headers['x-wer'] as Rolle | undefined;
+      return Promise.resolve({ angemeldet: true, rolle: wer ?? rolle, zweiterFaktorAktiv: true, benutzerId: wer === undefined ? 'pipeline-konto' : `pipeline-${wer}`, angemeldetSeit: new Date() });
+    };
     app = buildApp(
       { nodeEnv: 'test' },
       {
@@ -121,6 +129,7 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
         logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }),
         codeLauf: { stand: { nummer: '00000000-0000-4000-8000-000000000000', module: [{ kennung: KENNUNG, version: manifest.version, inhaltSumme: SUMME }] }, ergebnis: { geladen: [geladen], gescheitert: [] } },
         codeModule: [geladen],
+        ...(zeitlimitMs === undefined ? {} : { codeZeitlimitMs: zeitlimitMs }),
       },
     );
     await app.ready();
@@ -202,6 +211,7 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
 
   const LESEFUNKTIONEN: readonly (readonly [string, (pipeline: PipelineLesen) => Promise<unknown>])[] = [
     ['jobs', (p) => p.jobs({})],
+    ['anzahl', (p) => p.anzahl()],
     ['job', (p) => p.job('00000000-0000-4000-8000-000000000000')],
     ['freigaben', (p) => p.freigaben()],
     ['anbieter', (p) => p.anbieter()],
@@ -247,6 +257,49 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
     expect(ergebnis).toBeUndefined();
   });
 
+  it('liest nach dem Zeitlimit nichts mehr, auch wenn der Handler weiterläuft', async () => {
+    zeitlimitMs = 100;
+    await starten();
+    let spaeter: Promise<unknown> | undefined;
+    const seite = await aufrufen('betreuer', (kern) => {
+      spaeter = new Promise((fertig) => setTimeout(fertig, 300)).then(() => kern.pipeline!.jobs({}));
+      spaeter.catch(() => undefined);
+      return spaeter;
+    });
+
+    expect(seite.status).toBe(500);
+    await expect(spaeter).rejects.toThrow('nur während einer Anfrage');
+    zeitlimitMs = undefined;
+    await starten();
+  });
+
+  it('trennt zwei gleichzeitige Anfragen verschiedener Konten', async () => {
+    const wartende: (() => void)[] = [];
+    schranke = () =>
+      new Promise<void>((weiter) => {
+        wartende.push(weiter);
+        if (wartende.length === 2) {
+          wartende.forEach((einer) => einer());
+        }
+      });
+    const behalten: PipelineLesen[] = [];
+    const gelesen: string[] = [];
+    arbeit = async (kern) => {
+      behalten.push(kern.pipeline!);
+      // Jede Anfrage liest auch über das `kern.pipeline` der anderen: es zählt das Konto, das gerade anfragt.
+      await new Promise((fertig) => setImmediate(fertig));
+      const jobs = await behalten.at(-1)!.jobs({});
+      gelesen.push(...jobs.map((j) => j.ticketKey));
+      return jobs;
+    };
+
+    const [mit, ohne] = await Promise.all(['betreuer', 'betriebs_admin'].map((wer) => app!.inject({ method: 'GET', url: BASIS, headers: { 'x-wer': wer } })));
+    schranke = undefined;
+
+    expect([mit!.statusCode, ohne!.statusCode]).toEqual([200, 404]);
+    expect(gelesen).toEqual(['BSP-2', 'BSP-1']);
+  });
+
   it('gibt kern.pipeline nur mit code.liest', async () => {
     await starten(manifestMit());
     await aufrufen('betreuer', (kern) => Promise.resolve('pipeline' in kern));
@@ -259,6 +312,35 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
     expect(alle?.map((j) => [j.ticketKey, j.letzteMeldung])).toEqual([['BSP-2', null], ['BSP-1', 'merge.approval_requested']]);
     expect((await lesen((p) => p.jobs({ status: 'leased' })))?.map((j) => j.ticketKey)).toEqual(['BSP-1']);
     expect((await lesen((p) => p.jobs({ anzahl: 1, ab: 1 })))?.map((j) => j.ticketKey)).toEqual(['BSP-1']);
+    expect(await lesen((p) => p.anzahl())).toBe(2);
+    expect(await lesen((p) => p.anzahl({ status: 'done' }))).toBe(1);
+  });
+
+  it('gibt einen Job schmal aus: titel statt payload, nichts von result, Lease-Inhaber und Ereignis-Kennung', async () => {
+    await pool.query(`UPDATE cockpit.pipeline_job SET payload = $2, result = '{"token":"geheim"}' WHERE id = $1`, [jobId, { titel: 'x'.repeat(400), intern: 'geheim' }]);
+    const erwartet = ['attempt', 'createdAt', 'id', 'kind', 'leaseUntil', 'maxAttempts', 'repo', 'status', 'ticketKey', 'titel', 'updatedAt'];
+
+    const liste = await lesen((p) => p.jobs({ status: 'leased' }));
+    expect(Object.keys(liste![0]!).sort()).toEqual([...erwartet, 'letzteMeldung'].sort());
+    expect(liste![0]!.titel).toBe('x'.repeat(300));
+    const einer = await lesen((p) => p.job(jobId));
+    expect(Object.keys(einer!.job).sort()).toEqual(erwartet);
+    expect(Object.keys(einer!.ereignisse[0]!).sort()).toEqual(['data', 'runner', 'ts', 'type']);
+    expect(JSON.stringify([liste, einer])).not.toContain('geheim');
+
+    await pool.query(`UPDATE cockpit.pipeline_job SET payload = '{"titel":5}' WHERE id = $1`, [jobId]);
+    expect((await lesen((p) => p.job(jobId)))?.job.titel).toBeNull();
+  });
+
+  it('liefert ohne anzahl höchstens 100 Jobs, die Gesamtzahl nennt anzahl()', async () => {
+    await pool.query(
+      `INSERT INTO cockpit.pipeline_job (ticket_key, repo, kind, status, created_at)
+       SELECT 'MASSE-' || n, 'beispiel/repo', 'implement', 'done', '2025-01-01'::timestamptz + n * interval '1 second' FROM generate_series(1, 120) AS n`,
+    );
+    expect((await lesen((p) => p.jobs({})))?.length).toBe(100);
+    expect(await lesen((p) => p.anzahl({ status: 'done' }))).toBe(121);
+    // Der älteste eines Status bleibt erreichbar.
+    expect((await lesen((p) => p.jobs({ status: 'done', anzahl: 1, ab: 120 })))?.map((j) => j.ticketKey)).toEqual(['MASSE-1']);
   });
 
   it('liest einen Job mit seinen Ereignissen, Freigaben, Anbieter, Tickets und den jüngsten Kurs', async () => {
@@ -304,6 +386,7 @@ describe.skipIf(!testDatenbankUrl)('kern.pipeline (echte Datenbank)', () => {
     ['ab', (p) => p.jobs({ ab: -1 })],
     ['ab', (p) => p.jobs({ ab: 1.5 })],
     ['filter', (p) => p.jobs(undefined as never)],
+    ['status', (p) => p.anzahl({ status: 'alles' as never })],
     ['zeitraum', (p) => p.verbrauch({ von: new Date('x'), bis: tag })],
     ['zeitraum', (p) => p.verbrauch({ von: '2026-01-01' as never, bis: tag })],
     ['zeitraum', (p) => p.verbrauch({ von: tag, bis: new Date('2025-12-31') })],

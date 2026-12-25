@@ -65,7 +65,7 @@ import { ZEITRAUM_STANDARD, istZeitraum, zeitraumAus } from '../../module/kennza
 import { adresseMitFilter, filterLeiste, istGefiltert, listenFilterAus, mitFilter } from '../../module/listen-filter.js';
 import { filterWerteLesen, modulListeLesen, modulListeUndZeileLesen, modulZeileVorhanden, type Meldung, type ModulZeileRoh } from '../../module/liste-detail.js';
 import { kachelChips, kachelFilterAus, kachelnAnsicht, kachelnGefiltert } from '../../module/modul-kacheln.js';
-import { aktiveModule, type ModulMitAnsicht } from '../../module/modul-speicher.js';
+import { aktiveModule, mitAnsicht, type ModulMitAnsicht } from '../../module/modul-speicher.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulLizenzHinweis, modulRuht, modulZugriffErlaubt } from '../../module/sichtbarkeit.js';
 import { modulVerlaufLesen } from '../../module/uebersicht-lesen.js';
 import type { ViewZugang } from '../../module/view-zugang.js';
@@ -85,7 +85,7 @@ import { anhangPfad, bildPfad } from './modul-anhaenge.js';
 import { registerModulAuftragRoutes } from './modul-auftrag.js';
 import { entscheidungenFuer, registerModulEntscheidungRoutes, type BegruendungEingabe } from './modul-entscheidung.js';
 import { registerModulErfassungRoutes } from './modul-erfassung.js';
-import { aktionViews, detailPfad, modulHinweisSenden, modulZielFinder, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
+import { aktionViews, codeFehltSenden, detailPfad, modulHinweisSenden, modulZielFinder, modulZielNachKennung, ruhtBeantwortet, seiteSenden, vorgangAktionPruefer, type ModulZiel } from './modul-ziel.js';
 import { nichtGefunden } from './neutral.js';
 import { mitFrischemPosteingang } from '../../posteingang/lesen.js';
 import { postfachPfad, VON_NACHRICHTEN } from '../../posteingang/posteingang.js';
@@ -143,6 +143,7 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
   const schluessel = randomBytes(32);
 
   const modulZiel = modulZielFinder(app, pool, viewZugang, zugangLesen, jetzt);
+  const zielOhneAnsicht = modulZielNachKennung(app, pool, viewZugang, zugangLesen, jetzt);
   // Erfassen (COPI-260): `/module/:kennung/erfassen` ist statisch und gewinnt gegen `/module/:kennung/:id`.
   const erfassung = registerModulErfassungRoutes(app, jetzt, modulZiel);
 
@@ -283,6 +284,19 @@ export function registerModulRoutes(app: FastifyInstance, abhaengigkeiten: Modul
     });
     return seiteSenden(reply, html);
   }
+
+  // Geladener Code meldet `/module/<kennung>/seiten` selbst an, und dieser feste Pfad gewinnt. Hierher kommt nur, wessen Code fehlt.
+  app.get<{ Params: { kennung: string } }>('/module/:kennung/seiten', async (request, reply) => {
+    const ziel = await zielOhneAnsicht(request, reply, request.params.kennung);
+    if (ziel === undefined || (await ruhtBeantwortet(app, request, reply, ziel))) {
+      return reply;
+    }
+    if (mitAnsicht(ziel.modul)) {
+      await nichtGefunden(app, reply);
+      return reply;
+    }
+    return codeFehltSenden(app, reply, ziel.zugang);
+  });
 
   app.get<{ Params: { kennung: string }; Querystring: { status?: unknown; zeitraum?: unknown; filter?: unknown; von?: unknown; hinweis?: unknown } }>('/module/:kennung', async (request, reply) => {
     const ziel = await modulZiel(request, reply, 'seiten');

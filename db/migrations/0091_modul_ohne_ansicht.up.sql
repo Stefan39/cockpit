@@ -8,4 +8,6 @@ ALTER TABLE "cockpit"."modul"
     -- coalesce: eine CHECK-Bedingung, die NULL ergibt, gilt als erfüllt.
     ADD CONSTRAINT modul_block_vorhanden CHECK (block IS NOT NULL
         OR (paket_version IS NOT NULL AND view_schema IS NULL AND coalesce(manifest ? 'code' AND NOT manifest ? 'ansicht', false))),
-    ADD CONSTRAINT modul_view_schema_nur_paket CHECK (view_schema IS NULL OR paket_version IS NOT NULL);
+    ADD CONSTRAINT modul_view_schema_nur_paket CHECK (view_schema IS NULL OR paket_version IS NOT NULL),
+    -- Ein Paket mit Block hat eine ansicht und damit ein Schema: ohne es läse das Cockpit ein installiertes Modul wie ein Bestandsmodul.
+    ADD CONSTRAINT modul_paket_mit_block_hat_schema CHECK (paket_version IS NULL OR block IS NULL OR view_schema IS NOT NULL);

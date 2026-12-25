@@ -33,7 +33,8 @@ export type ModulZielFinder = (request: FastifyRequest<{ Params: { kennung: stri
 export function modulZielNachKennung(app: FastifyInstance, pool: pg.Pool | undefined, views: ViewZugang | undefined, zugangLesen: ZugangLesen | undefined, jetzt?: () => Date) {
   return async (request: FastifyRequest, reply: FastifyReply, kennung: string): Promise<ModulZiel<AktivesModul> | undefined> => {
     const zugang = zugangLesen ? await zugangLesen(request) : undefined;
-    const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool)).find((eintrag) => eintrag.kennung === kennung) : undefined;
+    const ungueltig = (module: readonly string[]): void => request.log.warn({ module }, 'Ungültiges Modul-Manifest');
+    const modul = pool && istModulKennung(kennung) ? (await aktiveModule(pool, ungueltig)).find((eintrag) => eintrag.kennung === kennung) : undefined;
     if (pool === undefined || views === undefined || modul === undefined || !modulZugriffErlaubt(zugang, modul)) {
       request.log.warn('Module: Zugriff ohne Berechtigung abgewiesen');
       await nichtGefunden(app, reply);
@@ -87,6 +88,13 @@ export async function modulHinweisSenden(app: FastifyInstance, reply: FastifyRep
     zurueck,
   });
   return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+}
+
+const CODE_FEHLT = 'Dieses Modul ist gerade nicht verfügbar: Sein Code ist nicht geladen. Den Grund nennt Verwaltung → Module.';
+
+/** Ein Modul ohne `ansicht`, das dieses Konto sieht, dessen Code aber nicht läuft: es hat sonst keine Seite. */
+export function codeFehltSenden(app: FastifyInstance, reply: FastifyReply, zugang: Zugang | undefined): Promise<FastifyReply> {
+  return modulHinweisSenden(app, reply, zugang, 503, CODE_FEHLT, '/module');
 }
 
 /**

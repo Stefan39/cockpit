@@ -270,8 +270,8 @@ describe.skipIf(!testDatenbankUrl)('Updates-Seite mit drei Reitern (echte Datenb
 
     async function kaputt(block: object, manifest: object | null, herkunft: string | null = null, version: string | null = null): Promise<void> {
       await pool.query(
-        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft, paket_version)
-         VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now(), $5, $6)`,
+        `INSERT INTO cockpit.modul (kennung, version, block, manifest, block_roh, pruefsumme, eingespielt_von, aktiv, aktiv_seit, herkunft, paket_version, view_schema)
+         VALUES ($1, 1, $2::jsonb, $3::jsonb, 'roh', $4, 'test', true, now(), $5, $6, CASE WHEN $6::text IS NOT NULL THEN 'paket' END)`,
         [KAPUTT, JSON.stringify(block), manifest === null ? null : JSON.stringify(manifest), 'e'.repeat(64), herkunft, version],
       );
     }
