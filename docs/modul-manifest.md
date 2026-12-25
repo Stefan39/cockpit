@@ -237,7 +237,8 @@ Manifest nennt sie. Tag, Commit, Archiv, Prüfsumme und Paketaufbau gelten wie b
 - **Jedes Paket braucht eine gültige [Signatur](#signatur) des Herausgebers, auch ohne `code`.**
 - An den Server geht nur `<zugang>`, nur im Kopf `Authorization` und nur an genau diesen Host über `https`. Eine Weiterleitung auf
   einen anderen Host, Port oder ein anderes Protokoll lehnt der Installer ab. An GitHub geht nie ein Zugang.
-- Der Schlüssel steht in keiner Meldung, keinem Log, keiner Adresse und nicht in der Datenbank. Das Cockpit kennt ihn nicht.
+- Der Schlüssel steht in keiner Meldung, keinem Log, keiner Adresse und nicht in der Datenbank. Das Cockpit kennt ihn nicht: Steht er trotzdem in seiner Umgebung, entfernt es ihn
+  beim Start, vor dem Laden von Modulcode, und warnt ohne den Wert.
 - Fehlt das Recht, das Repo oder die Version, lautet der Grund immer: „Das Modul ist mit diesem Lizenzschlüssel nicht
   erreichbar. Prüfen Sie Schlüssel, Quelle und Version.“
 - Forgejo braucht einen Zugang mit dem Recht `read:repository`, begrenzt auf die Repos des Kunden.

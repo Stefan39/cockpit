@@ -3,6 +3,8 @@
  * Datenbank, der zweite spielt ein signiertes Paket gegen eine echte PostgreSQL ein (nur mit `TEST_DATABASE_URL`).
  */
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { privaterZugangAus, type PrivaterZugang } from '../src/installer/forgejo.js';
@@ -10,11 +12,13 @@ import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installe
 import { PaketFehler, paketHolen, paketPruefen, paketQuelle, tagsHolen, type Paket, type PruefUmgebung } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
 import { herkunftText, quelleLesen, type Quelle } from '../src/installer/quelle.js';
+import { manifestAusText } from '../src/module/manifest/schema.js';
 import type * as Signatur from '../src/module/code/signatur.js';
-import { SIGNATUR_DATEI } from '../src/module/code/signatur.js';
+import { SIGNATUR_DATEI, summeBilden } from '../src/module/code/signatur.js';
+import { standLesen } from '../src/module/code/verzeichnis.js';
 import { paketKarte } from '../src/status/modul-updates.js';
 import { einrichtungAnlegen, KENNUNG, paketBauen, registryLeeren, type Einrichtung } from './installer-hilfen.js';
-import { schluesselPaar, unterschreiben } from './modul-code-hilfen.js';
+import { codeModulEintragen, codeOrdnerEntfernen, codePaket, leererOrdner, schluesselPaar, unterschreiben } from './modul-code-hilfen.js';
 import { tarBlock } from './tar-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -298,6 +302,7 @@ describe.skipIf(!testDatenbankUrl)('Installer mit privater Quelle (echte Datenba
   });
 
   afterAll(async () => {
+    codeOrdnerEntfernen();
     await registryLeeren(e.pool);
     await e.pool.query('DELETE FROM cockpit.installer');
     await e.abbauen();
@@ -345,6 +350,77 @@ describe.skipIf(!testDatenbankUrl)('Installer mit privater Quelle (echte Datenba
     const stand = await e.pool.query('SELECT quelle, fehler FROM cockpit.modul_quelle_stand');
     expect(stand.rows).toEqual([{ quelle: `${HOST}/herausgeber/modul`, fehler: null }]);
     expect(`${zeilen.join('\n')} ${await datenbankText()}`).not.toContain(TOKEN);
+  });
+
+  it('verlangt ohne beide Werte den Lizenzschlüssel, beim Prüfen und Installieren, ohne etwas abzurufen', async () => {
+    const holen = vi.fn<typeof fetch>();
+    const ohne: LaufAbhaengigkeiten = { ...abhaengigkeiten(holen), zugang: undefined };
+    const pruefung = await pruefungAnfragen(e.pool, { quelle: ADRESSE, version: '1.0.0', konto: 'konto-1' });
+
+    expect(await laufSchritt(ohne, new Date())).toBe('fehlgeschlagen');
+    expect((await pruefungLesen(e.pool, pruefung))?.grund).toBe(FEHLT);
+
+    const geprueft = await pruefungAnfragen(e.pool, { quelle: ADRESSE, version: '1.0.0', konto: 'konto-1' });
+    expect(await laufSchritt(abhaengigkeiten(forgejo(signiert()).holen), new Date())).toBe('geprueft');
+    const antrag = await e.pool.query<{ id: number }>(
+      `INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, beantragt_von) VALUES ('modul-installieren', $1, $2, 'konto-1') RETURNING id::int AS id`,
+      [KENNUNG, geprueft],
+    );
+    await e.pool.query(`UPDATE cockpit.eingriff SET status = 'freigegeben' WHERE id = $1`, [antrag.rows[0]?.id]);
+
+    expect(await laufSchritt(ohne, new Date())).toBe('fehlgeschlagen');
+    const eingriff = await e.pool.query<{ zeile: string }>('SELECT to_jsonb(t)::text AS zeile FROM cockpit.eingriff t WHERE id = $1', [antrag.rows[0]?.id]);
+    expect(eingriff.rows[0]?.zeile).toContain(FEHLT);
+    expect(holen).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'https://module.example.com:8443/herausgeber/modul',
+    'http://module.example.com/herausgeber/modul',
+    'https://name@module.example.com/herausgeber/modul',
+    'https://module.example.com/herausgeber/modul/tree/main',
+    'https://localhost/herausgeber/modul',
+    'https://127.0.0.1/herausgeber/modul',
+    'https://github.com/heraus.geber/modul',
+    'https://www.github.com/herausgeber/modul',
+  ])('nennt ohne beide Werte bei %s weiter nur GitHub und ruft nichts ab', async (adresse) => {
+    const holen = vi.fn<typeof fetch>();
+    const pruefung = await pruefungAnfragen(e.pool, { quelle: adresse, version: '1.0.0', konto: 'konto-1' });
+
+    expect(await laufSchritt({ ...abhaengigkeiten(holen), zugang: undefined }, new Date())).toBe('fehlgeschlagen');
+
+    expect((await pruefungLesen(e.pool, pruefung))?.grund).toBe('Die Quelle muss ein öffentliches Repo auf github.com sein: https://github.com/<besitzer>/<repo>.');
+    expect(holen).not.toHaveBeenCalled();
+  });
+
+  /** Ein installiertes Modul mit Code aus der privaten Quelle, dessen Ordner fehlt, etwa nach dem Zurückspielen einer Sicherung. */
+  async function ohneOrdner(paket: Paket) {
+    const gelesen = manifestAusText(paket.dateien.get('cockpit-modul.yaml') ?? '');
+    if (!gelesen.ok) {
+      throw new Error(gelesen.grund);
+    }
+    const inhaltSumme = summeBilden(paket.roh);
+    await codeModulEintragen(e.pool, gelesen.manifest, inhaltSumme, e.schema, `${HOST}/herausgeber/modul@${COMMIT}`);
+    const ordner = leererOrdner();
+    const { holen, anfragen } = forgejo(paket);
+    await laufSchritt({ ...abhaengigkeiten(holen), code: { ordner, log } }, new Date());
+    return { anfragen, ablage: path.join(ordner, KENNUNG, inhaltSumme), eintrag: (await standLesen(ordner)).module[0] };
+  }
+
+  const mitCode = (): Paket => codePaket({ schema: e.schema, manifest: { quelle: ADRESSE } });
+
+  it('holt beim Abgleich den fehlenden Code mit dem Zugang von der privaten Quelle', async () => {
+    const { anfragen, ablage } = await ohneOrdner(unterschreiben(mitCode(), PAAR.privat));
+
+    expect(existsSync(path.join(ablage, 'code/index.mjs'))).toBe(true);
+    expect(anfragen[0]).toEqual({ adresse: `${API}/git/refs/tags/v1.0.0`, kopf: { 'user-agent': 'cockpit-installer', authorization: `token ${TOKEN}` } });
+  });
+
+  it('legt beim Abgleich kein unsigniertes Paket aus der privaten Quelle ab', async () => {
+    const { ablage, eintrag } = await ohneOrdner(mitCode());
+
+    expect(eintrag?.grund).toContain('gültige Signatur');
+    expect(existsSync(ablage)).toBe(false);
   });
 
   it('nennt den Schlüssel weder im Grund der Prüfung noch im Log', async () => {

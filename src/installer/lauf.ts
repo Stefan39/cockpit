@@ -19,7 +19,7 @@ import { kurzText } from './kurztext.js';
 import { PaketFehler, paketHolen, tagsHolen, type Paket, type PaketFehlerArt } from './paket.js';
 import { pruefungAbschliessen, type PruefungErgebnis } from './pruefung-speicher.js';
 import { erfolgVermerken, faelligesModulLesen, fehlerVermerken, versuchVermerken } from './quelle-stand-speicher.js';
-import { herkunftLesen, quelleLesen } from './quelle.js';
+import { herkunftLesen, quelleLesen, quelleOhneSchluesselLesen } from './quelle.js';
 import { agentRolleZu, modulRollenSperren } from './rollen.js';
 import { neuesteVersion } from './versionen.js';
 
@@ -182,7 +182,7 @@ async function scheitern(abh: LaufAbhaengigkeiten, id: number, grund: string, je
 
 /** Holt das Paket zu Quelle und Version; wirft `PaketFehler`. */
 async function holenZu(abh: LaufAbhaengigkeiten, adresse: string, version: string): Promise<Paket> {
-  const quelle = quelleLesen(adresse, abh.zugang?.host);
+  const quelle = abh.zugang === undefined ? quelleOhneSchluesselLesen(adresse) : quelleLesen(adresse, abh.zugang.host);
   if (!quelle.ok) {
     throw new PaketFehler('abgelehnt', quelle.grund);
   }

@@ -8,6 +8,7 @@ import { aufseherStarten, bereitMelden, istKind, ladenMelden, lebenszeichenStart
 import type { Erweiterung } from './erweiterungen.js';
 import { basisUrl, loadEnv, type CockpitEnv } from './env.js';
 import { jsonLog } from './json-log.js';
+import { lizenzschluesselEntfernen } from './lizenzschluessel.js';
 import { erzeugeAuth, geheimnisBesorgen } from '../auth/konfiguration.js';
 import {
   benutzerVorhanden,
@@ -123,6 +124,8 @@ async function alsKindStarten(env: CockpitEnv, databaseUrl: string, modulverzeic
  * Mit `COCKPIT_MODULVERZEICHNIS` ist dieser Prozess nur der Aufseher (`aufseher.ts`); er startet denselben Einstieg noch einmal als Kind.
  */
 export function cockpitStarten(erweiterungen: readonly Erweiterung[] = []): void {
+  // Vor allem anderen: gilt für den Aufseher vor dem Start des Kindes wie für den Server vor dem Laden von Modulcode.
+  lizenzschluesselEntfernen();
   const env = loadEnv();
   const { databaseUrl, modulverzeichnis } = env;
 

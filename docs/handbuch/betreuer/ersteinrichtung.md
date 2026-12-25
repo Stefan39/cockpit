@@ -185,7 +185,8 @@ COCKPIT_LIZENZSCHLUESSEL=<kunde>:<zugang>
 ```
 
 Der Schlüssel ist ein Passwort: Er gehört in kein Repo, kein Ticket und keine Mail. Auf der Oberfläche des Cockpits wird er nicht
-eingegeben. Die Compose-Datei reicht die Adresse an `cockpit` und `cockpit-installer`, den Schlüssel nur an den Installer. Eine
+eingegeben. Die Compose-Datei reicht die Adresse an `cockpit` und `cockpit-installer`, den Schlüssel nur an den Installer. Kommt der
+Schlüssel trotzdem beim Cockpit an, etwa über eine `env_file` für alle Dienste, entfernt es ihn beim Start und warnt im Log. Eine
 ältere Datei bekommt diese Zeilen:
 
 ```yaml
@@ -202,7 +203,12 @@ services:
 Danach beide Dienste neu anlegen (`docker compose up -d`, in Coolify neu ausrollen). Steht nur einer der beiden Werte da oder hat
 einer die falsche Form, startet der Installer nicht und nennt den Grund im Log, ohne den Wert zu nennen. Der Server braucht Zugriff
 auf `module.example.com` über HTTPS. Unter **Verwaltung → Module → Hinzufügen** geben Sie dann
-`https://module.example.com/<besitzer>/<repo>` und die Version ein. Ohne die beiden Werte ändert sich nichts.
+`https://module.example.com/<besitzer>/<repo>` und die Version ein. Auf einer Instanz ohne private Module ändert sich ohne die beiden
+Werte nichts.
+
+**Lassen Sie beide Werte stehen, solange private Module installiert sind**, auch nach dem Ende einer Kauflizenz. Ohne die Adresse
+lädt das Cockpit deren Code nicht mehr. Entfernen Sie nur den Schlüssel, startet der Installer nicht. **Der Servername lässt sich
+später nicht wechseln:** Installierte Module hängen an ihm.
 
 Meldet die Prüfung „Das Modul ist mit diesem Lizenzschlüssel nicht erreichbar.“, stimmt der Schlüssel nicht, die Lizenz deckt das
 Modul nicht, oder Adresse oder Version sind falsch.

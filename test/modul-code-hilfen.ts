@@ -108,12 +108,12 @@ export function codeManifest(zusatz: Readonly<Record<string, unknown>> = {}): Mo
 }
 
 /** Trägt das Modul als installiertes Paket mit dieser Inhaltssumme in die Registry ein. */
-export async function codeModulEintragen(pool: pg.Pool, manifest: ModulManifest, summe: string, viewSchema = 'codemodul'): Promise<void> {
+export async function codeModulEintragen(pool: pg.Pool, manifest: ModulManifest, summe: string, viewSchema = 'codemodul', herkunft?: string): Promise<void> {
   const geprueft = modulPruefen({ rohtext: stringify(manifest), manifest });
   if (!geprueft.ok) {
     throw new Error(geprueft.grund);
   }
-  await inTransaktion(pool, async (client) => modulEintragen(client, geprueft.modul, { akteur: 'konsole', paket: { version: manifest.version, inhaltSumme: summe, viewSchema } }));
+  await inTransaktion(pool, async (client) => modulEintragen(client, geprueft.modul, { akteur: 'konsole', herkunft, paket: { version: manifest.version, inhaltSumme: summe, viewSchema } }));
 }
 
 const ordnerListe: string[] = [];

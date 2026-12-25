@@ -23,14 +23,20 @@ export interface Quelle {
 
 export type QuelleErgebnis = ({ readonly ok: true } & Quelle) | { readonly ok: false; readonly grund: string };
 
+/** Der Servername zu `https://<server>`, wenn er als private Quelle taugt. */
+function serverName(adresse: string): string | undefined {
+  const host = SERVER.exec(adresse)?.[1]?.toLowerCase();
+  return host === undefined || host === 'github.com' || host.endsWith('.github.com') ? undefined : host;
+}
+
 /** Der Host der privaten Quelle aus `COCKPIT_PRIVATE_QUELLE`; ohne Angabe keiner. Wirft, ohne den Wert zu nennen. */
 export function privaterHostAus(roh: string | undefined): string | undefined {
   const wert = roh?.trim() ?? '';
   if (wert === '') {
     return undefined;
   }
-  const host = SERVER.exec(wert)?.[1]?.toLowerCase();
-  if (host === undefined || host === 'github.com' || host.endsWith('.github.com')) {
+  const host = serverName(wert);
+  if (host === undefined) {
     throw new Error('COCKPIT_PRIVATE_QUELLE ist ungültig: erwartet https://<server> ohne Pfad, Port und Zugangsdaten, nicht github.com.');
   }
   return host;
@@ -72,6 +78,16 @@ export function quelleLesen(text: string, privat?: string): QuelleErgebnis {
         ? gelesen('privat', privat, eigener?.[2], eigener?.[3])
         : undefined;
   return treffer ?? ablehnung(privat);
+}
+
+/**
+ * Eine Adresse auf einem Server ohne Lizenzschlüssel: Ist sie auf einem anderen Host wohlgeformt, gilt er als privat, und erst
+ * `paketQuelle` nennt den fehlenden Schlüssel, ohne Netzzugriff. Alles andere wird wie ohne private Quelle gelesen.
+ */
+export function quelleOhneSchluesselLesen(text: string): QuelleErgebnis {
+  const host = /^(?:git\+)?https:\/\/([^/]+)\//.exec(text.trim())?.[1] ?? '';
+  const gelesen = quelleLesen(text, serverName(`https://${host}`));
+  return gelesen.ok ? gelesen : quelleLesen(text);
 }
 
 /**
