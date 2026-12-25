@@ -23,10 +23,11 @@
  *   * `pipeline-freigaben` — die Pipeline-PRs auflisten, die auf Stefans Freigabe warten; nur lesend (COPI-184).
  *   * `umstellen-2-0` — bestehende Instanz auf 2.0 umstellen (Navigationsgruppen, Rollen-Dashboards); Probelauf oder `--ausfuehren` (COPI-259).
  *   * `modul-signieren` — Schlüssel des Herausgebers erzeugen und ein Modul-Repo unterschreiben (COPI-261).
+ *   * `kern-update` — freigegebene Anträge auf ein neues Image für ein Skript auf dem Server (COPI-261, `kern-update.ts`).
  *
  * Ausgabe: Ergebnisse und Token **nur auf stdout**, Fehler und Hinweise auf
  * stderr, nichts davon in einem Log. Exit-Codes: 0 erledigt, 1 abgelehnt oder
- * fehlgeschlagen, 2 falsche Bedienung.
+ * fehlgeschlagen, 2 falsche Bedienung, 3 nur `kern-update`: anderer Status.
  *
  * Aufgeteilt, damit sich alles ohne Prozess testen lässt: `befehlLesen` ist eine
  * reine Funktion, `cliAusfuehren` bekommt Datenbank und Ausgabekanäle
@@ -79,11 +80,11 @@ import { registryLesen } from '../module/manifest/registry.js';
 import { kostenNeuBerechnen } from '../verbrauch/verbrauch-speicher.js';
 import { hauptbetreuerLesen, umstellPlanAusfuehren, umstellPlanBauen, umstellPlanText } from './umstellen.js';
 import { ordnerSignieren, passphraseVomTerminal, schluesselErzeugen, type PassphraseLesen } from './modul-signieren.js';
+import { EXIT_ABGELEHNT, EXIT_ANDERER_STATUS, EXIT_BEDIENUNG, EXIT_ERLEDIGT } from './exit.js';
+import { kernUpdateAusfuehren, kernUpdateLesen, type KernUpdate } from './kern-update.js';
 import { agentZugangBlockBauen, apiTokenBlockBauen, einladungBlockBauen, entsperrungBlockBauen, modulEinspielenBlockBauen } from './ausgabe.js';
 
-export const EXIT_ERLEDIGT = 0;
-export const EXIT_ABGELEHNT = 1;
-export const EXIT_BEDIENUNG = 2;
+export { EXIT_ABGELEHNT, EXIT_ANDERER_STATUS, EXIT_BEDIENUNG, EXIT_ERLEDIGT };
 
 export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
 
@@ -196,6 +197,12 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       Unterschreibt den Stand von HEAD des Modul-Repos in <ordner> und schreibt <ordner>/cockpit-modul.sig. Läuft nur
       ohne uncommittete Änderungen. Danach committen und den Tag setzen. Die Passphrase wird am Terminal abgefragt.
 
+  kern-update naechster | start <id> | status <id> | fehlgeschlagen <id> <grund>
+      Für ein Update-Skript auf dem Server (COPI-261): naechster nennt den ältesten freigegebenen Antrag auf ein neues
+      Cockpit-Image als „<id> <version> <digest>“, sonst nichts. start setzt ihn auf laeuft, status nennt seinen Stand,
+      fehlgeschlagen nimmt als Grund platz, sicherung, laden, version, migration oder start. erledigt setzt nur das neue
+      Cockpit selbst. Exit 3: der Antrag steht in einem anderen Status (start, fehlgeschlagen).
+
   migrieren [--status | --zurueck --bestaetigt]
       Legt das Schema an und zieht es nach: wendet alle ausstehenden Migrationen an
       (zweiter Aufruf: nichts zu tun). --status zeigt den Stand und ändert nichts.
@@ -204,7 +211,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       neuen Instanz vor dem ersten Start ausführen (docker compose run --rm, denn
       das Cockpit startet ohne Schema nicht).
 
-Exit-Codes: 0 erledigt, 1 abgelehnt oder fehlgeschlagen, 2 falsche Bedienung.
+Exit-Codes: 0 erledigt, 1 abgelehnt oder fehlgeschlagen, 2 falsche Bedienung, 3 nur kern-update (anderer Status).
 Benötigt DATABASE_URL (und COCKPIT_DOMAIN für die Adresse in den Links).`;
 
 export type Befehl =
@@ -238,7 +245,8 @@ export type Befehl =
   | { readonly befehl: 'pipeline-anbieter-setzen'; readonly anbieter: Anbieter; readonly zustand: SetzbarerZustand }
   | { readonly befehl: 'verbrauch-kosten-neu' }
   | { readonly befehl: 'modul-signieren-schluessel'; readonly datei: string }
-  | { readonly befehl: 'modul-signieren'; readonly ordner: string; readonly schluessel: string };
+  | { readonly befehl: 'modul-signieren'; readonly ordner: string; readonly schluessel: string }
+  | KernUpdate;
 
 /** Eine falsche Bedienung. Die Meldung wiederholt nie einen eingegebenen Wert. */
 export interface Bedienfehler {
@@ -307,7 +315,7 @@ function unerlaubteOptionen(optionen: Optionen, erlaubt: readonly string[]): Bed
 }
 
 /** So viele Wörter ohne `--` nimmt ein Befehl höchstens, er selbst eingeschlossen. */
-const HOECHSTENS_WOERTER: Readonly<Record<string, number>> = { 'agent-zugang': 2, 'modul-signieren': 3 };
+const HOECHSTENS_WOERTER: Readonly<Record<string, number>> = { 'agent-zugang': 2, 'modul-signieren': 3, 'kern-update': 4 };
 
 /** `modul-signieren schluessel <datei>` oder `modul-signieren <ordner> --schluessel <datei>`. */
 function signierenLesen(optionen: Optionen, [, erstes, datei]: readonly string[]): Befehl | Bedienfehler {
@@ -467,6 +475,9 @@ export function befehlLesen(argumente: readonly string[]): Befehl | Bedienfehler
       return kennung !== undefined && istModulKennung(kennung)
         ? { befehl: 'agent-zugang', kennung }
         : { fehler: 'Es fehlt die Kennung eines Moduls (siehe module-auflisten).' };
+    }
+    case 'kern-update': {
+      return unerlaubteOptionen(optionen, []) ?? kernUpdateLesen(positionals.slice(1));
     }
     case 'modul-signieren': {
       return signierenLesen(optionen, positionals);
@@ -1086,6 +1097,8 @@ export async function cliAusfuehren(
         return await signierschluesselAusfuehren(umgebung, gelesen.datei);
       case 'modul-signieren':
         return await signierenAusfuehren(umgebung, gelesen.ordner, gelesen.schluessel);
+      case 'kern-update':
+        return await kernUpdateAusfuehren(umgebung, gelesen);
       case 'verbrauch-kosten-neu':
         return await verbrauchKostenNeuAusfuehren(umgebung);
       case 'pipeline-repo':

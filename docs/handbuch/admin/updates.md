@@ -215,12 +215,20 @@ Der **Freigabemodus für Module** gilt auch für Pakete: Bei „Direkt installie
 Ein neues Paket-Update meldet außerdem die Glocke mit Modul und Version; der Eintrag führt auf diesen Reiter. Ein Punkt an
 „Verwaltung“ und am Reiter Module zeigt, dass ein Update bereitsteht.
 
+### Gescheiterte Updates
+
+Steht ein Antrag (Cockpit-Image oder Modul) auf `fehlgeschlagen`, meldet das Cockpit das innerhalb einer Minute einmal als
+Ereignis **Update fehlgeschlagen** (Störung): in der Glocke bei allen, die die Technik sehen, und über Regeln und
+persönliche Wege. Das gilt, gleich wer den Fehlschlag meldet, Admin-Agent oder Server-Kommando `kern-update`. Der Grund
+steht nur auf der Seite Updates.
+
 ### Selbstmeldung beim Start
 
 Beim Start schreibt das Cockpit **Version und Digest** nach `cockpit.instanz` — eine Zeile, jeder Start ersetzt sie —,
 **bevor** es lauscht: wer auf `/gesund` antwortet, hat sich gemeldet.
 
-**Erfolgsbeleg (COPI-41).** In derselben Transaktion belegt die Meldung ein Update: steht ein Eingriff `cockpit-image`
+**Erfolgsbeleg (COPI-41).** **Nimmt das Cockpit Anfragen an** (seit COPI-261 erst nach dem Lauschen, kurz nach der Meldung),
+belegt es ein Update: steht ein Eingriff `cockpit-image`
 in `laeuft`, dessen Ziel-Digest der gemeldete Digest ist und dessen Ziel-Version die gemeldete Version ohne den Commit
 (`1.5.0+89abcde` → `1.5.0`), setzt das Cockpit ihn auf `erledigt` und schreibt `update_erledigt` (Akteur `system`); im
 Log steht „Update belegt". Erfolg heißt „ein Cockpit mit dem Ziel hat sich gemeldet", nicht „der Befehl lief durch" —

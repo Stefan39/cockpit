@@ -34,8 +34,9 @@ import { standLesen } from '../module/code/verzeichnis.js';
 import { LESER_ZU_VIELE_RECHTE, leserPoolErstellen, leserPruefen } from '../module/view-zugang.js';
 import { mailversandAusEnv } from '../mail/versand.js';
 import { instanzAngaben, kernVersion, paketVersionLesen } from '../status/instanz.js';
-import { instanzMelden } from '../status/instanz-speicher.js';
+import { instanzMelden, updateBelegen, type InstanzMeldung } from '../status/instanz-speicher.js';
 import { modulCodeStoerungenMelden } from '../status/modul-code-melden.js';
+import { updateFehlschlaegeMelden } from '../status/update-fehlschlag-melden.js';
 import { modulUpdatesMelden } from '../status/modul-update-melden.js';
 import { PLANER_TAKT_MS, updatePlanerLaufen } from '../status/update-planer.js';
 
@@ -400,6 +401,15 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     );
   }
 
+  /** Gescheiterte Update-Anträge (COPI-261), im Takt einer Minute als Ereignis. */
+  function updateFehlschlaegeStarten(): void {
+    imTakt(
+      'Gescheiterte Updates',
+      () => updateFehlschlaegeMelden({ pool, versand, jetzt: new Date(), log: app.log, betreiberInstanz: env.betreiberInstanz }),
+      PLANER_TAKT_MS,
+    );
+  }
+
   /** Module, deren Code dieser Start nicht geladen hat (COPI-261), im Takt einer Minute als Ereignis. */
   function modulCodeStoerungenStarten({ start }: GeladenerCode): void {
     imTakt(
@@ -436,12 +446,10 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
 
   /**
    * Selbstmeldung (COPI-39, ADR 13.1): Version und Digest dieses Cockpits in `cockpit.instanz`, **vor** dem
-   * Lauschen — wer auf `/gesund` antwortet, hat sich gemeldet. In derselben Transaktion belegt sie ein laufendes
-   * Update als erledigt, wenn dieses Cockpit dessen Ziel ist (COPI-41): Erfolg heißt „ein Cockpit mit Ziel-Digest und
-   * Ziel-Version hat sich gemeldet", nicht „der Befehl lief durch". Scheitert das Schreiben, startet das Cockpit nicht
+   * Lauschen — wer auf `/gesund` antwortet, hat sich gemeldet. Scheitert das Schreiben, startet das Cockpit nicht
    * (Exit 1): ohne Meldung ließe sich ein Update nie bestätigen.
    */
-  async function instanzMeldenBeimStart(): Promise<void> {
+  async function instanzMeldenBeimStart(): Promise<InstanzMeldung> {
     const angaben = instanzAngaben(
       { nodeEnv: env.nodeEnv, version: env.imageVersion, commit: env.imageCommit, digest: env.imageDigest },
       paketVersionLesen(),
@@ -449,10 +457,20 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     for (const hinweis of angaben.hinweise) {
       app.log.warn(hinweis);
     }
-    const ergebnis = await instanzMelden(pool, angaben, new Date());
+    await instanzMelden(pool, angaben, new Date());
     app.log.info({ version: angaben.version, digest: angaben.digest ?? null }, 'Cockpit gemeldet');
-    if (ergebnis.erledigt !== undefined) {
-      app.log.info({ eingriff: ergebnis.erledigt }, 'Update belegt: dieses Cockpit ist das Ziel des laufenden Eingriffs, er ist erledigt');
+    return angaben;
+  }
+
+  /**
+   * Der Erfolgsbeleg eines Updates (COPI-41), **nach** dem Lauschen (COPI-261): erledigt ist es erst, wenn das neue Cockpit
+   * Anfragen annimmt — davor kann ein Skript oder Agent noch zurückstellen. Scheitert er, endet der Prozess (Exit 1), und
+   * Docker versucht es erneut.
+   */
+  async function updateBelegenBeimStart(meldung: InstanzMeldung): Promise<void> {
+    const erledigt = await updateBelegen(pool, meldung);
+    if (erledigt !== undefined) {
+      app.log.info({ eingriff: erledigt }, 'Update belegt: dieses Cockpit ist das Ziel des laufenden Eingriffs, er ist erledigt');
     }
   }
 
@@ -478,9 +496,12 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     await moduleMelden(pool, start, ergebnis);
   }
 
+  let meldung: InstanzMeldung;
   schemaSicherstellen()
     .then(() => leserolleSicherstellen())
-    .then(() => instanzMeldenBeimStart())
+    .then(async () => {
+      meldung = await instanzMeldenBeimStart();
+    })
     .then(() => verfalleneKontenAufraeumen())
     .then(() => erststartVorbereiten())
     .then(() => codeMelden(codeModuleMelden))
@@ -491,6 +512,9 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
         bereitMelden();
         void codeMelden(({ start }) => lauschenMelden(pool, start));
       }
+    })
+    .then(() => updateBelegenBeimStart(meldung))
+    .then(() => {
       setInterval(() => {
         void verfalleneKontenAufraeumen().then((anzahl) => {
           if (anzahl > 0) {
@@ -501,6 +525,7 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
       zweitkanalStarten();
       updatePlanerStarten();
       modulUpdatesStarten();
+      updateFehlschlaegeStarten();
       if (code !== undefined) {
         modulCodeStoerungenStarten(code);
       }

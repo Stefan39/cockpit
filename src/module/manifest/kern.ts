@@ -61,6 +61,7 @@ export const KERN_MANIFEST: KernManifest = {
     { kennung: 'admin-vertretung', name: 'Admin-Vertretung erteilt', schwere: 'sicherheit' },
     { kennung: 'agent-token-neu', name: 'Neues Agenten-Token', schwere: 'sicherheit' },
     { kennung: 'update-verfuegbar', name: 'Update verfügbar', schwere: 'info', recht: 'technik_sehen' },
+    { kennung: 'update-fehlgeschlagen', name: 'Update fehlgeschlagen', schwere: 'stoerung', recht: 'technik_sehen' },
     // Nicht `info`: die erschiene nicht in der Glocke (COPI-261).
     { kennung: 'modul-update', name: 'Modul-Update verfügbar', schwere: 'achtung', recht: 'module_installieren' },
     { kennung: 'modul-code-gestoert', name: 'Modul mit Code gestört', schwere: 'stoerung', recht: 'module_installieren' },

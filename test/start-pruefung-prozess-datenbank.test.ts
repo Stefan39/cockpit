@@ -206,9 +206,30 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
 
       await gesundAbwarten(port, prozess);
 
+      const status = async (): Promise<string | undefined> => (await pool.query<{ status: string }>('SELECT status FROM cockpit.eingriff WHERE id = $1', [id])).rows[0]?.status;
+      await expect.poll(status).toBe('erledigt');
+      await expect.poll(() => prozess.stdout()).toContain('Update belegt');
+    });
+
+    it('belegt nichts, wenn der Port belegt ist: erledigt ist ein Update erst, wenn das Cockpit Anfragen annimmt (COPI-261)', async () => {
+      const pool = datenbank.neuerPool();
+      await migrationenAnwenden(pool);
+      const id = await eingriffIn(pool, 'laeuft', { ziel: DIGEST, zielVersion: '1.5.0' });
+      const port = await freierPort();
+      const belegt = createServer();
+      await new Promise<void>((weiter) => belegt.listen(port, '127.0.0.1', weiter));
+      try {
+        const prozess = await starten(port, { COCKPIT_VERSION: '1.5.0', COCKPIT_IMAGE_DIGEST: DIGEST });
+
+        expect(await prozess.beendet(30_000)).toBe(1);
+      } finally {
+        belegt.close();
+      }
+
       const zeile = await pool.query<{ status: string }>('SELECT status FROM cockpit.eingriff WHERE id = $1', [id]);
-      expect(zeile.rows[0]?.status).toBe('erledigt');
-      expect(prozess.stdout()).toContain('Update belegt');
+      expect(zeile.rows[0]?.status).toBe('laeuft');
+      // Gemeldet hat es sich trotzdem: die Meldung bleibt vor dem Lauschen.
+      expect(await instanz()).toHaveLength(1);
     });
 
     it('meldet ohne Build-Argumente die Version aus package.json als „lokal" und keinen Digest', async () => {
