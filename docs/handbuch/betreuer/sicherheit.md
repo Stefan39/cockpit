@@ -154,6 +154,7 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
 | `cockpit_installer` | nur der Container des Installers | immer; sie führt nie SQL aus einem Paket aus |
 | `<schema>_modul` | der Installer, für das SQL eines Pakets | nur während eines Laufs |
 | `<schema>_agent` | der Agent des Moduls | erst nach `agent-zugang` |
+| `<schema>_code` | der Code eines Moduls im laufenden Cockpit (nur bei `code` im Manifest) | erst, wenn sein Zugang eingerichtet ist; er bleibt über Updates gültig |
 | `cockpit_leser` | das Cockpit, für die Views installierter Module | immer |
 
 - **Der Installer ist ein eigener Dienst** ohne Port, Docker-Socket oder Volume. Er startet keine fremden Programme und holt
@@ -168,6 +169,14 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
   Auch ein Passwort, das eine Migration sich selbst gesetzt hat, gilt dann nicht mehr. Gelingt das nicht, gilt der Lauf als
   gescheitert und das Modul wird nicht aktiv. Blieb nach einem Absturz eine Rolle offen, sperrt der Installer sie zu Beginn des
   nächsten Laufs.
+- **`<schema>_code` bleibt offen**, anders als `<schema>_modul`: Der laufende Code braucht sie, deshalb sperrt kein Lauf sie. Ihre
+  Rechte vergibt das Modul selbst ([Modul-Manifest](../../modul-manifest.md#datenbankrolle-für-den-code)). Nach `sql/rechte.sql`
+  und am Ende der Installation prüft der Installer, dass sie keine besonderen Rechte hat, in keiner Rolle Mitglied ist, nichts
+  besitzt, nirgends anlegen darf, `TRIGGER` auf keiner Tabelle ihres Schemas hat und an keine Tabelle, View oder Folge außerhalb
+  kommt, auch nicht über `PUBLIC`; sonst scheitert die Installation. Nicht geprüft sind Funktionen in anderen Schemata
+  (`SECURITY DEFINER` erreicht sie nur mit `USAGE` auf dem Schema), temporäre Objekte und was die Rolle an sich selbst ändert
+  (Passwort, Einstellungen; ein neu eingerichteter Zugang setzt beides zurück). Noch installiert der Installer keine Module mit
+  Code.
 - **Was die Leserolle sieht, prüft der Installer zweimal:** vor dem Abschluss und noch einmal danach. Hat sich dazwischen etwas
   geändert, nimmt er der Leserolle das ganze Schema. Dann zeigt auch die bisherige Version des Moduls keine Daten mehr, bis eine
   Installation gelingt. Installieren Sie die bisherige Version noch einmal: Das stellt ihre Views und Rechte wieder her.

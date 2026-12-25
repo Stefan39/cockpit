@@ -368,8 +368,15 @@ Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`.
 
 - Nach `sql/rechte.sql` und am Ende der Installation prüft der Installer, was die Rolle darf, auch über `PUBLIC`. Sie darf keine
   besonderen Rechte haben, keiner Rolle angehören (auch nicht `<schema>_modul`), nichts besitzen, nirgends anlegen (auch nicht im
-  eigenen Schema) und an nichts außerhalb ihres Schemas kommen, also weder an `cockpit` noch an andere Module. Temporäre
-  Tabellen zählen nicht. Sonst scheitert die Installation.
+  eigenen Schema) und an keine Tabelle, View oder Folge außerhalb ihres Schemas kommen, also weder an `cockpit` noch an andere
+  Module. Temporäre Tabellen zählen nicht. Sonst scheitert die Installation.
+- **Ausnahme Funktionen:** Funktionen anderer Schemata prüft der Installer nicht. Eine `SECURITY DEFINER`-Funktion eines anderen
+  Moduls erreicht die Rolle aber nur, wenn dieses `USAGE` auf seinem Schema vergibt.
+- **`GRANT ALL` auf Tabellen wird abgelehnt**, denn es enthält `TRIGGER`, und damit liefe Code der Rolle mit den Rechten dessen,
+  der in die Tabelle schreibt, auch als `<schema>_modul`. Nennen Sie die Rechte einzeln: `SELECT`, `INSERT`, `UPDATE`, `DELETE`
+  (auch mit `ON ALL TABLES IN SCHEMA`), für Folgen `USAGE`.
+- Vor jeder Installation nimmt der Installer `<schema>_code` `CREATE` am Schema und `TRIGGER` auf dessen Tabellen weg, damit ein
+  gescheitertes Update die bisherige Version nicht aufhält. Alle anderen Rechte bleiben.
 
 ### Wer Code mitbringen darf
 

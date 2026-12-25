@@ -115,17 +115,56 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
     expect(await wer(passwort)).toBe(e.codeRolle);
   });
 
+  it('erneuerter Zugang beginnt ohne die Einstellungen, die die Rolle sich selbst gab', async () => {
+    await einspielen();
+    const { passwort } = await codeZugangErneuern(e.zugaenge.installer, s);
+    const datenbank = (await e.pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name ?? '';
+    await alsCode(passwort, async (client) => {
+      await client.query(`ALTER ROLE ${e.codeRolle} SET search_path = ${s}; ALTER ROLE ${e.codeRolle} IN DATABASE "${datenbank}" SET statement_timeout = 1;`);
+    });
+
+    await codeZugangErneuern(e.zugaenge.installer, s);
+
+    const einstellungen = await e.pool.query('SELECT 1 FROM pg_db_role_setting d JOIN pg_roles r ON r.oid = d.setrole WHERE r.rolname = $1', [e.codeRolle]);
+    expect(einstellungen.rowCount).toBe(0);
+  });
+
+  it('ein gescheitertes Update lässt keine Rechte zurück, die die bisherige Version aufhalten', async () => {
+    await einspielen();
+    const { passwort } = await codeZugangErneuern(e.zugaenge.installer, s);
+    const zuViel = `${rechte} GRANT CREATE ON SCHEMA ${s} TO ${e.codeRolle}; GRANT TRIGGER ON ${s}.zeile TO ${e.codeRolle};`;
+    await expect(einspielen({ version: '1.1.0', rechte: zuViel })).rejects.toThrow(/darf zu viel/);
+
+    await alsCode(passwort, async (client) => {
+      await einspielen();
+
+      expect((await client.query(`SELECT titel FROM ${s}.zeile`)).rows).toEqual([{ titel: 'Erste' }]);
+    });
+  });
+
   it.each<[string, () => PaketWunsch, RegExp]>([
+    ['rechte.sql gibt ihr mit GRANT ALL auch TRIGGER', () => ({ rechte: `${rechte} GRANT ALL ON ALL TABLES IN SCHEMA ${s} TO ${e.codeRolle};` }), /sie hat TRIGGER auf .*zeile/],
     ['rechte.sql macht sie zum Mitglied der Modulrolle', () => ({ rechte: `${rechte} GRANT ${e.modulRolle} TO ${e.codeRolle};` }), /rechte\.sql/],
     ['rechte.sql lässt sie im Schema anlegen', () => ({ rechte: `${rechte} GRANT CREATE ON SCHEMA ${s} TO ${e.codeRolle};` }), /darf im Schema .* anlegen/],
-    ['erst eine View-Datei lässt sie anlegen', () => ({ views: { v_modul_liste: `${listenView(s)} GRANT CREATE ON SCHEMA ${s} TO ${e.codeRolle};` } }), /darf im Schema .* anlegen/],
   ])('die Installation scheitert: %s', async (_name, wunsch, grund) => {
     await expect(einspielen(wunsch())).rejects.toThrow(grund);
   });
 
+  it('erst eine View-Datei lässt sie anlegen: nach dem COMMIT liest niemand mehr aus dem Schema, die Modulrolle ist zu', async () => {
+    const views = { v_modul_liste: `${listenView(s)} GRANT CREATE ON SCHEMA ${s} TO ${e.codeRolle};` };
+
+    await expect(einspielen({ views })).rejects.toThrow(/darf im Schema .* anlegen/);
+
+    const leser = await e.pool.query('SELECT has_schema_privilege($1, $2, $3) AS darf', [e.leserRolle, s, 'USAGE']);
+    expect(leser.rows).toEqual([{ darf: false }]);
+    const modul = await e.pool.query('SELECT rolcanlogin, rolpassword FROM pg_authid WHERE rolname = $1', [e.modulRolle]);
+    expect(modul.rows).toEqual([{ rolcanlogin: false, rolpassword: null }]);
+  });
+
   it.each<[string, () => string, () => string, RegExp]>([
     ['Mitglied der Modulrolle', () => `GRANT ${e.modulRolle} TO ${e.codeRolle}`, () => `REVOKE ${e.modulRolle} FROM ${e.codeRolle}`, /Mitglied einer anderen Rolle/],
-    ['Eigentum', () => `ALTER TABLE ${s}.zeile OWNER TO ${e.codeRolle}`, () => `ALTER TABLE ${s}.zeile OWNER TO ${e.modulRolle}`, /ihr gehören Objekte/],
+    ['Eigentum', () => `ALTER TABLE ${s}.zeile OWNER TO ${e.codeRolle}`, () => `ALTER TABLE ${s}.zeile OWNER TO ${e.modulRolle}`, /ihr gehören Objekte \(.*\.zeile/],
+    ['TRIGGER auf einer Tabelle', () => `GRANT TRIGGER ON ${s}.zeile TO ${e.codeRolle}`, () => `REVOKE TRIGGER ON ${s}.zeile FROM ${e.codeRolle}`, /sie hat TRIGGER auf .*\.zeile/],
     [
       'eine Tabelle, die PUBLIC lesen darf',
       () => `CREATE SCHEMA ${s}_zwei; CREATE TABLE ${s}_zwei.offen (a int); GRANT USAGE ON SCHEMA ${s}_zwei TO PUBLIC; GRANT SELECT ON ${s}_zwei.offen TO PUBLIC`,

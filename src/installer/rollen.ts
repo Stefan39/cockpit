@@ -159,13 +159,14 @@ interface Zugang {
 }
 
 /** Setzt einer Rolle des Moduls ein neues Passwort und gibt es zurück. Es steht sonst nirgends. */
-async function zugangSetzen(installer: pg.Pool, schema: string, rolle: string): Promise<Zugang> {
+async function zugangSetzen(installer: pg.Pool, schema: string, rolle: string, vorher?: typeof einstellungenVerwerfen): Promise<Zugang> {
   const passwort = zufallsPasswort();
   await alsInstaller(installer, async (client) => {
     const verwaltbar = await rolleVerwaltbar(client, rolle);
     if (verwaltbar !== true) {
       throw nichtVerwaltet(schema, verwaltbar === undefined ? `Die Rolle „${rolle}“ gibt es nicht.` : `Die Rolle „${rolle}“ gehört nicht dem Installer.`);
     }
+    await vorher?.(client, rolle);
     await passwortSetzen(client, rolle, passwort);
   });
   return { rolle, passwort };
@@ -175,9 +176,12 @@ export function agentPasswortSetzen(installer: pg.Pool, schema: string): Promise
   return zugangSetzen(installer, schema, agentRolleZu(schema));
 }
 
-/** Neuer Zugang für den Code eines Moduls; der bisherige gilt danach für keine neue Anmeldung mehr. */
+/**
+ * Neuer Zugang für den Code eines Moduls; der bisherige gilt danach für keine neue Anmeldung mehr. Einstellungen, die sich die Rolle
+ * selbst gab, gelten nicht weiter.
+ */
 export function codeZugangErneuern(installer: pg.Pool, schema: string): Promise<Zugang> {
-  return zugangSetzen(installer, schema, codeRolleZu(schema));
+  return zugangSetzen(installer, schema, codeRolleZu(schema), einstellungenVerwerfen);
 }
 
 /**
@@ -219,23 +223,32 @@ async function zuVielAusserhalb(client: pg.PoolClient, rolle: string, schema: st
 }
 
 /**
- * Was der Code-Rolle außerdem im eigenen Schema zu viel ist: ihr gehört nichts und sie legt nichts an. Temporäre Objekte des laufenden
- * Codes zählen nicht.
+ * Was der Code-Rolle außerdem im eigenen Schema zu viel ist: ihr gehört nichts, sie legt nichts an und sie hängt keine Trigger an. Mit
+ * `TRIGGER` allein bände sie eine Funktion aus `pg_temp` an eine Tabelle, und die liefe als die Rolle, die dort schreibt, auch als
+ * `<schema>_modul`. Temporäre Objekte des laufenden Codes zählen nicht, ebenso wenig eines, das gerade verschwindet (ohne `identity`).
  */
 async function zuVielImSchema(client: pg.PoolClient, rolle: string, schema: string): Promise<string[]> {
-  const ergebnis = await client.query<{ anlegen: boolean; besitz: boolean }>(
+  const ergebnis = await client.query<{ anlegen: boolean; besitz: string | null; trigger: string | null }>(
     `SELECT EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = $2 AND has_schema_privilege(r.oid, n.oid, 'CREATE')) AS anlegen,
-            EXISTS (SELECT 1 FROM pg_shdepend d
-                     WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = r.oid AND d.deptype = 'o'
-                       AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
-                       AND coalesce((pg_identify_object(d.classid, d.objid, 0)).schema, '') !~ '^pg_') AS besitz
+            (SELECT string_agg(b.name, ', ') FROM (
+               SELECT o.identity AS name FROM pg_shdepend d CROSS JOIN LATERAL pg_identify_object(d.classid, d.objid, 0) o
+                WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = r.oid AND d.deptype = 'o'
+                  AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+                  AND o.identity IS NOT NULL AND coalesce(o.schema, '') !~ '^pg_'
+                ORDER BY 1 LIMIT 3) b) AS besitz,
+            (SELECT string_agg(t.name, ', ') FROM (
+               SELECT n.nspname || '.' || c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = $2 AND c.relkind IN ('r', 'p', 'v', 'f') AND has_table_privilege(r.oid, c.oid, 'TRIGGER')
+                  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+                ORDER BY 1 LIMIT 3) t) AS trigger
        FROM pg_roles r WHERE r.rolname = $1`,
     [rolle, schema],
   );
   const stand = ergebnis.rows[0];
   return [
     stand?.anlegen === true ? `sie darf im Schema „${schema}“ anlegen` : undefined,
-    stand?.besitz === true ? 'ihr gehören Objekte' : undefined,
+    typeof stand?.besitz === 'string' ? `ihr gehören Objekte (${stand.besitz})` : undefined,
+    typeof stand?.trigger === 'string' ? `sie hat TRIGGER auf ${stand.trigger} (statt GRANT ALL die einzelnen Rechte vergeben)` : undefined,
   ].filter((grund) => grund !== undefined);
 }
 

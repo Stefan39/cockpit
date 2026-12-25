@@ -22,7 +22,7 @@ import { kernVersion } from '../status/instanz.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
-import { InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung } from './rollen.js';
+import { codeRolleZu, InstallationsFehler, istStoerung, LESER_ROLLE, ModulRollen, modulRollenSperren, VerbindungsStoerung } from './rollen.js';
 
 export { STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 
@@ -251,6 +251,7 @@ export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorh
   try {
     // Ein abgebrochener Lauf kann noch eine Sitzung offen haben, in der seine Migration weiterläuft.
     await rollen.sperren();
+    await lauf.codeRechteZuruecknehmen();
     // Derselbe Inhalt noch einmal stellt Rechte und Views wieder her, etwa nach einem gescheiterten Update; Migrationen gibt es keine neuen.
     if (!vorhaben.unveraendert) {
       await lauf.migrieren();
@@ -326,6 +327,19 @@ class ModulLauf {
       const ergebnis = await db.query<{ version: number }>(`SELECT DISTINCT version::int AS version FROM ${buchfuehrung} ORDER BY 1 LIMIT 10000`);
       return ergebnis.rows.map((zeile) => zeile.version);
     });
+  }
+
+  /**
+   * Was ein gescheitertes Update der Code-Rolle zu viel gab, hielte sonst auch die bisherige Version auf. Nur das: der laufende Code
+   * arbeitet weiter, und was `sql/rechte.sql` oder eine neue Migration danach wieder vergibt, findet die Prüfung.
+   */
+  async codeRechteZuruecknehmen(): Promise<void> {
+    const { inhalt, schema } = this.vorhaben;
+    if (inhalt.code === undefined) {
+      return;
+    }
+    const [modulSchema, rolle] = [escapeIdentifier(schema), escapeIdentifier(codeRolleZu(schema))];
+    await this.verbunden(({ db }) => db.query(`REVOKE CREATE ON SCHEMA ${modulSchema} FROM ${rolle}; REVOKE TRIGGER ON ALL TABLES IN SCHEMA ${modulSchema} FROM ${rolle};`));
   }
 
   async rechteVergeben(): Promise<void> {
