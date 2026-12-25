@@ -42,6 +42,8 @@ export interface RegistriertesModul {
   readonly viewSchema: string;
   /** Als Paket installiert, wie `AktivesModul.installiert`. */
   readonly installiert: boolean;
+  /** Die Inhaltssumme des installierten Pakets, wie `AktivesModul.inhaltSumme`. */
+  readonly inhaltSumme?: string;
 }
 
 export interface RegistryStand {
@@ -55,6 +57,7 @@ interface Zeile {
   block: unknown;
   manifest: unknown;
   betreuer_zugriff: string | null;
+  inhalt_summe: string | null;
   view_schema: string | null;
 }
 
@@ -69,7 +72,7 @@ function zeileLesen(zeile: Zeile): ZeileErgebnis {
     return { ok: false, grund: block.grund };
   }
   const betreuerZugriff = betreuerZugriffOderStandard(zeile.betreuer_zugriff);
-  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema) };
+  const gemeinsam = { kennung: zeile.kennung, version: zeile.version, block: block.block, betreuerZugriff, ...modulOrt(zeile.view_schema), ...(zeile.inhalt_summe === null ? {} : { inhaltSumme: zeile.inhalt_summe }) };
   if (zeile.manifest === null) {
     const ohneManifest = blockOhneManifestPruefen(block.block);
     return ohneManifest === undefined ? { ok: true, modul: { ...gemeinsam, manifest: manifestAusBlock(block.block), ausBestand: true } } : { ok: false, grund: ohneManifest };
@@ -145,8 +148,14 @@ function kernMenue(zugang: Zugang): MenueEintrag[] {
     }));
 }
 
-export function menueEintraege(stand: RegistryStand, zugang: Zugang): MenueEintrag[] {
-  const module = sichtbareModule(stand, zugang).flatMap((modul) =>
+/** Ob der Code des installierten Pakets geladen ist; ohne ihn führte ein Menüeintrag des Moduls ins Leere. */
+function codeDa({ manifest, inhaltSumme }: RegistriertesModul, geladenerCode: ReadonlySet<string>): boolean {
+  return manifest.code === undefined || (inhaltSumme !== undefined && geladenerCode.has(inhaltSumme));
+}
+
+/** `geladenerCode`: die Inhaltssummen der geladenen Pakete. Ein Modul mit Code, das nicht dabei ist, hat keine Menüeinträge. */
+export function menueEintraege(stand: RegistryStand, zugang: Zugang, geladenerCode: ReadonlySet<string> = new Set()): MenueEintrag[] {
+  const module = sichtbareModule(stand, zugang).filter((modul) => codeDa(modul, geladenerCode)).flatMap((modul) =>
     modul.manifest.menue
       .filter((eintrag) => rechtErfuellt(zugang, modul.kennung, eintrag.recht))
       .map((eintrag) => ({

@@ -108,6 +108,34 @@ Datenbankzugänge des Modulcodes: Geben Sie seinen Inhalt nicht weiter. `docker 
 Installer füllt es dann aus den eingetragenen Quellen wieder, solange es sie noch gibt, und vergibt neue Zugänge ([Abgleich](../../modul-code.md#abgleich)).
 Beim ersten Mal schreibt er einen leeren Stand, und das Cockpit startet einmal neu.
 
+**Bestehende Instanz, Schritt für Schritt:**
+
+1. Die `compose.yaml` kopieren (Rückweg) und die Zeilen oben an den genannten Stellen ergänzen. Die ganze Vorlage ist
+   [`docker/compose.fragment.yaml`](../../../docker/compose.fragment.yaml), für Coolify
+   [`docker/compose.coolify.yaml`](../../../docker/compose.coolify.yaml).
+2. `stop_grace_period: 20s` nicht vergessen: Ohne die Zeile wartet Docker beim Anhalten nur 10 Sekunden und bricht das Cockpit dann ab.
+3. `docker compose config --quiet` gibt nichts aus, wenn die Datei stimmt.
+4. `docker compose up -d`. **In Coolify** die Compose-Datei des Service ändern, speichern und neu ausrollen („Redeploy“).
+5. Als Betreuer **Verwaltung → Module** öffnen: Dort steht nach spätestens einer Minute „Module mit Code: bereit“.
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „Module mit Code: bereit“ | Der Installer hat in das Volume geschrieben, und das Cockpit hat es gelesen. |
+| „… nicht eingerichtet. Dem Cockpit fehlt das Modulverzeichnis …“ | Beim Dienst `cockpit` fehlt `COCKPIT_MODULVERZEICHNIS`. |
+| „… nicht eingerichtet. Das Modulverzeichnis ist da, aber …“ | Beim Dienst `cockpit-installer` fehlt die Variable oder das Volume, er läuft nicht, oder beide haben verschiedene Volumes. |
+
+Die Zeile sieht nur die Betreuung.
+
+**Module aus fremden Quellen** dürfen erst Code mitbringen, wenn Sie das Repo erlauben, bei `cockpit` **und** `cockpit-installer`
+gleich, in der `.env` oder in Coolify als Umgebungsvariable:
+
+```dotenv
+COCKPIT_FREMDER_CODE=besitzer/repo,besitzer/anderes
+```
+
+Danach `docker compose up -d`. Das heißt volles Vertrauen: Der Code läuft im Cockpit und könnte dessen Zugangsdaten lesen. Der
+Betriebs-Admin muss außerdem bei jeder Installation und jedem Update zustimmen.
+
 Ohne diese Zeilen läuft die Instanz unverändert weiter, nur ohne Module mit Code. Mit ihnen besteht das Cockpit aus zwei Prozessen,
 einem kleinen Aufseher und dem eigentlichen Cockpit ([Laden und Aufseher](../../modul-code.md#laden-und-aufseher)). Prüfen:
 
@@ -117,6 +145,28 @@ docker compose exec cockpit touch /module/probe
 ```
 
 Die erste Zeile nennt `cockpit cockpit`, die zweite scheitert mit `Read-only file system`.
+
+### Störung bei einem Modul mit Code
+
+Das Cockpit startet auch dann, wenn der Code eines Moduls nicht lädt. **Verwaltung → Module** nennt den Grund, die Glocke meldet „Modul
+mit Code gestört“.
+
+| Was passiert | Was Sie tun |
+| --- | --- |
+| Eine neue Version lädt nicht oder bringt das Cockpit zum Absturz, während der Installer sie einspielt | nichts: Er nimmt sie zurück, der Grund steht am Antrag |
+| Das Cockpit hängt später im Code eines Moduls | nichts: Nach 30 Sekunden ohne Lebenszeichen beendet der Aufseher es und startet neu |
+| Drei Abstürze in fünf Minuten | Das Cockpit läuft ohne Modulcode weiter („Code abgeschaltet“). Eine korrigierte Version installieren; das schaltet den Code wieder ein. Ein Neustart des Containers schaltet ihn auch ein, dann aber mit demselben Fehler |
+| Sie wollen den Code selbst abschalten | `COCKPIT_CODE_AUS=ja` in der `.env`, dann `docker compose up -d cockpit`; in Coolify die Variable setzen und neu ausrollen. Zum Einschalten die Zeile wieder entfernen |
+
+Den Verlauf zeigen `docker compose logs cockpit` (Zeilen mit `Aufseher:` und `Modulcode`) und diese Abfrage:
+
+```sql
+SELECT gemeldet_am, kennung, status, grund FROM cockpit.modul_code_meldung WHERE kennung IS NOT NULL ORDER BY id DESC LIMIT 20;
+```
+
+**Nach dem Zurückspielen einer Sicherung** gleicht der Installer das Volume mit der Datenbank ab und holt fehlenden Code aus den
+eingetragenen Quellen. Steht nach einigen Minuten noch „Code nicht geladen“, etwa weil die Rolle des Moduls auf dem neuen Server fehlt
+oder das Repo die Version nicht mehr hat, installieren Sie das Modul neu.
 
 ### 1. Passwörter und Adressen in die `.env`
 

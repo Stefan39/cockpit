@@ -47,7 +47,11 @@ interface Zugaenge {
 export interface CodeErgebnis {
   readonly geladen: CodeModul[];
   readonly gescheitert: GescheitertesModul[];
+  /** Gesetzt, wenn gar kein Code geladen werden sollte: von Hand auf dem Server oder vom Aufseher nach drei Abstürzen. */
+  readonly abgeschaltet?: CodeAbschalter;
 }
+
+export type CodeAbschalter = 'server' | 'aufseher';
 
 export interface GescheitertesModul {
   readonly kennung: string;
@@ -202,7 +206,12 @@ export async function codeModuleLaden(verzeichnis: string, stand: CodeStand, umg
   return ergebnis;
 }
 
+const ABGESCHALTET_GRUND: Readonly<Record<CodeAbschalter, string>> = {
+  aufseher: 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.',
+  server: 'Der Code ist auf dem Server abgeschaltet (COCKPIT_CODE_AUS).',
+};
+
 /** Kein Modul geladen, jedes mit demselben Grund. */
-export function codeAbgeschaltet(stand: CodeStand, grund: string): CodeErgebnis {
-  return { geladen: [], gescheitert: stand.module.map(({ kennung }) => ({ kennung, grund })) };
+export function codeAbgeschaltet(stand: CodeStand, abgeschaltet: CodeAbschalter): CodeErgebnis {
+  return { geladen: [], gescheitert: stand.module.map(({ kennung }) => ({ kennung, grund: ABGESCHALTET_GRUND[abgeschaltet] })), abgeschaltet };
 }

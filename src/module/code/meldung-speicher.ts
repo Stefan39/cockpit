@@ -35,6 +35,12 @@ export async function lauschenMelden(db: Abfrager, { id, stand }: CodeStart): Pr
   await db.query('INSERT INTO cockpit.modul_code_meldung (start_id, stand_nummer) VALUES ($1, $2)', [id, stand.nummer]);
 }
 
+/** Ob ein lauschendes Cockpit diesen Stand gemeldet hat. */
+export async function standGemeldet(db: Abfrager, nummer: string): Promise<boolean> {
+  const ergebnis = await db.query('SELECT 1 FROM cockpit.modul_code_meldung WHERE stand_nummer = $1 AND kennung IS NULL LIMIT 1', [nummer]);
+  return ergebnis.rows.length > 0;
+}
+
 export interface GemeldeterStart {
   /** `grund` nur bei einem gescheiterten. */
   readonly module: readonly { readonly kennung: string; readonly grund: string | null; readonly anmeldungAbgelehnt: boolean }[];

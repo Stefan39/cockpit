@@ -56,17 +56,20 @@ export async function glockenEreignisseLesen(db: Abfrager, benutzerId: string, h
 }
 
 /**
- * Die Modul-Ereignisse für die Glocke dieses Kontos (COPI-260, E6), dazu `kern.modul-update` (COPI-261), neueste zuerst: Schwere `achtung` oder `stoerung`, ausgelöst
+ * Die Modul-Ereignisse für die Glocke dieses Kontos (COPI-260, E6), dazu die Ereignisse des Kerns aus `GLOCKE_RECHT_ZIELE` (COPI-261), neueste zuerst: Schwere `achtung` oder `stoerung`, ausgelöst
  * seit `seit`, und entweder an dieses Konto (`betrifft`) oder an niemanden Bestimmten. Ob das Konto sie sehen darf (Modul sichtbar,
  * Recht der Ereignisart), prüft der Aufrufer mit dem Zugang (`glocke.ts`); hier nur die Vorauswahl, begrenzt auf `hoechstens`
- * (Teilindex `ereignis_glocke_modul`, Migration 0083; die Bedingung steht darum wörtlich wie dort, nicht als Parameter).
- * `info` geht nur an Kanäle und Wege.
+ * (Teilindex `ereignis_glocke_modul`, Migration 0087; die Bedingung steht darum wörtlich wie dort, nicht als Parameter).
+ * `info` geht nur an Kanäle und Wege. Gestörter Modulcode fällt heraus, sobald ein späterer Start das Modul geladen hat.
  */
 export async function modulGlockenEreignisseLesen(db: Abfrager, benutzerId: string, seit: Date, hoechstens: number): Promise<GespeichertesEreignis[]> {
   const ergebnis = await db.query<EreignisZeile>(
     `SELECT ${SPALTEN} FROM cockpit.ereignis e
-      WHERE (e.schluessel NOT LIKE 'kern.%' OR e.schluessel = 'kern.modul-update') AND e.schwere IN ('achtung', 'stoerung')
+      WHERE (e.schluessel NOT LIKE 'kern.%' OR e.schluessel IN ('kern.modul-update', 'kern.modul-code-gestoert')) AND e.schwere IN ('achtung', 'stoerung')
         AND e.ausgeloest_am >= $2 AND (e.betrifft = $1 OR e.betrifft IS NULL)
+        AND CASE WHEN e.schluessel = 'kern.modul-code-gestoert' THEN NOT EXISTS (
+              SELECT 1 FROM cockpit.modul_code_meldung m JOIN cockpit.modul_code_meldung g ON g.kennung = m.kennung AND g.id > m.id AND g.status = 'geladen'
+               WHERE m.id = (e.daten->>'meldung')::bigint) ELSE true END
       ORDER BY e.ausgeloest_am DESC, e.id DESC LIMIT $3`,
     [benutzerId, seit, hoechstens],
   );

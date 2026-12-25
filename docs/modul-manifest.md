@@ -425,7 +425,7 @@ Prüfung eines Modul-Manifests: er darf Ereignisse der Schwere `sicherheit` meld
 | --- | --- |
 | Gruppe | `betrieb` („Betrieb") |
 | Menü | `agenten` (`/agenten`), `zeitplan` (`/zeitplan`), `freigaben` (`/freigaben`; Recht `technik_sehen`, nur mit konfigurierter Repo-Wache) |
-| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
+| Ereignisse | `anmeldung-neu`, `betreuer-neu`, `faktor-geaendert`, `admin-vertretung`, `agent-token-neu` (alle `sicherheit`); `update-verfuegbar` (`info`); `modul-update` (`achtung`, Recht `module_installieren`); `modul-code-gestoert` (`stoerung`, Recht `module_installieren`); `freigabe-offen` (`achtung`) |
 
 Die Menüeinträge des Kerns tragen den Schlüssel `kern.<kennung>`, laufen nicht durch die Pfadprüfung der Module und stehen in der
 Navigation vor denen der Module. Die Instanz kann Gruppen umbenennen, ordnen und Module umsortieren (Verwaltung → Navigation).

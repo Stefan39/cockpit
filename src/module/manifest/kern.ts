@@ -63,6 +63,7 @@ export const KERN_MANIFEST: KernManifest = {
     { kennung: 'update-verfuegbar', name: 'Update verfügbar', schwere: 'info', recht: 'technik_sehen' },
     // Nicht `info`: die erschiene nicht in der Glocke (COPI-261).
     { kennung: 'modul-update', name: 'Modul-Update verfügbar', schwere: 'achtung', recht: 'module_installieren' },
+    { kennung: 'modul-code-gestoert', name: 'Modul mit Code gestört', schwere: 'stoerung', recht: 'module_installieren' },
     { kennung: 'freigabe-offen', name: 'Freigabe wartet', schwere: 'achtung', recht: 'technik_sehen' },
   ],
 };

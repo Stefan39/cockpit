@@ -14,6 +14,7 @@ import { registerAgentenRoutes } from './routes/agenten.js';
 import { registerModulAnhangRoutes } from './routes/modul-anhaenge.js';
 import { registerModulRoutes } from './routes/module.js';
 import { registriereCodeModule, type CodeModul } from '../module/code/routen.js';
+import type { CodeLauf } from '../module/code/zustand.js';
 import { registerBenutzerRoute } from './routes/benutzer.js';
 import { ChatEreignisse } from '../chat/ereignisse.js';
 import { kanalBesitzer, pushAnhaengen, WEB_PUSH, type PushKonfiguration, type Versender } from '../chat/push.js';
@@ -188,6 +189,8 @@ export interface AppAbhaengigkeiten {
    * Route. Braucht die Datenbank.
    */
   readonly codeModule?: readonly CodeModul[];
+  /** Was dieser Start aus dem Modulverzeichnis geladen hat, für die Verwaltung (COPI-261). Ohne Angabe gibt es keines. */
+  readonly codeLauf?: CodeLauf;
 }
 
 const OHNE_SITZUNG: SitzungLesen = () =>
@@ -357,8 +360,9 @@ export function buildApp(
     : undefined;
   const zugangLesenFreigaben =
     zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
+  const geladenerCode = new Set((abhaengigkeiten.codeModule ?? []).map((modul) => modul.summe));
   // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`; auch ein gereichter Leser bekommt sie.
-  const zugangLesenNavigation = zugangLesenFreigaben && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool) : zugangLesenFreigaben;
+  const zugangLesenNavigation = zugangLesenFreigaben && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool, geladenerCode) : zugangLesenFreigaben;
   // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
   const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
 
@@ -402,7 +406,7 @@ export function buildApp(
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
-    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt });
+    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, codeLauf: abhaengigkeiten.codeLauf });
     registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });

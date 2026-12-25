@@ -154,6 +154,19 @@ Log stehen von beiden die Art und höchstens zehn Zeilen des Aufrufstapels, nie 
 Die Compose-Vorlagen geben dem Cockpit `stop_grace_period: 20s`, mehr als die 10 Sekunden des Aufsehers. Ohne die Zeile wartet Docker
 selbst nur 10 Sekunden und beendet dann beide.
 
+## Was die Oberfläche zeigt
+
+| Ort | Anzeige |
+| --- | --- |
+| Prüfseite | der Satz zum eigenen Code, nach dem Befund des Installers (`modul_pruefung.schritte`, `fremd`), nie nach dem Formular; bei fremder Quelle nur mit Häkchen, auf dem Server geprüft, bevor ein Antrag entsteht |
+| Verwaltung → Module | je Modul „Code läuft“, „Code nicht geladen: …“ oder „Code abgeschaltet“ (`module/code/zustand.ts`): was dieser Start aus seinem Stand geladen und gemeldet hat, verglichen mit der Inhaltssumme des installierten Pakets. Der Grund ist Fremdtext, gekürzt und maskiert |
+| dieselbe Seite, nur mit `technik_sehen` | „Module mit Code: bereit“, wenn der Installer einen Stand geschrieben und ein lauschendes Cockpit dessen Nummer gemeldet hat |
+| Navigation | keine Menüeinträge eines Moduls mit `code`, dessen installiertes Paket nicht geladen ist |
+| Glocke, Kanäle | `kern.modul-code-gestoert` ([Ereignisse](handbuch/entwickler/ereignisse.md)) |
+
+Fremder Code kommt nur über die Prüfseite auf die Instanz: Auch „Update prüfen“ führt dorthin. Der Update-Planer (Freigabemodus
+„Automatisch“) stellt nie einen Antrag für ein Paket.
+
 ## Installation und Rücknahme
 
 Ein Paket mit `code` nimmt der Installer nur an, wenn er ein beschreibbares Modulverzeichnis hat

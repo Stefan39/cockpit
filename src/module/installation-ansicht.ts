@@ -35,9 +35,12 @@ const EINSTELLUNG_TEXT = { text: 'Text', url: 'Adresse', zahl: 'Zahl', auswahl: 
 function rechteSaetze(manifest: ModulManifest, agentenrolle: string | null | undefined): string[] {
   const block = manifest.ansicht;
   const schema = block?.fach?.schema;
+  // Eigener Code läuft im Prozess des Cockpits: die Datenbankrolle schützt dort nur vor Versehen.
+  const grenze =
+    manifest.code === undefined ? 'das Modul schreibt nur in diesem Bereich, die eigenen Daten des Cockpits kann es nicht lesen.' : 'dort liegen seine Daten. Den eigenen Code hält diese Grenze nicht auf.';
   const agent = manifest.agenten.find((eintrag) => eintrag.datenbank === true);
   return [
-    ...(schema === undefined ? [] : [`Eigener Datenbankbereich „${schema}“: das Modul schreibt nur in diesem Bereich, die eigenen Daten des Cockpits kann es nicht lesen.`]),
+    ...(schema === undefined ? [] : [`Eigener Datenbankbereich „${schema}“: ${grenze}`]),
     ...(agent === undefined || !agentenrolle ? [] : [`Der Agent „${agent.name}“ arbeitet mit der eigenen Datenbankrolle ${agentenrolle} in diesem Bereich.`]),
     ...(block === undefined ? [] : [`Sichtbar für: ${block.rollen.map((rolle) => ROLLEN_NAMEN[rolle]).join(', ')}`]),
     ...manifest.rechte.map((recht) => `Modulrecht „${recht.name}“: ${recht.beschreibung}`),

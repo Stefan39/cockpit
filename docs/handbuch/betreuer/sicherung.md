@@ -66,3 +66,6 @@ Sicherung darin geschrieben haben.
    Dienste und zuletzt `cockpit-installer`.
 6. Prüfen: anmelden, ein installiertes Modul öffnen, im Log des Installers `Installer arbeitet` suchen. Erst wenn alles stimmt,
    entfernen Sie `<datenbank>_vorher`.
+7. Bei [Modulen mit eigenem Code](ersteinrichtung.md#störung-bei-einem-modul-mit-code) unter Verwaltung → Module nachsehen. Das Volume
+   `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
+   das Modul noch einmal.

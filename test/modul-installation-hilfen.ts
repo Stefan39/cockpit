@@ -53,6 +53,8 @@ export interface PruefungWunsch {
   readonly versionVorher?: string | null;
   readonly inhaltSumme?: string;
   readonly unveraendert?: boolean;
+  /** Nur bei einem Paket mit eigenem Code: was der Installer zur Signatur fand. */
+  readonly signatur?: 'gueltig' | 'keine';
 }
 
 export async function pruefungOffen(pool: pg.Pool, quelle: string = QUELLE, version = '1.0.0'): Promise<number> {
@@ -73,6 +75,7 @@ export async function pruefungGeprueft(pool: pg.Pool, wunsch: PruefungWunsch = {
       migrationen: [`sql/${SCHEMA}/0001_anfang.sql`],
       views: ['v_modul_lager'],
       agentenrolle: `${SCHEMA}_agent`,
+      ...(wunsch.signatur === undefined ? {} : { code: { signatur: wunsch.signatur } }),
     },
     fremd,
   });

@@ -35,6 +35,7 @@ import { LESER_ZU_VIELE_RECHTE, leserPoolErstellen, leserPruefen } from '../modu
 import { mailversandAusEnv } from '../mail/versand.js';
 import { instanzAngaben, kernVersion, paketVersionLesen } from '../status/instanz.js';
 import { instanzMelden } from '../status/instanz-speicher.js';
+import { modulCodeStoerungenMelden } from '../status/modul-code-melden.js';
 import { modulUpdatesMelden } from '../status/modul-update-melden.js';
 import { PLANER_TAKT_MS, updatePlanerLaufen } from '../status/update-planer.js';
 
@@ -93,10 +94,7 @@ async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis:
   await standMelden(stand.nummer);
   const start = { id: randomUUID(), stand };
   if (env.codeAus) {
-    const grund = vomAufseherAbgeschaltet()
-      ? 'Der Code ist nach drei Abstürzen in fünf Minuten abgeschaltet, bis sich die installierten Module ändern.'
-      : 'Der Code ist auf dem Server abgeschaltet (COCKPIT_CODE_AUS).';
-    return { start, ergebnis: codeAbgeschaltet(stand, grund) };
+    return { start, ergebnis: codeAbgeschaltet(stand, vomAufseherAbgeschaltet() ? 'aufseher' : 'server') };
   }
   if (stand.module.length > 0) {
     fehlerAbfangen();
@@ -233,6 +231,7 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     ...(env.instanzName ? { instanzName: env.instanzName } : {}),
     ...(erweiterungen.length > 0 ? { erweiterungen } : {}),
     ...(codeModule.length > 0 ? { codeModule } : {}),
+    ...(code === undefined ? {} : { codeLauf: { stand: code.start.stand, ergebnis: code.ergebnis } }),
   });
 
   if (leser) {
@@ -401,6 +400,15 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     );
   }
 
+  /** Module, deren Code dieser Start nicht geladen hat (COPI-261), im Takt einer Minute als Ereignis. */
+  function modulCodeStoerungenStarten({ start }: GeladenerCode): void {
+    imTakt(
+      'Modulcode',
+      () => modulCodeStoerungenMelden({ pool, versand, jetzt: new Date(), log: app.log, betreiberInstanz: env.betreiberInstanz }, start),
+      PLANER_TAKT_MS,
+    );
+  }
+
   async function schemaSicherstellen(): Promise<void> {
     const warnung = code === undefined ? await schemaPruefen(pool) : code.schemaWarnung;
     if (warnung !== undefined) {
@@ -493,6 +501,9 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
       zweitkanalStarten();
       updatePlanerStarten();
       modulUpdatesStarten();
+      if (code !== undefined) {
+        modulCodeStoerungenStarten(code);
+      }
       zustellungStarten();
     })
     .catch((error: unknown) => {

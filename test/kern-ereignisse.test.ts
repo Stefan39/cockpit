@@ -16,8 +16,8 @@ function ereignis(schluessel: string, daten: GespeichertesEreignis['daten'], bet
 }
 
 describe('Kern-Ereignisse', () => {
-  it('kennt genau die acht Ereignisse des Kerns mit ihrer Schwere', () => {
-    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.modul-update', 'kern.freigabe-offen']);
+  it('kennt genau die neun Ereignisse des Kerns mit ihrer Schwere', () => {
+    expect(KERN_KATALOG.map((art) => art.schluessel)).toEqual(['kern.anmeldung-neu', 'kern.betreuer-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung', 'kern.agent-token-neu', 'kern.update-verfuegbar', 'kern.modul-update', 'kern.modul-code-gestoert', 'kern.freigabe-offen']);
     expect(KERN_KATALOG.filter((art) => art.schwere === 'sicherheit')).toHaveLength(5);
     expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-update')).toMatchObject({ schwere: 'achtung', recht: 'module_installieren' });
   });
@@ -28,6 +28,11 @@ describe('Kern-Ereignisse', () => {
     // Der Zusatz einer Vorabversion ist Text der Quelle und könnte als Adresse gelesen werden: er geht nicht nach außen.
     expect(ereignisTitel('kern.modul-update', { modul: 'lager', version: '2_0_0-evil_example_com' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar: lager 2.0.0 (Vorabversion)');
     expect(ereignisTitel('kern.modul-update', { modul: 'lager', version: 'evil_example_com' }, 'Modul-Update verfügbar')).toBe('Modul-Update verfügbar');
+  });
+
+  it('nennt bei gestörtem Modulcode die Kennung des Moduls, Schwere Störung', () => {
+    expect(KERN_KATALOG.find((art) => art.schluessel === 'kern.modul-code-gestoert')).toMatchObject({ schwere: 'stoerung', recht: 'module_installieren' });
+    expect(ereignisTitel('kern.modul-code-gestoert', { modul: 'lager', meldung: 7 }, 'Modul mit Code gestört')).toBe('Modul mit Code gestört: lager');
   });
 
   it('schickt die Mail an das betroffene Konto, bei Betreuung und Vertretung auch an die Betriebs-Admins', () => {

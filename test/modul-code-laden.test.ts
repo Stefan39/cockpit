@@ -255,7 +255,11 @@ describe('codeModuleLaden', () => {
   it('nennt für jedes Modul denselben Grund, wenn der Code abgeschaltet ist', () => {
     const eintrag = { kennung: KENNUNG, version: '1.0.0', inhaltSumme: 'a'.repeat(64) };
 
-    expect(codeAbgeschaltet({ nummer: randomUUID(), module: [eintrag] }, 'Aus.')).toEqual({ geladen: [], gescheitert: [{ kennung: KENNUNG, grund: 'Aus.' }] });
+    expect(codeAbgeschaltet({ nummer: randomUUID(), module: [eintrag] }, 'server')).toEqual({
+      geladen: [],
+      gescheitert: [{ kennung: KENNUNG, grund: 'Der Code ist auf dem Server abgeschaltet (COCKPIT_CODE_AUS).' }],
+      abgeschaltet: 'server',
+    });
   });
 });
 
