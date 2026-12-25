@@ -257,7 +257,7 @@ export function buildApp(
     logger: loggerEinstellung(env.nodeEnv, abhaengigkeiten.logStrom),
     // Über dem Standard (100): eine Modul-Zeilen-`id` (COPI-78) darf bis zu 200 Zeichen lang sein und soll dafür
     // die eigene, neutrale 404 der Route sehen, nicht Fastifys „414 URI Too Long" vom Router.
-    maxParamLength: 300,
+    routerOptions: { maxParamLength: 300 },
   });
 
   // Zuerst: ein Haken für Routen wirkt nur auf Routen, die danach registriert werden.

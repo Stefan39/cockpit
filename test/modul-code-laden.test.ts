@@ -44,7 +44,7 @@ async function laden(verzeichnis: string, module: readonly CodeEintrag[], zusatz
   const ergebnis = await codeModuleLaden(
     verzeichnis,
     { nummer: randomUUID(), module },
-    { databaseUrl: 'postgres://kern:kern-passwort@localhost:5432/cockpit', fremderCode: ['beispiel/modul'], kern: '2.10.0', ...zusatz },
+    { databaseUrl: 'postgres://kern:kern-passwort@localhost:5432/cockpit', fremderCode: ['beispiel/modul'], kern: '2.10.0', anmelden: () => Promise.resolve(), ...zusatz },
   );
   ergebnisse.push(ergebnis);
   return ergebnis;
@@ -201,6 +201,36 @@ describe('codeModuleLaden', () => {
     await zugaengeSchreiben(verzeichnis, new Map([[KENNUNG, { rolle: 'cockpit_installer', passwort: PASSWORT }]]));
     expect((await laden(verzeichnis, [eintrag])).gescheitert[0]?.grund).toBe('Der Datenbankzugang in zugaenge.json gehört nicht zur Rolle codemodul_code.');
     expect(ausgefuehrt()).toBeUndefined();
+  });
+
+  describe('Anmeldung vor dem Import', () => {
+    const KENNZEICHEN = mitDateien(gutesPaket(), { [EINSTIEG]: 'globalThis.modulcodeGelaufen = true;' });
+    const scheitertMit = (code: string) => () => Promise.reject(Object.assign(new Error(`role ${PASSWORT}`), { code }));
+
+    it.each(['28P01', '28000'])('lehnt die Datenbank sie ab (%s), läuft keine Zeile, und der Grund ist als solcher erkennbar', async (code) => {
+      const verzeichnis = leererOrdner();
+      await zugaengeAnlegen(verzeichnis);
+
+      const { gescheitert } = await laden(verzeichnis, [paketAblegen(verzeichnis, KENNZEICHEN)], { anmelden: scheitertMit(code) });
+
+      expect(gescheitert).toEqual([{ kennung: KENNUNG, grund: 'Die Datenbank lehnt die Anmeldung als Rolle codemodul_code ab.', anmeldungAbgelehnt: true }]);
+      expect(ausgefuehrt()).toBeUndefined();
+    });
+
+    it.each(['ECONNREFUSED', '57P03', '53300', '3D000'])('jeder andere Fehler (%s) hält das Modul nicht auf', async (code) => {
+      const verzeichnis = leererOrdner();
+      await zugaengeAnlegen(verzeichnis);
+
+      expect((await laden(verzeichnis, [paketAblegen(verzeichnis, gutesPaket())], { anmelden: scheitertMit(code) })).geladen).toHaveLength(1);
+    });
+
+    it('eine unerreichbare Datenbank hält es auch mit der echten Anmeldung nicht auf', async () => {
+      const verzeichnis = leererOrdner();
+      await zugaengeAnlegen(verzeichnis);
+      const umgebung = { databaseUrl: 'postgres://kern:x@127.0.0.1:1/cockpit', anmelden: undefined };
+
+      expect((await laden(verzeichnis, [paketAblegen(verzeichnis, gutesPaket())], umgebung)).geladen).toHaveLength(1);
+    });
   });
 
   it.each([['{"geheim-im-zugang"', 'zugaenge.json ist nicht lesbar (kein gültiges JSON).'], ['[]', 'zugaenge.json hat nicht die erwartete Form.']])('nennt eine unlesbare zugaenge.json als eigenen Grund: %s', async (inhalt, grund) => {

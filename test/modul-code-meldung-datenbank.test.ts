@@ -21,15 +21,15 @@ describe.skipIf(!testDatenbankUrl)('modul_code_meldung (echte Datenbank)', { tim
     const module = ['lager', 'werkstatt'].map((kennung) => ({ kennung, version: '1.0.0', inhaltSumme: summe }));
     const start = { id: randomUUID(), stand: { nummer: randomUUID(), module } };
 
-    await moduleMelden(pool, start, { geladen: [], gescheitert: [{ kennung: 'werkstatt', grund: `\0${'x'.repeat(2000)}` }] });
+    await moduleMelden(pool, start, { geladen: [], gescheitert: [{ kennung: 'werkstatt', grund: `\0${'x'.repeat(2000)}`, anmeldungAbgelehnt: true }] });
     await lauschenMelden(pool, start);
 
-    const { rows } = await pool.query('SELECT stand_nummer, kennung, inhalt_summe, status, grund FROM cockpit.modul_code_meldung WHERE start_id = $1 ORDER BY id', [start.id]);
+    const { rows } = await pool.query('SELECT stand_nummer, kennung, inhalt_summe, status, grund, grund_art FROM cockpit.modul_code_meldung WHERE start_id = $1 ORDER BY id', [start.id]);
     const zeile = { stand_nummer: start.stand.nummer, inhalt_summe: summe };
     expect(rows).toEqual([
-      { ...zeile, kennung: 'lager', status: 'geladen', grund: null },
-      { ...zeile, kennung: 'werkstatt', status: 'gescheitert', grund: 'x'.repeat(1000) },
-      { ...zeile, kennung: null, inhalt_summe: null, status: null, grund: null },
+      { ...zeile, kennung: 'lager', status: 'geladen', grund: null, grund_art: null },
+      { ...zeile, kennung: 'werkstatt', status: 'gescheitert', grund: 'x'.repeat(1000), grund_art: 'anmeldung' },
+      { ...zeile, kennung: null, inhalt_summe: null, status: null, grund: null, grund_art: null },
     ]);
   });
 
@@ -39,6 +39,7 @@ describe.skipIf(!testDatenbankUrl)('modul_code_meldung (echte Datenbank)', { tim
 
     await expect(einfuegen(', kennung', `, 'lager'`)).rejects.toThrow(/modul_code_meldung_modul_ganz/);
     await expect(einfuegen(', kennung, inhalt_summe, status', `, 'lager', repeat('a', 64), 'gescheitert'`)).rejects.toThrow(/grund_nur_gescheitert/);
+    await expect(einfuegen(', grund_art', `, 'anmeldung'`)).rejects.toThrow(/grund_art_nur_gescheitert/);
     await expect(pool.query(`UPDATE cockpit.modul_code_meldung SET stand_nummer = 'x'`)).rejects.toThrow(/modul_ablage_nur_anhaengen/);
     await expect(wieImBetrieb(pool, 'DELETE FROM cockpit.modul_code_meldung')).rejects.toThrow(/nie_loeschen/);
   });

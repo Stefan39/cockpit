@@ -7,14 +7,16 @@
  * nicht ewig beschäftigt. Das Alter misst die Datenbank, die auch die Zeitpunkte setzt.
  */
 import pg from 'pg';
+import { standLesen } from '../module/code/verzeichnis.js';
 import type { PruefungSchritte } from '../module/installation-ansicht.js';
 import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { codeAbgleichen, type CodeUmgebung } from './code-ablage.js';
-import { installationPruefen, kurzText, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
+import { installationPruefen, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
 import { tagsHolen } from './github.js';
 import { installerMelden } from './installer-speicher.js';
-import { PaketFehler, paketHolen, type Paket } from './paket.js';
+import { kurzText } from './kurztext.js';
+import { PaketFehler, paketHolen, type Paket, type PaketFehlerArt } from './paket.js';
 import { pruefungAbschliessen, type PruefungErgebnis } from './pruefung-speicher.js';
 import { erfolgVermerken, faelligesModulLesen, fehlerVermerken, versuchVermerken } from './quelle-stand-speicher.js';
 import { quelleLesen } from './quelle.js';
@@ -27,6 +29,13 @@ const PAUSE_MS = 2 * 60_000;
 /** So oft wird das Modulverzeichnis mit der Registry verglichen, dazu zu Beginn einer Amtszeit und nach jedem gescheiterten Antrag. */
 const ABGLEICH_MS = 5 * 60_000;
 const ABGLEICH = 'code-abgleich';
+
+/**
+ * So lange holt der Abgleich den fehlenden Code eines Moduls nicht noch einmal, wenn es nicht ging. Was GitHub oder das Verzeichnis gerade
+ * nicht kann, geht vielleicht bald; ein anderer Inhalt oder eine fehlende Erlaubnis bleibt. Ein neuer Antrag für das Modul hebt die Pause auf.
+ */
+const NACHFUELLEN_MS: Readonly<Record<PaketFehlerArt, number>> = { spaeter: 15 * 60_000, abgelehnt: 6 * 60 * 60_000 };
+const nachfuellen = (kennung: string): string => `code:${kennung}`;
 
 /** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt, und so lange nach der Anfrage eine Prüfung versucht. */
 const HOECHSTENS = '30 minutes';
@@ -74,13 +83,31 @@ function ruht(abh: LaufAbhaengigkeiten, schluessel: string, jetzt: Date): boolea
 
 /** Ist der Abgleich fällig, läuft er vor der Arbeit des Schritts. Scheitert er, geht die trotzdem weiter. */
 async function verzeichnisAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<void> {
+  if (!ruht(abh, ABGLEICH, jetzt)) {
+    await jetztAbgleichen(abh, jetzt);
+  }
+}
+
+/** Ohne Stand wüsste eine Installation nichts von den anderen Modulen, und ihr neuer Stand entlüde sie. */
+async function standSicherstellen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<void> {
+  if (abh.code !== undefined && (await standLesen(abh.code.ordner)).nummer === '') {
+    await jetztAbgleichen(abh, jetzt);
+  }
+}
+
+async function jetztAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<void> {
   const { code, zugaenge, holen, fremderCode = [], log } = abh;
-  if (code === undefined || ruht(abh, ABGLEICH, jetzt)) {
+  if (code === undefined) {
     return;
   }
   abh.pausen.set(ABGLEICH, jetzt.getTime() + ABGLEICH_MS);
   try {
-    await codeAbgleichen(zugaenge, code, { holen, fremderCode });
+    await codeAbgleichen(zugaenge, code, {
+      holen,
+      fremderCode,
+      ruht: (kennung) => ruht(abh, nachfuellen(kennung), jetzt),
+      ruhenLassen: (kennung, art) => void abh.pausen.set(nachfuellen(kennung), jetzt.getTime() + NACHFUELLEN_MS[art]),
+    });
   } catch (fehler) {
     log.error({ grund: kurzText(fehler instanceof Error ? fehler.message : 'unbekannt', 300) }, 'Abgleich des Modulverzeichnisses gescheitert');
   }
@@ -136,6 +163,9 @@ async function antragBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<
   if (antrag === undefined || (antrag.status === 'freigegeben' && !(await eingriffWeiterschalten(abh.zugaenge.kern, antrag.id, { nach: 'laeuft' }, AKTEUR, jetzt)).ok)) {
     return 'nichts';
   }
+  if (antrag.status === 'freigegeben' && antrag.modulKennung !== undefined) {
+    abh.pausen.delete(nachfuellen(antrag.modulKennung));
+  }
   return mitPause(abh, schluessel, () => installieren(abh, antrag, schluessel, jetzt));
 }
 
@@ -179,6 +209,7 @@ async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluess
   if (paket.commit !== pruefung.commit || paket.inhaltSumme !== pruefung.inhaltSumme) {
     return scheitern(abh, id, GEAENDERT, jetzt);
   }
+  await standSicherstellen(abh, jetzt);
   const ergebnis = await modulInstallieren(abh.zugaenge, paket, id, abh.grenzen, abh.fremderCode, abh.code);
   if (!ergebnis.ok) {
     return scheitern(abh, id, ergebnis.grund, jetzt);

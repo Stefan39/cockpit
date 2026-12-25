@@ -18,6 +18,7 @@
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { standLesen } from '../module/code/verzeichnis.js';
+import { STILLE_MS } from '../module/code/zeiten.js';
 import { jsonLog } from './json-log.js';
 
 const LEBT_TAKT_MS = 5_000;
@@ -31,7 +32,7 @@ const ZEITEN = {
   /** So oft prüft er Stand und Lebenszeichen. */
   taktMs: 2_000,
   /** So lange darf ein Kind schweigen, das sich schon einmal gemeldet hat. */
-  stilleMs: 30_000,
+  stilleMs: STILLE_MS,
   /** So lange darf es bis `bereit` dauern, gerechnet ab dem Start und neu ab jedem Modul. */
   bereitMs: 90_000,
   /** Zwischen `SIGTERM` und `SIGKILL`. */

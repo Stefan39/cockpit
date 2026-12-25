@@ -257,12 +257,17 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
     let verzeichnis: string;
 
     beforeEach(async () => {
-      await migrationenAnwenden(datenbank.neuerPool());
+      const pool = datenbank.neuerPool();
+      await migrationenAnwenden(pool);
+      await pool.query(`DROP ROLE IF EXISTS codemodul_code; CREATE ROLE codemodul_code LOGIN PASSWORD '${PASSWORT}'`);
       verzeichnis = leererOrdner();
       await zugaengeSchreiben(verzeichnis, new Map([[KENNUNG, { rolle: 'codemodul_code', passwort: PASSWORT }]]));
     });
 
-    afterEach(codeOrdnerEntfernen);
+    afterEach(async () => {
+      codeOrdnerEntfernen();
+      await datenbank.neuerPool().query('DROP ROLE codemodul_code');
+    });
 
     function ablegen(einstieg: string): CodeEintrag {
       return paketAblegen(verzeichnis, mitDateien(codePaket(), { 'code/index.mjs': einstieg }));
@@ -329,6 +334,19 @@ describe.skipIf(!datenbankUrl)('Start-Prüfung als Prozess (echte Datenbank)', {
 
       expect(await meldungen(heil)).toEqual([{ kennung: KENNUNG, status: 'geladen', grund: null }]);
       expect(new Set(lauschende(prozess)).size).toBe(2);
+    });
+
+    it('meldet eine abgelehnte Anmeldung als solche und läuft ohne das Modul', async () => {
+      await zugaengeSchreiben(verzeichnis, new Map([[KENNUNG, { rolle: 'codemodul_code', passwort: 'ein-altes' }]]));
+      const nummer = await umschalten(ablegen(GUT));
+      const port = await freierPort();
+      const prozess = await starten(port, umgebung());
+
+      expect(await meldungen(nummer)).toEqual([{ kennung: KENNUNG, status: 'gescheitert', grund: 'Die Datenbank lehnt die Anmeldung als Rolle codemodul_code ab.' }]);
+      const { rows } = await datenbank.neuerPool().query('SELECT grund_art FROM cockpit.modul_code_meldung WHERE kennung IS NOT NULL');
+      expect(rows).toEqual([{ grund_art: 'anmeldung' }]);
+      expect(await gesundAbwarten(port, prozess)).toBe(200);
+      expect(prozess.stdout() + prozess.stderr()).not.toContain('ein-altes');
     });
 
     it('lädt mit COCKPIT_CODE_AUS=ja nichts und sagt, wer den Code abgeschaltet hat', async () => {

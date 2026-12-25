@@ -107,7 +107,8 @@ oder Passkey Pflicht.
   lesend einhängt, und schaltet eine Datei um. Ein kleiner Aufseher im Container des Cockpits startet es daraufhin neu. Kein Container
   bekommt den Docker-Socket, und das Cockpit holt weiterhin keinen Code aus dem Netz.
 - **Rücknahme:** Statt des vorigen Images gilt wieder der vorige Stand des Codes, wenn das Cockpit mit dem neuen nicht läuft. Views und
-  Manifest wechseln erst danach; Migrationen bleiben eingespielt.
+  Manifest wechseln erst danach; Migrationen bleiben eingespielt. Scheitert der Lauf erst nach dem Wechsel der Views, geht nur der Code
+  zurück, und der Antrag bittet darum, die vorige Version neu zu installieren.
 - **Wer Code mitbringen darf:** Eigene Module brauchen eine Ed25519-Signatur des Herausgebers, fremde einen Eintrag in
   `COCKPIT_FREMDER_CODE` auf dem Server. Installer und Cockpit prüfen das unabhängig voneinander.
 - **Freigabe heißt volles Vertrauen.** Dass ein Modul „weder `cockpit.*` noch fremde Modulschemata“ sieht, gilt für seine Datenbankrolle

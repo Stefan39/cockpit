@@ -11,10 +11,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { aufMeldungWarten, codeAblegen, standUmschalten } from '../src/installer/code-ablage.js';
 import { installerDienst } from '../src/installer/dienst.js';
 import type { Zugaenge } from '../src/installer/einspielen.js';
+import { InstallationsFehler } from '../src/installer/rollen.js';
 import { laufSchritt, type LaufAbhaengigkeiten, type Log } from '../src/installer/lauf.js';
 import type { Paket } from '../src/installer/paket.js';
 import { pruefungAnfragen, pruefungLesen } from '../src/installer/pruefung-speicher.js';
 import { lauschenMelden, moduleMelden } from '../src/module/code/meldung-speicher.js';
+import { BEOBACHTEN_MS, STILLE_MS } from '../src/module/code/zeiten.js';
 import { summeBilden } from '../src/module/code/signatur.js';
 import { ordnerPruefen, standLesen, standSchreiben, zugaengeLesen, zugaengeSchreiben, type CodeStand } from '../src/module/code/verzeichnis.js';
 import { eingriffLesen } from '../src/status/eingriff-speicher.js';
@@ -54,6 +56,40 @@ describe('Code im Modulverzeichnis ablegen', () => {
     expect(await ordnerPruefen(ordner, eintrag)).toBe(true);
   });
 
+  it('räumt nach einem Fehler den angefangenen Ordner weg', async () => {
+    const ordner = leererOrdner();
+    const paket = { ...codePaket(), roh: new Map([['a', Buffer.from('x')], ['a/b', Buffer.from('y')]]) };
+
+    await expect(codeAblegen(ordner, paket, KENNUNG)).rejects.toThrow(/nicht beschreiben/);
+
+    expect(readdirSync(path.join(ordner, KENNUNG))).toEqual([]);
+  });
+
+  it('rührt den Ordner des nächsten Installers nicht an, wenn die Sperre inzwischen weg ist', async () => {
+    const ordner = leererOrdner();
+    const paket = fertig(codePaket());
+    const ziel = path.join(ordner, KENNUNG, paket.inhaltSumme);
+    mkdirSync(ziel, { recursive: true });
+    writeFileSync(path.join(ziel, 'vom-naechsten.txt'), '');
+    let mal = 0;
+    const { signal } = new AbortController();
+    signal.throwIfAborted = () => {
+      mal += 1;
+      if (mal === 2) {
+        throw new Error('Sperre weg');
+      }
+    };
+
+    await expect(codeAblegen(ordner, paket, KENNUNG, signal)).rejects.toThrow('Sperre weg');
+
+    expect(readdirSync(ziel)).toEqual(['vom-naechsten.txt']);
+  });
+
+  it('beobachtet länger, als der Aufseher braucht, um einen Hänger zu erkennen und neu zu starten', () => {
+    expect(BEOBACHTEN_MS).toBe(45_000);
+    expect(BEOBACHTEN_MS).toBeGreaterThanOrEqual(STILLE_MS + 15_000);
+  });
+
   it('nennt den Fehler des Verzeichnisses ohne Pfad', async () => {
     const ordner = path.join(leererOrdner(), 'datei');
     writeFileSync(ordner, '');
@@ -62,6 +98,8 @@ describe('Code im Modulverzeichnis ablegen', () => {
 
   it('gibt jedem Umschalten eine neue Nummer und baut nie auf einem beschädigten Stand auf', async () => {
     const ordner = leererOrdner();
+    await expect(standUmschalten(ordner, (stand) => stand)).rejects.toThrow(/stand\.json fehlt/);
+    await standSchreiben(ordner, { nummer: randomUUID(), module: [] });
     const erstes = await standUmschalten(ordner, (stand) => stand);
     const zweites = await standUmschalten(ordner, () => erstes.nachher);
 
@@ -75,7 +113,8 @@ describe('Code im Modulverzeichnis ablegen', () => {
   });
 });
 
-type Verhalten = 'geladen' | 'schweigt' | 'zweimal' | { readonly grund: string };
+/** `anmelden`: geladen, wenn die Anmeldung mit `zugaenge.json` gelingt, wie in `laden.ts`. */
+type Verhalten = 'geladen' | 'schweigt' | 'zweimal' | 'abgelehnt' | 'anmelden' | { readonly grund: string };
 
 describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
   let e: Einrichtung;
@@ -117,9 +156,11 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
   async function starten(stand: CodeStand, wie: Verhalten): Promise<void> {
     const start = { id: randomUUID(), stand };
     // Wie `laden.ts`: ein Eintrag mit Grund lädt nicht.
+    const abgelehnt = wie === 'abgelehnt' || (wie === 'anmelden' && !(await anmeldungGelingt()));
     const gescheitert = stand.module.flatMap(({ kennung, grund }) => {
-      const warum = grund ?? (typeof wie === 'object' && kennung === KENNUNG ? wie.grund : undefined);
-      return warum === undefined ? [] : [{ kennung, grund: warum }];
+      const eigenes = kennung === KENNUNG;
+      const warum = grund ?? (eigenes && typeof wie === 'object' ? wie.grund : eigenes && abgelehnt ? 'Anmeldung abgelehnt.' : undefined);
+      return warum === undefined ? [] : [{ kennung, grund: warum, ...(grund === undefined && abgelehnt ? { anmeldungAbgelehnt: true as const } : {}) }];
     });
     await moduleMelden(e.pool, start, { geladen: [], gescheitert });
     await lauschenMelden(e.pool, start);
@@ -173,6 +214,22 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     return id;
   }
 
+  /**
+   * Bricht beim n-ten Mal ab, wenn der Lauf sein Signal prüft: vor dem Ablegen, vor dem Umbenennen, vor einem neuen Zugang (steht das Modul
+   * schon im Stand, vorher noch vor dem Vermerk dort) und vor dem Umschalten.
+   */
+  function abbruchBei(n: number): AbortSignal {
+    const { signal } = new AbortController();
+    let mal = 0;
+    signal.throwIfAborted = () => {
+      mal += 1;
+      if (mal === n) {
+        throw new Error('Prozess weg');
+      }
+    };
+    return signal;
+  }
+
   async function installieren(pakete: readonly Paket[], version: string): Promise<{ ergebnis: string; id: number }> {
     const abh = abhaengigkeiten(pakete);
     const id = await beantragen(abh, version);
@@ -195,6 +252,11 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
     await client.connect();
     return client;
   }
+
+  const anmeldungGelingt = () => anmeldungGilt().then(
+    () => true,
+    () => false,
+  );
 
   async function anmeldungGilt(): Promise<void> {
     const client = await alsCode();
@@ -325,32 +387,55 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       expect(await codeRolle()).toEqual({ offen: false, passwort: false });
     });
 
-    it('meldet sich auch der vorige Stand nicht, steht das nur im Log', async () => {
+    it('scheitert erst das Eintragen, sagt der Antrag, dass die Views schon die neuen sind', async () => {
+      await installieren([eins()], '1.0.0');
+      let neueViews = false;
+      // Einmal: Den Antrag muss der Lauf danach noch schließen können.
+      const kern = new Proxy(e.pool, {
+        get: (ziel, name) => {
+          if (name === 'connect' && neueViews) {
+            neueViews = false;
+            return () => Promise.reject(new InstallationsFehler('Eintragen gescheitert.'));
+          }
+          const wert = Reflect.get(ziel, name) as unknown;
+          return typeof wert === 'function' ? (wert.bind(ziel) as unknown) : wert;
+        },
+      });
+      let mal = 0;
+      const verbindenAls: Zugaenge['verbindenAls'] = (rolle, passwort) => {
+        mal += 1;
+        // Rechte zurück, Buchführung, Migration, Buchführung, Views, Nachprüfung.
+        neueViews = mal === 6;
+        return e.zugaenge.verbindenAls(rolle, passwort);
+      };
+      const abh = abhaengigkeiten([eins(), zwei()], { zugaenge: { ...e.zugaenge, kern, verbindenAls } });
+      const id = await beantragen(abh, '1.1.0');
+
+      expect(await laufSchritt(abh, new Date())).toBe('fehlgeschlagen');
+
+      expect((await antrag(id))?.fehlerGrund).toBe(
+        'Eintragen gescheitert. Der vorige Code gilt wieder. Die Migrationen bleiben eingespielt, und die Views sind schon die neuen; bitte die vorige Version neu installieren.',
+      );
+      expect(await stand()).toEqual([eintragZu(eins())]);
+      expect([await titel(), await aktiv()]).toEqual(['neu', '1.0.0']);
+
+      expect((await installieren([eins(), zwei()], '1.0.0')).ergebnis).toBe('installiert');
+      expect(await titel()).toBe('Erste');
+    });
+
+    it('meldet sich auch der vorige Stand nicht, sagen es Antrag und Log', async () => {
       await installieren([eins()], '1.0.0');
       verhalten = () => 'schweigt';
 
       const { ergebnis, id } = await installieren([eins(), zwei()], '1.1.0');
 
       expect(ergebnis).toBe('fehlgeschlagen');
-      expect((await antrag(id))?.status).toBe('fehlgeschlagen');
+      expect((await antrag(id))?.fehlerGrund).toMatch(/Der vorige Stand ist wieder eingestellt, aber vom Cockpit nicht bestätigt; die Migrationen bleiben eingespielt\.$/);
       expect(zeilen.join('\n')).toContain('Der vorige Stand meldet sich nicht');
     });
   });
 
   describe('Abbruch und Fortsetzung', () => {
-    /** Bricht beim n-ten Mal ab, wenn der Lauf sein Signal prüft: vor dem Ablegen, vor einem neuen Zugang und vor dem Umschalten. */
-    function abbruchBei(n: number): AbortSignal {
-      const { signal } = new AbortController();
-      let mal = 0;
-      signal.throwIfAborted = () => {
-        mal += 1;
-        if (mal === n) {
-          throw new Error('Prozess weg');
-        }
-      };
-      return signal;
-    }
-
     /** Die n-te Verbindung als Modulrolle kommt nicht zustande; ab der `kernAb`-ten auch keine Transaktion des Kerns mehr. */
     function verbindungWeg(n: number, kernAb = Infinity): Zugaenge {
       let mal = 0;
@@ -385,7 +470,8 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       ['nach der Migration', () => ({ zugaenge: verbindungWeg(4) }), '1.0.0'],
       ['vor den Rechten', () => ({ zugaenge: verbindungWeg(5) }), '1.0.0'],
       ['vor dem Ablegen', () => ({ abbruch: abbruchBei(1) }), '1.0.0'],
-      ['vor dem Umschalten', () => ({ abbruch: abbruchBei(2) }), '1.0.0'],
+      ['vor dem Umbenennen', () => ({ abbruch: abbruchBei(2) }), '1.0.0'],
+      ['vor dem Umschalten', () => ({ abbruch: abbruchBei(3) }), '1.0.0'],
       ['beim Warten', () => ({ abbruch: beimWarten.signal }), '1.1.0'],
       ['vor den Views', () => ({ zugaenge: verbindungWeg(6) }), '1.1.0'],
       ['nach den Views', () => ({ zugaenge: verbindungWeg(7) }), '1.1.0'],
@@ -417,17 +503,38 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
 
     it.each([
       ['vor dem Ablegen', 1],
-      ['vor dem Zugang', 2],
-      ['vor dem Umschalten', 3],
+      ['vor dem Umbenennen', 2],
+      ['vor dem Zugang', 3],
+      ['vor dem Umschalten', 4],
     ])('Erstinstallation %s: der nächste Installer setzt fort', async (_name, n) => {
       const id = await beantragen(abhaengigkeiten([eins()]), '1.0.0');
       await expect(laufSchritt(abhaengigkeiten([eins()], { abbruch: abbruchBei(n) }), new Date())).rejects.toThrow('Prozess weg');
-      expect([(await antrag(id))?.status, await stand(), (await zugang()) !== undefined]).toEqual(['laeuft', [], n === 3]);
+      expect([(await antrag(id))?.status, await stand(), (await zugang()) !== undefined]).toEqual(['laeuft', [], n === 4]);
 
       expect(await laufSchritt(abhaengigkeiten([eins()]), new Date())).toBe('installiert');
 
       expect([await versionen(), await stand()]).toEqual([[1], [eintragZu(eins())]]);
       await anmeldungGilt();
+    });
+
+    it('ein neuer Zugang bekommt seinen Neustart auch, wenn der Lauf vor dem Umschalten endet und nicht mehr zurückkommt', async () => {
+      const pakete = [eins(), zwei()];
+      await installieren(pakete, '1.0.0');
+      const erster = await zugang();
+      const id = await beantragen(abhaengigkeiten(pakete), '1.1.0');
+      const vorher = await standLesen(ordner);
+      await zugaengeSchreiben(ordner, new Map());
+      const ohneAbgleich = { ...abhaengigkeiten(pakete, { abbruch: abbruchBei(5) }), pausen: new Map([['code-abgleich', Date.now() + 60_000]]) };
+      await expect(laufSchritt(ohneAbgleich, new Date())).rejects.toThrow('Prozess weg');
+      const neuer = await zugang();
+      expect(neuer?.passwort).not.toBe(erster?.passwort);
+      expect((await standLesen(ordner)).nummer).toBe(vorher.nummer);
+
+      await e.pool.query(`UPDATE cockpit.eingriff SET status = 'fehlgeschlagen' WHERE id = $1`, [id]);
+      await laufSchritt(abhaengigkeiten(pakete), new Date());
+
+      expect((await standLesen(ordner)).nummer).not.toBe(vorher.nummer);
+      expect([await stand(), await zugang()]).toEqual([[eintragZu(eins())], neuer]);
     });
 
     it('scheitert die Fortsetzung, bevor sie umschaltet, stellt der nächste Schritt den vorigen Stand wieder her', async () => {
@@ -444,6 +551,94 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       await laufSchritt(abh, new Date());
 
       expect(await stand()).toEqual([eintragZu(eins())]);
+    });
+  });
+
+  describe('Abgelehnte Anmeldung', () => {
+    const passwortAendern = () => e.pool.query(`ALTER ROLE ${e.codeRolle} PASSWORD 'vom-modul-geaendert'`);
+
+    it('eine Installation erneuert den Zugang einmal und schaltet noch einmal um', async () => {
+      await installieren([eins()], '1.0.0');
+      const erster = await zugang();
+      await passwortAendern();
+      verhalten = () => 'anmelden';
+
+      expect((await installieren([eins(), zwei()], '1.1.0')).ergebnis).toBe('installiert');
+
+      expect((await zugang())?.passwort).not.toBe(erster?.passwort);
+      expect(await stand()).toEqual([eintragZu(zwei())]);
+      await anmeldungGilt();
+    });
+
+    it('hilft das nicht, scheitert die Installation nach genau einem neuen Passwort mit klarem Grund', async () => {
+      await installieren([eins()], '1.0.0');
+      const staende: string[] = [];
+      verhalten = (neu) => {
+        staende.push(neu.module[0]?.version ?? '');
+        return neu.module[0]?.version === '1.1.0' ? 'abgelehnt' : 'geladen';
+      };
+
+      const { ergebnis, id } = await installieren([eins(), zwei()], '1.1.0');
+
+      expect(ergebnis).toBe('fehlgeschlagen');
+      expect((await antrag(id))?.fehlerGrund).toMatch(/Anmeldung abgelehnt\. Auch ein neues Passwort half nicht\. Der vorige Stand gilt wieder/);
+      expect(staende.filter((version) => version === '1.1.0')).toHaveLength(2);
+      await anmeldungGilt();
+    });
+
+    /** Ein neuer Start des Cockpits ohne neuen Stand, danach ein Abgleich. */
+    async function neuStarten(wie: Verhalten): Promise<{ nummer: string; passwort: string | undefined }> {
+      await starten(await standLesen(ordner), wie);
+      return abgleichen();
+    }
+
+    /** Ein Abgleich; danach hat das Cockpit den Stand gemeldet, der jetzt gilt. */
+    async function abgleichen(): Promise<{ nummer: string; passwort: string | undefined }> {
+      await laufSchritt(abhaengigkeiten([]), new Date());
+      const { nummer } = await standLesen(ordner);
+      await expect.poll(async () => (await e.pool.query('SELECT 1 FROM cockpit.modul_code_meldung WHERE stand_nummer = $1 AND kennung IS NULL', [nummer])).rowCount).toBeGreaterThan(0);
+      return { nummer, passwort: (await zugang())?.passwort };
+    }
+
+    it('der Abgleich erneuert ihn und schaltet um; nach einem geladenen Start auch beim nächsten Mal', async () => {
+      await installieren([eins()], '1.0.0');
+      verhalten = () => 'anmelden';
+      const erster = await abgleichen();
+      await passwortAendern();
+
+      const zweiter = await neuStarten('anmelden');
+      expect(zweiter.nummer).not.toBe(erster.nummer);
+      expect(zweiter.passwort).not.toBe(erster.passwort);
+      await anmeldungGilt();
+      expect(await abgleichen()).toEqual(zweiter);
+
+      await passwortAendern();
+      expect((await neuStarten('anmelden')).passwort).not.toBe(zweiter.passwort);
+      await anmeldungGilt();
+    });
+
+    it('hilft das nicht, erneuert er nicht noch einmal, auch nicht nach einem weiteren Start', async () => {
+      await installieren([eins()], '1.0.0');
+      verhalten = () => 'abgelehnt';
+      const erster = await neuStarten('abgelehnt');
+
+      expect(await abgleichen()).toEqual(erster);
+      expect(await neuStarten('abgelehnt')).toEqual(erster);
+    });
+
+    it('fehlt die Rolle, startet er nichts neu, sagt es im Log, und eine neue Installation legt sie an', async () => {
+      await installieren([eins()], '1.0.0');
+      const vorher = await standLesen(ordner);
+      await e.pool.query(`DROP OWNED BY ${e.codeRolle}; DROP ROLE ${e.codeRolle}`);
+      verhalten = () => 'anmelden';
+
+      expect((await neuStarten('anmelden')).nummer).toBe(vorher.nummer);
+      expect((await abgleichen()).nummer).toBe(vorher.nummer);
+      expect((await stand())[0]).not.toHaveProperty('grund');
+      expect(zeilen.filter((zeile) => zeile.includes('gibt es nicht'))).toHaveLength(1);
+
+      expect((await installieren([eins()], '1.0.0')).ergebnis).toBe('installiert');
+      await anmeldungGilt();
     });
   });
 
@@ -563,6 +758,85 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       expect(zeilen.join('\n')).not.toContain('geheimer-rest');
     });
 
+    it('holt den Neustart nach, wenn er zwischen neuem Zugang und Stand abbricht, ohne noch einmal zu erneuern', async () => {
+      await installieren([eins()], '1.0.0');
+      const vorher = await standLesen(ordner);
+      writeFileSync(path.join(ordner, 'zugaenge.json'), '{');
+      // Leere Datei, Vermerk im Stand, Passwort, Umschalten.
+      await laufSchritt(abhaengigkeiten([], { abbruch: abbruchBei(4) }), new Date());
+      const neuer = await zugang();
+      expect(neuer).toBeDefined();
+      expect((await standLesen(ordner)).nummer).toBe(vorher.nummer);
+
+      await abgleichen([]);
+
+      expect((await standLesen(ordner)).nummer).not.toBe(vorher.nummer);
+      expect([await stand(), await zugang()]).toEqual([[eintragZu(eins())], neuer]);
+    });
+
+    describe('eine gescheiterte Beschaffung ruht je Modul', () => {
+      const MINUTE = 60_000;
+
+      async function ohneOrdner(pakete: readonly Paket[], zusatz: Partial<LaufAbhaengigkeiten> = {}) {
+        await installieren([eins()], '1.0.0');
+        rmSync(path.join(ordner, KENNUNG), { recursive: true });
+        let anfragen = 0;
+        const echt = githubNachbauen(pakete);
+        const basis = abhaengigkeiten(pakete);
+        const abh = {
+          ...basis,
+          holen: ((...werte: Parameters<typeof fetch>) => {
+            anfragen += String(werte[0]).includes('matching-refs') ? 0 : 1;
+            return (zusatz.holen ?? echt)(...werte);
+          }) as typeof fetch,
+          ...(zusatz.fremderCode === undefined ? {} : { fremderCode: zusatz.fremderCode }),
+        };
+        const beginn = Date.now();
+        return {
+          abh,
+          /** Anfragen, die der Schritt nach so vielen Minuten stellt. */
+          nach: async (minuten: number): Promise<number> => {
+            const vorher = anfragen;
+            await laufSchritt(abh, new Date(beginn + minuten * MINUTE));
+            return anfragen - vorher;
+          },
+        };
+      }
+
+      it('kurz, wenn GitHub gerade nicht antwortet', async () => {
+        const { nach } = await ohneOrdner([], { holen: () => Promise.resolve(new Response('', { status: 503 })) });
+        expect(await nach(0)).toBeGreaterThan(0);
+        const grund = (await stand())[0]?.grund;
+        expect([await nach(6), await nach(12)]).toEqual([0, 0]);
+        expect((await stand())[0]?.grund).toBe(grund);
+        expect(await nach(18)).toBeGreaterThan(0);
+      });
+
+      it('Stunden, wenn der Inhalt ein anderer ist; ein neuer Antrag hebt das auf', async () => {
+        const { abh, nach } = await ohneOrdner([mitDateien(eins(), { 'neu.txt': 'x' })]);
+        expect(await nach(0)).toBeGreaterThan(0);
+        expect([await nach(18), await nach(300)]).toEqual([0, 0]);
+        expect(await nach(370)).toBeGreaterThan(0);
+        expect(abh.pausen.has(`code:${KENNUNG}`)).toBe(true);
+
+        // Er scheitert schon an der Prüfung des Pakets; der Abgleich danach versucht es wieder.
+        const pruefung = await e.pool.query<{ id: number }>(`SELECT max(id)::int AS id FROM cockpit.modul_pruefung WHERE status = 'geprueft'`);
+        const neu = await e.pool.query<{ id: number }>(
+          `INSERT INTO cockpit.eingriff (art, modul_kennung, pruefung_id, beantragt_von) VALUES ('modul-installieren', $1, $2, 'konto-1') RETURNING id::int AS id`,
+          [KENNUNG, pruefung.rows[0]?.id],
+        );
+        await e.pool.query(`UPDATE cockpit.eingriff SET status = 'freigegeben' WHERE id = $1`, [neu.rows[0]?.id]);
+        await laufSchritt(abh, new Date());
+        expect(abh.pausen.has(`code:${KENNUNG}`)).toBe(false);
+      });
+
+      it('fragt GitHub gar nicht, wenn der Server die Quelle nicht erlaubt', async () => {
+        const { nach } = await ohneOrdner([eins()], { fremderCode: [] });
+        expect(await nach(0)).toBe(0);
+        expect((await stand())[0]?.grund).toMatch(/COCKPIT_FREMDER_CODE/);
+      });
+    });
+
     it('setzt einen Stand ohne Eintrag in der Registry zurück und schließt dessen Zugang, aber nicht während eines Antrags', async () => {
       const pruefung = await pruefungAnfragen(e.pool, { quelle: QUELLE, version: '1.0.0', konto: 'konto-1' });
       await abgleichen([eins()]);
@@ -597,6 +871,23 @@ describe.skipIf(!url)('Module mit Code installieren (echte Datenbank)', () => {
       expect(existsSync(path.join(ordner, 'stand.json'))).toBe(false);
       await laufSchritt(abh, new Date(jetzt + 6 * 60_000));
       expect(existsSync(path.join(ordner, 'stand.json'))).toBe(true);
+    });
+
+    it('fehlt der Stand, wenn eine Installation beginnt, läuft er vorher: kein anderes Modul fällt heraus', async () => {
+      await installieren([eins()], '1.0.0');
+      const abh = abhaengigkeiten([eins(), zwei()]);
+      await beantragen(abh, '1.1.0');
+      const gesehen: string[] = [];
+      verhalten = (neu) => {
+        gesehen.push(neu.module.map(({ version }) => version).join());
+        return 'geladen';
+      };
+      rmSync(path.join(ordner, 'stand.json'));
+
+      expect(await laufSchritt(abh, new Date())).toBe('installiert');
+
+      expect(gesehen.filter((version) => version !== '')).toEqual(['1.0.0', '1.1.0']);
+      expect(await stand()).toEqual([eintragZu(zwei())]);
     });
 
     it('scheitert er, geht die übrige Arbeit weiter', async () => {

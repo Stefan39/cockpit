@@ -12,7 +12,7 @@ import { jsonLog as log } from '../server/json-log.js';
 import { gemeldeteVersion } from '../status/instanz.js';
 import { installerDienst } from './dienst.js';
 import { rollenAusAdressen } from './einrichten-sql.js';
-import { kurzText } from './einspielen.js';
+import { kurzText } from './kurztext.js';
 import { installerRechtePruefen } from './rollen.js';
 
 const EXIT_SCHEMA_NICHT_AUF_STAND = 3;

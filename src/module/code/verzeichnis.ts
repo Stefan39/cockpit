@@ -27,6 +27,8 @@ export interface CodeEintrag {
   readonly inhaltSumme: string;
   /** Warum der Installer den Code nicht ablegen konnte; das Cockpit lädt ihn dann nicht und meldet diesen Grund. */
   readonly grund?: string;
+  /** Die Nummer des Stands, unter dem die Datenbank die Anmeldung zuletzt ablehnte und der Installer deshalb ein neues Passwort vergab. */
+  readonly zugangErneuertNach?: string;
 }
 
 export interface CodeStand {
@@ -86,12 +88,13 @@ function eintragLesen(roh: unknown): CodeEintrag | undefined {
   if (!istObjekt(roh)) {
     return undefined;
   }
-  const { kennung, version, inhaltSumme, grund } = roh;
+  const { kennung, version, inhaltSumme, grund, zugangErneuertNach } = roh;
   const gueltig = typeof kennung === 'string' && KENNUNG.test(kennung) && typeof version === 'string' && typeof inhaltSumme === 'string' && SUMME.test(inhaltSumme);
-  if (!gueltig || !(grund === undefined || typeof grund === 'string')) {
+  const text = (wert: unknown): wert is string | undefined => wert === undefined || typeof wert === 'string';
+  if (!gueltig || !text(grund) || !text(zugangErneuertNach)) {
     return undefined;
   }
-  return { kennung, version, inhaltSumme, ...(grund === undefined ? {} : { grund }) };
+  return { kennung, version, inhaltSumme, ...(grund === undefined ? {} : { grund }), ...(zugangErneuertNach === undefined ? {} : { zugangErneuertNach }) };
 }
 
 /** Der geltende Stand. Ohne Datei oder mit einer unlesbaren ist er leer; ein ungültiger Eintrag bleibt weg. `melden` sagt, was nicht stimmt. */

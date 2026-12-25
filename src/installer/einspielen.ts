@@ -23,6 +23,7 @@ import { eingriffLesen } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { kernVersion } from '../status/instanz.js';
 import { CodeWechsel, verzeichnisBeschreibbar, type CodeUmgebung } from './code-ablage.js';
+import { kurzText } from './kurztext.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
@@ -90,12 +91,12 @@ export async function modulInstallieren(
 }
 
 /** `undefined`, wenn am Code nichts zu tun ist: Dann bleibt der Stand, und das Cockpit startet nicht neu. */
-function codeWechselZu(zugaenge: Zugaenge, paket: Paket, { inhalt, schema, codeVorher }: Vorhaben, code: CodeUmgebung | undefined): CodeWechsel | undefined {
+function codeWechselZu(zugaenge: Zugaenge, paket: Paket, { inhalt, schema, codeVorher, versionVorher, unveraendert }: Vorhaben, code: CodeUmgebung | undefined): CodeWechsel | undefined {
   const mitCode = inhalt.code !== undefined;
   if (code === undefined || (!mitCode && codeVorher === undefined)) {
     return undefined;
   }
-  return new CodeWechsel(zugaenge, code, { kennung: inhalt.manifest.kennung, schema, paket, vorher: codeVorher, mitCode });
+  return new CodeWechsel(zugaenge, code, { kennung: inhalt.manifest.kennung, schema, paket, vorher: codeVorher, mitCode, ersetzt: versionVorher !== undefined && !unveraendert });
 }
 
 /** Alles, was sich ohne Änderung sagen lässt: das Paket selbst und ob es zu dem passt, was schon da ist. */
@@ -112,9 +113,6 @@ export async function installationPruefen(
   }
 }
 
-/** Verbindungsadressen und Passwortangaben, wie sie in einer Meldung der Datenbank oder des Pakets stehen können. */
-const ZUGANG = /postgres(?:ql)?:\/\/\S+|\bpassword\s*=\s*\S+/gi;
-
 /** Der Grund für den Antrag. Eine Störung ist keiner und wird weitergeworfen. */
 function grundAus(fehler: unknown): string {
   if (!istGrund(fehler)) {
@@ -130,13 +128,6 @@ function istGrund(fehler: unknown): boolean {
 
 function meldungVon(fehler: unknown): string {
   return fehler instanceof Error ? fehler.message : 'unbekannter Fehler';
-}
-
-/** Eine Meldung, die aus einem Paket stammen kann, für Antrag, Prüfung und Log: eine Zeile, ohne Zugangsdaten, begrenzt. */
-export function kurzText(meldung: string, hoechstens: number): string {
-  // Die Meldung kann Megabytes lang sein: kürzen, bevor etwas sie zerlegt.
-  const text = [...meldung.slice(0, 20 * hoechstens).replace(ZUGANG, '…').replace(/[\s\p{Cc}]+/gu, ' ').trim()];
-  return text.length > hoechstens ? `${text.slice(0, hoechstens - 1).join('')}…` : text.join('') || 'unbekannter Fehler';
 }
 
 function abbruch(grund: string): never {
@@ -305,7 +296,7 @@ export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorh
       await rollen.sperren();
       await wechsel.vollziehen();
     }
-    await lauf.viewsErsetzen(leserRolle);
+    await lauf.viewsErsetzen(leserRolle, () => wechsel?.viewsMerken());
     await lauf.nachpruefen(leserRolle);
   } catch (fehler) {
     await rollen.sperren().catch((sperrFehler: unknown) => {
@@ -401,9 +392,10 @@ class ModulLauf {
   /**
    * Alte Views weg, neue da, geprüft und lesbar: alles oder nichts. Was sich auf das COMMIT verschieben lässt, liefe nach der Prüfung, auch
    * nach `SET CONSTRAINTS ALL IMMEDIATE` (ein Trigger kann sich selbst wieder aufschieben). Aufschiebbare Trigger sind deshalb nicht erlaubt;
-   * andere Wege, etwa über den Ausdruck eines aufgeschobenen Ausschlusses, findet `nachpruefen`.
+   * andere Wege, etwa über den Ausdruck eines aufgeschobenen Ausschlusses, findet `nachpruefen`. `ersetzt` läuft, sobald die neuen gelten
+   * oder gelten könnten: eine Rücknahme holt die alten nicht zurück.
    */
-  async viewsErsetzen(leserRolle: string): Promise<void> {
+  async viewsErsetzen(leserRolle: string, ersetzt: () => void): Promise<void> {
     const { inhalt, schema } = this.vorhaben;
     const namen = inhalt.views.map((eintrag) => eintrag.name);
     const liste = (auswahl: readonly string[]): string => auswahl.map((name) => `${escapeIdentifier(schema)}.${escapeIdentifier(name)}`).join(', ');
@@ -435,9 +427,11 @@ class ModulLauf {
       await db.query(`GRANT SELECT ON ${liste(namen)} TO ${rolle}`);
       try {
         await db.query('COMMIT');
+        ersetzt();
       } catch (fehler) {
         // Ob es galt, ist offen: der Code des Pakets kann die Verbindung während des COMMIT verlieren lassen, und die Datenbank schließt es ab.
         if (!(await this.sicherVerworfen(transaktion))) {
+          ersetzt();
           await this.nachpruefen(leserRolle);
         }
         throw fehler;

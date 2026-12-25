@@ -56,7 +56,8 @@ nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen o
 
 **Bringt das Modul eigenen Code mit,** startet das Cockpit bei Installation und Update kurz neu und ist für einige Sekunden nicht erreichbar.
 Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
-Version, und die Seite nennt den Grund.
+Version, und die Seite nennt den Grund. Steht dort, dass die Views schon die neuen sind, installieren Sie die vorige Version noch
+einmal: Das stellt ihre Views wieder her.
 
 Bestätigt wird immer die **neueste Prüfung** eines Moduls, und jede nur einmal. Nach einem Fehlschlag oder dem Zurückziehen
 lassen Sie das Paket neu prüfen (**Neu prüfen**). Prüfen Sie eine Version, die schon unverändert installiert ist, sagt die

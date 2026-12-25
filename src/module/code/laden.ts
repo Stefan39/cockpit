@@ -8,6 +8,7 @@
  */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import pg from 'pg';
 import { MANIFEST_DATEI } from '../../installer/paket.js';
 import { quelleLesen } from '../../installer/quelle.js';
 import { codeRolleZu } from '../../installer/rollen.js';
@@ -19,6 +20,7 @@ import { codeErlaubt, signaturPruefenModul } from './signatur.js';
 import { ordnerLesen, zugaengeLesen, type CodeEintrag, type CodeStand, type CodeZugang } from './verzeichnis.js';
 
 const LADEN_HOECHSTENS_MS = 10_000;
+const ANMELDEN_HOECHSTENS_MS = 3_000;
 
 export interface LadeUmgebung {
   /** Die Adresse des Kerns; Rolle und Passwort kommen aus `zugaenge.json`. */
@@ -32,6 +34,8 @@ export interface LadeUmgebung {
   readonly hoechstensMs?: number;
   /** Läuft vor jedem Modul zu Ende, bevor etwas davon geladen wird. */
   readonly vorModul?: () => Promise<void>;
+  /** Meldet sich einmal mit dieser Adresse an und wieder ab; nur für Tests anders. */
+  readonly anmelden?: ((adresse: string) => Promise<void>) | undefined;
 }
 
 interface Zugaenge {
@@ -42,8 +46,17 @@ interface Zugaenge {
 
 export interface CodeErgebnis {
   readonly geladen: CodeModul[];
-  readonly gescheitert: { readonly kennung: string; readonly grund: string }[];
+  readonly gescheitert: GescheitertesModul[];
 }
+
+export interface GescheitertesModul {
+  readonly kennung: string;
+  readonly grund: string;
+  /** Die Datenbank lehnt die Rolle oder ihr Passwort ab; der Installer kann das mit einem neuen beheben. */
+  readonly anmeldungAbgelehnt?: true;
+}
+
+class AnmeldungAbgelehnt extends ModulCodeFehler {}
 
 function manifestLesen(dateien: ReadonlyMap<string, Uint8Array>, eintrag: CodeEintrag): ModulManifest {
   const ergebnis = manifestAusText(Buffer.from(dateien.get(MANIFEST_DATEI) ?? '').toString('utf8'));
@@ -90,6 +103,30 @@ function adresseBauen(databaseUrl: string, manifest: ModulManifest, { liste, feh
   adresse.username = rolle;
   adresse.password = zugang.passwort;
   return adresse.toString();
+}
+
+async function einmalAnmelden(adresse: string): Promise<void> {
+  const client = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: ANMELDEN_HOECHSTENS_MS });
+  client.on('error', () => undefined);
+  try {
+    await client.connect();
+  } finally {
+    // Nicht darauf warten: eine Datenbank, die nicht mehr antwortet, soll den Start nicht aufhalten.
+    client.end().catch(() => undefined);
+  }
+}
+
+/**
+ * Nur eine Ablehnung (SQLSTATE-Klasse 28) hält das Modul auf. Ist die Datenbank nicht erreichbar oder voll, sagt das nichts über den Zugang.
+ */
+async function anmeldungPruefen(adresse: string, anmelden = einmalAnmelden): Promise<void> {
+  try {
+    await anmelden(adresse);
+  } catch (fehler) {
+    if (String((fehler as { code?: unknown } | null)?.code).startsWith('28')) {
+      throw new AnmeldungAbgelehnt(`Die Datenbank lehnt die Anmeldung als Rolle ${new URL(adresse).username} ab.`);
+    }
+  }
 }
 
 /**
@@ -141,6 +178,7 @@ async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugaenge: Z
     throw new ModulCodeFehler('Das Paket enthält keinen Einstieg für Code (code.einstieg).');
   }
   const adresse = adresseBauen(umgebung.databaseUrl, manifest, zugaenge);
+  await anmeldungPruefen(adresse, umgebung.anmelden);
   const routen = await einstiegLaden(manifest, path.join(ordner, einstieg), umgebung.hoechstensMs ?? LADEN_HOECHSTENS_MS);
   return { manifest, ordner, routen, pool: codePoolBauen(adresse), summe: eintrag.inhaltSumme };
 }
@@ -158,7 +196,7 @@ export async function codeModuleLaden(verzeichnis: string, stand: CodeStand, umg
       ergebnis.geladen.push(await modulLaden(verzeichnis, eintrag, zugaenge, umgebung));
     } catch (fehler) {
       const grund = fehler instanceof ModulCodeFehler ? fehler.message : `Das Modul ließ sich nicht laden (${fehlerFuerLog(fehler).grund}).`;
-      ergebnis.gescheitert.push({ kennung, grund });
+      ergebnis.gescheitert.push({ kennung, grund, ...(fehler instanceof AnmeldungAbgelehnt ? { anmeldungAbgelehnt: true } : {}) });
     }
   }
   return ergebnis;

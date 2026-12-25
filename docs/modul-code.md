@@ -128,7 +128,8 @@ Beim Start prüft das Cockpit für jedes Modul des Stands selbst, bevor dessen e
 3. Die Signatur gilt oder der Server erlaubt die Quelle ([Wer Code mitbringen darf](modul-manifest.md#wer-code-mitbringen-darf)).
 4. `zugaenge.json` ist lesbar und nennt einen Zugang für genau die Rolle `<schema>_code`.
 
-Dann lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
+Dann meldet es sich einmal als `<schema>_code` an. Lehnt die Datenbank das ab (SQLSTATE-Klasse 28), lädt es das Modul nicht und meldet
+`grund_art` = `anmeldung`; ist sie nur nicht erreichbar, geht es weiter. Danach lädt es `code.einstieg`, höchstens 10 Sekunden je Modul. Scheitert etwas, fehlt nur dieses Modul; die übrigen und das Cockpit
 starten. Der Grund steht im Log (`Modulcode nicht geladen`) und in `cockpit.modul_code_meldung`: je Start eine Zeile je Modul
 (`geladen` oder `gescheitert` mit Grund) und eine mit `kennung` NULL, sobald das Cockpit lauscht. Ein unlesbarer Stand zählt als leer.
 
@@ -161,8 +162,9 @@ Ein Paket mit `code` nimmt der Installer nur an, wenn er ein beschreibbares Modu
 2. Code in `<kennung>/<inhaltSumme>/` ablegen, erst unter der Endung `.neu`.
 3. Zugang anlegen, falls `zugaenge.json` keinen nennt. Ein vorhandenes Passwort bleibt bei Updates gültig.
 4. `stand.json` umschalten: Der Aufseher startet das Cockpit neu.
-5. Auf die Meldung des Cockpits zu genau dieser `nummer` warten, höchstens 2 Minuten: Modul geladen, Cockpit lauscht, und in den 20 Sekunden
-   danach kein zweiter Start.
+5. Auf die Meldung des Cockpits zu genau dieser `nummer` warten, höchstens 2 Minuten: Modul geladen, Cockpit lauscht, und in den 45 Sekunden
+   danach kein zweiter Start. Lehnt die Datenbank die Anmeldung des Moduls ab, bekommt es einmal ein neues Passwort, und Schritt 4 beginnt
+   noch einmal.
 6. Views ersetzen, Modul eintragen, Antrag erledigt.
 
 **Was das für ein Modul heißt:** Bis zum Umschalten merkt das laufende Cockpit nichts. Der bisherige Code arbeitet also schon mit den
@@ -171,14 +173,22 @@ beim Laden darf sich Code nicht auf die neuen Views verlassen. Die Seiten des Mo
 
 **Scheitert etwas nach dem Umschalten** (das Modul lädt nicht, das Cockpit meldet sich nicht oder startet mehr als einmal, die Views
 passen nicht), schaltet der Installer auf den vorigen Stand zurück und wartet, bis das Cockpit damit läuft. Erst dann endet der Antrag,
-mit dem Grund. Views, Manifest und Zugang sind die alten; die Migrationen bleiben eingespielt. Bricht der Installer selbst ab, setzt der
+mit dem Grund. Code und Manifest sind die alten; die Migrationen bleiben eingespielt, ein erneuerter Zugang bleibt erneuert. Bestätigt das
+Cockpit auch den vorigen Stand nicht, steht das im Antrag. Scheitert erst die Prüfung nach dem Wechsel der Views oder das Eintragen, sind
+**die Views schon die neuen**: Der Installer stellt die alten nicht wieder her, der Antrag bittet darum, die vorige Version neu zu installieren. Bricht der Installer selbst ab, setzt der
 nächste den Lauf fort; keine Migration läuft zweimal, das Cockpit startet dabei noch einmal neu.
 
 **Lässt ein Update `code` weg**, nimmt der Installer das Modul aus `stand.json`, und erst wenn das neue Paket eingetragen ist, streicht er den
 Zugang und sperrt `<schema>_code` (keine Anmeldung, kein Passwort, keine offene Sitzung).
 
-**Was nicht auffällt:** Beim Laden meldet sich das Cockpit nicht als `<schema>_code` an. Hat der Code sein eigenes Passwort geändert,
-gilt das Modul trotzdem als geladen, und erst seine Abfragen scheitern.
+Hat der Installer in dem Moment kein Modulverzeichnis, bleibt `<schema>_code` offen, bis er wieder eines hat; dann schließt der Abgleich sie.
+
+**Was die Beobachtung nicht unterscheidet:** Der Installer zählt Starts, nicht ihre Ursache.
+
+- Beendet ein anderes Modul in diesen 45 Sekunden das Cockpit, scheitert auch diese Installation.
+- Dasselbe gilt, wenn jemand den Container des Cockpits von Hand neu startet. Danach einfach neu beantragen.
+- Einen Hänger bemerkt der Aufseher nach 30 Sekunden, und bis zum zweiten Start vergehen gut 10 weitere. Hängt der Code erst einige
+  Sekunden nach dem Start, gilt die Installation als gelungen; der Aufseher startet dann neu und schaltet nach drei Abstürzen den Code ab.
 
 ### Abgleich
 
@@ -187,9 +197,10 @@ Antrag vergleicht der Installer beides. Umgeschaltet, also neu gestartet, wird n
 
 | Befund | Was er tut |
 | --- | --- |
-| `stand.json` fehlt | aus der Registry neu schreiben, ohne Module mit Code als leeren Stand |
+| `stand.json` fehlt | aus der Registry neu schreiben, ohne Module mit Code als leeren Stand; beginnt gerade eine Installation, vorher. Auch der erste leere Stand startet das Cockpit einmal neu |
 | `stand.json` oder `zugaenge.json` beschädigt | aus der Registry neu aufbauen; für die Zugänge gibt es neue Passwörter |
-| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`, und er versucht es weiter |
+| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`. Den nächsten Versuch macht er nach 15 Minuten, wenn GitHub oder das Verzeichnis gerade nicht konnte, nach 6 Stunden, wenn Inhalt, Quelle oder Erlaubnis nicht passen; ein neuer Antrag für das Modul oder ein Neustart des Installers hebt die Pause auf |
+| die Datenbank lehnte beim letzten Start die Anmeldung des Moduls ab (Passwort geändert, Datenbank ohne die Passwörter der Rollen wiederhergestellt) | einmal ein neues Passwort. Hilft es nicht oder gibt es die Rolle nicht mehr, bleibt das Modul aus, bis es neu installiert wird |
 | ein Eintrag oder Zugang gehört zu keinem installierten Modul mit Code | streichen, Rolle sperren |
 | zu dem Modul läuft gerade ein Antrag | nichts, das macht der Lauf |
 
