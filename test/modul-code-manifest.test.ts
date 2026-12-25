@@ -37,6 +37,21 @@ describe('code im Manifest', () => {
     expect(grundVon({ api: 2, einstieg: 'code/index.mjs' })).toContain('code.api: Diese Fassung der Kern-API kennt das Cockpit nicht.');
   });
 
+  it('meldet eine fehlende Fassung als fehlend, nicht als unbekannt', () => {
+    expect(grundVon({ einstieg: 'code/index.mjs' })).toBe('Modul-Manifest ungültig: code.api: fehlt, erwartet: 1.');
+  });
+
+  it.each([
+    { api: 1, einstieg: './code/index.mjs' },
+    { api: 1, einstieg: 'code//index.mjs' },
+    { api: 1, einstieg: 'i.mjs', ansichten: 'code/./ansichten' },
+    { api: 1, einstieg: 'i.mjs', ansichten: 'code/ansichten/' },
+    { api: 1, einstieg: 'i.mjs', ansichten: '.' },
+    { api: 1, einstieg: 'i.mjs', stil: 'code/./stil.css' },
+  ])('nimmt nur Pfade ohne „.“ und leere Teile an: %j', (code) => {
+    expect(grundVon(code)).toContain('erwartet: ein Pfad ohne „.“ und ohne leere Teile');
+  });
+
   it.each([
     [{ api: 1 }, 'code.einstieg'],
     [{ api: 1, einstieg: 'code/index.js' }, 'code.einstieg: erwartet: ein Pfad auf .mjs'],

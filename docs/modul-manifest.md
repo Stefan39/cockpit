@@ -349,7 +349,8 @@ code:
 | `ansichten` | nein | relativer Pfad | Ordner mit den Vorlagen |
 | `stil` | nein | relativer Pfad, endet auf `.css` | Stylesheet |
 
-Jede genannte Datei liegt im Paket, der Ordner enthält mindestens eine.
+Die Pfade stehen so da, wie die Datei im Paket heißt: ohne `./`, ohne doppelte und ohne abschließende Schrägstriche. Jede genannte
+Datei liegt im Paket, der Ordner enthält mindestens eine.
 
 ### Wer Code mitbringen darf
 
@@ -378,6 +379,12 @@ Der erste Befehl legt einmalig `herausgeber.pem` (privat, mit Passphrase, AES-25
 `herausgeber.pem.pub` (öffentlich) an und überschreibt nichts. Der private Schlüssel gehört in kein Repo. Der zweite
 unterschreibt den Stand von `HEAD` und läuft nur in der Wurzel eines Repos ohne uncommittete Änderungen. Danach:
 `cockpit-modul.sig` committen und erst dann den Tag `v<version>` setzen. Jede spätere Änderung macht die Signatur ungültig.
+
+**Grenzen.** Unterschrieben wird, was `git archive` auf Ihrem Rechner liefert; es muss Byte für Byte dem Archiv von GitHub
+gleichen. Globale Attributdateien (`core.attributesFile`, die des Systems) beachtet der Befehl deshalb nicht. Er lehnt ab,
+wenn `.git/info/attributes` Einträge hat oder eine committete `.gitattributes` `export-subst` oder `filter=` (auch Git LFS)
+nutzt. Alles andere, etwa eine Git-Version, die ein Attribut anders auslegt als GitHub, sieht er nicht: Dann ist die
+Signatur trotz Erfolgsmeldung beim Prüfen ungültig.
 
 ## Der Kern als Manifest
 

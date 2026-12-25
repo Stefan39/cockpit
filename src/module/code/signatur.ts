@@ -37,7 +37,12 @@ export function signaturPruefenModul(paket: Paket, manifest: ModulManifest, schl
   if (datei === undefined) {
     return 'keine';
   }
-  const signatur = Buffer.from(Buffer.from(datei).toString('utf8').trim(), 'base64');
+  const base64 = Buffer.from(datei).toString('utf8').trim();
+  const signatur = Buffer.from(base64, 'base64');
+  // `Buffer.from` überliest alles, was kein Base64 ist: nur die genaue Schreibweise der 64 Bytes zählt.
+  if (signatur.length !== 64 || signatur.toString('base64') !== base64) {
+    return 'ungueltig';
+  }
   const text = signaturText(manifest, paket.roh);
   return schluessel.some((pem) => verify(null, text, createPublicKey(pem), signatur)) ? 'gueltig' : 'ungueltig';
 }

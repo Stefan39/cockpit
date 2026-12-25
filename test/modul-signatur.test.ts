@@ -1,6 +1,6 @@
 /** Die Signatur eines Moduls (COPI-261) und `modul-signieren`. Schlüssel entstehen im Test, ein echtes Repo im Temp-Ordner. */
 import { execFileSync } from 'node:child_process';
-import { createHash, createPrivateKey } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,7 +48,6 @@ describe('signaturPruefenModul', () => {
 
   it('meldet „ungueltig“ für einen fremden Schlüssel und ohne hinterlegten Schlüssel', () => {
     expect(signaturPruefenModul(paket, manifest, [anderes.oeffentlich])).toBe('ungueltig');
-    expect(HERAUSGEBER_SCHLUESSEL).toEqual([]);
     expect(signaturPruefenModul(paket, manifest)).toBe('ungueltig');
   });
 
@@ -65,6 +64,24 @@ describe('signaturPruefenModul', () => {
 
   it.each([{ version: '1.0.1' }, { kennung: 'anderes' }])('meldet „ungueltig“ für %j', (abweichung) => {
     expect(pruefen(paket, { ...manifest, ...abweichung })).toBe('ungueltig');
+  });
+
+  const signatur = Buffer.from(paket.roh.get(SIGNATUR_DATEI) ?? '').toString().trim();
+
+  it.each([
+    ['Müll davor', `!${signatur}`],
+    ['Müll in der Mitte', `${signatur.slice(0, 20)} ${signatur.slice(20)}`],
+    ['eine angehängte Zeile', `${signatur}\nmehr`],
+    ['die Signatur zweimal', `${signatur}${signatur}`],
+  ])('nimmt nur sauberes Base64 an, nicht %s', (_fall, text) => {
+    expect(pruefen(mitDateien(paket, (roh) => roh.set(SIGNATUR_DATEI, Buffer.from(text))))).toBe('ungueltig');
+  });
+
+  it('hat als Schlüssel des Herausgebers nur öffentliche Ed25519-Schlüssel', () => {
+    for (const pem of HERAUSGEBER_SCHLUESSEL) {
+      expect(pem).toMatch(/^-----BEGIN PUBLIC KEY-----/);
+      expect(createPublicKey(pem).asymmetricKeyType).toBe('ed25519');
+    }
   });
 
   it('bildet die Summe über Pfade und Inhalte ohne die Signaturdatei', () => {
@@ -98,8 +115,15 @@ describe('modul-signieren', () => {
 
   const committen = (): void => {
     git('add', '-A');
-    git('commit', '-q', '-m', 'stand');
+    git('commit', '-q', '--allow-empty', '-m', 'stand');
   };
+
+  /** GitHub für den Stand von HEAD. */
+  function holenAusHead(): typeof fetch {
+    const archiv = gzipSync(git('archive', '--format=tar', '--prefix=repo-abc/', 'HEAD'));
+    return (eingabe) =>
+      Promise.resolve(String(eingabe).includes('codeload') ? new Response(new Uint8Array(archiv)) : Response.json({ object: { type: 'commit', sha: 'a'.repeat(40) } }));
+  }
 
   beforeAll(() => {
     ordner = mkdtempSync(join(tmpdir(), 'modul-signieren-'));
@@ -149,10 +173,7 @@ describe('modul-signieren', () => {
     expect(await laufen(aufruf)).toMatchObject({ code: 0, stderr: '' });
     committen();
 
-    const archiv = gzipSync(git('archive', '--format=tar', '--prefix=repo-abc/', 'HEAD'));
-    const holen: typeof fetch = (eingabe) =>
-      Promise.resolve(String(eingabe).includes('codeload') ? new Response(new Uint8Array(archiv)) : Response.json({ object: { type: 'commit', sha: 'a'.repeat(40) } }));
-    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holen);
+    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
 
     expect(paket.roh.has(SIGNATUR_DATEI)).toBe(true);
     expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
@@ -168,6 +189,58 @@ describe('modul-signieren', () => {
     writeFileSync(join(repo, 'neu.txt'), 'neu');
     expect(await laufen(aufruf)).toMatchObject({ code: 1, stdout: '', stderr: expect.stringContaining('nicht committete') as string });
     rmSync(join(repo, 'neu.txt'));
+  });
+
+  const unterschreibenLassen = (ziel = repo, datei = schluessel): ReturnType<typeof laufen> => laufen(['modul-signieren', ziel, '--schluessel', datei]);
+  const abgelehnt = (grund: string): object => ({ code: 1, stdout: '', stderr: expect.stringContaining(grund) as string });
+
+  it('nimmt nur einen Ed25519-Schlüssel', async () => {
+    const rsa = join(ordner, 'rsa.pem');
+    writeFileSync(rsa, generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: PASSPHRASE } }).privateKey);
+
+    expect(await unterschreibenLassen(repo, rsa)).toMatchObject(abgelehnt('kein Ed25519-Schlüssel'));
+  });
+
+  it('lässt sich von core.attributesFile nicht den Inhalt ändern', async () => {
+    const attribute = join(ordner, 'attribute');
+    writeFileSync(attribute, 'code/index.mjs export-ignore\n');
+    git('config', 'core.attributesFile', attribute);
+
+    expect(await unterschreibenLassen()).toMatchObject({ code: 0 });
+    git('config', '--unset', 'core.attributesFile');
+    committen();
+    const paket = await paketHolen({ besitzer: 'beispiel', repo: 'modul', fremd: true }, '1.0.0', holenAusHead());
+
+    expect(signaturPruefenModul(paket, manifestVon(paket), [readFileSync(`${schluessel}.pub`, 'utf8')])).toBe('gueltig');
+  });
+
+  it('weigert sich bei Attributen in .git/info/attributes, auch aus einem Worktree', async () => {
+    const info = join(repo, '.git/info/attributes');
+    const zweig = join(ordner, 'worktree');
+    git('worktree', 'add', '-q', '--detach', zweig);
+    writeFileSync(info, '*.mjs eol=crlf\n');
+    try {
+      for (const ziel of [repo, zweig]) {
+        expect(await unterschreibenLassen(ziel)).toMatchObject(abgelehnt('info/attributes'));
+      }
+    } finally {
+      rmSync(info);
+      git('worktree', 'remove', '--force', zweig);
+    }
+  });
+
+  it.each([
+    ['.gitattributes', 'code/index.mjs export-subst', 'export-subst'],
+    ['code/.gitattributes', '*.mjs filter=lfs', 'filter='],
+  ])('weigert sich bei einer committeten %s mit „%s“', async (datei, zeile, grund) => {
+    writeFileSync(join(repo, datei), `# Kommentar\n${zeile}\n`);
+    committen();
+    try {
+      expect(await unterschreibenLassen()).toMatchObject(abgelehnt(grund));
+    } finally {
+      rmSync(join(repo, datei));
+      committen();
+    }
   });
 
   it('liest die Passphrase vom Terminal, ohne sie anzuzeigen', async () => {

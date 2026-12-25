@@ -391,12 +391,12 @@ function vorlagenSammeln({ roh }: Paket, manifest: ModulManifest): ReadonlyMap<s
 /** Jede Datei, die `code` nennt, liegt im Paket. */
 function codeDateienPruefen({ roh, pfade }: Paket, code: NonNullable<ModulManifest['code']>): void {
   for (const datei of [code.einstieg, code.stil]) {
-    if (datei !== undefined && !roh.has(paketPfad(datei))) {
+    if (datei !== undefined && !roh.has(datei)) {
       throw abgelehnt(`Die Datei „${datei}“ fehlt: das Manifest nennt sie unter code.`);
     }
   }
   const { ansichten } = code;
-  if (ansichten !== undefined && !pfade.some((pfad) => pfad.startsWith(`${paketPfad(ansichten)}/`))) {
+  if (ansichten !== undefined && !pfade.some((pfad) => pfad.startsWith(`${ansichten}/`))) {
     throw abgelehnt(`Der Ordner „${ansichten}“ fehlt: das Manifest nennt ihn unter code.`);
   }
 }

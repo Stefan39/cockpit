@@ -23,6 +23,7 @@ import { satisfies as semverErfuellt, valid as semverGueltig, validRange as semv
 import { RECHTE } from '../../auth/berechtigung.js';
 import { ANSICHT_KENNZAHLEN, BEZEICHNER, blockRechte, DOMAIN_LISTE_ERWARTET, domainListe, domainVerweise, MODUL_ARTEN, MODULRECHT_KENNUNG, MODULRECHT_KENNUNG_TEXT, modulBlockPruefen } from '../block.js';
 import { KERN_KENNUNG } from './kern.js';
+import { paketPfad } from '../modul-vorlagen.js';
 
 /** Die Fassung des Manifest-Formats; ein anderes `manifest:` kennt dieser Kern nicht. */
 export const MANIFEST_FORMAT = 1;
@@ -69,14 +70,17 @@ export const KERN_API = 1;
 
 const KERN_API_MELDUNG = 'Diese Fassung der Kern-API kennt das Cockpit nicht.';
 
+/** Ein Pfad in `code` steht so da, wie die Datei im Archiv heißt: wer ihn liest, muss ihn nicht erst glätten. */
+const CODE_PFAD = RELATIVER_PFAD.refine((pfad) => paketPfad(pfad) === pfad, { message: 'erwartet: ein Pfad ohne „.“ und ohne leere Teile (auch ohne „/“ am Ende).' });
+
 function pfadAuf(endung: string) {
-  return RELATIVER_PFAD.refine((pfad) => pfad.endsWith(endung), { message: `erwartet: ein Pfad auf ${endung}` });
+  return CODE_PFAD.refine((pfad) => pfad.endsWith(endung), { message: `erwartet: ein Pfad auf ${endung}` });
 }
 
 const CODE_SCHEMA = z.strictObject({
-  api: z.literal(KERN_API),
+  api: z.literal(KERN_API, { error: (issue) => (issue.input === undefined ? `fehlt, erwartet: ${String(KERN_API)}.` : KERN_API_MELDUNG) }),
   einstieg: pfadAuf('.mjs'),
-  ansichten: RELATIVER_PFAD.optional(),
+  ansichten: CODE_PFAD.optional(),
   stil: pfadAuf('.css').optional(),
 });
 
@@ -379,10 +383,6 @@ function fehlerBeschreiben(fehler: z.ZodError): string {
       teile.add(`manifest: unbekanntes Manifest-Format, dieser Kern liest nur Format ${MANIFEST_FORMAT}.`);
       continue;
     }
-    if (pfad === 'code.api') {
-      teile.add(`${pfad}: ${KERN_API_MELDUNG}`);
-      continue;
-    }
     if (issue.code === 'unrecognized_keys') {
       for (const name of issue.keys) {
         teile.add(pfad === '' ? `unbekanntes Feld „${name}“` : `${pfad}.${name}: unbekanntes Feld`);
@@ -390,7 +390,7 @@ function fehlerBeschreiben(fehler: z.ZodError): string {
       continue;
     }
     // Eigene Meldungen (`custom`, `refine`, eigener Text an `regex`) stehen im Wortlaut; die englischen Standardtexte von zod nie.
-    const eigen = issue.code === 'custom' || (issue.code === 'invalid_format' && issue.message !== undefined && /[„“]|erwartet/.test(issue.message));
+    const eigen = issue.code === 'custom' || pfad === 'code.api' || (issue.code === 'invalid_format' && issue.message !== undefined && /[„“]|erwartet/.test(issue.message));
     const meldung = eigen ? issue.message : standardMeldung(issue);
     teile.add(pfad === '' ? meldung : `${pfad}: ${meldung}`);
   }

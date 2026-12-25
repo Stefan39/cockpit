@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { createPrivateKey, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { archivLesen, MANIFEST_DATEI } from '../installer/paket.js';
@@ -59,10 +59,29 @@ export async function schluesselErzeugen(datei: string, lesen: PassphraseLesen):
 
 function git(ordner: string, ...argumente: string[]): Buffer {
   // Ohne Umwandlung der Zeilenenden: die Bytes müssen die sein, die GitHub ausliefert.
-  return execFileSync('git', ['-C', ordner, '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', ...argumente], {
+  return execFileSync('git', ['-C', ordner, '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-c', 'core.attributesFile=/dev/null', ...argumente], {
+    env: { ...process.env, GIT_ATTR_NOSYSTEM: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
   });
+}
+
+/** Attribute, mit denen `git archive` andere Bytes liefern kann als GitHub. */
+function attributePruefen(ordner: string): void {
+  // Gilt nur auf diesem Rechner; `--git-path` findet die Datei auch aus einem Worktree.
+  const lokal = resolve(ordner, git(ordner, 'rev-parse', '--git-path', 'info/attributes').toString().trim());
+  if (existsSync(lokal) && readFileSync(lokal, 'utf8').trim() !== '') {
+    throw new Error(`${lokal} hat Einträge, die GitHub nicht kennt. Leeren Sie die Datei zum Unterschreiben.`);
+  }
+  const dateien = git(ordner, 'ls-tree', '-r', '-z', '--name-only', 'HEAD').toString().split('\0');
+  for (const datei of dateien.filter((pfad) => pfad.split('/').at(-1) === '.gitattributes')) {
+    const zeilen = git(ordner, 'show', `HEAD:${datei}`).toString().split('\n');
+    const attribute = zeilen.filter((zeile) => !zeile.trimStart().startsWith('#')).flatMap((zeile) => zeile.trim().split(/\s+/).slice(1));
+    const verboten = attribute.find((attribut) => attribut === 'export-subst' || attribut.startsWith('filter='));
+    if (verboten !== undefined) {
+      throw new Error(`${datei} nutzt ${verboten}: damit kann GitHub andere Bytes ausliefern, als unterschrieben würden.`);
+    }
+  }
 }
 
 /** Die Dateien von `HEAD`, gelesen wie der Installer das Archiv liest. */
@@ -73,16 +92,22 @@ function standLesen(ordner: string): ReadonlyMap<string, Uint8Array> {
   if (git(ordner, 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${SIGNATUR_DATEI}`).length > 0) {
     throw new Error('Das Repo hat nicht committete Änderungen. Unterschrieben wird nur der Stand von HEAD.');
   }
+  attributePruefen(ordner);
   return archivLesen(git(ordner, 'archive', '--format=tar', '--prefix=modul/', 'HEAD'));
 }
 
 function privatLesen(datei: string, passphrase: string): KeyObject {
   const inhalt = readFileSync(datei);
+  let schluessel: KeyObject;
   try {
-    return createPrivateKey({ key: inhalt, passphrase });
+    schluessel = createPrivateKey({ key: inhalt, passphrase });
   } catch {
     throw new Error('Der Schlüssel lässt sich nicht lesen: falsche Passphrase oder keine Schlüsseldatei.');
   }
+  if (schluessel.asymmetricKeyType !== 'ed25519') {
+    throw new Error('Der Schlüssel ist kein Ed25519-Schlüssel (modul-signieren schluessel erzeugt einen).');
+  }
+  return schluessel;
 }
 
 /** Schreibt `cockpit-modul.sig` in den Ordner. */
