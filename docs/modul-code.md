@@ -1,8 +1,8 @@
 # Modulcode: Laufzeit und Kern-API
 
 Ein Modul mit `code` ([Manifest](modul-manifest.md#module-mit-code)) bringt eigene Seiten unter `/module/<kennung>/seiten` mit und
-bekommt dafür eine kleine Kern-API (`code.api: 1`). **Stand heute:** Laufzeit und Laden stehen; die
-Installation folgt, bis dahin legt der Installer keinen Code ab und es wird keiner ausgeführt.
+bekommt dafür eine kleine Kern-API (`code.api: 1`). Der Installer legt den Code ab und schaltet ihn um
+([Installation und Rücknahme](#installation-und-rücknahme)), das Cockpit lädt ihn beim Start.
 
 ## Einstieg
 
@@ -117,7 +117,7 @@ hinein, das Cockpit hängt es nur lesend ein:
 
 | Datei | Inhalt |
 | --- | --- |
-| `stand.json` | `nummer` (eine UUID je Umschalten) und `module` (`kennung`, `version`, `inhaltSumme`) |
+| `stand.json` | `nummer` (eine UUID je Umschalten) und `module` (`kennung`, `version`, `inhaltSumme`; mit `grund`, wenn der Installer den Code nicht ablegen konnte: dann lädt das Cockpit ihn nicht und meldet diesen Grund) |
 | `zugaenge.json` | je Kennung `rolle` und `passwort` von `<schema>_code`, Modus 0600 |
 | `<kennung>/<inhaltSumme>/…` | der entpackte Inhalt des Pakets |
 
@@ -151,3 +151,46 @@ Log stehen von beiden die Art und höchstens zehn Zeilen des Aufrufstapels, nie 
 
 Die Compose-Vorlagen geben dem Cockpit `stop_grace_period: 20s`, mehr als die 10 Sekunden des Aufsehers. Ohne die Zeile wartet Docker
 selbst nur 10 Sekunden und beendet dann beide.
+
+## Installation und Rücknahme
+
+Ein Paket mit `code` nimmt der Installer nur an, wenn er ein beschreibbares Modulverzeichnis hat
+([Einrichten](handbuch/betreuer/ersteinrichtung.md#volume-für-module-mit-code)). Ein Lauf geht so:
+
+1. Paket prüfen, Migrationen, `sql/rechte.sql`, Rechte der Rolle `<schema>_code` prüfen.
+2. Code in `<kennung>/<inhaltSumme>/` ablegen, erst unter der Endung `.neu`.
+3. Zugang anlegen, falls `zugaenge.json` keinen nennt. Ein vorhandenes Passwort bleibt bei Updates gültig.
+4. `stand.json` umschalten: Der Aufseher startet das Cockpit neu.
+5. Auf die Meldung des Cockpits zu genau dieser `nummer` warten, höchstens 2 Minuten: Modul geladen, Cockpit lauscht, und in den 20 Sekunden
+   danach kein zweiter Start.
+6. Views ersetzen, Modul eintragen, Antrag erledigt.
+
+**Was das für ein Modul heißt:** Bis zum Umschalten merkt das laufende Cockpit nichts. Der bisherige Code arbeitet also schon mit den
+neuen Migrationen, und neuer Code lädt, während noch die alten Views gelten. Migrationen müssen deshalb zum vorigen Code passen, und
+beim Laden darf sich Code nicht auf die neuen Views verlassen. Die Seiten des Moduls antworten erst wieder, wenn es eingetragen ist.
+
+**Scheitert etwas nach dem Umschalten** (das Modul lädt nicht, das Cockpit meldet sich nicht oder startet mehr als einmal, die Views
+passen nicht), schaltet der Installer auf den vorigen Stand zurück und wartet, bis das Cockpit damit läuft. Erst dann endet der Antrag,
+mit dem Grund. Views, Manifest und Zugang sind die alten; die Migrationen bleiben eingespielt. Bricht der Installer selbst ab, setzt der
+nächste den Lauf fort; keine Migration läuft zweimal, das Cockpit startet dabei noch einmal neu.
+
+**Lässt ein Update `code` weg**, nimmt der Installer das Modul aus `stand.json`, und erst wenn das neue Paket eingetragen ist, streicht er den
+Zugang und sperrt `<schema>_code` (keine Anmeldung, kein Passwort, keine offene Sitzung).
+
+**Was nicht auffällt:** Beim Laden meldet sich das Cockpit nicht als `<schema>_code` an. Hat der Code sein eigenes Passwort geändert,
+gilt das Modul trotzdem als geladen, und erst seine Abfragen scheitern.
+
+### Abgleich
+
+Welche Module Code haben, sagt `cockpit.modul`; das Volume ist nur ein Zwischenspeicher. Zu Beginn, alle 5 Minuten und nach jedem gescheiterten
+Antrag vergleicht der Installer beides. Umgeschaltet, also neu gestartet, wird nur bei einem Unterschied:
+
+| Befund | Was er tut |
+| --- | --- |
+| `stand.json` fehlt | aus der Registry neu schreiben, ohne Module mit Code als leeren Stand |
+| `stand.json` oder `zugaenge.json` beschädigt | aus der Registry neu aufbauen; für die Zugänge gibt es neue Passwörter |
+| der Ordner eines Moduls fehlt oder sein Inhalt stimmt nicht | das Paket vom eingetragenen Repo und Tag holen und ablegen, wenn seine Summe die eingetragene ist und die Quelle hier noch Code mitbringen darf; sonst steht der Grund in `stand.json`, und er versucht es weiter |
+| ein Eintrag oder Zugang gehört zu keinem installierten Modul mit Code | streichen, Rolle sperren |
+| zu dem Modul läuft gerade ein Antrag | nichts, das macht der Lauf |
+
+Ordner früherer Versionen bleiben liegen, auch die, die für eine Rücknahme nicht mehr gebraucht werden; sie räumt noch niemand auf.

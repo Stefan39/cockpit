@@ -49,6 +49,8 @@ export interface DienstOptionen {
   readonly grenzen?: Grenzen;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode?: readonly string[];
+  /** `COCKPIT_MODULVERZEICHNIS`; ohne Angabe nimmt der Installer keine Module mit Code an. */
+  readonly modulverzeichnis?: string | undefined;
 }
 
 /** Arbeitet, bis `signal` abbricht. Verliert er die Datenbank, verbindet er sich neu. */
@@ -199,7 +201,7 @@ async function arbeitenMitSperre(o: DienstOptionen, sperre: pg.Client, verloren:
     verloren.signal.throwIfAborted();
     await modulRollenSperren(zugaenge.installer);
     o.log.info({ version: o.version }, 'Installer arbeitet');
-    await schritte(o, zugaenge, stand, verloren.signal);
+    await schritte(o, verbindungen, stand, verloren.signal);
   } finally {
     clearInterval(melder);
     verbindungen.kappen();
@@ -232,7 +234,7 @@ async function darfArbeiten(o: DienstOptionen, kern: pg.Pool, stand: Stand): Pro
 }
 
 /** Schritt um Schritt, bis zum Stoppsignal oder zum Verlust der Sperre. */
-async function schritte(o: DienstOptionen, zugaenge: Zugaenge, stand: Stand, verloren: AbortSignal): Promise<void> {
+async function schritte(o: DienstOptionen, { zugaenge, gekappt }: Verbindungen, stand: Stand, verloren: AbortSignal): Promise<void> {
   const abh: LaufAbhaengigkeiten = {
     zugaenge,
     holen: o.holen,
@@ -241,6 +243,7 @@ async function schritte(o: DienstOptionen, zugaenge: Zugaenge, stand: Stand, ver
     pausen: new Map(),
     grenzen: o.grenzen ?? STANDARD_GRENZEN,
     fremderCode: o.fremderCode ?? [],
+    code: o.modulverzeichnis === undefined ? undefined : { ordner: o.modulverzeichnis, log: o.log, abbruch: gekappt },
   };
   const schritt = async (): Promise<void> => {
     try {
@@ -278,18 +281,21 @@ function leitungTrennen(client: pg.ClientBase): void {
 
 export interface Verbindungen {
   readonly zugaenge: Zugaenge;
+  /** Bricht ab, sobald gekappt ist: Dann schreibt ein Schritt auch nicht mehr ins Modulverzeichnis. */
+  readonly gekappt: AbortSignal;
   /** Trennt jede Leitung sofort; danach lässt sich keine neue mehr öffnen. */
   kappen(): void;
 }
 
 export function verbindungenErstellen(o: Pick<DienstOptionen, 'installerUrl' | 'kernUrl' | 'leserRolle' | 'log'>): Verbindungen {
   const offen = new Set<pg.ClientBase>();
-  let gekappt = false;
+  const ende = new AbortController();
+  const gekappt = ende.signal;
   const merken = (client: pg.ClientBase): void => {
     // Eine gekappte oder verlorene Leitung meldet die laufende Abfrage; ohne Empfänger endete der Prozess.
     client.on('error', () => undefined);
     // War sie beim Kappen noch im Aufbau, gäbe der Pool sie trotz `end` noch heraus.
-    if (gekappt) {
+    if (gekappt.aborted) {
       leitungTrennen(client);
       return;
     }
@@ -314,17 +320,18 @@ export function verbindungenErstellen(o: Pick<DienstOptionen, 'installerUrl' | '
       verbindenAls: async (rolle, passwort) => {
         const client = await verbinden(rolle, passwort);
         merken(client);
-        if (gekappt) {
+        if (gekappt.aborted) {
           throw new Error('Der Installer hat die Sperre abgegeben.');
         }
         return client;
       },
     },
+    gekappt,
     kappen: () => {
-      if (gekappt) {
+      if (gekappt.aborted) {
         return;
       }
-      gekappt = true;
+      ende.abort();
       // `end` zuerst: danach nimmt der Pool nichts mehr an.
       void installer.end().catch(() => undefined);
       void kern.end().catch(() => undefined);

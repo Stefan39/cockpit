@@ -4,6 +4,7 @@
  *
  * Exit 0 nach einem Stoppsignal, 3 wenn das Schema `cockpit` nicht auf dem Stand des Images ist, sonst 1.
  */
+import path from 'node:path';
 import pg from 'pg';
 import { startpruefung } from '../datenbank/migrationen.js';
 import { fremderCodeAus } from '../module/code/signatur.js';
@@ -59,7 +60,18 @@ async function starten(signal: AbortSignal): Promise<void> {
   if (gruende.length > 0) {
     abbrechen(gruende.join('\n'));
   }
-  await installerDienst({ installerUrl, kernUrl, leserRolle: rollen.leser, holen: fetch, log, version: gemeldeteVersion(), signal, fremderCode: erlaubterCode });
+  const modulverzeichnis = process.env.COCKPIT_MODULVERZEICHNIS?.trim() || undefined;
+  await installerDienst({
+    installerUrl,
+    kernUrl,
+    leserRolle: rollen.leser,
+    holen: fetch,
+    log,
+    version: gemeldeteVersion(),
+    signal,
+    fremderCode: erlaubterCode,
+    modulverzeichnis: modulverzeichnis === undefined ? undefined : path.resolve(modulverzeichnis),
+  });
 }
 
 const ende = new AbortController();

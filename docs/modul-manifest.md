@@ -45,7 +45,7 @@ Weicht der Code davon ab, ist das ein Fehler — im Code oder hier (Code: `src/m
 | `bietet` | nein | bis zu 10 Einträge, siehe unten | Fähigkeiten, mit denen andere Module dieses beauftragen können (ab Cockpit 2.6) |
 | `migrationen` | nein | relativer Pfad im Paket, höchstens 200 Zeichen, ohne `..`, ohne führenden `/`, ohne `\` | Verzeichnis mit den Fachmigrationen des eigenen Schemas |
 | `ansicht` | in 1.9 ja | ein `cockpit:`-Block ([Modul-Vertrag](modul-vertrag.md)) ohne den Schlüssel `cockpit:` | Die deklarierte Seite des Moduls; ihre `kennung` und ihre `art` (ohne Angabe `fach`) müssen denen des Manifests gleichen |
-| `code` | nein | Objekt, siehe [Module mit Code](#module-mit-code) | Eigener Code des Moduls; geprüft, aber noch nicht installiert |
+| `code` | nein | Objekt, siehe [Module mit Code](#module-mit-code) | Eigener Code des Moduls |
 
 ### `gruppe`
 
@@ -331,10 +331,10 @@ demselben Inhalt führt `sql/rechte.sql` und die View-Dateien noch einmal aus, a
 
 ## Module mit Code
 
-Ein Modul kann mit `code` eigenen Code mitbringen. **Stand heute:** Der Installer prüft alles Folgende und lehnt das Paket danach
-mit „Diese Instanz ist für Module mit Code nicht eingerichtet.“ ab; installiert und ausgeführt wird noch kein Code.
-`modul-einspielen` nimmt ein Manifest mit `code` nicht an. Was der Code
-zur Laufzeit darf (Seiten, Kern-API), steht unter [Modulcode](modul-code.md).
+Ein Modul kann mit `code` eigenen Code mitbringen. Installieren kann es nur der Installer, und nur auf einer Instanz mit
+[Volume für Module mit Code](handbuch/betreuer/ersteinrichtung.md#volume-für-module-mit-code); sonst lehnt er es schon bei der Prüfung
+mit „Diese Instanz ist für Module mit Code nicht eingerichtet.“ ab. `modul-einspielen` nimmt ein Manifest mit `code` nicht an. Was der
+Code zur Laufzeit darf (Seiten, Kern-API) und wie Installation und Rücknahme ablaufen, steht unter [Modulcode](modul-code.md).
 
 ```yaml
 code:
@@ -359,7 +359,7 @@ Datei liegt im Paket, der Ordner enthält mindestens eine.
 Der Code eines Moduls arbeitet mit einer eigenen Datenbankrolle `<schema>_code`. Ein Modul ohne `code` bekommt keine.
 
 - Der Installer legt die Rolle ohne Anmeldung an. Ein Passwort bekommt sie, wenn der Code zum ersten Mal eingerichtet wird; es
-  bleibt bei Updates gültig.
+  bleibt bei Updates gültig. Hat eine neue Version keinen `code` mehr, sperrt er die Rolle.
 - **Rechte vergibt das Modul selbst** in `sql/rechte.sql`, wie für `<schema>_agent`; der Installer vergibt keine an Tabellen:
 
   ```sql

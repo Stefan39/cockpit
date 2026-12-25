@@ -31,3 +31,24 @@ export async function moduleMelden(db: Abfrager, { id, stand }: CodeStart, { ges
 export async function lauschenMelden(db: Abfrager, { id, stand }: CodeStart): Promise<void> {
   await db.query('INSERT INTO cockpit.modul_code_meldung (start_id, stand_nummer) VALUES ($1, $2)', [id, stand.nummer]);
 }
+
+export interface GemeldeterStart {
+  /** `grund` nur bei einem gescheiterten. */
+  readonly module: readonly { readonly kennung: string; readonly grund: string | null }[];
+  readonly lauscht: boolean;
+}
+
+/** Was zu diesem Stand gemeldet ist, je Start, in der Reihenfolge der Starts. */
+export async function startsLesen(db: Abfrager, nummer: string): Promise<readonly GemeldeterStart[]> {
+  const ergebnis = await db.query<{ start_id: string; kennung: string | null; grund: string | null }>(
+    'SELECT start_id, kennung, grund FROM cockpit.modul_code_meldung WHERE stand_nummer = $1 ORDER BY id',
+    [nummer],
+  );
+  return [...new Set(ergebnis.rows.map((zeile) => zeile.start_id))].map((start) => {
+    const zeilen = ergebnis.rows.filter((zeile) => zeile.start_id === start);
+    return {
+      module: zeilen.flatMap(({ kennung, grund }) => (kennung === null ? [] : [{ kennung, grund }])),
+      lauscht: zeilen.some(({ kennung }) => kennung === null),
+    };
+  });
+}

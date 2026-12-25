@@ -126,6 +126,9 @@ async function einstiegLaden(manifest: ModulManifest, datei: string, hoechstensM
 }
 
 async function modulLaden(verzeichnis: string, eintrag: CodeEintrag, zugaenge: Zugaenge, umgebung: LadeUmgebung): Promise<CodeModul> {
+  if (eintrag.grund !== undefined) {
+    throw new ModulCodeFehler(eintrag.grund);
+  }
   const inhalt = await ordnerLesen(verzeichnis, eintrag);
   if (!inhalt.ok) {
     throw new ModulCodeFehler(inhalt.grund);

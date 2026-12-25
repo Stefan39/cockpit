@@ -1,10 +1,12 @@
 /**
  * Ein Modul-Paket einspielen (COPI-261): Modulrollen sperren (ein Absturz kann eine offen gelassen haben) → prüfen → Rollen und Schema →
- * offene Migrationen einzeln → `sql/rechte.sql` → Prüfung der Code-Rolle → Views, Leserechte und Katalogprüfung in einer Transaktion →
- * dieselben Prüfungen nach dem COMMIT → Modulrolle sperren → Registry und Antrag in einer Transaktion.
+ * offene Migrationen einzeln → `sql/rechte.sql` → Prüfung der Code-Rolle → bei Modulen mit Code: ablegen, Zugang, umschalten und auf die
+ * Meldung des Cockpits warten (`code-ablage.ts`) → Views, Leserechte und Katalogprüfung in einer Transaktion → dieselben Prüfungen nach
+ * dem COMMIT → Modulrolle sperren → Registry und Antrag in einer Transaktion.
  *
  * Bis zum Eintrag gilt das bisherige Modul. Bricht der Lauf ab, setzt derselbe Aufruf dort wieder an: eine Migration, die sich gebucht hat,
- * läuft nicht noch einmal, alles andere ist wiederholbar. Gesperrt wird vor dem Eintrag, damit kein Modul aktiv wird, dessen Rolle offen blieb.
+ * läuft nicht noch einmal, alles andere ist wiederholbar. Scheitert er nach dem Umschalten, gilt wieder der vorige Code. Gesperrt wird
+ * vor dem Eintrag, damit kein Modul aktiv wird, dessen Rolle offen blieb.
  *
  * Alles im Schema des Moduls liest und ändert nur dessen Rolle, auch `_migration`: die kann eine View mit einer Funktion sein.
  */
@@ -12,6 +14,7 @@ import pg from 'pg';
 import { compare as versionenVergleichen } from 'semver';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
 import { inTransaktion } from '../datenbank/transaktion.js';
+import type { CodeEintrag } from '../module/code/verzeichnis.js';
 import { versionText } from '../module/fach-migration.js';
 import { modulEintragen, modulPruefen, modulSperren, type GeprueftesModul } from '../module/modul-speicher.js';
 import { vorlagenAblegen } from '../module/modul-vorlagen.js';
@@ -19,6 +22,7 @@ import { katalogPruefen } from '../module/registry.js';
 import { eingriffLesen } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
 import { kernVersion } from '../status/instanz.js';
+import { CodeWechsel, verzeichnisBeschreibbar, type CodeUmgebung } from './code-ablage.js';
 import { modulFehler, ModulVerbindung, STANDARD_GRENZEN, type Grenzen } from './modul-verbindung.js';
 import { MANIFEST_DATEI, paketPruefen, RECHTE_DATEI, VIEW_ORDNER, type Migration, type Paket, type PaketInhalt } from './paket.js';
 import { istQuelle } from './quelle.js';
@@ -50,29 +54,59 @@ export interface Vorhaben {
   readonly versionVorher: string | undefined;
   /** Genau dieser Inhalt ist schon aktiv. */
   readonly unveraendert: boolean;
+  /** Der Code, der laut Registry gerade gilt. */
+  readonly codeVorher: CodeEintrag | undefined;
 }
 
 /**
  * Spielt ein Paket zu einem laufenden Antrag ein. Gründe des Pakets und der Einrichtung kommen als `grund` zurück, so wie sie in den Antrag
  * passen; geworfen wird nur bei einer Störung (Datenbank nicht erreichbar), dann bleibt der Antrag in Arbeit.
+ *
+ * Ohne `code` gibt es kein Modulverzeichnis: ein Paket mit Code wird dann abgelehnt.
  */
-export async function modulInstallieren(zugaenge: Zugaenge, paket: Paket, eingriffId: number, grenzen: Grenzen = STANDARD_GRENZEN, fremderCode: readonly string[] = []): Promise<InstallationErgebnis> {
+export async function modulInstallieren(
+  zugaenge: Zugaenge,
+  paket: Paket,
+  eingriffId: number,
+  grenzen: Grenzen = STANDARD_GRENZEN,
+  fremderCode: readonly string[] = [],
+  code?: CodeUmgebung,
+): Promise<InstallationErgebnis> {
+  let wechsel: CodeWechsel | undefined;
   try {
     await modulRollenSperren(zugaenge.installer);
-    const vorhaben = await vorhabenPruefen(zugaenge.kern, paket, fremderCode);
+    const vorhaben = await vorhabenPruefen(zugaenge.kern, paket, fremderCode, code?.ordner);
     await antragPruefen(zugaenge.kern, paket, vorhaben, eingriffId);
-    await datenbankEinspielen(zugaenge, paket, vorhaben, grenzen);
+    wechsel = codeWechselZu(zugaenge, paket, vorhaben, code);
+    await datenbankEinspielen(zugaenge, paket, vorhaben, grenzen, wechsel);
     await eintragen(zugaenge.kern, paket, vorhaben, eingriffId);
-    return { ok: true };
   } catch (fehler) {
-    return { ok: false, grund: grundAus(fehler) };
+    const grund = grundAus(fehler);
+    const zusatz = await wechsel?.zuruecknehmen();
+    return { ok: false, grund: zusatz === undefined ? grund : `${kurzText(grund, FEHLER_GRUND_HOECHSTENS - zusatz.length - 1)} ${zusatz}` };
   }
+  await wechsel?.abschliessen();
+  return { ok: true };
+}
+
+/** `undefined`, wenn am Code nichts zu tun ist: Dann bleibt der Stand, und das Cockpit startet nicht neu. */
+function codeWechselZu(zugaenge: Zugaenge, paket: Paket, { inhalt, schema, codeVorher }: Vorhaben, code: CodeUmgebung | undefined): CodeWechsel | undefined {
+  const mitCode = inhalt.code !== undefined;
+  if (code === undefined || (!mitCode && codeVorher === undefined)) {
+    return undefined;
+  }
+  return new CodeWechsel(zugaenge, code, { kennung: inhalt.manifest.kennung, schema, paket, vorher: codeVorher, mitCode });
 }
 
 /** Alles, was sich ohne Änderung sagen lässt: das Paket selbst und ob es zu dem passt, was schon da ist. */
-export async function installationPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonly string[] = []): Promise<({ readonly ok: true } & Vorhaben) | { readonly ok: false; readonly grund: string }> {
+export async function installationPruefen(
+  kern: pg.Pool,
+  paket: Paket,
+  fremderCode: readonly string[] = [],
+  modulverzeichnis?: string,
+): Promise<({ readonly ok: true } & Vorhaben) | { readonly ok: false; readonly grund: string }> {
   try {
-    return { ok: true, ...(await vorhabenPruefen(kern, paket, fremderCode)) };
+    return { ok: true, ...(await vorhabenPruefen(kern, paket, fremderCode, modulverzeichnis)) };
   } catch (fehler) {
     return { ok: false, grund: grundAus(fehler) };
   }
@@ -202,7 +236,15 @@ function ersetzbarPruefen(bisher: BisherigesModul, paket: Paket, kennung: string
   }
 }
 
-async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonly string[]): Promise<Vorhaben> {
+/** Der aktive Code eines Moduls laut Registry. */
+function codeVon(bisher: BisherigesModul | undefined, kennung: string): CodeEintrag | undefined {
+  if (bisher?.aktiv !== true || bisher.manifest?.code === undefined || bisher.paket_version === null || bisher.inhalt_summe === null) {
+    return undefined;
+  }
+  return { kennung, version: bisher.paket_version, inhaltSumme: bisher.inhalt_summe };
+}
+
+async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonly string[], modulverzeichnis: string | undefined): Promise<Vorhaben> {
   const inhalt = paketPruefen(paket, { kernVersion: kernVersion(), belegteSchemata: await belegteSchemataLesen(kern), rollen: await rollenLesen(kern), fremderCode });
   if (!inhalt.ok) {
     return abbruch(inhalt.grund);
@@ -217,9 +259,9 @@ async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonl
   if (bisher !== undefined) {
     ersetzbarPruefen(bisher, paket, manifest.kennung, schema);
   }
-  // Nach allen Prüfungen: die Installation von Code gibt es noch nicht.
-  if (inhalt.code !== undefined) {
-    abbruch('Diese Instanz ist für Module mit Code nicht eingerichtet.');
+  // Nach allen Prüfungen: Einrichten lohnt sich nur für ein Paket, das sonst passt.
+  if (inhalt.code !== undefined && (modulverzeichnis === undefined || !(await verzeichnisBeschreibbar(modulverzeichnis)))) {
+    abbruch('Diese Instanz ist für Module mit Code nicht eingerichtet. Siehe Betreuer-Handbuch, Ersteinrichtung, „Volume für Module mit Code“.');
   }
   return {
     inhalt,
@@ -227,6 +269,7 @@ async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonl
     schema,
     versionVorher: bisher?.aktiv === true ? versionVon(bisher) : undefined,
     unveraendert: bisher?.aktiv === true && bisher.inhalt_summe === paket.inhaltSumme,
+    codeVorher: codeVon(bisher, manifest.kennung),
   };
 }
 
@@ -241,8 +284,8 @@ async function antragPruefen(kern: pg.Pool, paket: Paket, vorhaben: Vorhaben, id
   }
 }
 
-/** Alles in der Datenbank, noch ohne Eintrag. Exportiert für die Tests der Code-Rolle, solange `modulInstallieren` Code abweist. */
-export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: Vorhaben, grenzen: Grenzen): Promise<void> {
+/** Alles vor dem Eintrag; `wechsel` schaltet den Code um, bevor die Views wechseln. Exportiert für die Tests der Code-Rolle. */
+export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorhaben: Vorhaben, grenzen: Grenzen, wechsel?: CodeWechsel): Promise<void> {
   const leserRolle = zugaenge.leserRolle ?? LESER_ROLLE;
   const mitAgent = vorhaben.inhalt.manifest.agenten.some((agent) => agent.datenbank === true);
   const rollen = new ModulRollen(zugaenge.installer, vorhaben.schema, leserRolle, mitAgent, vorhaben.inhalt.code !== undefined);
@@ -257,6 +300,11 @@ export async function datenbankEinspielen(zugaenge: Zugaenge, paket: Paket, vorh
       await lauf.migrieren();
     }
     await lauf.rechteVergeben();
+    if (wechsel !== undefined) {
+      // Das Warten auf das Cockpit dauert; so lange bleibt die Modulrolle zu.
+      await rollen.sperren();
+      await wechsel.vollziehen();
+    }
     await lauf.viewsErsetzen(leserRolle);
     await lauf.nachpruefen(leserRolle);
   } catch (fehler) {

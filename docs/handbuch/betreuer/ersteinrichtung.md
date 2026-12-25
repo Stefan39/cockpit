@@ -81,7 +81,7 @@ erst in Schritt 4.
 ### Volume für Module mit Code
 
 Der Installer und das Cockpit teilen sich das Volume `cockpit-module` (COPI-261): Der Installer legt darin geprüften Code ab, das
-Cockpit liest ihn nur. **Stand heute** legt der Installer noch keinen Code ab; das Volume bleibt leer. Eine ältere
+Cockpit liest ihn nur. Ohne Volume lehnt der Installer Module mit Code ab, alles andere geht wie bisher. Eine ältere
 Compose-Datei bekommt diese Ergänzungen:
 
 ```yaml
@@ -103,8 +103,10 @@ volumes:
 ```
 
 Im Cockpit steht `:ro`, im Installer nicht. Der letzte Abschnitt liegt auf der obersten Ebene; gibt es dort schon `volumes:`, kommt
-nur `cockpit-module:` dazu. Das Volume gehört von selbst dem Benutzer `cockpit` des Images. Darin stehen später auch die
-Datenbankzugänge des Modulcodes: Geben Sie seinen Inhalt nicht weiter. `docker compose down -v` löscht es.
+nur `cockpit-module:` dazu. Das Volume gehört von selbst dem Benutzer `cockpit` des Images. Darin stehen auch die
+Datenbankzugänge des Modulcodes: Geben Sie seinen Inhalt nicht weiter. `docker compose down -v` löscht es; der
+Installer füllt es dann aus den eingetragenen Quellen wieder, solange es sie noch gibt, und vergibt neue Zugänge ([Abgleich](../../modul-code.md#abgleich)).
+Beim ersten Mal schreibt er einen leeren Stand, und das Cockpit startet einmal neu.
 
 Ohne diese Zeilen läuft die Instanz unverändert weiter, nur ohne Module mit Code. Mit ihnen besteht das Cockpit aus zwei Prozessen,
 einem kleinen Aufseher und dem eigentlichen Cockpit ([Laden und Aufseher](../../modul-code.md#laden-und-aufseher)). Prüfen:

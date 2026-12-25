@@ -54,6 +54,10 @@ Danach zeigt dieselbe Seite den Stand: wartet auf Freigabe, freigegeben, wird in
 Modul) oder fehlgeschlagen mit dem Grund. Solange der Antrag auf die Freigabe wartet (oder direkt freigegeben ist und noch
 nicht begonnen hat), können Sie ihn zurückziehen. Je Modul gibt es nur einen offenen Antrag, Installation oder Update.
 
+**Bringt das Modul eigenen Code mit,** startet das Cockpit bei Installation und Update kurz neu und ist für einige Sekunden nicht erreichbar.
+Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
+Version, und die Seite nennt den Grund.
+
 Bestätigt wird immer die **neueste Prüfung** eines Moduls, und jede nur einmal. Nach einem Fehlschlag oder dem Zurückziehen
 lassen Sie das Paket neu prüfen (**Neu prüfen**). Prüfen Sie eine Version, die schon unverändert installiert ist, sagt die
 Seite das; noch einmal installieren stellt ihre Views und Rechte wieder her.

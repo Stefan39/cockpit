@@ -25,6 +25,8 @@ export interface CodeEintrag {
   readonly kennung: string;
   readonly version: string;
   readonly inhaltSumme: string;
+  /** Warum der Installer den Code nicht ablegen konnte; das Cockpit lädt ihn dann nicht und meldet diesen Grund. */
+  readonly grund?: string;
 }
 
 export interface CodeStand {
@@ -84,9 +86,12 @@ function eintragLesen(roh: unknown): CodeEintrag | undefined {
   if (!istObjekt(roh)) {
     return undefined;
   }
-  const { kennung, version, inhaltSumme } = roh;
+  const { kennung, version, inhaltSumme, grund } = roh;
   const gueltig = typeof kennung === 'string' && KENNUNG.test(kennung) && typeof version === 'string' && typeof inhaltSumme === 'string' && SUMME.test(inhaltSumme);
-  return gueltig ? { kennung, version, inhaltSumme } : undefined;
+  if (!gueltig || !(grund === undefined || typeof grund === 'string')) {
+    return undefined;
+  }
+  return { kennung, version, inhaltSumme, ...(grund === undefined ? {} : { grund }) };
 }
 
 /** Der geltende Stand. Ohne Datei oder mit einer unlesbaren ist er leer; ein ungültiger Eintrag bleibt weg. `melden` sagt, was nicht stimmt. */

@@ -10,6 +10,7 @@ import pg from 'pg';
 import type { PruefungSchritte } from '../module/installation-ansicht.js';
 import { eingriffLesen, eingriffWeiterschalten, type Eingriff } from '../status/eingriff-speicher.js';
 import { FEHLER_GRUND_HOECHSTENS, INSTALLATION_ART } from '../status/eingriff.js';
+import { codeAbgleichen, type CodeUmgebung } from './code-ablage.js';
 import { installationPruefen, kurzText, modulInstallieren, type Grenzen, type Vorhaben, type Zugaenge } from './einspielen.js';
 import { tagsHolen } from './github.js';
 import { installerMelden } from './installer-speicher.js';
@@ -22,6 +23,10 @@ import { neuesteVersion } from './versionen.js';
 
 /** So lange ruht etwas, das an einer Störung scheiterte; GitHub erlaubt ohne Anmeldung nur 60 Anfragen je Stunde. */
 const PAUSE_MS = 2 * 60_000;
+
+/** So oft wird das Modulverzeichnis mit der Registry verglichen, dazu zu Beginn einer Amtszeit und nach jedem gescheiterten Antrag. */
+const ABGLEICH_MS = 5 * 60_000;
+const ABGLEICH = 'code-abgleich';
 
 /** So lange nach dem Start wird ein Antrag in Arbeit noch fortgesetzt, und so lange nach der Anfrage eine Prüfung versucht. */
 const HOECHSTENS = '30 minutes';
@@ -50,18 +55,35 @@ export interface LaufAbhaengigkeiten {
   readonly grenzen?: Grenzen;
   /** `COCKPIT_FREMDER_CODE`. */
   readonly fremderCode?: readonly string[];
+  /** Ohne Modulverzeichnis gibt es keine Module mit Code. */
+  readonly code?: CodeUmgebung | undefined;
 }
 
 export type LaufErgebnis = 'nichts' | 'geprueft' | 'installiert' | 'fehlgeschlagen' | 'versionen';
 
 export async function laufSchritt(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<LaufErgebnis> {
   await installerMelden(abh.zugaenge.kern, abh.version);
+  await verzeichnisAbgleichen(abh, jetzt);
   const ergebnis = (await antragBearbeiten(abh, jetzt)) ?? (await pruefungBearbeiten(abh, jetzt));
   return ergebnis === 'nichts' ? versionenBearbeiten(abh) : ergebnis;
 }
 
 function ruht(abh: LaufAbhaengigkeiten, schluessel: string, jetzt: Date): boolean {
   return (abh.pausen.get(schluessel) ?? 0) > jetzt.getTime();
+}
+
+/** Ist der Abgleich fällig, läuft er vor der Arbeit des Schritts. Scheitert er, geht die trotzdem weiter. */
+async function verzeichnisAbgleichen(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<void> {
+  const { code, zugaenge, holen, fremderCode = [], log } = abh;
+  if (code === undefined || ruht(abh, ABGLEICH, jetzt)) {
+    return;
+  }
+  abh.pausen.set(ABGLEICH, jetzt.getTime() + ABGLEICH_MS);
+  try {
+    await codeAbgleichen(zugaenge, code, { holen, fremderCode });
+  } catch (fehler) {
+    log.error({ grund: kurzText(fehler instanceof Error ? fehler.message : 'unbekannt', 300) }, 'Abgleich des Modulverzeichnisses gescheitert');
+  }
 }
 
 /** Die Pause zählt ab dem Fehler: ein Schritt kann lange vor ihm begonnen haben. */
@@ -119,6 +141,8 @@ async function antragBearbeiten(abh: LaufAbhaengigkeiten, jetzt: Date): Promise<
 
 async function scheitern(abh: LaufAbhaengigkeiten, id: number, grund: string, jetzt: Date): Promise<LaufErgebnis> {
   await eingriffWeiterschalten(abh.zugaenge.kern, id, { nach: 'fehlgeschlagen', grund: kurzText(grund, FEHLER_GRUND_HOECHSTENS) }, AKTEUR, jetzt);
+  // Ein früherer Versuch dieses Antrags kann den Code schon umgeschaltet haben; der nächste Schritt stellt ihn richtig.
+  abh.pausen.delete(ABGLEICH);
   abh.log.warn({ eingriff: id }, 'Installation gescheitert');
   return 'fehlgeschlagen';
 }
@@ -155,7 +179,7 @@ async function installieren(abh: LaufAbhaengigkeiten, antrag: Eingriff, schluess
   if (paket.commit !== pruefung.commit || paket.inhaltSumme !== pruefung.inhaltSumme) {
     return scheitern(abh, id, GEAENDERT, jetzt);
   }
-  const ergebnis = await modulInstallieren(abh.zugaenge, paket, id, abh.grenzen, abh.fremderCode);
+  const ergebnis = await modulInstallieren(abh.zugaenge, paket, id, abh.grenzen, abh.fremderCode, abh.code);
   if (!ergebnis.ok) {
     return scheitern(abh, id, ergebnis.grund, jetzt);
   }
@@ -229,7 +253,7 @@ async function pruefen(abh: LaufAbhaengigkeiten, { quelle, version }: OffenePrue
     }
     throw fehler;
   }
-  const vorhaben = await installationPruefen(abh.zugaenge.kern, paket, abh.fremderCode);
+  const vorhaben = await installationPruefen(abh.zugaenge.kern, paket, abh.fremderCode, abh.code?.ordner);
   if (!vorhaben.ok) {
     return ablehnen(vorhaben.grund);
   }

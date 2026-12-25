@@ -5,7 +5,8 @@
  *     **angemeldet** hat; aus `SET ROLE` käme es mit `RESET ROLE` wieder heraus. Anmelden kann sie sich nur während eines Laufs.
  *   - `<schema>_agent` gibt es, wenn das Manifest einen Agenten mit `datenbank: true` nennt; anmelden kann er sich erst nach `agent-zugang`.
  *   - `<schema>_code` gibt es, wenn das Manifest `code` nennt; als diese Rolle arbeitet der Code im laufenden Cockpit. Anmelden kann sie sich
- *     erst, wenn `codeZugangErneuern` ihr ein Passwort gab. Das bleibt über Updates gültig: kein Lauf sperrt diese Rolle.
+ *     erst, wenn `codeZugangErneuern` ihr ein Passwort gab. Das bleibt über Updates gültig; gesperrt wird sie erst, wenn das Modul keinen
+ *     Code mehr hat (`codeRolleSperren`).
  *
  * Der Installer selbst fasst kein Objekt des Moduls an. Passwörter gehen nur als SCRAM-Prüfwert an die Datenbank, damit sie auch in
  * deren Log und in `pg_stat_activity` nie im Klartext stehen.
@@ -412,6 +413,20 @@ export async function modulRollenSperren(installer: pg.Pool): Promise<void> {
   const gescheitert = ergebnisse.find((ergebnis) => ergebnis.status === 'rejected');
   if (gescheitert !== undefined) {
     throw gescheitert.reason;
+  }
+}
+
+/** Der Code des Moduls ist weg: keine Anmeldung mehr. Eine Rolle, die es nicht gibt oder die nicht dem Installer gehört, bleibt, wie sie ist. */
+export async function codeRolleSperren(installer: pg.Pool, codeRolle: string): Promise<void> {
+  const verwaltbar = await alsInstaller(installer, async (client) => {
+    const eigene = (await rolleVerwaltbar(client, codeRolle)) === true;
+    if (eigene) {
+      await wechselErlauben(client, codeRolle);
+    }
+    return eigene;
+  });
+  if (verwaltbar) {
+    await modulRolleSperren(installer, codeRolle);
   }
 }
 

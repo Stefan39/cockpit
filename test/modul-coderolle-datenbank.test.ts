@@ -1,7 +1,7 @@
 /**
  * Die Datenbankrolle `<schema>_code` für Modulcode (COPI-261, `src/installer/rollen.ts`) gegen eine echte PostgreSQL, mit den echten
- * Rollen. Die Installation selbst weist ein Paket mit `code` noch ab; deshalb läuft hier die Ebene darunter, `datenbankEinspielen`, mit
- * einem Vorhaben, dem der Test `code` mitgibt. Läuft nur mit `TEST_DATABASE_URL`.
+ * Rollen. Hier läuft nur der Teil in der Datenbank, `datenbankEinspielen`, mit einem Vorhaben, dem der Test `code` mitgibt; die ganze
+ * Installation prüft `installer-code-datenbank.test.ts`. Läuft nur mit `TEST_DATABASE_URL`.
  */
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ describe.skipIf(!url)('Datenbankrolle für Modulcode (echte Datenbank)', () => {
     await e.abbauen();
   });
 
-  /** Wie die Installation, sobald sie Code annimmt. */
+  /** Wie die Installation, ohne den Code umzuschalten. */
   async function einspielen(wunsch: PaketWunsch = {}, mitCode = true): Promise<void> {
     const paket = paketBauen(s, { rechte, ...wunsch });
     const vorhaben = await installationPruefen(e.pool, paket);

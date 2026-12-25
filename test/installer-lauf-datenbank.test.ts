@@ -139,7 +139,7 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       };
 
       expect(await pruefen([], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: 'Code aus fremden Quellen erlaubt nur der Server: COCKPIT_FREMDER_CODE.' });
-      expect(await pruefen(['beispiel/modul'], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: 'Diese Instanz ist für Module mit Code nicht eingerichtet.' });
+      expect(await pruefen(['beispiel/modul'], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(/^Diese Instanz ist für Module mit Code nicht eingerichtet\. Siehe Betreuer-Handbuch/) as string });
     });
 
     it('installiert einen freigegebenen Antrag, und die Seite des Moduls antwortet', async () => {
@@ -507,7 +507,9 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
         [[e.modulRolle, e.agentRolle, e.leserRolle, e.installerRolle]],
       );
       expect(rechte.rows.map((zeile: { darf: boolean }) => zeile.darf)).toEqual([false, false, false, false]);
-      expect((await e.pool.query(`SELECT relacl FROM pg_class WHERE oid = 'cockpit.installer_sperre'::regclass`)).rows).toEqual([{ relacl: null }]);
+      // Nicht `relacl IS NULL`: Vergibt und entzieht eine andere Testdatei Rechte an allen Tabellen, steht dort danach der Eigentümer.
+      const fremde = await e.pool.query(`SELECT 1 FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = 'cockpit.installer_sperre'::regclass AND a.grantee <> c.relowner`);
+      expect(fremde.rowCount).toBe(0);
     });
 
     it('hält die Sperre ohne Snapshot und Transaktionsnummer, auch nach der Lebenszeichen-Abfrage', async () => {

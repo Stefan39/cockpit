@@ -127,6 +127,17 @@ describe('codeModuleLaden', () => {
     expect(grund).toBe('Der Ordner des Pakets enthält etwas anderes als Dateien und Ordner: code/teil.mjs.');
   });
 
+  it('lädt einen Eintrag nicht, zu dem der Installer einen Grund nennt, und meldet genau den', async () => {
+    const verzeichnis = leererOrdner();
+    await zugaengeAnlegen(verzeichnis);
+    const eintrag = { ...paketAblegen(verzeichnis, gutesPaket()), grund: 'Die Quelle ist weg.' };
+    await standSchreiben(verzeichnis, { nummer: randomUUID(), module: [eintrag] });
+
+    const { geladen, gescheitert } = await laden(verzeichnis, (await standLesen(verzeichnis)).module);
+
+    expect([geladen, gescheitert]).toEqual([[], [{ kennung: KENNUNG, grund: 'Die Quelle ist weg.' }]]);
+  });
+
   it('weist einen Ordner ab, der selbst eine Verknüpfung ist, und einen fehlenden', async () => {
     const verknuepft = await grundNebenGutem(gutesPaket(), (ordner, verzeichnis) => {
       const anderswo = path.join(verzeichnis, 'anderswo');

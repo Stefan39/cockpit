@@ -1,6 +1,6 @@
 # 0004 — Module als Pakete mit Manifest, Installation durch einen offenen Installer
 
-- **Status:** angenommen, 15.12.2026 (COPI-258, Entscheidung Stefan); Nachtrag 24.12.2026 (COPI-261)
+- **Status:** angenommen, 15.12.2026 (COPI-258, Entscheidung Stefan); Nachträge 24.12.2026 und 25.12.2026 (COPI-261)
 - **Bezug:** „Design Cockpit 2.0 (15.12.2026)", Abschnitte 4 und 6; [ADR 0002](0002-freigabe-direkt.md), [ADR 0003](0003-update-automatisch.md); [Modul-Manifest](../modul-manifest.md)
 - **Ändert:** die Leitplanken „Modulseiten sind deklariert, nicht programmiert", „Cockpit schreibt keine Fachtabellen", „Registry lebt in der Datenbank" und „Updates nur durch den Admin-Agenten mit `cockpit-update`" (siehe unten); die Fachmodul-Freigabe per Server-Kommando
 
@@ -99,3 +99,17 @@ oder Passkey Pflicht.
   Stand der Suche, nicht aus dem Formular.
 - **Gebundene Token:** Ein Agent eines Moduls bekommt einen Zugang, der an Modul und Agent gebunden ist; die letzte Nutzung
   zeigt, ob er verbunden ist.
+
+## Nachtrag 25.12.2026 (COPI-261, Etappe 4c: Module mit Code)
+
+- **Modulcode kommt über ein gemeinsames Volume, nicht über einen Image-Bau.** Oben baut der Installer ein Image und startet den
+  Container neu, dafür braucht er den Docker-Socket. Beides entfällt: Er legt den geprüften Code in ein Volume, das das Cockpit nur
+  lesend einhängt, und schaltet eine Datei um. Ein kleiner Aufseher im Container des Cockpits startet es daraufhin neu. Kein Container
+  bekommt den Docker-Socket, und das Cockpit holt weiterhin keinen Code aus dem Netz.
+- **Rücknahme:** Statt des vorigen Images gilt wieder der vorige Stand des Codes, wenn das Cockpit mit dem neuen nicht läuft. Views und
+  Manifest wechseln erst danach; Migrationen bleiben eingespielt.
+- **Wer Code mitbringen darf:** Eigene Module brauchen eine Ed25519-Signatur des Herausgebers, fremde einen Eintrag in
+  `COCKPIT_FREMDER_CODE` auf dem Server. Installer und Cockpit prüfen das unabhängig voneinander.
+- **Freigabe heißt volles Vertrauen.** Dass ein Modul „weder `cockpit.*` noch fremde Modulschemata“ sieht, gilt für seine Datenbankrolle
+  `<schema>_code`, nicht für den Prozess: Modulcode läuft ohne Sandbox im Cockpit und könnte dort alles lesen, was das Cockpit lesen kann.
+- **Updates des Kerns** bleiben bei `cockpit-update`; der Installer tauscht kein Image.
