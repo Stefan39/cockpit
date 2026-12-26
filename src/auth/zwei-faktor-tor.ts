@@ -42,6 +42,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ASSETS_PFAD } from '../assets/manifest.js';
 import { SYMBOL_PFAD } from '../pwa/symbol.js';
+import '../server/fastify-render.js';
 import { htmlSenden } from './antwort.js';
 import { AUTH_BASIS_PFAD } from './konfiguration.js';
 
