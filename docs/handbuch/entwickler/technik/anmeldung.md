@@ -168,3 +168,45 @@ im Gerät) und Benutzerprüfung in einem, also schon zwei Faktoren.
 - **Entfernte Konten** haben keine Passkeys mehr (archiviert), Sitzungen gelöschter Konten verwirft
   der Sitzungs-Hook, und die Gültigkeit einer Betreuer-Person prüft das Tor bei jeder Anfrage — der
   Weg ohne Passwort umgeht davon nichts.
+
+## Bestätigung direkt in der Aktion
+
+Heikle Aktionen verlangen eine **frische Anmeldung** (`frischAngemeldet` in `src/auth/benutzer-bearbeiten.ts`): die Sitzung ist
+höchstens 15 Minuten alt, oder es gilt noch eine Bestätigung mit einem zweiten Faktor. Fehlt beides, weist die Route nicht ab, sondern
+zeigt die Bestätigungsseite (`src/server/frische.ts`, `views/aktion-bestaetigen.eta`). Das gilt für: Agenten-Token erzeugen, Secret
+setzen und entfernen, Modul installieren und aktualisieren, Konto bearbeiten, eigene Rollen vergeben und entziehen, Person der
+Betreuung einladen, Zugang eines Betriebs-Admins wiederherstellen und Vertretung erteilen (nicht beenden).
+
+Die Formulare der Seite gehen an **dieselbe Adresse** wie die Aktion und tragen deren Eingaben versiegelt im Feld `__bestaetigung`.
+
+### Reihenfolge
+
+`preHandler: frische.kette(…)` an der Route:
+
+1. Recht und Herkunft. Ohne sie gibt es die bisherige Abweisung und nie eine Bestätigungsseite.
+2. Nur mit `__bestaetigung`: Herkunft, Sitzung, Siegel öffnen und mit Sitzung, Konto und Adresse vergleichen. Ist die Einmal-Nummer
+   schon verbraucht, endet die Anfrage hier; ein neu geladenes Ergebnis zählt so nicht als Fehlversuch.
+3. Faktor prüfen (`src/server/faktor-nachweis.ts`).
+4. Einmal-Nummer verbrauchen, unteilbar: auch bei gleichzeitigen Anfragen läuft die Aktion höchstens einmal.
+5. Bestätigungs-Cookie setzen, die Eingaben wieder einsetzen, **Recht und Herkunft noch einmal prüfen**.
+
+Danach läuft die Route mit allen ihren Prüfungen, als wäre das Formular eben erst abgeschickt worden. Im Handler stehen reine
+Formfehler **vor** `frischAngemeldet`: für eine Eingabe, die nichts bewirkt, soll sich niemand bestätigen. Was etwas über fremde Daten
+verrät, steht **danach**, etwa ob es zu einer E-Mail-Adresse schon ein Konto gibt. Vor der Bestätigung wird nichts geschrieben.
+
+### Siegel und Nachweis
+
+- **Siegel** (`src/auth/versiegelt.ts`): AES-256-GCM, an Sitzung, Konto und Adresse gebunden, 10 Minuten gültig, höchstens 256 KiB. Unter
+  den Eingaben kann ein Secret sein; im Klartext steht es nie in der Seite.
+- **Nur im Speicher:** Schlüssel und verbrauchte Einmal-Nummern leben im Prozess, unabhängig von `COCKPIT_SCHLUESSEL`. Nach einem
+  Neustart gilt kein altes Siegel mehr.
+- **Faktor** (`src/server/faktor-nachweis.ts`): Passkey, Code der App oder Ersatzcode, nie das Passwort. Fehlversuche zählen auf
+  `code-konto`, dasselbe Budget wie der Codeschritt der Anmeldung: fünf in 15 Minuten. Protokoll `faktor_bestaetigt`, dazu
+  `ersatzcode_verwendet` und `sperre_ausgeloest`.
+- **Danach:** Das Cookie `__Host-faktor-bestaetigt` ist dasselbe wie unter [`/sicherheit`](konto.md#zweite-faktoren-verwalten-sicherheit)
+  und gilt 10 Minuten für diese Sitzung.
+- **Antworten:** Bestätigungsseite `403`, unpassendes oder abgelaufenes Siegel `400` (immer dieselbe Meldung, der Grund steht nur im
+  Log), schon verarbeitet `409`, zu große Eingaben `413` mit dem Hinweis, sich zuerst unter `/sicherheit` zu bestätigen.
+- Eingaben, Siegel und Codes stehen nie im Log.
+
+Getestet in `test/bestaetigung-aktion-datenbank.test.ts` und `test/bestaetigung-aktionen-datenbank.test.ts`.

@@ -11,7 +11,8 @@ Die Mitarbeiter eines Kunden sehen Sie als Betreuer nicht. Damit sich kein Betri
 
 Voraussetzung ist ein eingerichteter Mailversand, denn der Link geht nur per Mail an den Betriebs-Admin. Sie bekommen ihn nie zu sehen.
 
-1. Wählen Sie beim Betriebs-Admin **Zugang wiederherstellen**. Ihre Anmeldung darf höchstens 15 Minuten alt sein.
+1. Wählen Sie beim Betriebs-Admin **Zugang wiederherstellen**. Liegt Ihre Anmeldung länger als 15 Minuten zurück,
+   [bestätigen Sie zuerst, dass Sie es sind](sicherheit.md#bestätigung-bei-heiklen-aktionen).
 2. Bestätigen Sie auf der nächsten Seite.
 3. Der Betriebs-Admin bekommt den Link, vergibt ein neues Passwort und richtet einen neuen zweiten Faktor ein. Der Link gilt 3 Stunden
    und nur einmal.

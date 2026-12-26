@@ -13,7 +13,8 @@ Hier verwalten Sie Passkeys, Authenticator-App, Passwort und Ersatzcodes. Was da
 
 Wählen Sie **Verwalten**. Bevor Sie etwas ändern, prüft das Cockpit, ob wirklich Sie am Gerät sitzen. Wählen Sie dann **Mit Passkey
 bestätigen**, oder tippen Sie einen Code ein und wählen Sie **Mit Code bestätigen**. Als Code gilt der aus der Authenticator-App oder
-ein Ersatzcode. Die Bestätigung gilt zehn Minuten. Nach jeder Änderung bekommen Sie zur Sicherheit eine E-Mail.
+ein Ersatzcode. Die Bestätigung gilt zehn Minuten in dieser Sitzung, auch für heikle Aktionen in der Verwaltung, für die
+das Cockpit sonst noch einmal fragen würde. Nach jeder Änderung bekommen Sie zur Sicherheit eine E-Mail.
 
 ### Einen Passkey für ein weiteres Gerät anlegen
 
@@ -106,7 +107,8 @@ rückgängig. Mehr dazu unter [Dashboard](dashboard.md#mit-einem-anderen-dashboa
 ## Wenn etwas nicht klappt
 
 **„Die Bestätigung ist nicht gelungen.“**
-Prüfen Sie den Code und versuchen Sie es noch einmal. Nach mehreren falschen Versuchen ist die Bestätigung 15 Minuten gesperrt.
+Prüfen Sie den Code und versuchen Sie es noch einmal. Nach fünf falschen Codes ist die Bestätigung 15 Minuten gesperrt. Die Sperre gilt
+auch für den Code beim Anmelden.
 
 **„Einziger Faktor – lässt sich erst entfernen, wenn ein weiterer eingerichtet ist.“**
 Legen Sie zuerst einen zweiten Passkey an oder richten Sie die Authenticator-App ein.

@@ -13,6 +13,8 @@ entscheiden Sie für jedes Modul selbst, ob er hineinsehen darf. **Am Anfang ist
 2. Wählen Sie beim Modul unter **Zugriff des Betreuers** eine Stufe.
 3. Wählen Sie **Speichern**. Jedes Modul wird einzeln gespeichert.
 
+Jedes Modul steht mit seinem Namen da. Heißt es im Menü anders, steht das dabei, etwa „Wissen (im Menü: Ideen)“.
+
 | Stufe | Bedeutung |
 | --- | --- |
 | **Kein Zugriff** | Der Betreuer sieht keine Inhalte, und das Modul steht nicht in seinem Menü. Den Namen und technische Angaben wie die Version sieht er in der Verwaltung trotzdem. |

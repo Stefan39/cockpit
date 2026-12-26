@@ -212,7 +212,7 @@ Die Schritte in der Oberfläche beschreibt [Module](../../admin/module.md). Dahi
   ihn jemand zurückzieht. Der Modus steht im Antrag fest; ein späteres Umstellen ändert ihn nicht.
 - **Fremde Quelle** ist alles außerhalb von `github.com/Stefan39/` und der privaten Modulquelle. Installieren darf sie nur ein
   Betriebs-Admin, auf der Betreiber-Instanz auch der Betreuer. Fremde Quellen mit Code muss zusätzlich der Server erlauben.
-- **Bestätigt** wird immer die neueste Prüfung eines Moduls, jede nur einmal, mit einer Anmeldung, die höchstens 15 Minuten alt ist.
+- **Bestätigt** wird immer die neueste Prüfung eines Moduls, jede nur einmal, mit [frischer Anmeldung](anmeldung.md#bestätigung-direkt-in-der-aktion).
   Je Modul gibt es nur einen offenen Antrag, Installation oder Update.
 - **Zurückziehen** geht, solange der Antrag wartet, bei „direkt“ auch noch freigegeben und nicht begonnen.
 - **Signatur und Häkchen:** Code vom Herausgeber des Cockpits braucht eine gültige Signatur. Das Häkchen „Ich vertraue diesem
@@ -259,7 +259,7 @@ ganz, etwa weil das Modulverzeichnis entfernt wurde, entsteht kein Ereignis; das
   Schalter mit Standard ist ein Häkchen, ohne Standard eine Auswahl aus „Ja“ und „Nein“.
 - **Gleichzeitiges Bearbeiten:** Hat sich seit dem Öffnen eine Einstellung oder die Version geändert, wird nichts gespeichert.
 - **Secrets** sind mit `COCKPIT_SCHLUESSEL` verschlüsselt; ohne ihn lässt sich keines speichern. Genutzt werden sie nur von Modulen
-  mit eigenem Code, Agenten bekommen sie nicht. Setzen und Entfernen verlangt eine Anmeldung, die höchstens 15 Minuten alt ist.
+  mit eigenem Code, Agenten bekommen sie nicht. Setzen und Entfernen verlangt [frische Anmeldung](anmeldung.md#bestätigung-direkt-in-der-aktion).
 - **Neue Version:** Passt ein gespeicherter Wert nicht mehr zum Feld, gilt er als nicht gesetzt.
 - **Erlaubte Link-Domains** (ab Cockpit 2.10): höchstens 20, Subdomains gelten mit, Umlaute in ASCII-Form (Punycode), etwa
   `xn--mller-kva.example` für `müller.example`. Ohne Wert und ohne Standard bleiben Adressen reiner Text, und Aufträge, deren Ergebnis

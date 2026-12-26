@@ -35,7 +35,8 @@ Aus einem Mitarbeiter lässt sich kein Betriebs-Admin machen. Soll jemand mehr d
 
 1. Wählen Sie beim Konto **Bearbeiten**.
 2. Tragen Sie den neuen Namen oder die neue Adresse ein und wählen Sie **Name ändern** oder **E-Mail-Adresse ändern**.
-3. Prüfen Sie die Angaben auf der Seite „Bitte bestätigen“ und wählen Sie **Bestätigen**.
+3. Liegt Ihre Anmeldung länger als 15 Minuten zurück, [bestätigen Sie zuerst, dass Sie es sind](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind).
+4. Prüfen Sie die Angaben auf der Seite „Bitte bestätigen“ und wählen Sie **Bestätigen**.
 
 Der Name gilt sofort. Eine neue E-Mail-Adresse gilt erst, wenn die Person den Link öffnet, den das Cockpit an die neue Adresse
 schickt. Dafür hat sie 24 Stunden. Bis dahin meldet sie sich mit der alten Adresse an, an die ebenfalls ein Hinweis geht.
@@ -43,7 +44,8 @@ schickt. Dafür hat sie 24 Stunden. Bis dahin meldet sie sich mit der alten Adre
 ## Eine eigene Rolle vergeben
 
 Haben Sie unter [Rollen](rollen.md) eigene Rollen angelegt, stehen sie auf der Seite des Kontos im Abschnitt **Eigene Rollen**.
-**Rolle vergeben** und **Entziehen** wirken sofort.
+**Rolle vergeben** und **Entziehen** wirken sofort, wenn nötig nach der
+[Bestätigung, dass Sie es sind](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind).
 
 ## Zugang wiederherstellen
 
@@ -113,9 +115,8 @@ Ist sie schon weg, kann der Betreuer am Server einen neuen Betriebs-Admin einlad
 
 ## Wenn etwas nicht klappt
 
-**„Bitte neu anmelden“**
-Zum Bearbeiten darf Ihre Anmeldung höchstens 15 Minuten alt sein. Wählen Sie **Abmelden und neu anmelden** und beginnen Sie noch
-einmal.
+**„Bitte bestätigen Sie, dass Sie es sind“**
+Ihre Anmeldung liegt länger als 15 Minuten zurück. [Bestätigen Sie sich](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind), danach geht es mit Ihren Eingaben weiter.
 
 **„Die Bestätigung ist abgelaufen oder ungültig. Es wurde nichts geändert; bitte noch einmal von vorn.“**
 Zwischen Änderung und Bestätigung lagen mehr als 10 Minuten. Wiederholen Sie die Änderung.

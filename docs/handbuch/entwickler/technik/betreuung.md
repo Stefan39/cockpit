@@ -72,7 +72,7 @@ Konto; ohne Link). Die vertretende Person bekommt zu ihren eigenen Aktionen wede
 ### Erteilen
 
 Zur Wahl stehen nur Betreuer-Personen mit Zugang, die nicht schon vertreten. Der genannte Tag gilt noch ganz; das Feld nennt den
-spätesten möglichen. Die Rechte gelten mit der nächsten Anfrage, und die Kopfzeile der Person zeigt „Vertretung bis …“. Sie und alle
+spätesten möglichen. Erteilen verlangt [frische Anmeldung](anmeldung.md#bestätigung-direkt-in-der-aktion), Beenden nicht. Die Rechte gelten mit der nächsten Anfrage, und die Kopfzeile der Person zeigt „Vertretung bis …“. Sie und alle
 Betriebs-Admins bekommen die Mail „Vertretung des Betriebs-Admins erteilt“.
 
 ### Ende

@@ -53,9 +53,9 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
   Server-Kommando), das eigene Konto auch nicht, und Betreuer wird niemand. Passwörter setzt niemand für andere.
   Die Datenbank schützt den Betreuer zusätzlich (0008).
 - **Zwei Schritte:** `POST /benutzer/:id/aendern` zeigt nur die Bestätigungsseite; erst `POST /benutzer/:id/bestaetigen`
-  ändert. Beide verlangen **Herkunft** (`Origin`/`Referer` ist die eigene Adresse) und **frische Anmeldung** (Sitzung
-  höchstens 15 Minuten alt; sonst zeigt die Seite keine Formulare, nur „Abmelden und neu anmelden"). Die Ausführung
-  verlangt die **signierte Bestätigung** (Handelnder, Ziel, Aktion, Wert, zehn Minuten; `src/auth/bestaetigung.ts`, dieselbe
+  ändert. Beide verlangen **Herkunft** (`Origin`/`Referer` ist die eigene Adresse) und **frische Anmeldung**. Ist die
+  Sitzung älter als 15 Minuten, folgt die [Bestätigung direkt in der Aktion](anmeldung.md#bestätigung-direkt-in-der-aktion); die Seite zeigt ihre Formulare
+  in jedem Fall. Die Ausführung verlangt die **signierte Bestätigung** (Handelnder, Ziel, Aktion, Wert, zehn Minuten; `src/auth/bestaetigung.ts`, dieselbe
   wie beim Update-Antrag).
 - **Dreimal geprüft:** auf der Seite (welche Formulare), vor der Bestätigung und bei der Ausführung — dort an der
   gesperrten Zeile, in derselben Transaktion wie Änderung und Protokolleintrag (`benutzer-bearbeiten-speicher.ts`). Wird
@@ -71,7 +71,7 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
 - **Protokoll:** `name_geaendert`, `rolle_geaendert` (`von`, `an`), `konto_entfernt` (`rolle`), `konto_entsperrt` mit
   `weg: oberflaeche` — Akteur das handelnde Konto, Ziel das bearbeitete (Migration `0022`).
 - **E-Mail-Adresse ändern** (Migration `0023`): angemeldet wird mit der E-Mail, deshalb **beantragt** die Aktion
-  nur. Der erste Schritt prüft die Form und ob die Adresse frei ist (nicht die bisherige, kein anderes Konto, keine offene
+  nur. Der erste Schritt prüft die Form und, erst nach der frischen Anmeldung, ob die Adresse frei ist (nicht die bisherige, kein anderes Konto, keine offene
   Einladung, kein offener Antrag eines anderen Kontos). Die Ausführung legt den Antrag an (Tabelle `email_aenderung`, nur
   der Hash des Tokens, 24 Stunden, je Konto und je Adresse höchstens einer offen), schickt an die **neue** Adresse den
   Link `/email-bestaetigen/<token>` und an die **bisherige** einen Hinweis ohne Adresse und ohne Link. Geht die erste Mail
