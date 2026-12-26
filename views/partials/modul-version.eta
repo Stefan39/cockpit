@@ -74,7 +74,7 @@
     <summary class="notweg-kopf"><span>Bestimmten Stand wählen</span><span class="aufklapp-pfeil" aria-hidden="true"></span></summary>
     <div class="notweg-inhalt">
     <%/* COPI-115: was ins Feld gehört — nur der Commit, nicht die Herkunft — und dass der Antrag selbst nichts ändert. */%>
-    <p class="bereich-satz">Der Antrag ändert noch nichts: nach der Freigabe spielt der Admin-Agent das Update ein.</p>
+    <p class="bereich-satz">Der Antrag ändert noch nichts: nach der Freigabe spielt der Update-Dienst des Servers das Update ein.</p>
     <form method="post" action="/einstellungen/modul-update" class="formular">
       <input type="hidden" name="modul" value="<%= m.kennung %>" />
       <%~ include('./feld', { id: 'ziel-' + m.kennung, name: 'ziel', label: 'Ziel-Commit', mono: true, wert: hier ? it.antrag.eingabe : undefined, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hilfe: 'Nur der Commit in agent-blueprints, auf den das Modul aktualisiert werden soll – 7 bis 40 Zeichen 0–9 a–f, z. B. 8d41e07. Nicht die ganze Herkunft (agent-blueprints@…:pfad) – die gehört zu modul-einspielen auf dem Host.' }) %>

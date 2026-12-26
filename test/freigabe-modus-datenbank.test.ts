@@ -279,7 +279,7 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
       const intern = await app.inject({ method: 'GET', url: `/intern/eingriffe/${String(antrag?.id)}`, headers: { authorization: `Bearer ${token}` } });
       expect(intern.json()).toMatchObject({ eingriff: { status: 'freigegeben', freigabe_modus: 'direkt', ziel_version: '1.5.0' } });
       const karte = await einstellungen(antwort.headers.location);
-      expect(karte).toContain('Update freigegeben. Der Admin-Agent spielt es ohne Rückfrage ein');
+      expect(karte).toContain('Update freigegeben. Der Update-Dienst des Servers spielt es ohne Rückfrage ein');
       expect(karte).toContain('ist direkt freigegeben');
       expect(karte).toContain('direkt im Cockpit');
     });
@@ -305,7 +305,7 @@ describe.skipIf(!datenbankUrl)('Freigabemodus für Updates (COPI-141, echte Date
       await umschalten('module', 'direkt');
 
       const cockpit = await senden('/einstellungen/update', { ziel: ZIEL });
-      expect(cockpit.body).toContain('Ein von Hand gewählter Stand wird immer in Slack bestätigt');
+      expect(cockpit.body).toContain('Ein von Hand gewählter Stand wird immer außerhalb des Cockpits bestätigt');
       expect(cockpit.body).toContain('Antrag stellen');
       expect((await bestaetigen(cockpit, '/einstellungen/update/bestaetigen')).headers.location).toBe('/verwaltung/system/updates?antrag=gestellt');
       const modul = await senden('/einstellungen/modul-update', { modul: MODUL, ziel: ZIEL_COMMIT.slice(0, 7) });

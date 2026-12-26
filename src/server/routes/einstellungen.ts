@@ -280,7 +280,7 @@ export type UpdatesRueckmeldung = AntragsRueckmeldung & { readonly freigabeHinwe
 const HINWEISE: Readonly<Record<string, string>> = {
   gestellt: 'Antrag gestellt. Die Freigabe erfolgt außerhalb des Cockpits.',
   // COPI-141: im Freigabemodus „direkt" ist der Antrag mit dem Bestätigen freigegeben.
-  freigegeben: 'Update freigegeben. Der Admin-Agent spielt es ohne Rückfrage ein; bis er beginnt, lässt es sich zurückziehen.',
+  freigegeben: 'Update freigegeben. Der Update-Dienst des Servers spielt es ohne Rückfrage ein; bis er beginnt, lässt es sich zurückziehen.',
   zurueckgezogen: 'Antrag zurückgezogen.',
 };
 

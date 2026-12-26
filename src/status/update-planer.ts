@@ -17,7 +17,7 @@
  * höchstens ein automatischer Antrag je Cockpit bzw. Modul und Kalendertag; kein neuer für ein Ziel, das schon einmal
  * `fehlgeschlagen` ist oder dessen automatischer Antrag zurückgezogen wurde — bis die Wache ein anderes Ziel meldet. Ein
  * hängender Antrag ist offen und verhindert jeden neuen ohnehin (`eingriff_ein_offener_antrag`); meldet der Agent ihn
- * `fehlgeschlagen`, greift die Sperre. Gemeldet wird ein Fehlschlag weiter vom Agenten (Wache rot, Slack), nicht hier.
+ * `fehlgeschlagen`, greift die Sperre. Gemeldet wird ein Fehlschlag weiter vom Agenten (Wache rot), nicht hier.
  * Solange ein Antrag offen ist, versucht der Planer gar nichts (sonst stünde jede Minute ein Versuch im Log); die Regel der
  * Datenbank hält trotzdem, falls zwischen Prüfung und Antrag einer entsteht.
  *

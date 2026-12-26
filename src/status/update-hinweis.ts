@@ -6,7 +6,7 @@
  * wäre ein Rohbefund; er wird für Kundenrollen deshalb nicht einmal abgefragt.
  *
  * **Dieselbe Quelle wie die Karte „Versionen"** der Einstellungen: der jüngste Befund der Wache `VERSIONS_WACHE`; gelb
- * heißt „Update verfügbar". Wie der Posteingang reichert ein Wrapper um den Zugangsleser den Zugang an, damit
+ * heißt „Update verfügbar", außer das gemeldete Ziel läuft schon (`cockpitZielUeberholt`). Wie der Posteingang reichert ein Wrapper um den Zugangsleser den Zugang an, damit
  * keine Route etwas davon wissen muss. Scheitert die Abfrage, gibt es einen Warnhinweis im Log und keinen Hinweis — nie
  * eine Fehlerseite: die Anzeige ist eine Randnotiz.
  *
@@ -21,8 +21,9 @@ import { hatRecht, ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../au
 import { installerZustand } from '../installer/installer-speicher.js';
 import { paketStaendeLesen } from '../installer/quelle-stand-speicher.js';
 import { paketAngebot } from './modul-updates.js';
-import { betreuerVersionenLesen } from './versionen-speicher.js';
-import { betreuerVersionen, VERSIONS_WACHE } from './versionen.js';
+import { instanzLesen } from './instanz-speicher.js';
+import { betreuerVersionenLesen, updateZielAus } from './versionen-speicher.js';
+import { betreuerVersionen, cockpitZielUeberholt, VERSIONS_WACHE } from './versionen.js';
 
 interface Meldung {
   warn(objekt: { grund: string }, nachricht: string): void;
@@ -33,12 +34,15 @@ export async function updateHinweisLesen(pool: pg.Pool, zugang: Zugang, log?: Me
     return undefined;
   }
   try {
-    const ergebnis = await pool.query<{ status: string; text_intern: string }>(
-      `SELECT status, text_intern FROM cockpit.befund WHERE wache = $1 ORDER BY id DESC LIMIT 1`,
-      [VERSIONS_WACHE],
-    );
+    const [ergebnis, instanz] = await Promise.all([
+      pool.query<{ status: string; text_intern: string; update_ziel: unknown }>(
+        `SELECT status, text_intern, update_ziel FROM cockpit.befund WHERE wache = $1 ORDER BY id DESC LIMIT 1`,
+        [VERSIONS_WACHE],
+      ),
+      instanzLesen(pool),
+    ]);
     const zeile = ergebnis.rows[0];
-    return zeile?.status === 'gelb' ? { text: zeile.text_intern } : undefined;
+    return zeile?.status === 'gelb' && !cockpitZielUeberholt(updateZielAus(zeile.update_ziel), instanz) ? { text: zeile.text_intern } : undefined;
   } catch (fehler) {
     log?.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Update-Hinweis: Befund der Versions-Wache konnte nicht gelesen werden');
     return undefined;

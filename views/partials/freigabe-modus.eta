@@ -11,7 +11,7 @@
   <% if (fg.hinweis) { %>
   <%~ include('./hinweis', { art: fg.hinweis.art, text: fg.hinweis.text }) %>
   <% } %>
-  <p class="bereich-satz">Mit Rückfrage wird jedes Update außerhalb des Cockpits in Slack freigegeben. Direkt: die Bestätigung hier ist die Freigabe, Slack meldet nur das Ergebnis. Automatisch: das Cockpit stellt den Antrag selbst, sobald ein Update gemeldet ist (das Cockpit im jeweils geltenden Wartungsfenster). Ein von Hand gewählter Stand wird immer in Slack bestätigt.</p>
+  <p class="bereich-satz">Mit Rückfrage wird jedes Update außerhalb des Cockpits freigegeben, auf dem Weg, der für diese Instanz eingerichtet ist. Direkt: die Bestätigung hier ist die Freigabe. Automatisch: das Cockpit stellt den Antrag selbst, sobald ein Update gemeldet ist (das Cockpit im jeweils geltenden Wartungsfenster). Ein von Hand gewählter Stand wird immer außerhalb des Cockpits bestätigt.</p>
   <% for (const b of fg.bereiche) { %>
   <form method="post" action="/einstellungen/freigabe" class="formular freigabe-zeile">
     <input type="hidden" name="bereich" value="<%= b.bereich %>" />

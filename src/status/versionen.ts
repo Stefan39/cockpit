@@ -190,7 +190,7 @@ export interface LetzterAntrag {
   /** Der Stand in Betriebssprache: „wartet auf Freigabe", „läuft", „hängt", … */
   readonly stand: string;
   readonly haengt: boolean;
-  /** Wie er freigegeben wird: „Rückfrage in Slack", „direkt im Cockpit" (COPI-141) oder „automatisch" (COPI-142). */
+  /** Wie er freigegeben wird: „mit Rückfrage", „direkt im Cockpit" (COPI-141) oder „automatisch" (COPI-142). */
   readonly freigabe: string;
   readonly zielDigest: string;
   readonly zielVersion: string | undefined;
@@ -321,6 +321,31 @@ function antragHaengt(antrag: AntragDaten | undefined, jetzt: Date): boolean {
   return antrag !== undefined && haengt(antrag.status, antrag.laeuftSeit, jetzt);
 }
 
+/**
+ * Ob das gemeldete Ziel des Cockpits schon überholt ist: Es läuft bereits, oder es läuft eine neuere Version. Die Wache prüft nur
+ * in ihrem Takt, nach einem Update steht ihr alter Befund also noch eine Weile da. Dieselbe Version mit anderem Digest ist ein
+ * neu gebautes Image und bleibt ein Update.
+ */
+export function cockpitZielUeberholt(update: Pick<UpdateZiel, 'ziel' | 'version'> | undefined, instanz: { readonly version: string; readonly digest: string | undefined } | undefined): boolean {
+  if (update === undefined || instanz === undefined) {
+    return false;
+  }
+  const laufend = semver.parse(instanz.version);
+  const gemeldet = semver.parse(update.version);
+  return update.ziel === instanz.digest || (laufend !== null && gemeldet !== null && semver.gt(laufend, gemeldet));
+}
+
+/** Der Text statt eines überholten Befunds. */
+export const UEBERHOLT_TEXT = 'Das gemeldete Update ist installiert. Die nächste Prüfung steht noch aus.';
+
+/** Ein gelber Befund mit überholtem Ziel zählt als grün; alles andere bleibt, wie es gemeldet wurde. */
+function ohneUeberholtes(wache: WachenDaten | undefined, ueberholt: (update: UpdateZiel) => boolean): WachenDaten | undefined {
+  const letzter = wache?.letzter;
+  return wache === undefined || letzter?.status !== 'gelb' || letzter.update === undefined || !ueberholt(letzter.update)
+    ? wache
+    : { ...wache, letzter: { status: 'gruen', text: UEBERHOLT_TEXT } };
+}
+
 /** Die Sätze aus ADR 13.1. */
 function kundenSatz(status: AntragStatus | undefined): string {
   if (offen(status)) {
@@ -365,7 +390,7 @@ function direktFreigegeben(antrag: { readonly status: AntragStatus; readonly fre
   return antrag.status === 'freigegeben' && antrag.freigabeModus === 'direkt';
 }
 
-const DIREKT_SATZ = 'ist direkt freigegeben: der Admin-Agent spielt das Update ohne Rückfrage ein. Bis er beginnt, lässt er sich zurückziehen.';
+const DIREKT_SATZ = 'ist direkt freigegeben: der Update-Dienst des Servers spielt das Update ohne Rückfrage ein. Bis er beginnt, lässt er sich zurückziehen.';
 
 function antragAktion(daten: BetreuerVersionenDaten, jetzt: Date): AntragAktion {
   const antrag = daten.antrag;
@@ -382,7 +407,7 @@ function antragAktion(daten: BetreuerVersionenDaten, jetzt: Date): AntragAktion 
     return { art: 'zurueckziehen', id: antrag.id, satz: `Antrag Nr. ${String(antrag.id)} ${DIREKT_SATZ}` };
   }
   if (antrag?.status === 'freigegeben') {
-    return { art: 'unterwegs', satz: `Antrag Nr. ${String(antrag.id)} ist freigegeben: der Admin-Agent spielt das Update ein.` };
+    return { art: 'unterwegs', satz: `Antrag Nr. ${String(antrag.id)} ist freigegeben: der Update-Dienst des Servers spielt das Update ein.` };
   }
   if (antrag?.status === 'laeuft') {
     return { art: 'unterwegs', satz: `Antrag Nr. ${String(antrag.id)} läuft: das Update wird gerade eingespielt.` };
@@ -392,7 +417,7 @@ function antragAktion(daten: BetreuerVersionenDaten, jetzt: Date): AntragAktion 
 
 /**
  * Die Zeile und das Ziel eines gemeldeten Updates (COPI-140) — nur, wenn die Karte gerade „beantragen" anbietet und das
- * Ziel nicht schon läuft (`laeuft`). Beim Cockpit steht die Version vorn, beim Modul der Kurz-Commit.
+ * Ziel nicht überholt ist (`ohneUeberholtes`). Beim Cockpit steht die Version vorn, beim Modul der Kurz-Commit.
  */
 /** Der Satz zur Automatik unter „Update verfügbar" (COPI-142); beim Cockpit mit dem Wartungsfenster. */
 function automatikSatz(stand: AutomatikStand | undefined, art: 'cockpit' | 'modul'): string | undefined {
@@ -413,10 +438,9 @@ function automatikSatz(stand: AutomatikStand | undefined, art: 'cockpit' | 'modu
 function verfuegbaresUpdate(
   update: UpdateZiel | undefined,
   aktion: { readonly art: string },
-  laeuft: (ziel: string) => boolean,
   automatik: string | undefined,
 ): VerfuegbaresUpdate | undefined {
-  if (update === undefined || aktion.art !== 'beantragen' || laeuft(update.ziel)) {
+  if (update === undefined || aktion.art !== 'beantragen') {
     return undefined;
   }
   const stand = update.version ?? update.ziel.slice(0, 7);
@@ -469,7 +493,7 @@ function antragStand(antrag: Stufen, jetzt: Date): Pick<LetzterAntrag, 'nummer' 
     nummer: antrag.id,
     stand: haengend ? 'hängt' : STAND[antrag.status],
     haengt: haengend,
-    freigabe: antrag.automatisch === true ? 'automatisch, ohne Klick' : antrag.freigabeModus === 'direkt' ? 'direkt im Cockpit' : 'Rückfrage in Slack',
+    freigabe: antrag.automatisch === true ? 'automatisch, ohne Klick' : antrag.freigabeModus === 'direkt' ? 'direkt im Cockpit' : 'mit Rückfrage',
     stufen: stufen.flatMap(([name, wann]) => (name === undefined || wann === undefined ? [] : [{ name, wann: vor(wann, jetzt) }])),
   };
 }
@@ -496,7 +520,7 @@ function modulAntragAktion(daten: ModulVersionDaten, jetzt: Date): ModulAntragAk
   if (antrag?.status === 'freigegeben' || antrag?.status === 'laeuft') {
     return {
       art: 'unterwegs',
-      satz: `${nummer} ist freigegeben: der Admin-Agent spielt View und Block ein. Erledigt ist er, sobald die Registry die neue Herkunft meldet.`,
+      satz: `${nummer} ist freigegeben: der Update-Dienst des Servers spielt View und Block ein. Erledigt ist er, sobald die Registry die neue Herkunft meldet.`,
     };
   }
   if (daten.installiert === true) {
@@ -512,17 +536,18 @@ function modulBereich(daten: ModulVersionDaten, jetzt: Date): ModulBereich {
   const antrag = daten.antrag;
   const aktion = modulAntragAktion(daten, jetzt);
   const laeuft = herkunftCommit(daten.herkunft);
+  const wache = ohneUeberholtes(daten.wache, (update) => commitPasst(update.ziel, laeuft));
   return {
     kennung: daten.kennung,
     name: `Modul · ${daten.menuename}`,
-    marke: marke(antrag, daten.wache, jetzt),
+    marke: marke(antrag, wache, jetzt),
     version: `${String(daten.version)} · aktiv seit ${vor(daten.aktivSeit, jetzt)}`,
     herkunft: daten.herkunft,
     sollCommit: offen(antrag?.status) ? antrag?.zielCommit : undefined,
-    verfuegbar: daten.wache?.letzter?.text,
+    verfuegbar: wache?.letzter?.text,
     wache: wachenStand(daten.wache, jetzt),
     antrag: aktion,
-    update: verfuegbaresUpdate(daten.wache?.letzter?.update, aktion, (ziel) => commitPasst(ziel, laeuft), automatikSatz(daten.automatik, 'modul')),
+    update: verfuegbaresUpdate(wache?.letzter?.update, aktion, automatikSatz(daten.automatik, 'modul')),
     letzterAntrag:
       antrag === undefined
         ? undefined
@@ -534,19 +559,20 @@ export function betreuerVersionen(daten: BetreuerVersionenDaten, jetzt: Date): B
   const instanz = daten.instanz;
   const gestartet = instanz === undefined ? undefined : vor(instanz.gestartetAm, jetzt);
   const aktion = antragAktion(daten, jetzt);
+  const wache = ohneUeberholtes(daten.wache, (update) => cockpitZielUeberholt(update, instanz));
   return {
     bereiche: [
       {
         name: 'Cockpit',
-        marke: marke(daten.antrag, daten.wache, jetzt),
+        marke: marke(daten.antrag, wache, jetzt),
         version: instanz?.version,
         digest: instanz?.digest,
         gestartet,
         sollDigest: offen(daten.antrag?.status) ? daten.antrag?.zielDigest : undefined,
-        verfuegbar: daten.wache?.letzter?.text,
+        verfuegbar: wache?.letzter?.text,
         wache: wachenStand(daten.wache, jetzt),
         antrag: aktion,
-        update: verfuegbaresUpdate(daten.wache?.letzter?.update, aktion, (ziel) => ziel === instanz?.digest, automatikSatz(daten.automatik, 'cockpit')),
+        update: verfuegbaresUpdate(wache?.letzter?.update, aktion, automatikSatz(daten.automatik, 'cockpit')),
         letzterAntrag: letzterAntrag(daten.antrag, jetzt),
       },
     ],

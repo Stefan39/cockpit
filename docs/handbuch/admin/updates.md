@@ -121,6 +121,9 @@ Bestätigung mit dem neuen Ziel und einem Hinweis zurück (`409`), meldet sie ke
 - **Kein Knopf**, solange ein Antrag offen ist (die Karte zeigt dessen Stand), wenn das Ziel schon läuft, und bei einem
   Modul, dessen Herkunft nicht unter `module/<kennung>.cockpit.yaml` liegt: dort steht „Herkunft nicht unter module/:
   Update nur per Server-Konsole", und die Routen nehmen keinen Antrag an (`409`, Anlass COPI-143).
+- **Gleich nach einem Update** nennt die Wache oft noch das alte Ziel, weil sie nur in ihrem Takt prüft. Läuft es schon (gleicher
+  Digest bzw. Commit) oder läuft eine neuere Version, steht die Karte auf „Aktuell“, und auch Seitenleiste und Übersicht melden
+  kein Update mehr.
 - **Notweg:** die Eingabe von Digest bzw. Commit steht eingeklappt unter „Bestimmten Stand wählen" (etwa für den Weg
   zurück); nach einer falschen Eingabe ist sie offen.
 - **Hinweis „Update verfügbar":** unten in Seitenleiste und Schublade steht neben der Version ein Link-Symbol zu Verwaltung → Updates,
@@ -134,7 +137,7 @@ Kundenrollen) und `test/versionen-anzeige-datenbank.test.ts` (Punkt je Rolle).
 ### Freigabemodus: Rückfrage oder direkt (COPI-141)
 
 Für den Betreuer (Recht `update_beantragen`) gibt es den Block **Freigabe von Updates**, für das **Cockpit** im Reiter
-System und für die **Module** (nicht je Modul) im Reiter Module entweder **Rückfrage in Slack** (Standard, der Ablauf oben) oder **Direkt
+System und für die **Module** (nicht je Modul) im Reiter Module entweder **Mit Rückfrage** (Standard, der Ablauf oben; gefragt wird auf dem Weg, der für die Instanz eingerichtet ist) oder **Direkt
 installieren**. Bei „direkt" ist die Bestätigung im Cockpit die Freigabe: der Antrag steht in derselben Transaktion auf
 `freigegeben` (beim Image mit der Version aus dem Wachen-Ziel, Protokoll `update_freigegeben` mit `weg: direkt`), und
 der Admin-Agent spielt ihn ohne Rückfrage ein. Ausgeführt wird weiterhin nur vom Agenten
@@ -161,7 +164,7 @@ Art, Notweg, Snapshot, geänderter Modus, Rückzug, Regeln der Migration) und `t
 Der dritte Freigabemodus **Automatisch installieren**, getrennt für Cockpit und Module, Standard bleibt die Rückfrage
 ([ADR 0003](../../adr/0003-update-automatisch.md), Entscheidung Stefan 13.10.2026). Dann stellt das Cockpit den Antrag
 **selbst**, sobald die Versions-Wache ein Update meldet, und gibt ihn wie bei „direkt" sofort frei. Ausgeführt wird
-weiterhin nur vom Admin-Agenten; Slack meldet nur das Ergebnis.
+weiterhin nur vom Update-Dienst des Servers (dem Admin-Agenten oder dem Skript für Docker Compose).
 
 - **Der Planer** (`src/status/update-planer.ts`) läuft jede Minute im Server-Prozess, ein Lauf überholt den anderen nicht.
   Er nutzt denselben Antragsweg wie der Klick (Sperre des Bereichs, höchstens ein offener Antrag, Protokoll), nur ohne
@@ -174,7 +177,7 @@ weiterhin nur vom Admin-Agenten; Slack meldet nur das Ergebnis.
 - **Schleifenschutz:** höchstens ein automatischer Antrag je Cockpit bzw. Modul und Kalendertag. Kein neuer für ein Ziel,
   auf das ein Antrag `fehlgeschlagen` ist (gleich ob von Hand oder automatisch) oder dessen automatischer Antrag
   zurückgezogen wurde — bis die Wache ein anderes Ziel meldet. Ein hängender Antrag ist offen und verhindert jeden neuen;
-  Fehlschlag und Hängen meldet weiter die Wache des Agenten (rot, Slack). Die Karte sagt, was die Automatik gerade tut
+  Fehlschlag und Hängen meldet weiter die Wache des Agenten (rot). Die Karte sagt, was die Automatik gerade tut
   („Wird automatisch installiert …", „frühestens morgen", „Automatik für dieses Ziel gesperrt"); der Knopf „Update
   installieren" bleibt.
 - **Datenbank** (Migration `0052`): `update_freigabemodus.modus` kennt `automatisch`; `eingriff.automatisch` (nach dem

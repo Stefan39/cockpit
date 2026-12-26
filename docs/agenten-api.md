@@ -459,7 +459,7 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
   frei (`freigabe_modus: direkt`, `automatisch: true`). Für den Agenten ändert sich nichts: abholen, `laeuft`, ausführen,
   Ergebnis melden. Das Cockpit-Image beantragt es nur im Wartungsfenster (Di 07:00–09:00), höchstens einmal am Tag je
   Image bzw. Modul, und nie wieder für ein Ziel, das `fehlgeschlagen` ist. Ein Fehlschlag meldet der Agent wie bisher
-  (Wache rot, Slack); einen zweiten automatischen Versuch auf dasselbe Ziel gibt es nicht.
+  (Wache rot); einen zweiten automatischen Versuch auf dasselbe Ziel gibt es nicht.
 
 ### Der Ablauf eines Updates (`cockpit-update`)
 
@@ -703,7 +703,7 @@ nicht jeden Schritt. Ereignisse sind Nachweise: unveränderlich, nie gelöscht.
 
 In Modulen mit `eingriffe: [antwort_freigeben]` (`modul-vertrag.md`) schreibt der Agent einen **Entwurf** (als neue
 Fassung in seine Fachtabelle, nie überschreiben) und **sendet erst, wenn ein Mensch genau diese Fassung im Cockpit
-freigegeben hat.** Die Freigabe im Cockpit ersetzt jede andere (Slack, Entscheidung Stefan 29.09.2026).
+freigegeben hat.** Die Freigabe im Cockpit ersetzt jede andere (Entscheidung Stefan 29.09.2026).
 
 > **Pflichtregel:** Unmittelbar vor dem Senden diesen Endpunkt mit der Fassung und dem SHA-256 (Hex, UTF-8) **des Texts,
 > der rausgeht**, abfragen. Gesendet wird nur nach `200` mit `"freigegeben": true` — bei allem anderen (auch jedem

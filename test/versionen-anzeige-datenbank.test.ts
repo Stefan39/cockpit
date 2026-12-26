@@ -16,6 +16,9 @@ import { buildApp } from '../src/server/app.js';
 import { befundMelden } from '../src/status/befund-speicher.js';
 import { updateHinweisLesen, updateInstallierbarLesen } from '../src/status/update-hinweis.js';
 import { kontenLoeschen, kontoEinrichten, betreuerDarf } from './hilfen.js';
+import { instanzMelden } from '../src/status/instanz-speicher.js';
+import { betreuerWachenLesen } from '../src/status/uebersicht-speicher.js';
+import { UEBERHOLT_TEXT } from '../src/status/versionen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const datenbankUrl = testDatenbankUrl;
@@ -81,6 +84,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
   beforeEach(async () => {
     await pool.query('DELETE FROM cockpit.befund');
     await pool.query('DELETE FROM cockpit.wache');
+    await pool.query('DELETE FROM cockpit.instanz');
   });
 
   afterAll(async () => {
@@ -98,7 +102,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
 
   const holen = (instanz: FastifyInstance, url: string, name: Name) => instanz.inject({ method: 'GET', url, headers: { cookie: cookies[name] } });
 
-  async function wacheMelden(status: 'gruen' | 'gelb' | 'rot'): Promise<void> {
+  async function wacheMelden(status: 'gruen' | 'gelb' | 'rot', update?: { art: 'cockpit'; ziel: string; version: string; seit: string }): Promise<void> {
     await befundMelden(pool, {
       wache: 'version-cockpit',
       status,
@@ -107,6 +111,7 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
       taktSekunden: 7 * 86_400,
       quelle: 'admin-agent',
       jetzt: JETZT,
+      ...(update === undefined ? {} : { updateZiel: update }),
     });
   }
 
@@ -138,6 +143,25 @@ describe.skipIf(!datenbankUrl)('Versionen sichtbar (echte Datenbank, echte Sitzu
         expect(body, url).toContain('Update verfügbar: verfügbar: 0.7.0 &lt;b&gt;neu&lt;/b&gt;');
         expect(body, url).not.toContain('<b>neu</b>');
       }
+    });
+
+    it('verschwindet nach dem Update überall, auch wenn die Wache noch das alte Ziel nennt', async () => {
+      const digest = `sha256:${'a'.repeat(64)}`;
+      await wacheMelden('gelb', { art: 'cockpit', ziel: digest, version: '0.7.0', seit: '2026-09-28T10:00:00Z' });
+      await instanzMelden(pool, { version: '0.6.0+0620cc9', digest: `sha256:${'b'.repeat(64)}` }, JETZT);
+      expect((await holen(app, '/konto', 'betreuer')).body).toContain('update-hinweis');
+      expect((await betreuerWachenLesen(pool))[0]?.letzter?.status).toBe('gelb');
+
+      await instanzMelden(pool, { version: '0.7.0+1234567', digest }, JETZT);
+
+      for (const url of ['/konto', '/', '/verwaltung/system/updates']) {
+        const { body } = await holen(app, url, 'betreuer');
+        expect(body, url).not.toContain('update-hinweis');
+      }
+      const updates = (await holen(app, '/verwaltung/system/updates', 'betreuer')).body;
+      expect(updates).toContain(UEBERHOLT_TEXT);
+      expect(updates).not.toContain('plakette-gelb">Update verfügbar');
+      expect((await betreuerWachenLesen(pool))[0]?.letzter).toMatchObject({ status: 'gruen', textIntern: UEBERHOLT_TEXT });
     });
 
     it.each<'gruen' | 'rot'>(['gruen', 'rot'])('erscheint für den Betreuer nicht bei %s', async (status) => {
