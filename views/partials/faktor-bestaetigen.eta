@@ -1,0 +1,31 @@
+<%/*
+  Passkey- und Codeformular der Bestätigung durch einen vorhandenen Faktor (COPI-94, COPI-277). Angaben:
+  `aktionPasskey` und `aktionCode` (Ziele der beiden Formulare), `felder` (versteckte Felder als Name → Wert),
+  `abbrechen` (Ziel von „Abbrechen“) und `passkeyMoeglich` (das Konto hat einen Passkey und die Instanz eine feste
+  Basis-URL).
+
+  Der Passkey-Teil ist verborgen, bis das Skript da ist und der Browser WebAuthn kann (`assets/js/passkey.js`, dasselbe
+  Formular wie bei der Anmeldung); ohne Skript bleibt der Code. Nie das Passwort: es allein genügt hier nicht.
+*/%>
+<% if (it.passkeyMoeglich) { %>
+<form method="post" action="<%= it.aktionPasskey %>" data-passkey-anmelden data-optionen-url="/sicherheit/bestaetigen/passkey/optionen" class="formular" hidden>
+  <% for (const [name, wert] of Object.entries(it.felder)) { %>
+  <input type="hidden" name="<%= name %>" value="<%= wert %>" />
+  <% } %>
+  <input type="hidden" name="antwort" value="" />
+  <p role="alert" data-passkey-meldung class="meldung" hidden></p>
+  <div class="knopf-reihe"><button type="submit" class="knopf knopf-primaer">Mit Passkey bestätigen</button></div>
+</form>
+<script type="module" src="/sicherheit/skript.js"></script>
+<p class="bereich-satz">Kein Passkey auf diesem Gerät? Dann mit einem Code:</p>
+<% } %>
+<form method="post" action="<%= it.aktionCode %>" class="formular">
+  <% for (const [name, wert] of Object.entries(it.felder)) { %>
+  <input type="hidden" name="<%= name %>" value="<%= wert %>" />
+  <% } %>
+  <%~ include('feld', { id: 'code', name: 'code', label: 'Code aus der Authenticator-App oder Ersatzcode', autocomplete: 'one-time-code', autocapitalize: 'off', spellcheck: 'false', mono: true, hilfe: 'Sechs Ziffern oder ein Ersatzcode wie xxxxx-xxxxx. Ein Ersatzcode ist danach verbraucht.' }) %>
+  <div class="knopf-reihe">
+    <button type="submit" class="knopf knopf-sekundaer">Mit Code bestätigen</button>
+    <a href="<%= it.abbrechen %>" class="knopf knopf-sekundaer">Abbrechen</a>
+  </div>
+</form>

@@ -1,5 +1,6 @@
 <%/*
-  Hinweisbox. Angaben: `art` (`fehler`, `info`, `ok`) und `text` (wird escaped).
+  Hinweisbox. Angaben: `art` (`fehler`, `info`, `ok`), `text` (wird escaped) und wahlweise `satzLink` (`href`, `text`), ein Link,
+  der den Satz abschließt. Der Name ist eigen, weil `include` die Angaben der Seite ins Partial mischt.
   Ein Fehler ist ein `alert`, ein Erfolg ein `status`; ein Hinweis ohne Dringlichkeit hat keine Rolle.
 */%>
 <%
@@ -17,5 +18,5 @@ const rolle = rollen[it.art];
     <path d="M12 16.5h.01" />
     <% } %>
   </svg>
-  <p><%= it.text %></p>
+  <p><%= it.text %><% if (it.satzLink) { %> <a href="<%= it.satzLink.href %>"><%= it.satzLink.text %></a>.<% } %></p>
 </div>

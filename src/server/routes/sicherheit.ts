@@ -26,7 +26,8 @@
  *     nie das Passwort allein. Seiten und Formulare prüfen sie beide: wer sie nicht hat, landet auf
  *     `/sicherheit/bestaetigen` und kommt danach genau dorthin zurück (`weiter`, nur feste Pfade dieser Seite).
  *   * Fehlversuche bei der Bestätigung zählen auf dasselbe Konto-Budget wie der Codeschritt der Anmeldung
- *     (`code-konto`, 5 je 15 Minuten): Better Auth begrenzt die Prüfung eines TOTP-Codes mit Sitzung nicht.
+ *     (`code-konto`, 5 je 15 Minuten): Better Auth begrenzt die Prüfung eines TOTP-Codes mit Sitzung nicht. Sperre,
+ *     Prüfung und Protokoll der Bestätigung stehen in `../faktor-nachweis.ts`.
  *   * Jedes Formular verlangt die eigene Herkunft (`herkunftBelegt`), wie der Update-Antrag.
  *   * Nie der letzte Faktor, nie physisch löschen, Protokoll in derselben Transaktion: `faktoren.ts`.
  *   * Nach jeder Änderung eine Hinweis-Mail an die eigene Adresse (`faktor-mail.ts`), wenn Mail eingerichtet ist.
@@ -34,13 +35,11 @@
  *     ein vergessenes ersetzen, solange man angemeldet ist und einen Faktor hat. Danach sind alle anderen Sitzungen
  *     beendet (`passwort-aendern.ts`).
  */
-import { randomBytes } from 'node:crypto';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { cookiesUebernehmen, htmlSenden } from '../../auth/antwort.js';
 import type { ZugangLesen } from '../../auth/berechtigung.js';
-import { ersatzcodeEinloesen } from '../../auth/ersatzcode.js';
 import {
   bestaetigungLesen,
   bestaetigungsCookie,
@@ -58,7 +57,7 @@ import {
 } from '../../auth/faktoren.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { MINDEST_PASSWORTLAENGE, type CockpitAuth } from '../../auth/konfiguration.js';
-import { anmeldungsAntwortLesen, bestaetigungOptionen, bestaetigungPruefen } from '../../auth/passkey-anmeldung.js';
+import { bestaetigungOptionen } from '../../auth/passkey-anmeldung.js';
 import {
   passkeyKonfiguration,
   registrierungBeginnen,
@@ -68,13 +67,14 @@ import {
 } from '../../auth/passkey.js';
 import { passwortHashen } from '../../auth/passwort.js';
 import { passwortAendern } from '../../auth/passwort-aendern.js';
-import { protokollNotieren, type Ereignis } from '../../auth/protokoll.js';
+import { protokollNotieren } from '../../auth/protokoll.js';
 import { qrCodeSvg } from '../../auth/qr.js';
-import { sperrePruefen, versuchReservieren, zaehlerZuruecksetzen } from '../../auth/ratenbegrenzung.js';
+import { sperrePruefen } from '../../auth/ratenbegrenzung.js';
 import { datumText, zeitText } from '../../chat/ansicht.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { FaktorAenderung } from '../../mail/faktor-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
+import { FEHLER_BESTAETIGUNG, faktorNachweisBauen } from '../faktor-nachweis.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { passwortFehler, text } from './formular.js';
 import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
@@ -87,6 +87,8 @@ export interface SicherheitAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  /** Schlüssel des Bestätigungs-Cookies, nur im Speicher des Prozesses (`app.ts`). */
+  readonly bestaetigungsSchluessel: Buffer;
   /** Ohne feste Basis-URL keine Passkeys (rpID und Herkunft, ADR 13.3): dann nur App und Ersatzcodes. */
   readonly basisUrl?: string;
   /** Ohne Mailversand keine Hinweis-Mail; die Änderung gilt trotzdem. */
@@ -98,9 +100,6 @@ const WEITER = /^\/sicherheit(?:\/passkey(?:\/[A-Za-z0-9_-]{1,512}\/entfernen)?|
 
 /** Eine Passkey-Kennung (base64url, wie sie die Bibliothek speichert) als Pfadstück. */
 const PASSKEY_ID = /^[A-Za-z0-9_-]{1,512}$/;
-
-/** Sechs Ziffern: ein Code der App. Alles andere wird als Ersatzcode versucht. */
-const TOTP_FORM = /^\d{6}$/;
 
 const FAKTOR_TEXT: Readonly<Record<BestaetigterFaktor, string>> = {
   passkey: 'einem Passkey',
@@ -118,7 +117,6 @@ const HINWEISE: Readonly<Record<string, string>> = {
 };
 
 const FEHLER_LETZTER = 'Das ist der letzte zweite Faktor dieses Kontos. Bitte erst einen weiteren einrichten.';
-const FEHLER_BESTAETIGUNG = 'Die Bestätigung ist nicht gelungen. Bitte erneut versuchen – nach mehreren Fehlversuchen ist sie 15 Minuten gesperrt.';
 const FEHLER_PASSKEY = 'Der Passkey konnte nicht angelegt werden. Bitte erneut versuchen.';
 
 const ANLASS: Readonly<Record<string, string>> = {
@@ -153,12 +151,11 @@ export function verlaufText(eintrag: VerlaufEintrag): string {
 }
 
 export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeiten: SicherheitAbhaengigkeiten): void {
-  const { auth, pool, zugangLesen, jetzt, versand } = abhaengigkeiten;
+  const { auth, pool, zugangLesen, jetzt, versand, bestaetigungsSchluessel: schluessel } = abhaengigkeiten;
   // Beim Start: eine unbrauchbare Basis-URL soll hier auffallen, nicht beim ersten Passkey.
   const konfiguration: PasskeyKonfiguration | undefined =
     abhaengigkeiten.basisUrl === undefined ? undefined : passkeyKonfiguration(abhaengigkeiten.basisUrl);
-  // Nur im Speicher des Prozesses: nach einem Neustart bestätigt man eben neu.
-  const schluessel = randomBytes(32);
+  const nachweis = faktorNachweisBauen(abhaengigkeiten);
 
   async function sitzungHolen(request: FastifyRequest) {
     return auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
@@ -237,10 +234,6 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
     return kontext;
   }
 
-  async function protokollieren(request: FastifyRequest, ereignis: Ereignis): Promise<void> {
-    await protokollNotieren(pool, request.log, ereignis);
-  }
-
   /**
    * Das Ereignis „Faktor geändert" (E9): gespeichert, in der Glocke und per Mail an die eigene Adresse. Scheitert die Mail, gilt
    * die Änderung trotzdem; das Log sagt es laut. Der Gerätename eines Passkeys gehört nicht in die Daten des Ereignisses.
@@ -280,13 +273,13 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
   // --- Frische Bestätigung -----------------------------------------------------------------------------------------
 
   async function bestaetigenSeite(request: FastifyRequest, reply: FastifyReply, kontext: Kontext, weiter: string, fehler?: string): Promise<void> {
-    const faktoren = await faktorenLesen(pool, auth, kontext.benutzerId);
+    const passkeyMoeglich = await nachweis.passkeyMoeglich(kontext.benutzerId);
     return seite(
       request,
       reply,
       'sicherheit-bestaetigen.eta',
       'Bestätigen',
-      { weiter, anlass: anlass(weiter), passkeyMoeglich: konfiguration !== undefined && faktoren.passkeys.length > 0, fehler },
+      { weiter, anlass: anlass(weiter), passkeyMoeglich, fehler },
       fehler === undefined ? 200 : 400,
     );
   }
@@ -300,94 +293,34 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
   });
 
   /**
-   * Der gemeinsame Anfang jedes Bestätigungsversuchs, wie im Codeschritt der Anmeldung: Herkunft, Sitzung, Sperre,
-   * und dann **erst reservieren, dann prüfen** — sonst liefen gleichzeitige Versuche gemeinsam durch die Grenze.
+   * Ein Bestätigungsversuch: Herkunft und Sitzung hier, Sperre, Prüfung und Protokoll im Nachweis. Gilt er, kommt die
+   * Bestätigung als Cookie mit und es geht weiter; sonst wieder die Seite mit der Meldung.
    */
-  async function versuchBeginnen(request: FastifyRequest, reply: FastifyReply, weiter: string): Promise<Kontext | undefined> {
+  async function bestaetigen(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    weiter: string,
+    eingabe: { readonly code?: unknown; readonly antwort?: unknown },
+  ): Promise<FastifyReply> {
     if (!herkunftBelegt(request.headers.origin, request.headers.referer, request.headers.host)) {
-      void reply.code(403).header('cache-control', 'no-store').send();
-      return undefined;
+      return reply.code(403).header('cache-control', 'no-store').send();
     }
     const kontext = await kontextLesen(request);
     if (kontext === undefined) {
-      void reply.redirect('/anmelden', 303);
-      return undefined;
+      return reply.redirect('/anmelden', 303);
     }
-    const nun = jetzt();
-    if (await sperrePruefen(pool, 'code-konto', kontext.benutzerId, nun)) {
+    const ergebnis = await nachweis.pruefen(request, kontext.benutzerId, eingabe);
+    if (!ergebnis.ok) {
       await bestaetigenSeite(request, reply, kontext, weiter, FEHLER_BESTAETIGUNG);
-      return undefined;
+      return reply;
     }
-    const stand = await versuchReservieren(pool, 'code-konto', kontext.benutzerId, nun);
-    if (stand.neuGesperrt) {
-      await protokollieren(request, { art: 'sperre_ausgeloest', akteur: 'system', ziel: kontext.benutzerId, einzelheiten: { sperre: 'code-konto' } });
-    }
-    if (!stand.erlaubt) {
-      await bestaetigenSeite(request, reply, kontext, weiter, FEHLER_BESTAETIGUNG);
-      return undefined;
-    }
-    return kontext;
-  }
-
-  /** Der Nachweis gilt: Zähler zurück, Bestätigung als Cookie, Protokoll, weiter. */
-  async function bestaetigt(request: FastifyRequest, reply: FastifyReply, kontext: Kontext, faktor: BestaetigterFaktor, weiter: string): Promise<FastifyReply> {
-    await zaehlerZuruecksetzen(pool, 'code-konto', kontext.benutzerId);
-    reply.header('set-cookie', bestaetigungsCookie(schluessel, { sitzungId: kontext.sitzung.session.id, benutzerId: kontext.benutzerId }, faktor, jetzt()));
-    if (faktor === 'ersatzcode') {
-      await protokollieren(request, { art: 'ersatzcode_verwendet', akteur: kontext.benutzerId });
-    }
-    await protokollieren(request, { art: 'faktor_bestaetigt', akteur: kontext.benutzerId, einzelheiten: { faktor } });
+    reply.header('set-cookie', bestaetigungsCookie(schluessel, { sitzungId: kontext.sitzung.session.id, benutzerId: kontext.benutzerId }, ergebnis.faktor, jetzt()));
     return reply.redirect(weiter, 303);
   }
 
-  app.post<{ Body: { code?: unknown; weiter?: unknown } | undefined }>(`${SICHERHEIT_PFAD}/bestaetigen/code`, async (request, reply) => {
-    const weiter = weiterLesen(request.body?.weiter);
-    const kontext = await versuchBeginnen(request, reply, weiter);
-    if (kontext === undefined) {
-      return reply;
-    }
-    const code = text(request.body?.code);
-    const faktor = await codePruefen(request, kontext, code);
-    if (faktor === undefined) {
-      request.log.warn('Sicherheit: Bestätigung mit Code abgelehnt');
-      await bestaetigenSeite(request, reply, kontext, weiter, FEHLER_BESTAETIGUNG);
-      return reply;
-    }
-    return bestaetigt(request, reply, kontext, faktor, weiter);
-  });
-
-  /**
-   * Welcher Faktor den Code bestätigt, oder keiner. Nach der Form entschieden, wie bei der Anmeldung: sechs Ziffern
-   * sind ein Code der App (nur mit geprüfter App), alles andere ein Ersatzcode — erst aus der eigenen Tabelle, dann
-   * einer der App. Better Auth prüft mit Sitzung, ohne eine neue anzulegen.
-   */
-  async function codePruefen(request: FastifyRequest, kontext: Kontext, code: string): Promise<BestaetigterFaktor | undefined> {
-    if (code.length === 0) {
-      return undefined;
-    }
-    const headers = fromNodeHeaders(request.headers);
-    const { totp } = await faktorenLesen(pool, auth, kontext.benutzerId);
-    try {
-      if (TOTP_FORM.test(code)) {
-        if (!totp) {
-          return undefined;
-        }
-        await auth.api.verifyTOTP({ body: { code }, headers });
-        return 'totp';
-      }
-      if (await ersatzcodeEinloesen(pool, kontext.benutzerId, code)) {
-        return 'ersatzcode';
-      }
-      if (!totp) {
-        return undefined;
-      }
-      await auth.api.verifyBackupCode({ body: { code, disableSession: true }, headers });
-      return 'ersatzcode';
-    } catch {
-      // Ein falscher Code kommt von Better Auth als Fehler.
-      return undefined;
-    }
-  }
+  app.post<{ Body: { code?: unknown; weiter?: unknown } | undefined }>(`${SICHERHEIT_PFAD}/bestaetigen/code`, async (request, reply) =>
+    bestaetigen(request, reply, weiterLesen(request.body?.weiter), { code: request.body?.code }),
+  );
 
   // --- Weiteren Passkey anlegen und mit einem vorhandenen bestätigen (nur mit fester Basis-URL) ---------------------
 
@@ -412,22 +345,10 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
       return reply.header('cache-control', 'no-store').send(optionen);
     });
 
-    app.post<{ Body: { antwort?: unknown; weiter?: unknown } | undefined }>(`${SICHERHEIT_PFAD}/bestaetigen/passkey`, async (request, reply) => {
-      const weiter = weiterLesen(request.body?.weiter);
-      const kontext = await versuchBeginnen(request, reply, weiter);
-      if (kontext === undefined) {
-        return reply;
-      }
-      const antwort = anmeldungsAntwortLesen(text(request.body?.antwort));
-      const ergebnis = antwort === undefined ? undefined : await bestaetigungPruefen(pool, konfiguration, kontext.benutzerId, antwort, jetzt());
-      if (ergebnis?.ok !== true) {
-        // Der Grund steht im Log, nie in der Antwort; ein zurückgegangener Zähler kann ein kopierter Passkey sein.
-        request.log.warn({ grund: ergebnis?.grund ?? 'form' }, 'Sicherheit: Bestätigung mit Passkey abgelehnt');
-        await bestaetigenSeite(request, reply, kontext, weiter, FEHLER_BESTAETIGUNG);
-        return reply;
-      }
-      return bestaetigt(request, reply, kontext, 'passkey', weiter);
-    });
+    app.post<{ Body: { antwort?: unknown; weiter?: unknown } | undefined }>(`${SICHERHEIT_PFAD}/bestaetigen/passkey`, async (request, reply) =>
+      // Ein fehlendes Feld ist eine leere Antwort, kein Code.
+      bestaetigen(request, reply, weiterLesen(request.body?.weiter), { antwort: request.body?.antwort ?? '' }),
+    );
 
     app.get(`${SICHERHEIT_PFAD}/passkey`, async (request, reply) => {
       const kontext = await bestaetigtOderUmleiten(request, reply, `${SICHERHEIT_PFAD}/passkey`, false);
@@ -649,7 +570,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
         400,
       );
     }
-    await protokollieren(request, { art: 'zweiter_faktor_hinzugefuegt', akteur: kontext.benutzerId, einzelheiten: { faktor: 'totp' } });
+    await protokollNotieren(pool, request.log, { art: 'zweiter_faktor_hinzugefuegt', akteur: kontext.benutzerId, einzelheiten: { faktor: 'totp' } });
     await hinweisMail(request, kontext, { art: 'totp_hinzugefuegt' });
     return reply.redirect(`${SICHERHEIT_PFAD}?hinweis=totp-hinzugefuegt`, 303);
   });

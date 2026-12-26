@@ -7,8 +7,9 @@
  *     der Rechte der Rolle.
  *
  * **Wer an wem:** wie bei `/benutzer/:id/…` das Recht `benutzer_bearbeiten` an einem Konto mit niedrigerer Rolle
- * (`erlaubteAktionen`), dazu die frische Anmeldung und die Herkunft. Ein Betreuer ist nie ein Ziel (die Datenbank sperrt es
- * ebenfalls). Ohne das alles antwortet jede Route mit der neutralen 404. Erfolg ist `303` zurück zur Seite des Kontos.
+ * (`erlaubteAktionen`) und die Herkunft, dazu die frische Anmeldung; ist sie älter, geht die Bestätigung mit einem zweiten
+ * Faktor direkt in der Aktion (`../frische.ts`). Ein Betreuer ist nie ein Ziel (die Datenbank sperrt es ebenfalls). Ohne das
+ * Recht und ohne passendes Ziel antwortet jede Route mit der neutralen 404. Erfolg ist `303` zurück zur Seite des Kontos.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -20,6 +21,7 @@ import { rollenNummer, sichtbareModulKennungen, vergebenErlaubt, wirksameRolle }
 import { eigeneRollenLesen, kontoRolleEntziehen, kontoRolleVergeben } from '../../auth/eigene-rollen-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { registryLesen } from '../../module/manifest/registry.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { BENUTZER_PFAD } from './benutzer.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
@@ -29,20 +31,20 @@ export interface BenutzerRollenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
 }
-
 
 const UNGEEIGNET = 'Diese Rolle dürfen Sie nicht vergeben: sie enthält Rechte oder Module, die Sie selbst nicht haben, oder es gibt sie nicht (mehr). Es wurde nichts geändert.';
 
 export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: BenutzerRollenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt } = abh;
+  const { pool, zugangLesen, jetzt, frische } = abh;
 
   async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 422, text: string, pfad: string): Promise<FastifyReply> {
     const seite = await app.render('benutzer-hinweis.eta', { titel: 'Nicht geändert', nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD), text, zurueck: pfad });
     return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(seite);
   }
 
-  /** Ziel, Herkunft und frische Anmeldung. `undefined`: die Antwort ist gesendet. */
+  /** Recht, Ziel und Herkunft. `undefined`: die Antwort ist gesendet. */
   async function beginnen(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Promise<{ zugang: Zugang; konto: KontoDaten; pfad: string } | undefined> {
     const zugang = await zugangLesen(request);
     const { id } = request.params;
@@ -59,10 +61,6 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
       await hinweis(reply, zugang, 403, FEHLER.herkunft, pfad);
       return undefined;
     }
-    if (!frischAngemeldet(zugang, jetzt())) {
-      await hinweis(reply, zugang, 403, FEHLER.frisch, pfad);
-      return undefined;
-    }
     return { zugang, konto, pfad };
   }
 
@@ -70,10 +68,16 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
 
   type Beginn = NonNullable<Awaited<ReturnType<typeof beginnen>>>;
 
+  /** Vor der Bestätigung: ohne Recht, Ziel und Herkunft gibt es keine Bestätigungsseite (`../frische.ts`). */
+  const kette = frische.kette(vorpruefungAus(beginnen));
+
+  type Schreiben = () => Promise<unknown>;
+
+  /** `pruefen` liefert, was zu schreiben ist, oder `undefined`, wenn es selbst schon abgewiesen hat. */
   async function ausfuehren(
     request: FastifyRequest<{ Params: { id: string }; Body: { rolle?: unknown } | undefined }>,
     reply: FastifyReply,
-    tun: (beginn: Beginn, rolleId: number, akteur: string) => Promise<FastifyReply | undefined>,
+    pruefen: (beginn: Beginn, rolleId: number, akteur: string) => Promise<Schreiben | undefined>,
     erledigt: string,
   ): Promise<FastifyReply> {
     const beginn = await beginnen(request, reply);
@@ -85,14 +89,18 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
     if (rolleId === undefined || akteur === undefined) {
       return hinweis(reply, beginn.zugang, 422, UNGEEIGNET, beginn.pfad);
     }
-    const abgewiesen = await tun(beginn, rolleId, akteur);
-    if (abgewiesen !== undefined) {
-      return abgewiesen;
+    const schreiben = await pruefen(beginn, rolleId, akteur);
+    if (schreiben === undefined) {
+      return reply;
     }
+    if (!frischAngemeldet(beginn.zugang, jetzt())) {
+      return frische.verlangen(request, reply, beginn.zugang, { anlass: 'Sie möchten die Rollen eines Kontos ändern.', zurueck: beginn.pfad });
+    }
+    await schreiben();
     return reply.code(303).header('location', `${beginn.pfad}?erledigt=${erledigt}`).header('cache-control', 'no-store').send();
   }
 
-  app.post<{ Params: { id: string }; Body: { rolle?: unknown } | undefined }>(`${BENUTZER_PFAD}/:id/rollen/vergeben`, (request, reply) =>
+  app.post<{ Params: { id: string }; Body: { rolle?: unknown } | undefined }>(`${BENUTZER_PFAD}/:id/rollen/vergeben`, { preHandler: kette }, (request, reply) =>
     ausfuehren(
       request,
       reply,
@@ -100,23 +108,20 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
         const rolle = (await eigeneRollenLesen(pool)).find((kandidat) => kandidat.id === rolleId);
         const stand = await registryLesen(pool);
         if (rolle === undefined || !vergebenErlaubt(wirksameRolle(rolle, stand), zugang, sichtbareModulKennungen(stand, zugang))) {
-          return hinweis(reply, zugang, 422, UNGEEIGNET, pfad);
+          await hinweis(reply, zugang, 422, UNGEEIGNET, pfad);
+          return undefined;
         }
-        await kontoRolleVergeben(pool, konto.id, rolleId, akteur);
-        return undefined;
+        return () => kontoRolleVergeben(pool, konto.id, rolleId, akteur);
       },
       'rolle-vergeben',
     ),
   );
 
-  app.post<{ Params: { id: string }; Body: { rolle?: unknown } | undefined }>(`${BENUTZER_PFAD}/:id/rollen/entziehen`, (request, reply) =>
+  app.post<{ Params: { id: string }; Body: { rolle?: unknown } | undefined }>(`${BENUTZER_PFAD}/:id/rollen/entziehen`, { preHandler: kette }, (request, reply) =>
     ausfuehren(
       request,
       reply,
-      async ({ konto }, rolleId, akteur) => {
-        await kontoRolleEntziehen(pool, konto.id, rolleId, akteur);
-        return undefined;
-      },
+      ({ konto }, rolleId, akteur) => Promise.resolve(() => kontoRolleEntziehen(pool, konto.id, rolleId, akteur)),
       'rolle-entzogen',
     ),
   );

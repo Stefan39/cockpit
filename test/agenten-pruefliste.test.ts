@@ -95,6 +95,8 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
   let rolle: Rolle;
   let angemeldetVorMs: number;
   let vertretungBis: Date | undefined;
+  /** Der Betreuer als Hauptbetreuer der Betreiber-Instanz (`betreiberRechte`). */
+  let betreiberInstanz: boolean;
   let jetzt: Date;
   let logs: string;
   let mails: Nachricht[];
@@ -110,7 +112,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
 
   async function appBauen(): Promise<void> {
     const zugang = (): Promise<Zugang> =>
-      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, angemeldetSeit: new Date(jetzt.getTime() - angemeldetVorMs), ...(vertretungBis === undefined ? {} : { vertretungBis }) });
+      Promise.resolve({ angemeldet: true, rolle, zweiterFaktorAktiv: true, benutzerId: KONTO, angemeldetSeit: new Date(jetzt.getTime() - angemeldetVorMs), ...(vertretungBis === undefined ? {} : { vertretungBis }), ...(betreiberInstanz ? { betreiberInstanz, betreuerArt: 'haupt' as const } : {}) });
     app = buildApp(
       { nodeEnv: 'test' },
       {
@@ -125,7 +127,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
     await app.ready();
   }
 
-  async function installiert(ansicht: { readonly art?: string; readonly rollen?: string[] } = {}): Promise<void> {
+  async function installiert(ansicht: { readonly art?: string; readonly rollen?: string[]; readonly menuename?: string } = {}): Promise<void> {
     await installationenAbraeumen(pool);
     const basis = manifestBeispiel();
     await modulInstalliert(pool, manifestBeispiel({ agenten: AGENTEN, ...(ansicht.art === undefined ? {} : { art: ansicht.art }), ansicht: { ...basis.ansicht, ...ansicht } }), '1.0.0', SUMME);
@@ -154,6 +156,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
     rolle = 'betriebs_admin';
     angemeldetVorMs = 0;
     vertretungBis = undefined;
+    betreiberInstanz = false;
     jetzt = new Date();
     logs = '';
     mails = [];
@@ -375,13 +378,44 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect(body).not.toContain('name="bisher"');
     });
 
+    const BISHER = 'Token erzeugen kann hier der Betriebs-Admin. Die Betreuung braucht dafür seine Freigabe „Lesen und entscheiden“ für dieses Modul.';
+    const BISHER_NACH_KLICK = 'Für dieses Modul braucht die Betreuung dazu die Freigabe „Lesen und entscheiden“ durch den Betriebs-Admin.';
+    const SELBST = 'Token erzeugen können Sie, sobald Sie für dieses Modul die Freigabe „Lesen und entscheiden“ setzen, unter <a href="/verwaltung/betrieb/betreuung">Verwaltung → Betrieb und Daten → Betreuung</a>.';
+    const beideAntworten = async (): Promise<[string, string]> => {
+      const klick = await post(`${BASIS}/agent/helfer/token`, { bisher: '0' });
+      expect(klick.statusCode).toBe(403);
+      return [(await get()).body, klick.body];
+    };
+
+    it('sagt dem Hauptbetreuer der Betreiber-Instanz, wo er die Freigabe selbst setzt', async () => {
+      rolle = 'betreuer';
+      betreiberInstanz = true;
+      const [seite, klick] = await beideAntworten();
+
+      expect(seite).toContain(SELBST);
+      expect(seite).not.toContain(BISHER);
+      expect(klick).toContain(`Es wurde kein Token erzeugt. ${SELBST}`);
+      expect(klick).not.toContain(BISHER_NACH_KLICK);
+    });
+
+    it('lässt allen anderen den bisherigen Text, ohne Link', async () => {
+      rolle = 'betreuer';
+      const [seite, klick] = await beideAntworten();
+
+      expect(seite).toContain(BISHER);
+      expect(klick).toContain(`Es wurde kein Token erzeugt. ${BISHER_NACH_KLICK}`);
+      expect(seite + klick).not.toContain('Token erzeugen können Sie');
+      expect(seite + klick).not.toContain('href="/verwaltung/betrieb/betreuung"');
+    });
+
     it('verlangt eine frische Anmeldung und eine belegte Herkunft', async () => {
       const fremd = await post(`${BASIS}/agent/helfer/token`, { bisher: '0' }, { host: HOST, origin: 'https://boese.example' });
       angemeldetVorMs = 16 * 60_000;
       const alt = await post(`${BASIS}/agent/helfer/token`, { bisher: '0' });
 
       expect([fremd.statusCode, alt.statusCode]).toEqual([403, 403]);
-      expect(alt.body).toContain('Bitte neu anmelden');
+      // Ohne echte Sitzung (gereichter Zugang) gibt es nichts zu versiegeln; die Bestätigungsseite prüft `bestaetigung-aktion-datenbank`.
+      expect(alt.body).toContain('Bitte bestätigen Sie sich zuerst');
       expect(await anzahl()).toBe(0);
     });
 
@@ -421,6 +455,15 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       expect(html).toContain('Für dieses Modul gelten 2 Zugänge von Agenten. Eine niedrigere Freigabe sperrt sie nicht; widerrufen Sie sie bei Bedarf unter');
       expect(html).toContain(`<a href="${BASIS}/einrichten">„Einrichten“</a>`);
       expect((await ping(token)).statusCode).toBe(200);
+    });
+
+    it.each([
+      ['Lagerliste', 'Lagerliste'],
+      ['Ideen', 'Lagerliste (im Menü: Ideen)'],
+    ])('nennt das Modul beim Namen, im Menü „%s“: %s', async (menuename, name) => {
+      await installiert({ menuename });
+
+      expect(await betreuung()).toContain(`<h3 class="bereich-name">${name}</h3>`);
     });
 
     it('zählt widerrufene Token und die anderer Module nicht', async () => {

@@ -22,8 +22,9 @@
  *   * `zuruecksetzen` — der zweite Faktor, wie das Entsperren aus COPI-28: Faktoren, Passwort und Sitzungen entwertet,
  *     ein Link zur persönlichen Übergabe.
  *
- * **Frische Anmeldung:** jede dieser Aktionen verlangt eine Sitzung, die höchstens 15 Minuten alt ist. Wer eine fremde
- * Sitzung übernommen hat, hat sie meist nicht gerade erst mit Passwort und zweitem Faktor geöffnet.
+ * **Frische Anmeldung:** jede dieser Aktionen verlangt eine Sitzung, die höchstens 15 Minuten alt ist, oder eine Bestätigung
+ * mit einem zweiten Faktor (COPI-277, direkt in der Aktion). Wer eine fremde Sitzung übernommen hat, hat sie meist nicht gerade
+ * erst mit Passwort und zweitem Faktor geöffnet und hat auch den Faktor nicht.
  */
 import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, ROLLEN_RANG, type VergebbareRolle, type Zugang } from './berechtigung.js';
 
@@ -81,8 +82,14 @@ export function vergebbareRollenFuer(akteur: Zugang, ziel: BearbeitenZiel): read
 /** So lange gilt eine Anmeldung als frisch. */
 export const FRISCH_MS = 15 * 60_000;
 
-/** Ist die Sitzung höchstens 15 Minuten alt? Ohne Zeitpunkt nie; eine Sitzung aus der Zukunft auch nicht. */
+/**
+ * Ist die Sitzung höchstens 15 Minuten alt, oder gilt noch eine Bestätigung mit einem zweiten Faktor (COPI-277)? Ohne beides
+ * nie; eine Sitzung aus der Zukunft zählt nicht, eine Bestätigung ist zu ihrem Ablaufzeitpunkt vorbei.
+ */
 export function frischAngemeldet(akteur: Zugang, jetzt: Date): boolean {
+  if (akteur.bestaetigtBis !== undefined && akteur.bestaetigtBis.getTime() > jetzt.getTime()) {
+    return true;
+  }
   const seit = akteur.angemeldetSeit;
   if (seit === undefined) {
     return false;

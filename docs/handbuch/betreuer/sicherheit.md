@@ -88,6 +88,22 @@ greift damit nur für Anfragen über `auth.handler`, nicht für die direkten
 aktiv; sie hält ihre Zähler im Arbeitsspeicher und verliert sie bei jedem
 Neustart; und sie kennt nur Burst-Regeln über wenige Sekunden.
 
+## Bestätigung bei heiklen Aktionen
+
+Eine übernommene Sitzung allein soll für folgende Aktionen nicht reichen: Token für einen Agenten erzeugen, Secret setzen oder
+entfernen, Modul installieren oder aktualisieren, Konto bearbeiten, eigene Rollen vergeben oder entziehen, eine Person der Betreuung
+einladen, den Zugang eines Betriebs-Admins wiederherstellen und eine Vertretung erteilen.
+
+- Ist die Anmeldung älter als 15 Minuten, zeigt das Cockpit „Bitte bestätigen Sie, dass Sie es sind“: Passkey, Code der
+  Authenticator-App oder Ersatzcode, nie das Passwort allein.
+- Danach läuft die Aktion mit den eingegebenen Werten weiter. Recht und Eingaben werden dabei noch einmal geprüft.
+- Die Bestätigung gilt 10 Minuten für diese Sitzung, für alle diese Aktionen und für „Anmeldung & Sicherheit“. **Abbrechen** führt
+  zur Ausgangsseite.
+- Nach fünf falschen Codes ist die Bestätigung 15 Minuten gesperrt, der Codeschritt der Anmeldung ebenso.
+- Nach einem Neustart des Cockpits gilt keine offene Bestätigungsseite mehr. Beginnen Sie die Aktion dann neu.
+
+Wie das gebaut ist, steht unter [Anmeldung](../entwickler/technik/anmeldung.md#bestätigung-direkt-in-der-aktion).
+
 ## Client-IP hinter dem Proxy
 
 Der Cockpit-Dienst hat in `docker/compose.fragment.yaml` **keinen**
@@ -132,8 +148,9 @@ Auf der Seite „Modul einrichten“ entstehen Token für die Agenten eines Modu
   `api_zugriff_abgelehnt` im Protokoll. Token vom Server (`api-token-erzeugen`) sind nicht gebunden und arbeiten wie bisher.
 - **Einmal sichtbar.** Gespeichert ist nur der Hash. Das Token steht in genau einer Antwort, die kein Zwischenspeicher behalten darf,
   und nie in Adresse, Log, Protokoll oder Mail. Laden Sie die Seite neu, entsteht kein zweites.
-- **Erzeugen** verlangt eine höchstens 15 Minuten alte Anmeldung und bei einem Fachmodul für die Betreuung die Freigabe „Lesen und
-  entscheiden“. Jedes neue Token löst das Sicherheitsereignis `kern.agent-token-neu` aus, mit Mail an die Betriebs-Admins; lässt es
+- **Erzeugen** verlangt eine höchstens 15 Minuten alte Anmeldung oder die [Bestätigung mit einem zweiten
+  Faktor](#bestätigung-bei-heiklen-aktionen) und bei einem Fachmodul für die Betreuung die Freigabe „Lesen und
+  entscheiden“. Der Hauptbetreuer auf der Betreiber-Instanz setzt diese Freigabe selbst; die Seite führt ihn dorthin. Jedes neue Token löst das Sicherheitsereignis `kern.agent-token-neu` aus, mit Mail an die Betriebs-Admins; lässt es
   sich nicht speichern, entsteht kein Token. Es zählt die Freigabe, die beim Schreiben gilt; auch eine Vertretung des Betriebs-Admins
   braucht sie.
 - **Eine gesenkte Freigabe sperrt keine Token.** Bestehende gelten weiter, bis sie jemand widerruft. Der Betriebs-Admin sieht unter

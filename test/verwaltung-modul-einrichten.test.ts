@@ -529,7 +529,8 @@ describe.skipIf(!testDatenbankUrl)('Modul einrichten (echte Datenbank)', () => {
       const entfernen = await speichern({ 'entfernen-schluessel': 'ja' });
 
       expect([setzen.statusCode, entfernen.statusCode]).toEqual([403, 403]);
-      expect(setzen.body).toContain('Bitte neu anmelden');
+      // Der gereichte Zugang hat keine echte Sitzung: statt der Bestätigungsseite der Hinweis (`bestaetigung-aktionen-datenbank`).
+      expect(setzen.body).toContain('Bitte bestätigen Sie sich zuerst');
       expect(setzen.body).not.toContain('neuer-wert-0815');
       expect(await gespeichert()).not.toHaveProperty('menge');
       expect(await gespeichert()).toMatchObject({ schluessel: { geheim: true } });

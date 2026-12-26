@@ -32,7 +32,8 @@ Verzeichnis auf github.com, einer Plattform für Programme, und sieht so aus: `h
 5. Lesen Sie, was das Modul darf. Worauf es ankommt, steht im nächsten Abschnitt.
 6. Kommt das Modul aus einer fremden Quelle, setzen Sie den Haken, dass Sie ihr vertrauen.
 7. Wählen Sie **Installation beantragen** oder **Freigeben und installieren**. Welcher Knopf dort steht, hängt von der
-   [eingestellten Freigabe](updates.md#wer-ein-update-freigibt) ab.
+   [eingestellten Freigabe](updates.md#wer-ein-update-freigibt) ab. Liegt Ihre Anmeldung länger als 15 Minuten zurück,
+   [bestätigen Sie zuerst, dass Sie es sind](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind).
 
 Danach zeigt dieselbe Seite, wie weit es ist. Bringt das Modul eigenen Programmcode mit, startet das Cockpit dabei neu und ist für
 einige Sekunden nicht erreichbar. Zeigt der Browser einen Fehler, laden Sie die Seite nach einer Minute neu.
@@ -74,6 +75,10 @@ vielleicht noch nicht.
 2. Füllen Sie die Felder unter **Einstellungen** aus. Pflichtfelder sind mit „(Pflicht)“ gekennzeichnet.
 3. Wählen Sie **Speichern**.
 
+Setzen oder entfernen Sie dabei einen geheimen Wert,
+[bestätigen Sie gegebenenfalls, dass Sie es sind](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind). Danach speichert das Cockpit
+alle Felder, die Sie ausgefüllt haben.
+
 - **Geheime Werte,** etwa ein Schlüssel für einen anderen Dienst, zeigt das Cockpit nach dem Speichern nie wieder an. „Gesetzt.“
   heißt, dass einer hinterlegt ist. Lassen Sie das Feld leer, bleibt er bestehen. Mit **Gespeicherten Wert entfernen** löschen Sie ihn.
 - **Zurück zur Vorgabe:** Bringt das Modul für ein Feld einen Standard mit, leeren Sie das Feld und speichern Sie. Bei einem Kästchen
@@ -90,7 +95,8 @@ besten Ihr Betreuer oder wer Ihre Agenten betreibt. Was zu tun ist, steht unter 
 
 1. **Vorlage herunterladen** und beim Agenten einspielen. Bei n8n danach an jedem Knoten den Zugang prüfen, denn beim Import wird oft
    ein falscher eingetragen.
-2. **Token erzeugen** und sofort beim Agenten eintragen. **Das Cockpit zeigt es nur dieses eine Mal.** Geben Sie es nicht per E-Mail
+2. **Token erzeugen**, wenn nötig [bestätigen, dass Sie es sind](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind), und das Token
+   sofort beim Agenten eintragen. **Das Cockpit zeigt es nur dieses eine Mal.** Geben Sie es nicht per E-Mail
    weiter: Wer es hat, kann auf dieses Modul zugreifen.
 3. Steht dort ein **Befehl für den Server,** schreibt der Agent in die Datenbank und braucht dafür ein Passwort. Das setzt Ihr Betreuer.
 4. Den Agenten einmal laufen lassen und den Stand ansehen:
@@ -148,9 +154,9 @@ Version noch einmal hinzu.
 **„Für dieses Modul ist schon eine Installation oder ein Update offen.“**
 Warten Sie, bis der laufende Antrag fertig ist, oder ziehen Sie ihn zurück.
 
-**„Bitte neu anmelden“**
-Zum Installieren darf Ihre Anmeldung höchstens 15 Minuten alt sein. Wählen Sie **Abmelden und neu anmelden** und
-lassen Sie das Paket danach noch einmal prüfen.
+**„Bitte bestätigen Sie, dass Sie es sind“**
+Ihre Anmeldung liegt länger als 15 Minuten zurück. [Bestätigen Sie sich](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind), danach geht es mit Ihren
+Eingaben weiter. Das Paket müssen Sie nicht neu prüfen lassen.
 
 **„Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.“**
 Unter jedem markierten Feld steht, was nicht passt.

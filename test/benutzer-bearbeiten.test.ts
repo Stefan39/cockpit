@@ -114,6 +114,27 @@ describe('frischAngemeldet', () => {
 
     expect(frischAngemeldet(ohneZeitpunkt, JETZT)).toBe(false);
   });
+
+  const MINUTE = 60_000;
+  const vor = (ms: number): Date => new Date(JETZT.getTime() - ms);
+
+  it.each<[string, number, number | undefined, boolean]>([
+    ['vor 14 Minuten angemeldet', 14, undefined, true],
+    ['vor 16 Minuten angemeldet, ohne Bestätigung', 16, undefined, false],
+    ['vor 16 Minuten angemeldet, Bestätigung gilt noch', 16, MINUTE, true],
+    ['vor 16 Minuten angemeldet, Bestätigung läuft genau jetzt ab', 16, 0, false],
+    ['vor 16 Minuten angemeldet, Bestätigung ist abgelaufen', 16, -MINUTE, false],
+  ])('%s: %s', (_name, alterMinuten, restMs, erwartet) => {
+    const bestaetigt = restMs === undefined ? {} : { bestaetigtBis: vor(-restMs) };
+
+    expect(frischAngemeldet(akteur('betreuer', { angemeldetSeit: vor(alterMinuten * MINUTE), ...bestaetigt }), JETZT)).toBe(erwartet);
+  });
+
+  it('ist mit gültiger Bestätigung auch ohne Zeitpunkt der Anmeldung frisch', () => {
+    const nurBestaetigt: Zugang = { angemeldet: true, rolle: 'betreuer', zweiterFaktorAktiv: true, benutzerId: 'ich', bestaetigtBis: vor(-MINUTE) };
+
+    expect(frischAngemeldet(nurBestaetigt, JETZT)).toBe(true);
+  });
 });
 
 describe('istBearbeitenAktion', () => {

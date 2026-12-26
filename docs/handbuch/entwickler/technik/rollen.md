@@ -15,7 +15,7 @@ Jedes Konto hat genau **eine** Rolle:
 Die Betreuung eines Kunden sieht dessen Mitarbeiter nicht. Damit sich kein Betrieb aussperrt, bleibt ihr ein
 Notweg: unter Verwaltung › System › **Betriebs-Admins** (`betriebs_admins_betreuen`) sieht sie die Betriebs-Admins,
 lädt einen neuen ein (nur, wenn es keinen aktiven Betriebs-Admin gibt) und stellt den Zugang eines Betriebs-Admins wieder her (zweiten Faktor zurücksetzen). Das
-verlangt frische Anmeldung und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
+verlangt [frische Anmeldung](anmeldung.md#bestätigung-direkt-in-der-aktion) und eine Bestätigung, steht im Protokoll (`konto_entsperrt`, Akteur ist der Betreuer) und
 löst eine Sicherheitsmail an alle Betriebs-Admins aus. Der Link zur Wiederherstellung geht **nur per Mail an die Adresse des Betriebs-Admins** und wird der Betreuung nie angezeigt, damit sie ihn nicht selbst einlösen und das Konto übernehmen kann. Ohne Mailversand (SMTP) ist das Wiederherstellen dort nicht möglich; am Server bleibt der Befehl `entsperren`.
 
 ![Verwaltung › System › Betriebs-Admins](../../bilder/verwaltung-betriebs-admins-desktop.png)
@@ -57,8 +57,8 @@ Jedes Konto hat genau eine **Grundrolle** (die Spalte `rolle`) und beliebig viel
 ein Bündel aus Rechten und Modulen, das die Grundrolle ergänzt, nie ersetzt. Sie entsteht unter Verwaltung › System ›
 **Rollen** (Recht `rollen_verwalten`: der Betriebs-Admin; die Betreuung nur auf der Betreiber-Instanz und in der
 [Vertretung](betreuung.md#vertretung-auf-zeit)) und wird auf der Seite eines Kontos unter Benutzer im
-Abschnitt „Eigene Rollen" vergeben und entzogen (Recht `benutzer_bearbeiten`, nur an Konten mit niedrigerer Rolle, frische
-Anmeldung wie bei jeder Kontoänderung).
+Abschnitt „Eigene Rollen" vergeben und entzogen (Recht `benutzer_bearbeiten`, nur an Konten mit niedrigerer Rolle, [frische
+Anmeldung](anmeldung.md#bestätigung-direkt-in-der-aktion) wie bei jeder Kontoänderung).
 
 Ein Bündel enthält:
 

@@ -34,13 +34,8 @@ function schluesselLesen(wert: string): Buffer {
   return schluessel;
 }
 
-/** Der Tresor aus der Umgebung; ohne (oder mit leerem) Wert `undefined`, bei falscher Länge oder Form ein Fehler ohne den Wert. */
-export function tresorAusUmgebung(wert: string | undefined): Tresor | undefined {
-  const roh = wert?.trim() ?? '';
-  if (roh === '') {
-    return undefined;
-  }
-  const schluessel = schluesselLesen(roh);
+/** Der Tresor mit diesem Schlüssel (32 Byte), auch für kurzlebige Werte mit einem Schlüssel nur im Prozess (`auth/versiegelt.ts`). */
+export function tresorMitSchluessel(schluessel: Buffer): Tresor {
   return {
     verschluesseln(klartext: string): Buffer {
       const iv = randomBytes(IV_LAENGE);
@@ -63,4 +58,10 @@ export function tresorAusUmgebung(wert: string | undefined): Tresor | undefined 
       }
     },
   };
+}
+
+/** Der Tresor aus der Umgebung; ohne (oder mit leerem) Wert `undefined`, bei falscher Länge oder Form ein Fehler ohne den Wert. */
+export function tresorAusUmgebung(wert: string | undefined): Tresor | undefined {
+  const roh = wert?.trim() ?? '';
+  return roh === '' ? undefined : tresorMitSchluessel(schluesselLesen(roh));
 }

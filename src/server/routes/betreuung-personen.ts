@@ -3,7 +3,8 @@
  *
  *   * `GET  /verwaltung/system/betreuung` — alle Betreuer-Personen mit Ablauf und Stand. Jede Betreuer-Person sieht die Liste;
  *     Einladen gibt es nur für den Hauptbetreuer.
- *   * `POST /verwaltung/system/betreuung/einladen` — nur der Hauptbetreuer, frisch angemeldet: Adresse und optional ein Ablauftag.
+ *   * `POST /verwaltung/system/betreuung/einladen` — nur der Hauptbetreuer: Adresse und optional ein Ablauftag. Ist die Anmeldung
+ *     älter als 15 Minuten, geht die Bestätigung mit einem zweiten Faktor direkt in der Aktion (`../frische.ts`).
  *     Die Einladung gilt wie jede 3 Stunden; der zweite Faktor ist Pflicht (Zugang ohne ihn hat keine Rechte).
  *   * `POST /verwaltung/betrieb/betreuung/personen/:id/sperren` — wer `betreuer_zugriff_freigeben` hat (der Betriebs-Admin, auf der
  *     Betreiber-Instanz der Hauptbetreuer, M5): sperrt einen weiteren Betreuer, einmal und dauerhaft. Nie den Hauptbetreuer, nie das eigene Konto.
@@ -31,6 +32,7 @@ import { EINLADUNG_PFAD } from './einladung.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { emailPlausibel, text } from './formular.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -42,6 +44,7 @@ export interface BetreuungPersonenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   /** Beides braucht die Einladung (Mail mit absolutem Link); ohne bietet die Seite sie nicht an. */
   readonly versand?: Mailversand;
   readonly basisUrl?: string;
@@ -52,9 +55,15 @@ const EINLADEN_HINWEISE: Readonly<Record<string, Hinweis>> = {
   adresse: { art: 'fehler', text: 'Bitte eine gültige E-Mail-Adresse angeben.' },
   vorhanden: { art: 'fehler', text: 'Für diese Adresse gibt es bereits einen Zugang.' },
   ablauf: { art: 'fehler', text: 'Der Ablauf muss ein Tag in der Zukunft sein.' },
-  frisch: { art: 'fehler', text: 'Bitte melden Sie sich neu an: Ihre Anmeldung ist älter als 15 Minuten.' },
   versand: { art: 'fehler', text: 'Die Einladung konnte nicht verschickt werden.' },
 };
+
+type EinladenFelder = { readonly email?: unknown; readonly bis?: unknown };
+
+interface Einladung {
+  readonly email: string;
+  readonly gueltigBis: Date | undefined;
+}
 
 /** Eine Betreuer-Person (mit dem Recht, die Liste zu sehen) und nicht eine Rolle, die dasselbe Recht über ein Bündel hätte. */
 function istBetreuerPerson(zugang: Zugang): boolean {
@@ -71,7 +80,7 @@ function zuruecksenden(reply: FastifyReply, pfad: string, abfrage: string, anker
 }
 
 export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: BetreuungPersonenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, versand, basisUrl } = abh;
+  const { pool, zugangLesen, jetzt, frische, versand, basisUrl } = abh;
   const einladenMoeglich = versand !== undefined && basisUrl !== undefined;
 
   app.get<{ Querystring: { einladung?: unknown; person?: unknown } }>(BETREUUNG_SYSTEM_PFAD, async (request, reply) => {
@@ -94,23 +103,22 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
     return reply.code(200).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(seite);
   });
 
-  /** Die Einladung des Hauptbetreuers; `versand` und `basisUrl` sind hier gesetzt (sonst gäbe es das Formular nicht). */
-  async function einladen(request: FastifyRequest<{ Body: { email?: unknown; bis?: unknown } | undefined }>, zugang: Zugang, alsMail: { versand: Mailversand; basisUrl: string }): Promise<string> {
-    const email = emailNormalisieren(text(request.body?.email));
+  /** Was eingeladen werden soll, oder der Formfehler (die Kennung in `EINLADEN_HINWEISE`). Liest nichts aus der Datenbank. */
+  function eingabeLesen(body: EinladenFelder | undefined): Einladung | string {
+    const email = emailNormalisieren(text(body?.email));
     if (!emailPlausibel(email)) {
       return 'adresse';
     }
-    const bisEingabe = text(request.body?.bis);
+    const bisEingabe = text(body?.bis);
     const gueltigBis = bisEingabe === '' ? undefined : tagesendeLesen(bisEingabe);
-    if (bisEingabe !== '' && gueltigBis === undefined) {
+    if (bisEingabe !== '' && (gueltigBis === undefined || gueltigBis.getTime() <= jetzt().getTime())) {
       return 'ablauf';
     }
-    if (!frischAngemeldet(zugang, jetzt())) {
-      return 'frisch';
-    }
-    if (await kontoVorhanden(pool, email)) {
-      return 'vorhanden';
-    }
+    return { email, gueltigBis };
+  }
+
+  /** Die Einladung des Hauptbetreuers; `versand` und `basisUrl` sind hier gesetzt (sonst gäbe es das Formular nicht). */
+  async function einladen(request: FastifyRequest, zugang: Zugang, { email, gueltigBis }: Einladung, alsMail: { versand: Mailversand; basisUrl: string }): Promise<string> {
     let token;
     try {
       token = await betreuerEinladen(pool, { email, gueltigBis, von: zugang.benutzerId ?? '' }, jetzt());
@@ -131,13 +139,31 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
     return 'verschickt';
   }
 
-  app.post<{ Body: { email?: unknown; bis?: unknown } | undefined }>(`${BETREUUNG_SYSTEM_PFAD}/einladen`, async (request, reply) => {
-    const benutzerId = await kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (istHauptbetreuer(zugang) && einladenMoeglich ? zugang.benutzerId : undefined), 'Betreuung');
+  /** Nur der Hauptbetreuer, von dieser Seite aus; sonst ist die Antwort gesendet. */
+  const einladender = (request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> =>
+    kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (istHauptbetreuer(zugang) && einladenMoeglich ? zugang.benutzerId : undefined), 'Betreuung');
+
+  const einladenKette = frische.kette(vorpruefungAus(einladender));
+
+  app.post<{ Body: EinladenFelder | undefined }>(`${BETREUUNG_SYSTEM_PFAD}/einladen`, { preHandler: einladenKette }, async (request, reply) => {
+    const benutzerId = await einladender(request, reply);
     if (benutzerId === undefined || versand === undefined || basisUrl === undefined) {
       return reply;
     }
-    const ergebnis = await einladen(request, await zugangLesen(request), { versand, basisUrl });
-    return zuruecksenden(reply, BETREUUNG_SYSTEM_PFAD, `einladung=${ergebnis}`, 'einladen-titel');
+    const antworten = (ergebnis: string): FastifyReply => zuruecksenden(reply, BETREUUNG_SYSTEM_PFAD, `einladung=${ergebnis}`, 'einladen-titel');
+    const eingabe = eingabeLesen(request.body);
+    if (typeof eingabe === 'string') {
+      return antworten(eingabe);
+    }
+    const zugang = await zugangLesen(request);
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten eine Person der Betreuung einladen.', zurueck: BETREUUNG_SYSTEM_PFAD });
+    }
+    // Erst nach der Bestätigung: eine alte Sitzung soll nicht ohne Faktor Adressen durchprobieren.
+    if (await kontoVorhanden(pool, eingabe.email)) {
+      return antworten('vorhanden');
+    }
+    return antworten(await einladen(request, zugang, eingabe, { versand, basisUrl }));
   });
 
   /** Sperrt für `darf` und führt zurück auf `pfad`; die Folgen (Mail an die Betriebs-Admins, beendete Vertretung) meldet es danach. */

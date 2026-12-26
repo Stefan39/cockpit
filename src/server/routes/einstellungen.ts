@@ -184,9 +184,12 @@ async function betreuerZugriffAbschnitt(zugang: Zugang | undefined, pool: pg.Poo
       .map((modul) => {
         const stand = staende.get(modul.kennung);
         const stufe = stand?.stufe ?? BETREUER_ZUGRIFF_STANDARD;
+        // Der Modulname wie überall; heißt der Menüpunkt anders, steht er dabei. Ohne Manifest gibt es nur den Menünamen.
+        const menue = modul.block.menuename;
+        const name = modul.manifest?.name ?? menue;
         return {
           kennung: modul.kennung,
-          name: modul.block.menuename,
+          name: name === menue ? name : `${name} (im Menü: ${menue})`,
           stufe,
           text: BETREUER_ZUGRIFF_TEXT[stufe],
           herkunft: stand === undefined ? undefined : zugriffHerkunft(stand, jetzt),

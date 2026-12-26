@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import fastifyEtag from '@fastify/etag';
@@ -78,7 +79,7 @@ import type { PipelineKonfiguration } from '../pipeline/signatur.js';
 import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
-import { zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
+import { OHNE_ZUGANG, zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
 import { zugangLesenMitEigenenRollen } from '../auth/eigene-rollen-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
@@ -89,6 +90,7 @@ import {
 } from '../auth/zwei-faktor-tor.js';
 import { viewZugangErstellen } from '../module/view-zugang.js';
 import type { CockpitEnv } from './env.js';
+import { frischeBauen } from './frische.js';
 import { loggerEinstellung } from './logging.js';
 
 const hierDatei = fileURLToPath(import.meta.url);
@@ -122,7 +124,10 @@ export interface AppAbhaengigkeiten {
   readonly basisUrl?: string;
   /** Überschreibt die Sitzungsabfrage der 2FA-Weiche (für Tests). */
   readonly sitzungLesen?: SitzungLesen;
-  /** Überschreibt die Zugangsabfrage der Einladungsroute (für Tests). */
+  /**
+   * Überschreibt die Zugangsabfrage der Einladungsroute (für Tests). Zusammen mit `auth` muss ein eigener Leser `bestaetigtBis`
+   * selbst liefern, sonst erscheint nach dem zweiten Faktor wieder die Bestätigungsseite.
+   */
   readonly zugangLesen?: ZugangLesen;
   /**
    * Zeitquelle für Zähler und Anmeldevorgänge der Anmeldung. In Tests
@@ -335,7 +340,19 @@ export function buildApp(
   const vorschauGeheimnis = vorschauGeheimnisAbleiten(env.authSecret);
   // Ein von außen gereichter Zugangsleser (Tests, lokale Vorschau) ersetzt nur den innersten Leser: Rollen, Vertretung und Vorschau
   // legen sich auch um ihn (Reihenfolge wie beim selbst gebauten; die Vorschau bleibt die äußerste Rechteschicht und kann nie weiten).
-  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz) : undefined);
+  // Der Schlüssel der Bestätigung mit einem zweiten Faktor lebt nur im Speicher des Prozesses: nach einem Neustart bestätigt man eben neu.
+  // `/sicherheit` und die Bestätigung in der Aktion teilen ihn (COPI-277): eine gültige Bestätigung zählt als frische Anmeldung.
+  const bestaetigungsSchluessel = randomBytes(32);
+  const frische = frischeBauen(app, {
+    auth,
+    pool,
+    jetzt,
+    basisUrl: abhaengigkeiten.basisUrl,
+    bestaetigungsSchluessel,
+    // Erst bei der Anfrage: der fertige Leser entsteht weiter unten und fragt selbst nach der Bestätigung.
+    zugangLesen: (request) => zugangLesen?.(request) ?? Promise.resolve(OHNE_ZUGANG),
+  });
+  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz, frische.bestaetigung) : undefined);
   const zugangLesenVorschau =
     basisLeser && pool ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(basisLeser, pool, jetzt), pool, vorschauGeheimnis, jetzt) : basisLeser;
   if (zugangLesenVorschau) {
@@ -397,8 +414,8 @@ export function buildApp(
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
-    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, codeLauf: abhaengigkeiten.codeLauf, privateQuelle: env.privateQuelle });
-    registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
+    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, frische, codeLauf: abhaengigkeiten.codeLauf, privateQuelle: env.privateQuelle });
+    registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, frische, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
     // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
@@ -450,11 +467,12 @@ export function buildApp(
       pool,
       zugangLesen,
       jetzt,
+      frische,
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
     // Eigene Rollen (COPI-259): vergeben am Konto und anlegen unter Verwaltung › System › Rollen.
-    registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt });
+    registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt, frische });
     registriereVerwaltungRollenRouten(app, { pool, zugangLesen });
     // Ansicht als Rolle (COPI-259, E6): beginnen und beenden; die Schicht und die Sperre hängen weiter oben am Zugangsleser.
     registriereVorschauRouten(app, { pool, zugangLesen, geheimnis: vorschauGeheimnis, jetzt });
@@ -463,16 +481,18 @@ export function buildApp(
       pool,
       zugangLesen,
       jetzt,
+      frische,
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
     // Admin-Vertretung auf Zeit (COPI-259, E5): erteilen und beenden unter Betrieb und Daten › Betreuung.
-    registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
+    registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, frische, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
     // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
     registriereBetriebsAdminsRouten(app, {
       pool,
       zugangLesen,
       jetzt,
+      frische,
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
@@ -520,7 +540,8 @@ export function buildApp(
         auth,
         pool,
         jetzt,
-        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
+        bestaetigungsSchluessel,
+        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, frische.bestaetigung),
         ...(basisUrl !== undefined ? { basisUrl } : {}),
         ...(versand ? { versand } : {}),
       });
@@ -533,7 +554,7 @@ export function buildApp(
           pool,
           versand,
           basisUrl,
-          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
+          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, frische.bestaetigung),
         });
       }
     }

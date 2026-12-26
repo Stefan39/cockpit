@@ -158,12 +158,11 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       expect((await senden(wer, `${SEITE}/ziel-admin/zuruecksetzen`)).statusCode).toBe(404);
     });
 
-    it('zeigt ohne frische Anmeldung keine Formulare', async () => {
+    it('zeigt die Formulare auch ohne frische Anmeldung', async () => {
       await pool.query(`UPDATE cockpit.session SET "createdAt" = now() - interval '16 minutes' WHERE "userId" = $1`, [ids.betreuer]);
       const antwort = await seite('betreuer', SEITE);
 
-      expect(antwort.body).toContain('älter als 15 Minuten');
-      expect(antwort.body).not.toContain('/zuruecksetzen"');
+      expect(antwort.body).toContain('/zuruecksetzen"');
     });
   });
 
@@ -290,6 +289,8 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       const zweiter = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
 
       expect([erster.statusCode, zweiter.statusCode]).toEqual([403, 403]);
+      expect(erster.body).toContain('Bitte bestätigen Sie, dass Sie es sind');
+      expect(zweiter.body).toContain('Bitte bestätigen Sie, dass Sie es sind');
       expect(await passwort('ziel-admin')).toBe('altes-passwort');
     });
 

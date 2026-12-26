@@ -3,7 +3,7 @@
   Eine Modul-Prüfung (COPI-261). Angaben: `pruefung` (`quelle`, `version`, `status`, `grund`, `commit`, `fremd`), `installer` und
   `installerText`, `paket` (`module/installation-ansicht.ts`), `antrag` (`status`, `text`, `grund`, `zurueckziehbar`, `modul`, `rueckfrage`,
   `neuPruefen`), `unveraendert`, `kaputt` (Kennung, wenn das installierte Modul eine kaputte Zeile hat), `umstellbar`,
-  `code` (Satz zum eigenen Code, auch wenn ein Update ihn weglässt), `mitCode` (das Paket hat welchen), `sperre` (`text`, `neuer`, `neuAnmelden`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
+  `code` (Satz zum eigenen Code, auch wenn ein Update ihn weglässt), `mitCode` (das Paket hat welchen), `sperre` (`text`, `neuer`), `fehler` und `bestaetigen` (`modus`, `rueckfrage`, `bis`, `token`). Alles aus dem Paket ist
   Fremdtext: maskiert, nie verlinkt. Neu geladen wird die Seite über `neuLaden` im Layout.
 */%>
 <div class="seite-schmal umbrechen">
@@ -118,9 +118,7 @@
   <% } %>
 </section>
 <% } %>
-<% if (it.sperre && it.sperre.neuAnmelden) { %>
-<%~ include('partials/neu-anmelden', { satz: 'Module lassen sich nur installieren, wenn die Anmeldung höchstens 15 Minuten zurückliegt.' }) %>
-<% } else if (it.sperre) { %>
+<% if (it.sperre) { %>
 <%~ include('partials/hinweis', { art: 'info', text: it.sperre.text }) %>
 <% if (it.sperre.neuer) { %>
 <p><a href="/verwaltung/system/module/pruefung/<%= it.sperre.neuer %>" class="knopf knopf-sekundaer">Zur neueren Prüfung</a></p>

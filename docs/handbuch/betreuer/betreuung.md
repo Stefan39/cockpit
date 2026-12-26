@@ -21,7 +21,7 @@ Jede Betreuer-Person sieht die Liste. Das Formular **Weitere Person einladen** u
 ## Eine Person einladen
 
 1. Unter **Weitere Person einladen** die E-Mail-Adresse eintragen und, wenn der Zugang enden soll, das Datum „Zugang bis“. Am genannten Tag gilt der Zugang noch den ganzen Tag (bis Mitternacht in der Zeit des Betriebs). Ohne Datum ist er unbefristet.
-2. Die Seite verlangt eine frische Anmeldung (höchstens 15 Minuten alt), wie bei den übrigen sensiblen Schritten.
+2. Liegt Ihre Anmeldung länger als 15 Minuten zurück, [bestätigen Sie zuerst, dass Sie es sind](sicherheit.md#bestätigung-bei-heiklen-aktionen). Danach geht die Einladung mit Ihren Eingaben hinaus.
 3. Die Person bekommt eine Mail mit dem Link; er gilt 3 Stunden und lässt sich einmal einlösen. Sie legt Passwort und zweiten Faktor selbst fest. Ohne zweiten Faktor hat sie keine Rechte.
 4. Beim Einlösen bekommen **alle Betriebs-Admins** die Sicherheitsmail „Neue Person in der Betreuung“ (ohne Link, ohne Adresse). Ohne eingerichteten Mailversand entfällt sie.
 

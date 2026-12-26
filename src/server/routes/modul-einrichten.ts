@@ -13,15 +13,16 @@
  * die Seite den abgeschickten Stand.
  *
  * **Wer:** wie auf den übrigen Seiten unter Verwaltung → Module das Recht `module_installieren`, POSTs mit belegter Herkunft. Ein
- * Secret zu setzen oder zu entfernen braucht dazu eine frische Anmeldung. Ein Token zu erzeugen braucht sie auch, und die Betreuung
- * bei einem Fachmodul die Freigabe „entscheiden" (`agentTokenErlaubt`, G3). Widerrufen nimmt nur Zugriff weg: das Recht genügt.
+ * Secret zu setzen oder zu entfernen und ein Token zu erzeugen braucht dazu eine frische Anmeldung; ist sie älter, geht die
+ * Bestätigung mit einem zweiten Faktor direkt in der Aktion (`../frische.ts`). Die Betreuung braucht für ein Token bei einem
+ * Fachmodul die Freigabe „entscheiden" (`agentTokenErlaubt`, G3). Widerrufen nimmt nur Zugriff weg: das Recht genügt.
  *
  * Ein Secret wird nur verschlüsselt gespeichert (`COCKPIT_SCHLUESSEL`) und nie zurückgegeben. Nur ein Modul mit Manifest hat
  * Einstellungen; unbekannte Module und Bestandsmodule sind die neutrale 404.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { agentTokenErzeugen, type AgentTokenErgebnis } from '../../intern/agent-token.js';
 import { apiTokenWiderrufen, gebundeneZugaenge } from '../../intern/token-speicher.js';
@@ -37,6 +38,8 @@ import type { ModulManifest } from '../../module/manifest/schema.js';
 import { aktiveModule, mitAnsicht, type AktivesModul } from '../../module/modul-speicher.js';
 import { genannteVorlagen, vorlageLesen, vorlagenPfade } from '../../module/modul-vorlagen.js';
 import { aktiveInhaltSumme } from '../../status/modul-installation-speicher.js';
+import type { Frische } from '../frische.js';
+import { BETREUUNG_PFAD } from './einstellungen.js';
 import { text } from './formular.js';
 import { fehlendeNamen, feldAnsicht, schrittAus, type Formular, type Schritt } from './modul-einrichten-ansicht.js';
 import { nichtGefunden } from './neutral.js';
@@ -46,6 +49,7 @@ export interface ModulEinrichtenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   readonly tresor?: Tresor | undefined;
   /** Für die Mail zu einem neuen Token. */
   readonly versand?: Mailversand | undefined;
@@ -65,7 +69,6 @@ const STAND_TEXT: ReadonlyMap<unknown, string> = new Map([
 
 const FEHLER = {
   eingabe: 'Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.',
-  frisch: 'Es wurde nichts gespeichert. Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten alt ist.',
   schluessel: 'Es wurde nichts gespeichert. Auf dieser Instanz fehlt der Schlüssel zum Verschlüsseln (COCKPIT_SCHLUESSEL), deshalb lässt sich kein Secret speichern. Bitte wenden Sie sich an Ihren Betreuer.',
   veraltet: 'Die Einstellungen wurden inzwischen geändert, es wurde nichts gespeichert. Bitte prüfen Sie die Werte und speichern Sie noch einmal.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte versuchen Sie es später noch einmal.',
@@ -85,8 +88,8 @@ interface Lage {
 interface Abweisung {
   readonly status: 403 | 409 | 422;
   readonly meldung: string;
-  /** Wofür es eine frische Anmeldung braucht, wenn sie fehlt. */
-  readonly neuAnmelden?: string;
+  /** Ein Link am Ende der Meldung. */
+  readonly link?: HinweisLink | undefined;
   /** Fehlt bei einem veralteten Stand: dann zeigt die Seite, was gilt, samt neuem Stand. */
   readonly formular?: Formular;
   readonly schritte: ReadonlyMap<string, Schritt>;
@@ -113,19 +116,37 @@ function aenderungenAus(schritte: ReadonlyMap<string, Schritt>, tresor: Tresor |
   return aenderungen;
 }
 
+interface HinweisLink {
+  readonly href: string;
+  readonly text: string;
+}
+
+/**
+ * Wer die fehlende Freigabe selbst setzt, liest, wo das geht: der Hauptbetreuer auf der Betreiber-Instanz (`betreiberInstanz` ist
+ * beim Betreuer nur dann gesetzt, `betreiberRechte`). `undefined`: es bleibt beim Text über den Betriebs-Admin.
+ */
+function freigabeSelbst(zugang: Zugang): { readonly text: string; readonly satzLink: HinweisLink } | undefined {
+  return zugang.betreiberInstanz === true && hatRecht(zugang, 'betreuer_zugriff_freigeben')
+    ? {
+        text: 'Token erzeugen können Sie, sobald Sie für dieses Modul die Freigabe „Lesen und entscheiden“ setzen, unter',
+        satzLink: { href: BETREUUNG_PFAD, text: 'Verwaltung → Betrieb und Daten → Betreuung' },
+      }
+    : undefined;
+}
+
 /** Warum kein Token entstanden ist. */
 const TOKEN_ABWEISUNG = {
   freigabe: { status: 403, meldung: 'Es wurde kein Token erzeugt. Für dieses Modul braucht die Betreuung dazu die Freigabe „Lesen und entscheiden“ durch den Betriebs-Admin.' },
-  frisch: {
-    status: 403,
-    meldung: 'Es wurde kein Token erzeugt. Das geht nur, wenn die Anmeldung höchstens 15 Minuten alt ist.',
-    neuAnmelden: 'Ein Token lässt sich nur erzeugen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.',
-  },
   veraltet: { status: 409, meldung: 'Es wurde kein weiteres Token erzeugt, weil es seit dem Öffnen der Seite schon ein neues gibt. Haben Sie es nicht notiert, widerrufen Sie es und erzeugen Sie ein neues.' },
 } as const;
 
+function tokenAbweisung(zugang: Zugang, grund: keyof typeof TOKEN_ABWEISUNG): Pick<Abweisung, 'status' | 'meldung' | 'link'> {
+  const selbst = grund === 'freigabe' ? freigabeSelbst(zugang) : undefined;
+  return selbst === undefined ? TOKEN_ABWEISUNG[grund] : { status: TOKEN_ABWEISUNG.freigabe.status, meldung: `Es wurde kein Token erzeugt. ${selbst.text}`, link: selbst.satzLink };
+}
+
 export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengigkeiten: ModulEinrichtenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, tresor, versand } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, frische, tresor, versand } = abhaengigkeiten;
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
 
   async function lageLesen(kennung: string): Promise<Lage | undefined> {
@@ -172,7 +193,8 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
         fehlt: fehlendeNamen(lage.ansicht),
         hinweis: zusatz.stand,
         fehler: abweisung?.meldung,
-        neuAnmelden: abweisung?.neuAnmelden,
+        fehlerLink: abweisung?.link,
+        freigabeSelbst: freigabeSelbst(zugang),
         kennung: lage.kennung,
         basis: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}`,
         liste: await agentenAnsicht(zugang, lage),
@@ -194,18 +216,18 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     const formular = request.body ?? {};
     const schritte = new Map(lage.ansicht.map((ansicht) => [ansicht.feld.kennung, schrittAus(ansicht, formular)]));
     const arten = new Set([...schritte.values()].map((schritt) => schritt.art));
-    const abweisen = (status: Abweisung['status'], meldung: string, neuAnmelden?: string): Promise<FastifyReply> =>
-      seite(reply, zugang, lage, { abweisung: { status, meldung, formular, schritte, ...(neuAnmelden === undefined ? {} : { neuAnmelden }) } });
+    const abweisen = (status: Abweisung['status'], meldung: string): Promise<FastifyReply> => seite(reply, zugang, lage, { abweisung: { status, meldung, formular, schritte } });
 
-    if ((arten.has('geheim-setzen') || arten.has('geheim-entfernen')) && !frischAngemeldet(zugang, jetzt())) {
-      return abweisen(403, FEHLER.frisch, 'Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.');
-    }
     if (arten.has('fehler')) {
       return abweisen(422, FEHLER.eingabe);
     }
     const aenderungen = aenderungenAus(schritte, tresor);
     if (aenderungen === undefined) {
       return abweisen(409, FEHLER.schluessel);
+    }
+    // Erst nach den Eingabefehlern: für ein Formular, das nicht speichert, soll sich niemand bestätigen.
+    if ((arten.has('geheim-setzen') || arten.has('geheim-entfernen')) && !frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten ein Secret ändern.', zurueck: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten` });
     }
     try {
       const eingabe = { modul: lage.kennung, konto, stand: text(formular['stand']), aenderungen };
@@ -220,7 +242,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
   }
 
   /** Die Seite mit dem, was jetzt gilt, ohne die abgeschickten Eingaben; ist das Modul nicht mehr aktiv, `404`. */
-  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung' | 'neuAnmelden'>): Promise<FastifyReply> {
+  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung' | 'link'>): Promise<FastifyReply> {
     const lage = await lageLesen(kennung);
     if (lage === undefined) {
       await nichtGefunden(app, reply);
@@ -229,7 +251,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     return seite(reply, zugang, lage, { abweisung: { ...abweisung, schritte: new Map() } });
   }
 
-  app.post<Anfrage>(ROUTE, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<Anfrage>(ROUTE, { preHandler: frische.kette(nurMitRecht) }, async (request, reply) => {
     const zugang = await zugangLesen(request);
     const lage = await lageLesen(request.params.kennung);
     if (lage === undefined || zugang.benutzerId === undefined) {
@@ -270,7 +292,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     }
   }
 
-  app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: frische.kette(nurMitRecht) }, async (request, reply) => {
     const zugang = await zugangLesen(request);
     const lage = await lageLesen(request.params.kennung);
     const agent = lage?.manifest.agenten.find((eintrag) => eintrag.kennung === request.params.agent);
@@ -279,10 +301,10 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       return reply;
     }
     if (!agentTokenErlaubt(zugang, lage.modul)) {
-      return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.freigabe);
+      return seiteJetzt(reply, zugang, lage.kennung, tokenAbweisung(zugang, 'freigabe'));
     }
     if (!frischAngemeldet(zugang, jetzt())) {
-      return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.frisch);
+      return frische.verlangen(request, reply, zugang, { anlass: `Sie möchten ein Token für „${agent.name}“ erzeugen.`, zurueck: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten` });
     }
     let ergebnis: AgentTokenErgebnis;
     try {
@@ -301,7 +323,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       await nichtGefunden(app, reply);
       return reply;
     }
-    return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG[ergebnis.grund]);
+    return seiteJetzt(reply, zugang, lage.kennung, tokenAbweisung(zugang, ergebnis.grund));
   });
 
   app.post<{ Params: { kennung: string; agent: string; id: string } }>(`${ROUTE_TOKEN}/:id/widerrufen`, { preHandler: nurMitRecht }, async (request, reply) => {
