@@ -41,6 +41,11 @@ Webhook „Nach Deploy“ auf (`Authorization: Bearer` mit `COCKPIT_NACH_DEPLOY_
 sofort richtig und nicht erst um 06:20 am nächsten Morgen. Der Schritt läuft mit `continue-on-error`: Scheitert der
 Aufruf, bleibt das Release grün, und die Zusammenfassung des Laufs nennt den Grund.
 
+**Zuletzt hängt der Job `handbuch` das Handbuch als PDF an das Release,** je Zielgruppe eine Datei. Er druckt den Stand des
+Release-Commits mit `npm run handbuch-pdf` und lädt erst hoch, wenn genau die vier PDFs dieser Version da sind
+(`.github/scripts/handbuch-pdfs.sh`, geprüft in `test/handbuch-release.test.ts`). Das Release ist dann schon fertig: Scheitert der
+Job, fehlen nur die PDFs. Starten Sie ihn über „Re-run failed jobs“ neu; „Re-run all jobs“ überspringt ihn, weil es den Tag dann schon gibt.
+
 Versionen sind `X.Y.Z` ohne Zusatz: bis der Pilot bestanden ist `0.x`, die mittlere Zahl für neue
 Funktionen und Migrationen, die letzte für Fehlerbehebungen. Vorabversionen veröffentlicht der Workflow nicht.
 

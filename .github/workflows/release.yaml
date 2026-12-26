@@ -16,8 +16,8 @@ name: Release
 #
 # Actions-Minuten (JAC-770): `version` läuft nach jedem Merge auf main, der amd64-Build bei jedem Release. Beide
 # laufen deshalb wie die CI über die Repo-Variable CI_RUNS_ON auf dem Self-hosted-Runner der devbox (amd64). Ohne
-# Variable bleibt es bei `ubuntu-latest`. Auf GitHub bleiben nur der arm64-Build (die devbox kann kein arm64) und
-# `veroeffentlichen` — beide laufen ausschließlich, wenn wirklich ein Release entsteht.
+# Variable bleibt es bei `ubuntu-latest`. Auf GitHub bleiben nur der arm64-Build (die devbox kann kein arm64),
+# `veroeffentlichen` und `handbuch` — sie laufen ausschließlich, wenn wirklich ein Release entsteht.
 
 on:
   push:
@@ -220,3 +220,46 @@ jobs:
             2??) echo "Versions-Wache angestoßen (HTTP $code)" >> "$GITHUB_STEP_SUMMARY" ;;
             *) fehler "n8n antwortet mit HTTP $code" ;;
           esac
+
+  # Das Handbuch als PDF (COPI-262), je Zielgruppe eine Datei am Release. Der Job steht bewusst hinter dem fertigen
+  # Release, und nichts wartet auf ihn: Scheitert er, sind Tag, Image und Release trotzdem da. Er lässt sich dann
+  # einzeln wiederholen („Re-run failed jobs“); `--clobber` ersetzt, was schon hochgeladen ist.
+  handbuch:
+    name: Handbuch als PDF
+    needs: [version, veroeffentlichen]
+    if: needs.version.outputs.stand == 'neu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # PDFs an das Release hängen
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      # Ohne Fenster startet Playwright die Headless-Shell, das volle Chromium braucht der Druck nicht.
+      - name: Chromium für den Druck installieren
+        run: npx playwright install --with-deps chromium-headless-shell
+
+      - name: Handbuch drucken
+        run: npm run handbuch-pdf
+
+      - name: Vier PDFs in der Version des Releases
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: sh .github/scripts/handbuch-pdfs.sh "$VERSION" handbuch-pdf
+
+      - name: An das Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release upload "v$VERSION" handbuch-pdf/*.pdf --clobber

@@ -12,6 +12,24 @@ zu Ihrer Aufgabe passt. Die Seite [`docs/handbuch.md`](../handbuch.md) verweist 
 | [Betreuer](betreuer/README.md) | wer eine Instanz aufsetzt und betreut | Installation, Ersteinrichtung mit Installer, KI-System und Agenten anbinden, Betrieb und Updates, Wiederherstellung |
 | [Entwickler](entwickler/README.md) | wer Module baut oder den Kern erweitert | Modul-Manifest, Modul bauen, Code-Module, Agenten-API, Ereignisse, Kern als Paket, Kern entwickeln, Technik im Einzelnen |
 
+## Als PDF
+
+Jeder Teil liegt als PDF am [neuesten Release](https://github.com/Stefan39/cockpit/releases/latest), unter „Assets“:
+`cockpit-handbuch-<teil>-<version>.pdf` mit `benutzer`, `admin`, `betreuer` oder `entwickler`. Es gehört zu genau dieser Version des
+Cockpits; ältere Fassungen liegen an den früheren Releases, ab der ersten Version nach 2.14.0.
+
+Selbst drucken, etwa um Änderungen vor dem Release anzusehen:
+
+```bash
+npm ci
+npx playwright install chromium-headless-shell   # einmalig
+npm run handbuch-pdf                             # alle vier Teile nach handbuch-pdf/
+npm run handbuch-pdf -- --teil admin --ziel /tmp/handbuch
+```
+
+Ein vorhandenes Chromium nennt `HANDBUCH_BROWSER_PFAD`. Auf der Titelseite steht das Datum des letzten Commits, `HANDBUCH_STAND=2027-01-31`
+setzt ein anderes. Verweise ins Repo zeigen auf den Tag der Version in `package.json`; vor dem Release gibt es ihn noch nicht.
+
 ## Weitere Dokumente
 
 - [Installation](../installation.md): eine Instanz aufsetzen, aktualisieren, zurückrollen
