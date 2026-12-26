@@ -8,8 +8,10 @@
  * (ISO-Zeitpunkt) wird an die Vorschauen weitergereicht und macht die Uhrzeiten der Bilder wiederholbar (Punkt 86). Es läuft nur lokal:
  * `lokal-schutz` verlangt eine lokale Datenbank, und unter `CI` bricht es ab. Es gehört nicht in `npm test`.
  *
- * Für Seiten ohne Anmeldung (`rolle: 'abgemeldet'`) läuft statt der Vorschau das Cockpit selbst, gegen dieselbe Datenbank. Der
- * Chat zeigt ein erfundenes Gespräch (`dev/demo-chat.ts`); der Koordinator dazu ist nur eingetragen, niemand hört dort zu.
+ * Für Seiten ohne Anmeldung (`rolle: 'abgemeldet'`) läuft statt der Vorschau das Cockpit selbst, gegen dieselbe Datenbank. Was eine
+ * Aufnahme darüber hinaus braucht (`ausstattung`), bekommt sie in einem eigenen Prozess: der Chat ein erfundenes Gespräch und einen
+ * Koordinator, bei dem niemand zuhört, „Mein Konto“ Anmeldung, Mailversand und Push ohne Versand. Kein Prozess erbt die
+ * Betriebswerte der eigenen Umgebung (`prozessUmgebung`), damit nie etwas nach draußen geht.
  *
  * Auf den Bildern steht nur, was die Demodaten enthalten (Präfix `demo-`, Adressen unter `.invalid`).
  */
@@ -21,6 +23,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoBenutzerEinspielen } from './dev/demo-benutzer.js';
 import { demoChatEinspielen } from './dev/demo-chat.js';
+import { DEMO_EIGENES_DASHBOARD, demoKontoEinspielen } from './dev/demo-konto.js';
 import { DEMO_MODUL_QUELLE } from './dev/demo-module-pakete.js';
 import { direktStarten } from './dev/direkt-starten.js';
 import { festeZeit } from './dev/feste-zeit.js';
@@ -37,9 +40,17 @@ export const GERAETE = {
 /** Wer die Seite sieht: eine Rolle, oder niemand (die Anmeldeseite). */
 type Sicht = Rolle | 'abgemeldet';
 
-export interface Aufnahme {
+/** Was der Prozess hinter einer Aufnahme zusätzlich hat: einen angebundenen Assistenten, oder alles, was „Mein Konto“ zeigt. */
+type Ausstattung = 'assistent' | 'konto';
+
+/** Je Rolle und Ausstattung läuft ein Prozess. */
+interface ProzessArt {
   readonly rolle: Sicht;
-  /** Eine Route aus `ROUTEN`, ggf. mit Abfrage; `:id` löst das Skript über `dashboardTitel` auf, `:kennung` über `modul`, `:zeile` über `zeile`. */
+  readonly ausstattung?: Ausstattung | undefined;
+}
+
+export interface Aufnahme extends ProzessArt {
+  /** Eine Route aus `ROUTEN`, ggf. mit Abfrage; `:id` löst das Skript über `dashboardTitel` auf, `:kennung` über `modul`, `:zeile` über `zeile` oder `zeileTitel`. */
   readonly pfad: string;
   /** `<bereich>-<seite>-<zustand>.png` */
   readonly datei: string;
@@ -51,6 +62,8 @@ export interface Aufnahme {
   readonly modul?: string;
   /** Die ID der Demo-Zeile des Moduls, die für `:zeile` im Pfad eingesetzt wird. */
   readonly zeile?: string;
+  /** Statt `zeile`, wenn die Datenbank die ID vergibt: der Titel der Demo-Zeile (`ZEILE_NACH_TITEL`). */
+  readonly zeileTitel?: string;
   /** Die Quelle der Demo-Modulprüfung, deren Nummer für `:id` im Pfad eingesetzt wird (COPI-261). */
   readonly pruefungQuelle?: string;
   /** Die `id` der Überschrift, zu der das Skript vor der Aufnahme blättert. */
@@ -58,7 +71,6 @@ export interface Aufnahme {
 }
 
 const START = '/';
-const ADMIN_DASHBOARD = 'Betrieb im Blick';
 const GETEILT_DASHBOARD = 'Gemeinsame Übersicht';
 
 const STARTSEITEN: readonly { readonly rolle: Rolle; readonly name: string }[] = [
@@ -77,7 +89,7 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: START, datei: 'navigation-glocke-offen.png', geraet: 'desktop', vorher: 'glocke-offen' },
   { rolle: 'betriebs_admin', pfad: '/benachrichtigungen', datei: 'benachrichtigungen-uebersicht-desktop.png', geraet: 'desktop' },
   { rolle: 'betrieb_mitarbeiter', pfad: '/dashboard/:id', datei: 'dashboard-geteilt-desktop.png', geraet: 'desktop', dashboardTitel: GETEILT_DASHBOARD },
-  { rolle: 'betriebs_admin', pfad: '/dashboard/:id/bearbeiten', datei: 'dashboard-bearbeiten-desktop.png', geraet: 'desktop', dashboardTitel: ADMIN_DASHBOARD },
+  { rolle: 'betrieb_mitarbeiter', pfad: '/dashboard/:id/bearbeiten', datei: 'dashboard-bearbeiten-desktop.png', geraet: 'desktop', dashboardTitel: DEMO_EIGENES_DASHBOARD },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/dashboards', datei: 'verwaltung-dashboards-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung', datei: 'verwaltung-start-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/navigation', datei: 'verwaltung-navigation-desktop.png', geraet: 'desktop' },
@@ -90,9 +102,9 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betreuer', pfad: '/einrichtung', datei: 'betreuer-einrichtung-desktop.png', geraet: 'desktop' },
   { rolle: 'betreuer', pfad: '/einrichtung', datei: 'betreuer-einrichtung-mobil.png', geraet: 'mobil' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/kanaele', datei: 'admin-kanaele-desktop.png', geraet: 'desktop' },
-  { rolle: 'betrieb_mitarbeiter', pfad: '/konto', datei: 'benutzer-konto-wege-desktop.png', geraet: 'desktop' },
-  { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop' },
-  { rolle: 'betriebs_admin', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel' },
+  { rolle: 'betrieb_mitarbeiter', ausstattung: 'konto', pfad: '/konto', datei: 'benutzer-konto-wege-desktop.png', geraet: 'desktop-hoch' },
+  { rolle: 'betrieb_mitarbeiter', ausstattung: 'konto', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop', abschnitt: 'darstellung-titel' },
+  { rolle: 'betrieb_mitarbeiter', ausstattung: 'konto', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel', abschnitt: 'darstellung-titel' },
   { rolle: 'betreuer', pfad: '/module/:kennung', datei: 'modul-kennzahlen-desktop.png', geraet: 'desktop-hoch', modul: 'kundengewinnung' },
   // COPI-260: Filter über der Liste und die Auftragskarte, mit Knopf und erledigt.
   { rolle: 'betriebs_admin', pfad: '/module/:kennung?f_objekt=Ferienhaus+A', datei: 'modul-filter-desktop.png', geraet: 'desktop', modul: 'demo-anfragen' },
@@ -100,9 +112,9 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-erledigt-mobil.png', geraet: 'mobil', modul: 'demo-anfragen', zeile: 'demo-nguyen' },
   // COPI-262: Anmeldung, Chat, Antwortentwurf und Auswahl fürs Benutzerhandbuch.
   { rolle: 'abgemeldet', pfad: '/anmelden', datei: 'anmelden-start-desktop.png', geraet: 'desktop' },
-  { rolle: 'betrieb_mitarbeiter', pfad: '/chat', datei: 'chat-assistent-desktop.png', geraet: 'desktop' },
-  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-antwortentwurf-desktop.png', geraet: 'desktop', modul: 'eingang', zeile: '1' },
-  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-auswahl-desktop.png', geraet: 'desktop', modul: 'auswahl', zeile: '3' },
+  { rolle: 'betrieb_mitarbeiter', ausstattung: 'assistent', pfad: '/chat', datei: 'chat-assistent-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-antwortentwurf-desktop.png', geraet: 'desktop', modul: 'eingang', zeileTitel: 'Frage zum Umzug unserer Filiale' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-auswahl-desktop.png', geraet: 'desktop', modul: 'auswahl', zeileTitel: 'Backend-Entwicklung mit technischer Suchmaschinen-Erfahrung' },
   // COPI-261: Module in der Verwaltung und die Prüfseite eines Pakets.
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module', datei: 'admin-module-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/updates/module', datei: 'admin-updates-module-desktop.png', geraet: 'desktop' },
@@ -125,12 +137,32 @@ const START_TIMEOUT_MS = 120_000;
 
 /** Nur für die Prozesse dieses Skripts: signiert die Cookies des abgemeldeten Cockpits und die Anfragen an niemanden. */
 const LOKALES_GEHEIMNIS = 'nur-fuer-die-handbuch-bilder-ohne-schutzwirkung';
-const CHAT_ROLLE: Rolle = 'betrieb_mitarbeiter';
+/** Das Konto hinter den Bildern von Chat, „Mein Konto“ und eigenem Dashboard. */
+const DEMO_BENUTZER = 'vorschau-betrieb_mitarbeiter';
 /** Der Chat gilt damit als angebunden; auf Port 9 antwortet niemand, und die Aufnahmen senden nichts. */
 const KOORDINATOR = { COCKPIT_KOORDINATOR_URL: 'http://127.0.0.1:9/', COCKPIT_KOORDINATOR_SECRET: LOKALES_GEHEIMNIS };
 
-interface Vorschau {
-  readonly rolle: Sicht;
+/** Betriebswerte einer Instanz: Mailversand, Push, Webhooks, Schlüssel, Domain. Kein Prozess dieses Skripts bekommt sie. */
+const BETRIEBSWERT = /^(COCKPIT_|SMTP_|REPOWACHE_|BETTER_AUTH_|VORSCHAU_KONTO$)/;
+const ERLAUBT: ReadonlySet<string> = new Set(['COCKPIT_VERSION']);
+
+/** Die Umgebung eines Prozesses: die eigene ohne Betriebswerte, dazu nur, was genau diese Aufnahmen brauchen. */
+export function prozessUmgebung(eigene: NodeJS.ProcessEnv, art: ProzessArt, port: number): NodeJS.ProcessEnv {
+  const umgebung = Object.fromEntries(Object.entries(eigene).filter(([name]) => ERLAUBT.has(name) || !BETRIEBSWERT.test(name)));
+  if (art.rolle === 'abgemeldet') {
+    return { ...umgebung, HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_SECRET: LOKALES_GEHEIMNIS };
+  }
+  if (art.ausstattung === 'assistent') {
+    return { ...umgebung, ...KOORDINATOR };
+  }
+  return art.ausstattung === 'konto' ? { ...umgebung, VORSCHAU_KONTO: 'ja' } : umgebung;
+}
+
+export function prozessSchluessel(art: ProzessArt): string {
+  return `${art.rolle}/${art.ausstattung ?? ''}`;
+}
+
+interface Vorschau extends ProzessArt {
   readonly basis: string;
   readonly prozess: ChildProcess;
 }
@@ -153,22 +185,17 @@ async function aufGesundWarten(basis: string, prozess: ChildProcess): Promise<vo
   throw new Error(`Die Vorschau für ${basis} wurde nicht rechtzeitig bereit.`);
 }
 
-function prozessStarten(rolle: Sicht, port: number): ChildProcess {
-  if (rolle === 'abgemeldet') {
-    const umgebung = { ...process.env, HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_SECRET: LOKALES_GEHEIMNIS };
-    return spawn('npx', ['tsx', 'src/server/index.ts'], { stdio: 'ignore', env: umgebung });
-  }
-  // Nur die Rolle mit dem Chat-Bild: beim Betreuer stünde sonst in der Einrichtung ein Koordinator, den es nicht gibt.
-  const umgebung = rolle === CHAT_ROLLE ? { ...process.env, ...KOORDINATOR } : process.env;
-  return spawn('npx', ['tsx', 'scripts/dev/vorschau.ts', '--rolle', rolle, '--port', String(port)], { stdio: 'ignore', env: umgebung });
+function prozessStarten(art: ProzessArt, port: number): ChildProcess {
+  const befehl = art.rolle === 'abgemeldet' ? ['src/server/index.ts'] : ['scripts/dev/vorschau.ts', '--rolle', art.rolle, '--port', String(port)];
+  return spawn('npx', ['tsx', ...befehl], { stdio: 'ignore', env: prozessUmgebung(process.env, art, port) });
 }
 
 /** Nacheinander, nicht parallel: jede Vorschau baut beim Start die Assets in dasselbe Verzeichnis. */
-async function vorschauenStarten(rollen: readonly Sicht[], gestartet: Vorschau[]): Promise<void> {
-  for (const [index, rolle] of rollen.entries()) {
+async function vorschauenStarten(arten: readonly ProzessArt[], gestartet: Vorschau[]): Promise<void> {
+  for (const [index, { rolle, ausstattung }] of arten.entries()) {
     const port = ERSTER_PORT + index;
-    const prozess = prozessStarten(rolle, port);
-    const vorschau: Vorschau = { rolle, basis: `http://127.0.0.1:${String(port)}`, prozess };
+    const prozess = prozessStarten({ rolle, ausstattung }, port);
+    const vorschau: Vorschau = { rolle, ausstattung, basis: `http://127.0.0.1:${String(port)}`, prozess };
     gestartet.push(vorschau);
     await aufGesundWarten(vorschau.basis, prozess);
   }
@@ -210,9 +237,28 @@ async function pruefungIdLesen(pool: pg.Pool, quelle: string): Promise<string> {
   return id;
 }
 
+/** Module, deren Zeilen die Datenbank nummeriert: feste Nummern stimmten nur in einer frisch angelegten Datenbank. */
+const ZEILE_NACH_TITEL: Readonly<Record<string, string>> = {
+  eingang: 'SELECT id::text FROM eingang.vorgang WHERE betreff = $1 ORDER BY id LIMIT 1',
+  auswahl: 'SELECT id::text FROM auswahl.treffer WHERE titel = $1 ORDER BY id LIMIT 1',
+};
+
+export async function zeileIdLesen(pool: pg.Pool, modul: string, titel: string): Promise<string> {
+  const sql = ZEILE_NACH_TITEL[modul];
+  if (sql === undefined) {
+    throw new Error(`Für das Modul ${modul} gibt es keine Suche nach dem Titel (ZEILE_NACH_TITEL).`);
+  }
+  const id = (await pool.query<{ id: string }>(sql, [titel])).rows[0]?.id;
+  if (id === undefined) {
+    throw new Error(`Keine Demo-Zeile „${titel}“ im Modul ${modul} gefunden — zuerst „./dev demo“ ausführen.`);
+  }
+  return id;
+}
+
 /** Setzt ein, was der Pfad einer Aufnahme an Platzhaltern trägt. */
 async function pfadVon(pool: pg.Pool, aufnahme: Aufnahme): Promise<string> {
-  const pfad = aufnahme.pfad.replace(':kennung', aufnahme.modul ?? ':kennung').replace(':zeile', aufnahme.zeile ?? ':zeile');
+  const zeile = aufnahme.modul !== undefined && aufnahme.zeileTitel !== undefined ? await zeileIdLesen(pool, aufnahme.modul, aufnahme.zeileTitel) : aufnahme.zeile;
+  const pfad = aufnahme.pfad.replace(':kennung', aufnahme.modul ?? ':kennung').replace(':zeile', zeile ?? ':zeile');
   if (aufnahme.dashboardTitel !== undefined) {
     return pfad.replace(':id', await dashboardIdLesen(pool, aufnahme.dashboardTitel));
   }
@@ -282,6 +328,10 @@ async function aufnehmen(browser: Browser, vorschau: Vorschau, aufnahme: Aufnahm
     reducedMotion: 'reduce',
   });
   try {
+    if (vorschau.ausstattung === 'konto') {
+      // Die Headless-Shell lehnt Benachrichtigungen immer ab; ein gewöhnlicher Browser hat noch nicht gefragt.
+      await kontext.addInitScript('Object.defineProperty(Notification, "permission", { get: () => "default" })');
+    }
     // Ohne Anmeldung folgt die Seite dem Browser, und der steht auf Hell.
     if (vorschau.rolle !== 'abgemeldet') {
       await darstellungSetzen(kontext, vorschau.basis, aufnahme.vorher === 'dunkel' ? 'dunkel' : 'hell');
@@ -308,7 +358,7 @@ async function main(): Promise<void> {
   }
   const databaseUrl = sicherstellenLokaleDatenbankUrl({ nodeEnv: process.env.NODE_ENV, databaseUrl: process.env.DATABASE_URL });
   mkdirSync(BILDER_ORDNER, { recursive: true });
-  const rollen = [...new Set(AUFNAHMEN.map((aufnahme) => aufnahme.rolle))];
+  const arten = [...new Map(AUFNAHMEN.map((aufnahme) => [prozessSchluessel(aufnahme), aufnahme])).values()];
   const gestartet: Vorschau[] = [];
   const pool = new pg.Pool({ connectionString: databaseUrl });
   let browser: Browser | undefined;
@@ -316,14 +366,16 @@ async function main(): Promise<void> {
   process.once('SIGINT', beenden);
   process.once('SIGTERM', beenden);
   try {
-    await vorschauenStarten(rollen, gestartet);
-    await demoBenutzerEinspielen(pool, festeZeit(process.env.VORSCHAU_JETZT) ?? new Date());
-    await demoChatEinspielen(pool, `vorschau-${CHAT_ROLLE}`);
+    await vorschauenStarten(arten, gestartet);
+    const jetzt = festeZeit(process.env.VORSCHAU_JETZT) ?? new Date();
+    await demoBenutzerEinspielen(pool, jetzt);
+    await demoChatEinspielen(pool, DEMO_BENUTZER);
+    await demoKontoEinspielen(pool, DEMO_BENUTZER, jetzt);
     browser = await browserStarten();
     for (const aufnahme of AUFNAHMEN) {
-      const vorschau = gestartet.find((eintrag) => eintrag.rolle === aufnahme.rolle);
+      const vorschau = gestartet.find((eintrag) => prozessSchluessel(eintrag) === prozessSchluessel(aufnahme));
       if (vorschau === undefined) {
-        throw new Error(`Keine Vorschau für ${aufnahme.rolle}.`);
+        throw new Error(`Keine Vorschau für ${prozessSchluessel(aufnahme)}.`);
       }
       await aufnehmen(browser, vorschau, aufnahme, await pfadVon(pool, aufnahme));
       // eslint-disable-next-line no-console

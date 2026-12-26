@@ -244,3 +244,8 @@ export async function anfragenEinspielen(pool: pg.Pool, jetzt: Date, akteur: str
   const ergebnis = await manifestEinspielen(pool, DEMO_ANFRAGEN_MANIFEST, akteur);
   return `Modul ${ergebnis.kennung}: ${ergebnis.status}, Version ${String(ergebnis.version)}, ${String(DEMO_ANFRAGEN.length)} Anfragen.`;
 }
+
+/** Gibt die Anfragen des Vorschau-Mitarbeiters einer anderen Adresse: `demo-benutzer.ts` ändert dessen E-Mail für die Bilder. */
+export async function demoAnfragenZuweisen(pool: pg.Pool, email: string): Promise<void> {
+  await pool.query('UPDATE demo.anfrage SET bearbeiter = $2 WHERE bearbeiter = $1', [DEMO_BEARBEITER, email]);
+}

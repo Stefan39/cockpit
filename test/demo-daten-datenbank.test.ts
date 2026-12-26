@@ -12,6 +12,7 @@ import { auftragMoeglich } from '../src/module/auftrag.js';
 import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
 import { aktiveModule } from '../src/module/modul-speicher.js';
 import type { Rolle } from '../src/auth/berechtigung.js';
+import { demoAnfragenZuweisen } from '../scripts/dev/demo-anfragen.js';
 import { demoDatenEinspielen } from '../scripts/dev/demo-daten.js';
 import { demoModulPaketeAbraeumen } from '../scripts/dev/demo-module-pakete.js';
 import { demoOberflaecheAbraeumen } from '../scripts/dev/demo-oberflaeche.js';
@@ -164,6 +165,13 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
     expect(anfragen?.manifest?.widgets[0]?.quelle).toMatchObject({ konto: 'bearbeiter_mail', verweis: 'anfrage_id' });
     const erledigt = await pool.query('SELECT 1 FROM cockpit.auftrag WHERE von_modul = $1 AND erledigt_am IS NOT NULL', ['demo-anfragen']);
     expect(erledigt.rowCount).toBe(1);
+  });
+
+  it('gibt die persönlichen Anfragen der geänderten Adresse des Vorschau-Kontos', async () => {
+    await demoAnfragenZuweisen(pool, 'demo-empfang@demo.invalid');
+
+    const eigene = await pool.query("SELECT 1 FROM cockpit.v_modul_demo_anfragen_meine WHERE bearbeiter_mail = 'demo-empfang@demo.invalid'");
+    expect(eigene.rowCount).toBeGreaterThan(0);
   });
 
   it('ist wiederholbar: ein zweiter Lauf verdoppelt nichts', async () => {

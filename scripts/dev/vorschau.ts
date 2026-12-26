@@ -13,6 +13,9 @@
  *
  * `COCKPIT_KOORDINATOR_URL`/`_SECRET` gelten wie beim echten Start: mit ihnen zeigt der Chat den Assistenten als angebunden.
  *
+ * `VORSCHAU_KONTO=ja` zeigt „Mein Konto“ wie auf einer fertig eingerichteten Instanz: mit den zweiten Faktoren des Kontos, Mailversand
+ * und Push. Beide verschicken nichts, das Schlüsselpaar für Push gilt nur für diesen Prozess.
+ *
  * Standard-Port 3100 (nie 3000 — dort läuft ggf. der normale Dev-Server, `npm run dev`).
  *
  * **Ein Konto je Vorschau-Rolle (COPI-85).** Die Übernahme-Sperre schreibt, wer übernommen hat, per Fremdschlüssel auf
@@ -24,10 +27,12 @@
 import pg from 'pg';
 import { ALLE_ROLLEN, rechteBerechnen, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
+import { erzeugeAuth } from '../../src/auth/konfiguration.js';
 import { zugangLesenMitVorschau } from '../../src/auth/vorschau.js';
 import { koordinatorAusUmgebung } from '../../src/chat/koordinator.js';
+import { vapidErzeugen } from '../../src/chat/push.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
-import { buildApp } from '../../src/server/app.js';
+import { buildApp, type AppAbhaengigkeiten } from '../../src/server/app.js';
 import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
 import { paketVersionLesen } from '../../src/status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../../src/status/update-hinweis.js';
@@ -68,6 +73,16 @@ async function vorschauKontoSicherstellen(pool: pg.Pool, rolle: Rolle, benutzerI
      ON CONFLICT (id) DO NOTHING`,
     [benutzerId, VORSCHAU_NAMEN[rolle], `${benutzerId}@vorschau.invalid`, rolle === 'betreuer' ? 'betriebs_admin' : rolle],
   );
+}
+
+/** Anmeldung, Mailversand und Push für „Mein Konto“ (`VORSCHAU_KONTO`); nichts davon verlässt den Rechner. */
+function kontoAusstattung(pool: pg.Pool, databaseUrl: string, port: number): Pick<AppAbhaengigkeiten, 'auth' | 'versand' | 'push' | 'pushVersender'> {
+  return {
+    auth: erzeugeAuth({ databaseUrl, basisUrl: `http://localhost:${String(port)}`, secret: VORSCHAU_GEHEIMNIS, pool }),
+    versand: { senden: () => Promise.resolve() },
+    push: { ...vapidErzeugen(), kontakt: 'mailto:vorschau@localhost' },
+    pushVersender: () => Promise.resolve(),
+  };
 }
 
 /** Reine Funktion — testbar ohne Server oder Datenbank. */
@@ -132,6 +147,7 @@ async function main(): Promise<void> {
     {
       pool,
       ...(koordinator ? { koordinator } : {}),
+      ...(process.env.VORSCHAU_KONTO === 'ja' ? kontoAusstattung(pool, databaseUrl, port) : {}),
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
       // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `updateVerfuegbar` (COPI-84) kommt aus dem
       // echten Befund der Versions-Wache.

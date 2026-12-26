@@ -5,12 +5,15 @@
  */
 import { randomBytes } from 'node:crypto';
 import type pg from 'pg';
+import { demoAnfragenZuweisen } from './demo-anfragen.js';
+
+const EMPFANG = 'demo-empfang@demo.invalid';
 
 /** Konto der Vorschau → was auf dem Bild steht. */
 const KONTEN: readonly { readonly id: string; readonly name: string; readonly email: string }[] = [
   { id: 'vorschau-betriebs_admin', name: 'Demo Büroleitung', email: 'demo-bueroleitung@demo.invalid' },
   { id: 'vorschau-betreuer', name: 'Demo Geschäftsführung', email: 'demo-geschaeftsfuehrung@demo.invalid' },
-  { id: 'vorschau-betrieb_mitarbeiter', name: 'Demo Empfang', email: 'demo-empfang@demo.invalid' },
+  { id: 'vorschau-betrieb_mitarbeiter', name: 'Demo Empfang', email: EMPFANG },
 ];
 
 const EINGELADEN = 'demo-werkstatt@demo.invalid';
@@ -28,6 +31,7 @@ export async function demoBenutzerEinspielen(pool: pg.Pool, jetzt: Date): Promis
   for (const { id, name, email } of KONTEN) {
     await pool.query('UPDATE cockpit."user" SET name = $2, email = $3 WHERE id = $1', [id, name, email]);
   }
+  await demoAnfragenZuweisen(pool, EMPFANG);
   const demo = await pool.query<{ id: string }>(
     `UPDATE cockpit."user" SET "twoFactorEnabled" = true, "createdAt" = $1::timestamptz - interval '90 days'
       WHERE email LIKE 'demo-%@demo.invalid' AND geloescht_am IS NULL RETURNING id`,
