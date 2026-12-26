@@ -336,7 +336,8 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
 
       const antwort = await einladen({ email: 'neu-i@example.org' });
 
-      expect(antwort.headers.location).toBe(`${SYSTEM}?einladung=frisch#einladen-titel`);
+      expect(antwort.statusCode).toBe(403);
+      expect(antwort.body).toContain('Bitte bestätigen Sie, dass Sie es sind');
       expect(gesendet).toEqual([]);
     });
 

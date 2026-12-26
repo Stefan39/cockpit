@@ -411,7 +411,7 @@ export function buildApp(
     registriereVerwaltungNavigationRouten(app, { pool, zugangLesen });
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
-    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, codeLauf: abhaengigkeiten.codeLauf, privateQuelle: env.privateQuelle });
+    registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, frische, codeLauf: abhaengigkeiten.codeLauf, privateQuelle: env.privateQuelle });
     registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, frische, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
@@ -464,11 +464,12 @@ export function buildApp(
       pool,
       zugangLesen,
       jetzt,
+      frische,
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
     // Eigene Rollen (COPI-259): vergeben am Konto und anlegen unter Verwaltung › System › Rollen.
-    registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt });
+    registriereBenutzerRollenRouten(app, { pool, zugangLesen, jetzt, frische });
     registriereVerwaltungRollenRouten(app, { pool, zugangLesen });
     // Ansicht als Rolle (COPI-259, E6): beginnen und beenden; die Schicht und die Sperre hängen weiter oben am Zugangsleser.
     registriereVorschauRouten(app, { pool, zugangLesen, geheimnis: vorschauGeheimnis, jetzt });
@@ -477,16 +478,18 @@ export function buildApp(
       pool,
       zugangLesen,
       jetzt,
+      frische,
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });
     // Admin-Vertretung auf Zeit (COPI-259, E5): erteilen und beenden unter Betrieb und Daten › Betreuung.
-    registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
+    registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, frische, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
     // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
     registriereBetriebsAdminsRouten(app, {
       pool,
       zugangLesen,
       jetzt,
+      frische,
       ...(abhaengigkeiten.basisUrl ? { basisUrl: abhaengigkeiten.basisUrl } : {}),
       ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}),
     });

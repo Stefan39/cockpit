@@ -384,15 +384,13 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
 
     it('verlangt eine frische Anmeldung', async () => {
       const id = await pruefungGeprueft(pool);
-      const felder = felderAus((await get(pruefseite(id))).body);
       angemeldetVorMs = 16 * 60_000;
 
-      const seite = (await get(pruefseite(id))).body;
-      const antwort = await post(`${pruefseite(id)}/installieren`, { ...felder, vertraut: 'ja' });
+      const antwort = await installieren(id);
 
-      expect(seite).toContain('neu anmelden');
-      expect(felderAus(seite)).toEqual({});
+      // Der gereichte Zugang hat keine echte Sitzung: statt der Bestätigungsseite der Hinweis (`bestaetigung-aktionen-datenbank`).
       expect(antwort.statusCode).toBe(403);
+      expect(antwort.body).toContain('Bitte bestätigen Sie sich zuerst');
       expect(await antraege()).toEqual([]);
     });
 

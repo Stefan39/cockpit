@@ -13,11 +13,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { zugangLeserBauen } from '../src/auth/berechtigung.js';
 import { frischAngemeldet } from '../src/auth/benutzer-bearbeiten.js';
-import { erzeugeAuth, SITZUNGS_COOKIE_NAME, type CockpitAuth } from '../src/auth/konfiguration.js';
+import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { apiTokenAuflisten } from '../src/intern/token-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { frischeBauen } from '../src/server/frische.js';
+import { SEITE_BESTAETIGEN, siegelAus, sitzungAltern, sitzungOeffnen as anmeldungOeffnen } from './bestaetigung-hilfen.js';
 import { betreuerDarf, cookieKopf, formular, FORMULAR_KOPF, kontenLoeschen, kontoEinrichten, passkeyEinrichten, sperrenLeeren, totpCode, type Konto } from './hilfen.js';
 import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert } from './modul-installation-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -34,7 +35,6 @@ const AGENTEN = [
   { kennung: 'helfer', name: 'Lagerhelfer', zweck: 'Trägt Bestände ein.', datenbank: true },
   { kennung: 'zaehler', name: 'Zähler', zweck: 'Zählt Bestände.', datenbank: false },
 ];
-const SEITE_BESTAETIGEN = 'Bitte bestätigen Sie, dass Sie es sind';
 const FEHLER_CODE = 'Die Bestätigung ist nicht gelungen.';
 const ABGELAUFEN = 'Die Bestätigung ist abgelaufen, diese Anfrage hat nichts ausgeführt.';
 const SCHON_VERARBEITET = 'Dieses Formular wurde schon verarbeitet und lief kein zweites Mal.';
@@ -63,32 +63,8 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
     });
   }
 
-  /** Setzt das Alter der Sitzung, die dieser Cookie-Kopf trägt. */
-  async function sitzungAltern(cookie: string, minuten: number): Promise<void> {
-    const wert = cookie.split('; ').find((teil) => teil.startsWith(`${SITZUNGS_COOKIE_NAME}=`))?.slice(SITZUNGS_COOKIE_NAME.length + 1) ?? '';
-    const ergebnis = await pool.query('UPDATE cockpit.session SET "createdAt" = $2 WHERE token = $1', [
-      decodeURIComponent(wert).split('.')[0],
-      new Date(Date.now() - minuten * MINUTE),
-    ]);
-    expect(ergebnis.rowCount).toBe(1);
-  }
-
-  /** Eine neue Sitzung (Passwort und Passkey), so alt wie verlangt; liefert ihren Cookie-Kopf. */
-  async function sitzungOeffnen(alterMinuten: number): Promise<string> {
-    const schritt = await app.inject({ method: 'POST', url: '/anmelden', headers: FORMULAR_KOPF, payload: formular({ email: ADRESSE, passwort: PASSWORT }) });
-    const zwischen = cookieKopf(schritt.headers['set-cookie']);
-    const optionen = await app.inject({ method: 'POST', url: '/anmelden/passkey/optionen', headers: { ...FORMULAR_KOPF, cookie: zwischen }, payload: '' });
-    const antwort = await app.inject({
-      method: 'POST',
-      url: '/anmelden/passkey/pruefen',
-      headers: { ...FORMULAR_KOPF, cookie: zwischen },
-      payload: formular({ antwort: JSON.stringify(geraet.signieren(optionen.json<PublicKeyCredentialRequestOptionsJSON>(), BASIS_URL)) }),
-    });
-    expect(antwort.headers.location).toBe('/');
-    const cookie = cookieKopf(antwort.headers['set-cookie']);
-    await sitzungAltern(cookie, alterMinuten);
-    return cookie;
-  }
+  const sitzungOeffnen = (alterMinuten: number): Promise<string> =>
+    anmeldungOeffnen({ app, pool, geraet, email: ADRESSE, passwort: PASSWORT, basisUrl: BASIS_URL }, alterMinuten);
 
   /** Auf `/sicherheit` mit einem Ersatzcode bestätigen; liefert den Cookie der Bestätigung (ohne den der Sitzung). */
   async function bestaetigen(cookie: string): Promise<string> {
@@ -109,12 +85,9 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
   async function kontoMitApp(): Promise<Konto> {
     const konto = await kontoEinrichten(app, auth, { email: 'bestaetigung-app@example.org', passwort: PASSWORT, name: 'Erika', mitZweitemFaktor: true });
     await rolleSetzen(konto.id, 'betriebs_admin');
-    await sitzungAltern(konto.cookie, 16);
+    await sitzungAltern(pool, konto.cookie, 16);
     return konto;
   }
-
-  /** Das Siegel auf der Bestätigungsseite; leer, wenn die Antwort keine ist. */
-  const siegelAus = (html: string): string => /name="__bestaetigung" value="([^"]+)"/.exec(html)?.[1] ?? '';
 
   /** Schickt die Aktion mit alter Sitzung ab und liefert das Siegel der Bestätigungsseite. */
   async function siegelHolen(cookie: string, url = TOKEN): Promise<string> {

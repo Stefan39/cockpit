@@ -1,7 +1,7 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Module → Einrichten (COPI-261). Angaben: `name`, `pfad`, `felder` (`routes/modul-einrichten-ansicht.ts`),
-  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler`, `neuAnmelden` (wofür es eine frische Anmeldung braucht), `basis` und
+  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler`, `basis` und
   `kennung` des Moduls, `liste` (`module/agenten-pruefliste.ts`, dazu `erzeugen`: ob der Zugang Token erzeugen darf), `fassung` (kommt als `stand` zurück; als `stand` hieße es im Seitenkopf „Stand: …“). Name, Beschriftungen und Möglichkeiten stammen
   aus dem Paket: maskiert, nie verlinkt. Ein Secret steht nie im Formular.
 */%>
@@ -12,9 +12,6 @@
 <% } %>
 <% if (it.fehler) { %>
 <%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
-<% } %>
-<% if (it.neuAnmelden) { %>
-<%~ include('partials/neu-anmelden', { satz: it.neuAnmelden }) %>
 <% } %>
 <section class="seiten-abschnitt" aria-labelledby="einstellungen-titel">
   <h2 id="einstellungen-titel">Einstellungen</h2>

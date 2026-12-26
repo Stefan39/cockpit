@@ -2,12 +2,11 @@
 <%/*
   Ein Konto bearbeiten (COPI-46). Angaben: `konto` (eine Zeile aus `benutzerListe`), `pfad` (die Seite des Kontos),
   `aktionen` (was dieser Zugang daran darf: name, rolle, entfernen, zuruecksetzen), `rollen` (die vergebbaren Rollen
-  mit `wert` und `name`), `frisch` (Anmeldung höchstens 15 Minuten alt), optional `fehler` und `erledigt`, und
+  mit `wert` und `name`), optional `fehler` und `erledigt`, und
   `offeneAdresse` (`email`, `ablauf`): eine beantragte, noch nicht bestätigte Adresse (COPI-47), und `eigeneRollen`
   (`zugewiesen`, `verfuegbar`, je `id` und `name`; leer/fehlend: kein Abschnitt, COPI-259).
 
-  Ohne frische Anmeldung gibt es kein Formular, nur den Weg zum neuen Anmelden. Jedes Formular führt zuerst zu einer
-  Bestätigungsseite; hier ändert sich noch nichts. Alles wird escaped.
+  Jedes Formular führt zuerst zu einer Bestätigungsseite; hier ändert sich noch nichts. Alles wird escaped.
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/benutzer', ziel: 'Benutzer' } }) %>
@@ -35,9 +34,6 @@
   <p class="bereich-satz">Neue Adresse <strong><%= it.offeneAdresse.email %></strong> wartet auf Bestätigung (<%= it.offeneAdresse.ablauf %>).</p>
   <% } %>
 </section>
-<% if (!it.frisch) { %>
-<%~ include('partials/neu-anmelden', { satz: 'Konten lassen sich nur bearbeiten, wenn die Anmeldung höchstens 15 Minuten zurückliegt. So kann niemand, der eine offene Sitzung übernimmt, Konten ändern.' }) %>
-<% } else { %>
 <% if (it.aktionen.includes('name')) { %>
 <section class="bereich" aria-labelledby="name-titel">
   <h2 id="name-titel" class="bereich-name">Name</h2>
@@ -126,7 +122,6 @@
     <%~ include('partials/knopf', { text: 'Konto entfernen', art: 'sekundaer' }) %>
   </form>
 </section>
-<% } %>
 <% } %>
 <p><a href="/benutzer" class="knopf knopf-sekundaer">Zurück zu den Benutzern</a></p>
 </div>

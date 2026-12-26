@@ -247,7 +247,7 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
   });
 
   describe('was nichts ändert', () => {
-    it('ohne frische Anmeldung: keine Formulare, und ein POST — auch mit gültiger Bestätigung — ändert nichts', async () => {
+    it('ohne frische Anmeldung: beide POSTs — auch mit gültiger Bestätigung — verlangen erst den Faktor und ändern nichts', async () => {
       const { felder } = await vorbereiten('betreuer', 'ziel-mitarbeiter', 'entfernen');
       await pool.query(`UPDATE cockpit.session SET "createdAt" = now() - interval '16 minutes' WHERE "userId" = $1`, [ids.betreuer]);
 
@@ -255,10 +255,10 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
       const schritt1 = await senden('betreuer', '/benutzer/ziel-mitarbeiter/aendern', { aktion: 'entfernen', wert: '' });
       const schritt2 = await senden('betreuer', '/benutzer/ziel-mitarbeiter/bestaetigen', felder);
 
-      expect(formulare(seiteAlt.body)).toEqual([]);
-      expect(seiteAlt.body).toContain('Abmelden und neu anmelden');
+      expect(formulare(seiteAlt.body).length).toBeGreaterThan(0);
       expect([schritt1.statusCode, schritt2.statusCode]).toEqual([403, 403]);
-      expect(schritt2.body).toContain('älter als 15 Minuten');
+      expect(schritt1.body).toContain('Bitte bestätigen Sie, dass Sie es sind');
+      expect(schritt2.body).toContain('Bitte bestätigen Sie, dass Sie es sind');
       expect(await zeile('ziel-mitarbeiter')).toBeDefined();
     });
 

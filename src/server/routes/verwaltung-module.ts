@@ -14,8 +14,9 @@
  * führt der Installer aus.
  *
  * **Wer:** auf jeder Route das Recht `module_installieren`, sonst `403`; POSTs dazu mit belegter Herkunft. Beim Installieren
- * zusätzlich eine frische Anmeldung, die signierte Bestätigung über genau Commit und Inhaltssumme der Prüfung und bei fremder
- * Quelle: nur ein Betriebs-Admin, mit gesetztem Häkchen. Alles wird beim Installieren neu geprüft, nicht nur beim Anzeigen.
+ * zusätzlich die signierte Bestätigung über genau Commit und Inhaltssumme der Prüfung, bei fremder Quelle: nur ein Betriebs-Admin,
+ * mit gesetztem Häkchen, und eine frische Anmeldung; ist sie älter, geht die Bestätigung mit einem zweiten Faktor direkt in der
+ * Aktion (`../frische.ts`). Alles wird beim Installieren neu geprüft, nicht nur beim Anzeigen.
  */
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -43,6 +44,7 @@ import { paketAngebot } from '../../status/modul-updates.js';
 import { antragModus, freigabeModusLesen, istAntragModus, type AntragModus } from '../../status/freigabe-modus.js';
 import { aktiveInhaltSumme, herkunftJeModul, installationenLesen, installationZurPruefung, istOffen, neuerePruefung, type Installation } from '../../status/modul-installation-speicher.js';
 import { modulInstallationBeantragen, offenerAntragVorhanden, updateZurueckziehen } from '../../status/update-antrag-speicher.js';
+import type { Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { text } from './formular.js';
 import { fehlendeNamen } from './modul-einrichten-ansicht.js';
@@ -60,6 +62,7 @@ export interface VerwaltungModuleAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   /** Was dieser Start vom Code der Module geladen hat; ohne Modulverzeichnis `undefined`. */
   readonly codeLauf: CodeLauf | undefined;
   /** Der Host aus `COCKPIT_PRIVATE_QUELLE`; ohne Angabe nur GitHub. */
@@ -101,7 +104,6 @@ function darfModusUmstellen(zugang: Zugang): boolean {
 const FEHLER = {
   recht: 'Diese Seite ist für dieses Konto nicht erlaubt.',
   fremd: 'Module aus fremden Quellen installiert nur ein Betriebs-Admin.',
-  frisch: 'Bitte melden Sie sich neu an und bestätigen Sie dann noch einmal: die Anmeldung ist älter als 15 Minuten.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Bitte prüfen Sie die Seite und bestätigen Sie noch einmal.',
   haekchenCode: 'Bitte setzen Sie das Häkchen „Ich vertraue diesem Herausgeber.“: Ohne diese Zustimmung wird kein eigener Code aus einer fremden Quelle installiert.',
   haekchen: 'Bitte setzen Sie das Häkchen: das Modul stammt aus einer fremden Quelle.',
@@ -163,7 +165,6 @@ interface Sperre {
   readonly text: string;
   /** Die Nummer der neueren Prüfung. */
   readonly neuer?: number;
-  readonly neuAnmelden?: boolean;
 }
 
 /** Alles, was die Prüfseite und das Installieren über eine Prüfung wissen. */
@@ -212,7 +213,7 @@ export function moduleSeiten(app: FastifyInstance, zugangLesen: ZugangLesen) {
 }
 
 export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungModuleAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, codeLauf, privateQuelle } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, frische, codeLauf, privateQuelle } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
@@ -251,10 +252,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     if (await offenerAntragVorhanden(pool, manifest.kennung)) {
       return { status: 409, text: FEHLER.offen };
     }
-    if (installer !== 'verbunden') {
-      return { status: 409, text: INSTALLER_TEXT[installer] };
-    }
-    return frischAngemeldet(zugang, jetzt()) ? undefined : { status: 403, text: FEHLER.frisch, neuAnmelden: true };
+    return installer === 'verbunden' ? undefined : { status: 409, text: INSTALLER_TEXT[installer] };
   }
 
   const inhalt = (zugang: Zugang, pruefung: PruefungDaten): string[] => [zugang.benutzerId ?? '', String(pruefung.id), pruefung.commit ?? '', pruefung.inhaltSumme ?? ''];
@@ -422,7 +420,7 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     return pruefSeite(reply, await zugangLesen(request), lage);
   });
 
-  app.post<MitNummer>(`${PRUEFUNG_PFAD}/${ID}/installieren`, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<MitNummer>(`${PRUEFUNG_PFAD}/${ID}/installieren`, { preHandler: frische.kette(nurMitRecht) }, async (request, reply) => {
     const ziel = await zurAktion(request, reply);
     if (ziel === undefined) {
       return reply;
@@ -440,6 +438,9 @@ export function registriereVerwaltungModuleRouten(app: FastifyInstance, abhaengi
     }
     if (pruefung.fremd !== false && formular['vertraut'] !== 'ja') {
       return nachVersuch(reply, zugang, lage, { status: 400, fehler: manifest.code === undefined ? FEHLER.haekchen : FEHLER.haekchenCode });
+    }
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten ein Modul installieren.', zurueck: `${PRUEFUNG_PFAD}/${String(pruefung.id)}` });
     }
     const erwartet: AntragModus = istAntragModus(formular['modus']) ? formular['modus'] : 'rueckfrage';
     let ergebnis;

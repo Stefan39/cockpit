@@ -13,8 +13,9 @@
  *
  * **Was jede Aktion zusätzlich verlangt:**
  *
- *   * **Frische Anmeldung:** die Sitzung ist höchstens 15 Minuten alt. Sonst zeigt die Seite keine Formulare, sondern
- *     „bitte neu anmelden", und ein POST ändert nichts (`403`). Eine übernommene Sitzung ist selten frisch.
+ *   * **Frische Anmeldung:** die Sitzung ist höchstens 15 Minuten alt. Sonst bestätigt man sich mit einem zweiten Faktor direkt
+ *     in der Aktion (`../frische.ts`), bei beiden POSTs; bis dahin ändert sich nichts. Eine übernommene Sitzung ist selten frisch
+ *     und hat den Faktor nicht.
  *   * **Herkunft** (`Origin` oder `Referer` ist die eigene Adresse) und die **signierte Bestätigung** (Zweck, Handelnder,
  *     Ziel, Aktion, Wert, zehn Minuten; `auth/bestaetigung.ts`) — wie beim Update-Antrag (COPI-40).
  *
@@ -72,6 +73,7 @@ import type { VertretungAktion } from '../../ereignisse/kern-ereignisse.js';
 import { adressBestaetigungMailBauen, adressHinweisMailBauen } from '../../mail/email-aenderung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { inText } from '../../status/zustand.js';
+import type { Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { BENUTZER_PFAD } from './benutzer.js';
 import { emailPlausibel, namePruefen } from './formular.js';
@@ -81,6 +83,7 @@ export interface BenutzerBearbeitenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   /** Für den Link zur Wiederherstellung; ohne ihn steht nur der Pfad da (Entwicklung). Die Adressänderung braucht ihn. */
   readonly basisUrl?: string;
   /** Ohne Mailversand lässt sich keine Adresse ändern (COPI-47): die Aktion erscheint dann nicht. */
@@ -116,7 +119,6 @@ const BELEGT: Readonly<Record<AdresseBelegt, string>> = {
 };
 
 export const FEHLER = {
-  frisch: 'Zum Bearbeiten von Konten bitte neu anmelden: die Anmeldung ist älter als 15 Minuten.',
   herkunft: 'Die Anfrage kam nicht von dieser Seite. Es wurde nichts geändert.',
   bestaetigung: 'Die Bestätigung ist abgelaufen oder ungültig. Es wurde nichts geändert; bitte noch einmal von vorn.',
   verboten: 'Diese Änderung ist an diesem Konto (nicht mehr) erlaubt. Es wurde nichts geändert.',
@@ -180,7 +182,7 @@ function rollenName(wert: string): string {
 }
 
 export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaengigkeiten: BenutzerBearbeitenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, basisUrl, versand } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, frische, basisUrl, versand } = abhaengigkeiten;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
   const emailMoeglich = versand !== undefined && basisUrl !== undefined;
@@ -240,22 +242,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     return { zugang, konto };
   }
 
-  /** Die Prüfungen jedes POST nach dem Ziel: Herkunft und frische Anmeldung. `false`: die Antwort ist gesendet. */
-  async function postErlaubt(request: FastifyRequest, reply: FastifyReply, zugang: Zugang, zurueck: string): Promise<boolean> {
-    const { origin, referer, host } = request.headers;
-    if (!herkunftBelegt(origin, referer, host)) {
-      request.log.warn('Benutzer bearbeiten: fremde Herkunft abgewiesen');
-      await hinweis(reply, zugang, 403, FEHLER.herkunft, zurueck);
-      return false;
-    }
-    if (!frischAngemeldet(zugang, jetzt())) {
-      await hinweis(reply, zugang, 403, FEHLER.frisch, zurueck);
-      return false;
-    }
-    return true;
-  }
-
-  /** Der gemeinsame Anfang beider POST: Ziel, Herkunft, frische Anmeldung. `undefined`: die Antwort ist gesendet. */
+  /** Der gemeinsame Anfang beider POST: Ziel und Herkunft. `undefined`: die Antwort ist gesendet. */
   async function postBeginnen(
     request: FastifyRequest<{ Params: { id: string } }>,
     reply: FastifyReply,
@@ -265,8 +252,19 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       return undefined;
     }
     const pfad = `${BENUTZER_PFAD}/${ziel.konto.id}`;
-    return (await postErlaubt(request, reply, ziel.zugang, pfad)) ? { ...ziel, pfad } : undefined;
+    const { origin, referer, host } = request.headers;
+    if (!herkunftBelegt(origin, referer, host)) {
+      request.log.warn('Benutzer bearbeiten: fremde Herkunft abgewiesen');
+      await hinweis(reply, ziel.zugang, 403, FEHLER.herkunft, pfad);
+      return undefined;
+    }
+    return { ...ziel, pfad };
   }
+
+  /** Recht, Ziel und Herkunft vor der Bestätigung: ohne sie gibt es keine Bestätigungsseite (`../frische.ts`). */
+  const kette = frische.kette(async (request, reply) => ((await postBeginnen(request as FastifyRequest<{ Params: { id: string } }>, reply)) === undefined ? reply : undefined));
+
+  const ANLASS = 'Sie möchten ein Konto bearbeiten.';
 
   async function kontoSeite(reply: FastifyReply, zugang: Zugang, konto: KontoDaten, meldung: { fehler?: string; erledigt?: string }, status = 200) {
     const zeitpunkt = jetzt();
@@ -280,7 +278,6 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       aktionen: aktionen(zugang, konto),
       rollen: vergebbareRollenFuer(zugang, konto).map((rolle) => ({ wert: rolle, name: ROLLEN_NAMEN[rolle] })),
       eigeneRollen: await eigeneRollenAnsicht(pool, zugang, konto),
-      frisch: frischAngemeldet(zugang, zeitpunkt),
       // Eine beantragte, noch nicht bestätigte Adresse (COPI-47).
       offeneAdresse:
         offen === undefined
@@ -301,7 +298,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     return kontoSeite(reply, ziel.zugang, ziel.konto, text === undefined ? {} : { erledigt: text });
   });
 
-  app.post<{ Params: { id: string }; Body: Formular | undefined }>(`${BENUTZER_PFAD}/:id/aendern`, async (request, reply) => {
+  app.post<{ Params: { id: string }; Body: Formular | undefined }>(`${BENUTZER_PFAD}/:id/aendern`, { preHandler: kette }, async (request, reply) => {
     const beginn = await postBeginnen(request, reply);
     if (beginn === undefined) {
       return reply;
@@ -320,6 +317,9 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     if (belegt !== undefined) {
       return kontoSeite(reply, zugang, konto, { fehler: BELEGT[belegt] }, 400);
     }
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: ANLASS, zurueck: pfad });
+    }
     const felder = bestaetigungAusstellen(schluessel, ZWECK, [zugang.benutzerId ?? '', konto.id, vorhaben.aktion, vorhaben.wert], jetzt());
     const seite = await app.render('benutzer-bestaetigen.eta', {
       titel: 'Bitte bestätigen',
@@ -334,7 +334,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     return html(reply, seite);
   });
 
-  app.post<{ Params: { id: string }; Body: Formular | undefined }>(`${BENUTZER_PFAD}/:id/bestaetigen`, async (request, reply) => {
+  app.post<{ Params: { id: string }; Body: Formular | undefined }>(`${BENUTZER_PFAD}/:id/bestaetigen`, { preHandler: kette }, async (request, reply) => {
     const beginn = await postBeginnen(request, reply);
     if (beginn === undefined) {
       return reply;
@@ -350,6 +350,10 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     if (!bestaetigungPruefen(schluessel, formular, ZWECK, [akteur, konto.id, vorhaben.aktion, vorhaben.wert], jetzt())) {
       request.log.warn('Benutzer bearbeiten: Bestätigung ungültig oder abgelaufen');
       return hinweis(reply, zugang, 403, FEHLER.bestaetigung, pfad);
+    }
+
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: ANLASS, zurueck: pfad });
     }
 
     const handelnder: Handelnder = { id: akteur, erlaubt: nochErlaubt(zugang, vorhaben) };

@@ -6,15 +6,19 @@
  *
  * Beides verlangt `betreuer_zugriff_freigeben`: den Betriebs-Admin, auf der Betreiber-Instanz den Hauptbetreuer (M5). Wer gerade vertritt,
  * hat dieses Recht nicht (`VERTRETUNG_RECHTE`) und erreicht die Routen nicht; die Prüfung auf `vertretungBis` ist die zweite Sicherung.
+ * Erteilen verlangt dazu eine frische Anmeldung (COPI-277); ist sie älter, geht die Bestätigung mit einem zweiten Faktor direkt in
+ * der Aktion (`../frische.ts`). Beenden nimmt nur Rechte weg und braucht sie nicht.
  * Erteilen und Beenden melden sich per Sicherheitsmail bei der Person und allen Betriebs-Admins. Antwort: 303 auf die Seite.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { vertretungBeenden, vertretungErteilen, vertretungenAktivLesen } from '../../auth/admin-vertretung.js';
+import { vertretungBeenden, vertretungErteilen, vertretungenAktivLesen, vertretungHindernis } from '../../auth/admin-vertretung.js';
 import { hatRecht, type ZugangLesen } from '../../auth/berechtigung.js';
+import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { tagesendeLesen } from '../../auth/betreuer-personen-ansicht.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { vertretungMelden } from '../../ereignisse/vertretung-melden.js';
+import type { Frische } from '../frische.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { text } from './formular.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -25,6 +29,7 @@ export interface AdminVertretungAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   /** Ohne Mailversand (kein SMTP) geschieht alles außer den Mails. */
   readonly versand?: Mailversand;
 }
@@ -34,7 +39,7 @@ function zuruecksenden(reply: FastifyReply, ergebnis: string): FastifyReply {
 }
 
 export function registriereAdminVertretungRouten(app: FastifyInstance, abh: AdminVertretungAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, versand } = abh;
+  const { pool, zugangLesen, jetzt, frische, versand } = abh;
 
   /** Wer eine Vertretung erteilen oder beenden darf: das Recht, und selbst nicht in einer Vertretung. */
   const handelnder = (request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> =>
@@ -44,7 +49,9 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
   const melden = (request: FastifyRequest, aktion: 'erteilt' | 'beendet', vertretung: { readonly an: string; readonly bis: Date }): Promise<void> =>
     vertretungMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, aktion, vertretung);
 
-  app.post<{ Body: { an?: unknown; bis?: unknown } | undefined }>(`${VERTRETUNG_PFAD}/erteilen`, async (request, reply) => {
+  const erteilenKette = frische.kette(async (request, reply) => ((await handelnder(request, reply)) === undefined ? reply : undefined));
+
+  app.post<{ Body: { an?: unknown; bis?: unknown } | undefined }>(`${VERTRETUNG_PFAD}/erteilen`, { preHandler: erteilenKette }, async (request, reply) => {
     const benutzerId = await handelnder(request, reply);
     if (benutzerId === undefined) {
       return reply;
@@ -54,7 +61,16 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
     if (an === '' || bis === undefined) {
       return zuruecksenden(reply, 'eingabe');
     }
-    const ergebnis = await vertretungErteilen(pool, { an, bis, von: benutzerId }, jetzt());
+    const eingabe = { an, bis, von: benutzerId };
+    const hindernis = await vertretungHindernis(pool, eingabe, jetzt());
+    if (hindernis !== undefined) {
+      return zuruecksenden(reply, hindernis);
+    }
+    const zugang = await zugangLesen(request);
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten eine Vertretung einsetzen.', zurueck: BETREUUNG_PFAD });
+    }
+    const ergebnis = await vertretungErteilen(pool, eingabe, jetzt());
     if (ergebnis === 'erteilt') {
       await melden(request, 'erteilt', { an, bis });
     }

@@ -438,7 +438,7 @@ const BENUTZER = {
 /** Noch niemand außer … niemandem, keine Einladung, und wer ansieht, darf nicht einladen. */
 const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('verwaltung'), einladen: false, liste: { konten: [], einladungen: [] } };
 
-/** Ein Konto bearbeiten (COPI-46): frisch angemeldet, alle vier Aktionen. */
+/** Ein Konto bearbeiten (COPI-46): alle Aktionen. */
 const BENUTZER_BEARBEITEN = {
   titel: 'Konto bearbeiten',
   nav: navBeispiel('verwaltung'),
@@ -446,7 +446,6 @@ const BENUTZER_BEARBEITEN = {
   konto: BENUTZER.liste.konten[1],
   aktionen: ['name', 'email', 'rolle', 'entfernen', 'zuruecksetzen'],
   rollen: [{ wert: 'betriebs_admin', name: 'Betriebs-Admin' }],
-  frisch: true,
   erledigt: 'Der Name ist geändert.',
   offeneAdresse: { email: 'lena.neu@example.org', ablauf: 'läuft ab in 23 Stunden' },
   eigeneRollen: { zugewiesen: [{ id: 3, name: 'Vertrieb' }], verfuegbar: [{ id: 4, name: 'Einkauf' }] },
@@ -697,7 +696,6 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     titel: 'Betriebs-Admins',
     nav: navBeispiel('verwaltung'),
     pfad: '/verwaltung/system/betriebs-admins',
-    frisch: true,
     einladen: true,
     konten: [
       {
@@ -886,7 +884,6 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     fassung: '0.1',
     name: 'Lagerliste',
     fehlt: ['Adresse'],
-    neuAnmelden: 'Das geht nur mit frischer Anmeldung.',
     kennung: 'lager',
     basis: '/verwaltung/system/module/lager',
     liste: {
@@ -1514,13 +1511,10 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       expect(html).toContain('<a href="/einladung" class="knopf knopf-akzent">Jemanden einladen</a>');
     });
 
-    it('zeigt ohne frische Anmeldung kein Formular zum Bearbeiten, nur den Weg zum neuen Anmelden (COPI-46)', async () => {
-      const frisch = await app.render('benutzer-bearbeiten.eta', BENUTZER_BEARBEITEN);
-      const alt = await app.render('benutzer-bearbeiten.eta', { ...BENUTZER_BEARBEITEN, frisch: false });
+    it('zeigt beim Bearbeiten eines Kontos je Aktion ein Formular (COPI-46)', async () => {
+      const html = await app.render('benutzer-bearbeiten.eta', BENUTZER_BEARBEITEN);
 
-      expect((frisch.match(/action="\/benutzer\/konto-7\/aendern"/g) ?? []).length).toBe(5);
-      expect(alt).not.toContain('/aendern');
-      expect(alt).toContain('Abmelden und neu anmelden');
+      expect((html.match(/action="\/benutzer\/konto-7\/aendern"/g) ?? []).length).toBe(5);
     });
 
     it('sagt auf der Seite Benutzer ohne Konten und Einladungen, dass es keine gibt, und bietet ohne Recht kein Einladen an', async () => {

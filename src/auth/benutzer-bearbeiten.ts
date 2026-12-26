@@ -22,8 +22,9 @@
  *   * `zuruecksetzen` — der zweite Faktor, wie das Entsperren aus COPI-28: Faktoren, Passwort und Sitzungen entwertet,
  *     ein Link zur persönlichen Übergabe.
  *
- * **Frische Anmeldung:** jede dieser Aktionen verlangt eine Sitzung, die höchstens 15 Minuten alt ist. Wer eine fremde
- * Sitzung übernommen hat, hat sie meist nicht gerade erst mit Passwort und zweitem Faktor geöffnet.
+ * **Frische Anmeldung:** jede dieser Aktionen verlangt eine Sitzung, die höchstens 15 Minuten alt ist, oder eine Bestätigung
+ * mit einem zweiten Faktor (COPI-277, direkt in der Aktion). Wer eine fremde Sitzung übernommen hat, hat sie meist nicht gerade
+ * erst mit Passwort und zweitem Faktor geöffnet und hat auch den Faktor nicht.
  */
 import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, ROLLEN_RANG, type VergebbareRolle, type Zugang } from './berechtigung.js';
 

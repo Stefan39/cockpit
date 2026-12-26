@@ -13,9 +13,9 @@
  * die Seite den abgeschickten Stand.
  *
  * **Wer:** wie auf den übrigen Seiten unter Verwaltung → Module das Recht `module_installieren`, POSTs mit belegter Herkunft. Ein
- * Secret zu setzen oder zu entfernen braucht dazu eine frische Anmeldung. Ein Token zu erzeugen braucht sie auch; ist sie älter, geht
- * die Bestätigung mit einem zweiten Faktor direkt in der Aktion (`../frische.ts`). Die Betreuung braucht dafür bei einem Fachmodul die
- * Freigabe „entscheiden" (`agentTokenErlaubt`, G3). Widerrufen nimmt nur Zugriff weg: das Recht genügt.
+ * Secret zu setzen oder zu entfernen und ein Token zu erzeugen braucht dazu eine frische Anmeldung; ist sie älter, geht die
+ * Bestätigung mit einem zweiten Faktor direkt in der Aktion (`../frische.ts`). Die Betreuung braucht für ein Token bei einem
+ * Fachmodul die Freigabe „entscheiden" (`agentTokenErlaubt`, G3). Widerrufen nimmt nur Zugriff weg: das Recht genügt.
  *
  * Ein Secret wird nur verschlüsselt gespeichert (`COCKPIT_SCHLUESSEL`) und nie zurückgegeben. Nur ein Modul mit Manifest hat
  * Einstellungen; unbekannte Module und Bestandsmodule sind die neutrale 404.
@@ -68,7 +68,6 @@ const STAND_TEXT: ReadonlyMap<unknown, string> = new Map([
 
 const FEHLER = {
   eingabe: 'Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.',
-  frisch: 'Es wurde nichts gespeichert. Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten alt ist.',
   schluessel: 'Es wurde nichts gespeichert. Auf dieser Instanz fehlt der Schlüssel zum Verschlüsseln (COCKPIT_SCHLUESSEL), deshalb lässt sich kein Secret speichern. Bitte wenden Sie sich an Ihren Betreuer.',
   veraltet: 'Die Einstellungen wurden inzwischen geändert, es wurde nichts gespeichert. Bitte prüfen Sie die Werte und speichern Sie noch einmal.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte versuchen Sie es später noch einmal.',
@@ -88,8 +87,6 @@ interface Lage {
 interface Abweisung {
   readonly status: 403 | 409 | 422;
   readonly meldung: string;
-  /** Wofür es eine frische Anmeldung braucht, wenn sie fehlt. */
-  readonly neuAnmelden?: string;
   /** Fehlt bei einem veralteten Stand: dann zeigt die Seite, was gilt, samt neuem Stand. */
   readonly formular?: Formular;
   readonly schritte: ReadonlyMap<string, Schritt>;
@@ -170,7 +167,6 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
         fehlt: fehlendeNamen(lage.ansicht),
         hinweis: zusatz.stand,
         fehler: abweisung?.meldung,
-        neuAnmelden: abweisung?.neuAnmelden,
         kennung: lage.kennung,
         basis: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}`,
         liste: await agentenAnsicht(zugang, lage),
@@ -192,18 +188,18 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     const formular = request.body ?? {};
     const schritte = new Map(lage.ansicht.map((ansicht) => [ansicht.feld.kennung, schrittAus(ansicht, formular)]));
     const arten = new Set([...schritte.values()].map((schritt) => schritt.art));
-    const abweisen = (status: Abweisung['status'], meldung: string, neuAnmelden?: string): Promise<FastifyReply> =>
-      seite(reply, zugang, lage, { abweisung: { status, meldung, formular, schritte, ...(neuAnmelden === undefined ? {} : { neuAnmelden }) } });
+    const abweisen = (status: Abweisung['status'], meldung: string): Promise<FastifyReply> => seite(reply, zugang, lage, { abweisung: { status, meldung, formular, schritte } });
 
-    if ((arten.has('geheim-setzen') || arten.has('geheim-entfernen')) && !frischAngemeldet(zugang, jetzt())) {
-      return abweisen(403, FEHLER.frisch, 'Ein Secret lässt sich nur setzen oder entfernen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.');
-    }
     if (arten.has('fehler')) {
       return abweisen(422, FEHLER.eingabe);
     }
     const aenderungen = aenderungenAus(schritte, tresor);
     if (aenderungen === undefined) {
       return abweisen(409, FEHLER.schluessel);
+    }
+    // Erst nach den Eingabefehlern: für ein Formular, das nicht speichert, soll sich niemand bestätigen.
+    if ((arten.has('geheim-setzen') || arten.has('geheim-entfernen')) && !frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten ein Secret ändern.', zurueck: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten` });
     }
     try {
       const eingabe = { modul: lage.kennung, konto, stand: text(formular['stand']), aenderungen };
@@ -227,7 +223,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     return seite(reply, zugang, lage, { abweisung: { ...abweisung, schritte: new Map() } });
   }
 
-  app.post<Anfrage>(ROUTE, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<Anfrage>(ROUTE, { preHandler: frische.kette(nurMitRecht) }, async (request, reply) => {
     const zugang = await zugangLesen(request);
     const lage = await lageLesen(request.params.kennung);
     if (lage === undefined || zugang.benutzerId === undefined) {

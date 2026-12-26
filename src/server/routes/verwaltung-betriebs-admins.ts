@@ -8,8 +8,9 @@
  *   3. `POST /verwaltung/system/betriebs-admins/:id/bestaetigen` — setzt den zweiten Faktor zurück.
  *
  * Es gilt dieselbe Kette wie bei `/benutzer/:id/…` (`benutzer-bearbeiten.ts`): Herkunft, frische Anmeldung (höchstens 15
- * Minuten), signierte Bestätigung (`auth/bestaetigung.ts`), Prüfung an der gesperrten Zeile, Speicher
- * `faktorZuruecksetzen` mit Protokoll `konto_entsperrt` (Akteur = Betreuer; `zugang_wiederhergestellt` schreibt erst das Einlösen des Links). Zusätzlich geht eine Sicherheitsmail an
+ * Minuten, sonst die Bestätigung mit einem zweiten Faktor direkt in der Aktion, `../frische.ts`), signierte Bestätigung
+ * (`auth/bestaetigung.ts`), Prüfung an der gesperrten Zeile, Speicher `faktorZuruecksetzen` mit Protokoll `konto_entsperrt`
+ * (Akteur = Betreuer; `zugang_wiederhergestellt` schreibt erst das Einlösen des Links). Zusätzlich geht eine Sicherheitsmail an
  * alle Betriebs-Admins. Ohne das Recht `betriebs_admins_betreuen`, zu einem unbekannten Konto und zu jedem Konto, das kein
  * Betriebs-Admin ist (Mitarbeiter, Betreuer, das eigene), antwortet jede Route mit derselben neutralen 404.
  */
@@ -27,6 +28,7 @@ import { herkunftBelegt } from '../../auth/herkunft.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import { LINK_GUELTIG_STUNDEN, LINK_MAIL_FEHLER, wiederherstellungsLinkMailen } from '../../mail/betriebs-admin-zugang-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
+import type { Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
 import { nichtGefunden } from './neutral.js';
@@ -42,6 +44,7 @@ export interface BetriebsAdminsAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   /** Für den Link zur Wiederherstellung; ohne ihn steht nur der Pfad da (Entwicklung). */
   readonly basisUrl?: string;
   /** Ohne Mailversand (kein SMTP) gibt es hier keine Wiederherstellung: der Link geht nur per Mail an den Betriebs-Admin (S1). */
@@ -54,7 +57,7 @@ async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdmin
 }
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, basisUrl, versand } = abh;
+  const { pool, zugangLesen, jetzt, frische, basisUrl, versand } = abh;
   const zuruecksetzenMoeglich = versand !== undefined && basisUrl !== undefined;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
@@ -86,20 +89,29 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     return { zugang, konto };
   }
 
-  /** Herkunft und frische Anmeldung jedes POST. `false`: die Antwort ist gesendet. */
-  async function postErlaubt(request: FastifyRequest, reply: FastifyReply, zugang: Zugang): Promise<boolean> {
+  /** Recht, Ziel und Herkunft jedes POST, und ob es die Wiederherstellung hier gibt. `undefined`: die Antwort ist gesendet. */
+  async function postBeginnen(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Promise<{ zugang: Zugang; konto: KontoDaten } | undefined> {
+    const ziel = await zielKonto(request, reply);
+    if (ziel === undefined) {
+      return undefined;
+    }
     const { origin, referer, host } = request.headers;
     if (!herkunftBelegt(origin, referer, host)) {
       request.log.warn('Betriebs-Admins: fremde Herkunft abgewiesen');
-      await hinweis(reply, zugang, 403, FEHLER.herkunft);
-      return false;
+      await hinweis(reply, ziel.zugang, 403, FEHLER.herkunft);
+      return undefined;
     }
-    if (!frischAngemeldet(zugang, jetzt())) {
-      await hinweis(reply, zugang, 403, FEHLER.frisch);
-      return false;
+    if (!zuruecksetzenMoeglich) {
+      await hinweis(reply, ziel.zugang, 403, OHNE_MAIL);
+      return undefined;
     }
-    return true;
+    return ziel;
   }
+
+  /** Vor der Bestätigung: ohne Recht, Ziel und Herkunft gibt es keine Bestätigungsseite (`../frische.ts`). */
+  const kette = frische.kette(async (request, reply) => ((await postBeginnen(request as FastifyRequest<{ Params: { id: string } }>, reply)) === undefined ? reply : undefined));
+
+  const BESTAETIGEN_ANGABEN = { anlass: 'Sie möchten den Zugang eines Betriebs-Admins wiederherstellen.', zurueck: BETRIEBS_ADMINS_PFAD };
 
   app.get(BETRIEBS_ADMINS_PFAD, async (request, reply) => {
     const zugang = await zugangLesen(request);
@@ -114,7 +126,6 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       titel: 'Betriebs-Admins',
       nav: navigationFuerZugang('verwaltung', zugang, request.url),
       pfad: BETRIEBS_ADMINS_PFAD,
-      frisch: frischAngemeldet(zugang, zeitpunkt),
       zuruecksetzenMoeglich,
       einladen,
       einladenGesperrt: !einladen && adminEinladungBeschraenkt(zugang) && hatRecht(zugang, 'einladen'),
@@ -123,14 +134,14 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     return html(reply, seite);
   });
 
-  app.post<{ Params: { id: string } }>(`${BETRIEBS_ADMINS_PFAD}/:id/zuruecksetzen`, async (request, reply) => {
-    const ziel = await zielKonto(request, reply);
-    if (ziel === undefined || !(await postErlaubt(request, reply, ziel.zugang))) {
+  app.post<{ Params: { id: string } }>(`${BETRIEBS_ADMINS_PFAD}/:id/zuruecksetzen`, { preHandler: kette }, async (request, reply) => {
+    const ziel = await postBeginnen(request, reply);
+    if (ziel === undefined) {
       return reply;
     }
     const { zugang, konto } = ziel;
-    if (!zuruecksetzenMoeglich) {
-      return hinweis(reply, zugang, 403, OHNE_MAIL);
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, BESTAETIGEN_ANGABEN);
     }
     const felder = bestaetigungAusstellen(schluessel, ZWECK, [zugang.benutzerId ?? '', konto.id, AKTION, ''], jetzt());
     const seite = await app.render('benutzer-bestaetigen.eta', {
@@ -147,19 +158,19 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     return html(reply, seite);
   });
 
-  app.post<{ Params: { id: string }; Body: { bis?: unknown; token?: unknown } | undefined }>(`${BETRIEBS_ADMINS_PFAD}/:id/bestaetigen`, async (request, reply) => {
-    const ziel = await zielKonto(request, reply);
-    if (ziel === undefined || !(await postErlaubt(request, reply, ziel.zugang))) {
+  app.post<{ Params: { id: string }; Body: { bis?: unknown; token?: unknown } | undefined }>(`${BETRIEBS_ADMINS_PFAD}/:id/bestaetigen`, { preHandler: kette }, async (request, reply) => {
+    const ziel = await postBeginnen(request, reply);
+    if (ziel === undefined) {
       return reply;
     }
     const { zugang, konto } = ziel;
-    if (!zuruecksetzenMoeglich) {
-      return hinweis(reply, zugang, 403, OHNE_MAIL);
-    }
     const akteur = zugang.benutzerId;
     if (akteur === undefined || !bestaetigungPruefen(schluessel, request.body ?? {}, ZWECK, [akteur, konto.id, AKTION, ''], jetzt())) {
       request.log.warn('Betriebs-Admins: Bestätigung ungültig oder abgelaufen');
       return hinweis(reply, zugang, 403, FEHLER.bestaetigung);
+    }
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, BESTAETIGEN_ANGABEN);
     }
     // An der gesperrten Zeile noch einmal: das Konto ist (weiterhin) ein Betriebs-Admin, und der Handelnde hat das Recht.
     const erlaubt = (z: { id: string; rolle: string }): boolean => z.rolle === ROLLE_ADMIN && z.id !== akteur && hatRecht(zugang, 'betriebs_admins_betreuen');

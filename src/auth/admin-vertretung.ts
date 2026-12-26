@@ -68,8 +68,8 @@ interface PersonZeile {
   readonly gesperrt_am: Date | null;
 }
 
-/** Ist das Konto eine Betreuer-Person mit Zugang (Hauptbetreuer, oder eine weitere ohne Sperre und Ablauf)? Sperrt die Zeile des Kontos. */
-async function gueltigeBetreuerPerson(client: pg.PoolClient, benutzerId: string, jetzt: Date): Promise<boolean> {
+/** Ist das Konto eine Betreuer-Person mit Zugang (Hauptbetreuer, oder eine weitere ohne Sperre und Ablauf)? Sperrt die Zeile des Kontos (in einer Transaktion bis zu deren Ende). */
+async function gueltigeBetreuerPerson(client: Abfrager, benutzerId: string, jetzt: Date): Promise<boolean> {
   const ergebnis = await client.query<PersonZeile>(
     `SELECT u.betreuer_art, p.id::text AS person, p.gueltig_bis, p.gesperrt_am
        FROM cockpit."user" u LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
@@ -84,12 +84,17 @@ async function gueltigeBetreuerPerson(client: pg.PoolClient, benutzerId: string,
   return betreuerGueltig({ art: zeile.betreuer_art, gueltigBis: zeile.gueltig_bis ?? undefined, gesperrtAm: zeile.gesperrt_am ?? undefined }, jetzt);
 }
 
+export interface VertretungEingabe {
+  readonly an: string;
+  readonly bis: Date;
+  readonly von: string;
+}
+
 /**
- * Erteilt einer Betreuer-Person eine Vertretung bis `bis` (Beginn des Folgetags, siehe `tagesendeLesen`). Nur an eine Person mit
- * Zugang und nie an sich selbst; höchstens 30 Tage; eine aktive je Person. Die Zeile des Kontos ist gesperrt, damit zwei
- * gleichzeitige Erteilungen nicht beide gelten. Protokoll in derselben Transaktion.
+ * Warum diese Vertretung nicht erteilt würde, oder `undefined`. Nur an eine Person mit Zugang und nie an sich selbst; höchstens
+ * 30 Tage; eine aktive je Person. Schreibt nichts; `vertretungErteilen` prüft damit noch einmal in seiner Transaktion.
  */
-export async function vertretungErteilen(pool: pg.Pool, eingabe: { readonly an: string; readonly bis: Date; readonly von: string }, jetzt: Date): Promise<VertretungErgebnis> {
+export async function vertretungHindernis(db: Abfrager, eingabe: VertretungEingabe, jetzt: Date): Promise<Exclude<VertretungErgebnis, 'erteilt'> | undefined> {
   if (eingabe.an === eingabe.von) {
     return 'kein-betreuer';
   }
@@ -99,12 +104,22 @@ export async function vertretungErteilen(pool: pg.Pool, eingabe: { readonly an: 
   if (eingabe.bis.getTime() > spaetestesEnde(jetzt).getTime()) {
     return 'zu-lang';
   }
+  if (!(await gueltigeBetreuerPerson(db, eingabe.an, jetzt))) {
+    return 'kein-betreuer';
+  }
+  return (await vertretungLesen(db, eingabe.an, jetzt)) === undefined ? undefined : 'schon-aktiv';
+}
+
+/**
+ * Erteilt einer Betreuer-Person eine Vertretung bis `bis` (Beginn des Folgetags, siehe `tagesendeLesen`), wenn nichts entgegensteht
+ * (`vertretungHindernis`). Die Zeile des Kontos ist gesperrt, damit zwei gleichzeitige Erteilungen nicht beide gelten. Protokoll
+ * in derselben Transaktion.
+ */
+export async function vertretungErteilen(pool: pg.Pool, eingabe: VertretungEingabe, jetzt: Date): Promise<VertretungErgebnis> {
   const ergebnis = await inTransaktion<VertretungErgebnis>(pool, async (client) => {
-    if (!(await gueltigeBetreuerPerson(client, eingabe.an, jetzt))) {
-      return 'kein-betreuer';
-    }
-    if ((await vertretungLesen(client, eingabe.an, jetzt)) !== undefined) {
-      return 'schon-aktiv';
+    const hindernis = await vertretungHindernis(client, eingabe, jetzt);
+    if (hindernis !== undefined) {
+      return hindernis;
     }
     // `erteilt_am` ist die Uhr der Anwendung, damit die Grenze der Datenbank (30 Tage) dieselbe ist wie die hier geprüfte.
     await client.query('INSERT INTO cockpit.admin_vertretung (an, erteilt_von, bis, erteilt_am) VALUES ($1, $2, $3, $4)', [eingabe.an, eingabe.von, eingabe.bis, jetzt]);
