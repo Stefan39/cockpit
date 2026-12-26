@@ -25,6 +25,9 @@ docker compose exec -T <postgres-dienst> pg_restore --list < cockpit.dump | head
   die dritte Zeile liest nur sein Inhaltsverzeichnis. Dass er sich zurückspielen lässt, zeigt erst ein Versuch auf einem Testserver.
 - Beide Dateien gehören zusammen, sind vertraulich und liegen außerhalb des Servers. Notieren Sie dazu den Digest des laufenden
   Images. Die `.env` sichern Sie getrennt, denn ohne `BETTER_AUTH_SECRET` und `COCKPIT_SCHLUESSEL` sind Teile der Daten wertlos.
+- **Unter Coolify auch `/opt/cockpit-installer/installer.env` sichern**, vertraulich wie die `.env`: Die
+  [Datei des Installers](ersteinrichtung.md#coolify-die-datei-des-installers) steht weder in Coolify noch im Dump und enthält den
+  Zugang des Installers und den Lizenzschlüssel.
 - Der Installer darf dabei laufen. Steht gerade eine Installation auf „wird installiert“, warten Sie ihr Ende ab.
 - **Die Pakete der Module stecken in der Sicherung.** Der Installer hebt in der Datenbank je Modul mit Code die Archive des aktiven und
   des vorigen Stands auf, wenn der Herausgeber sie unterschrieben hat ([Modulcode](../../modul-code.md#aufgehobene-pakete)). Der Dump
@@ -70,7 +73,9 @@ Sicherung darin geschrieben haben.
    docker compose exec -T <postgres-dienst> pg_restore -U postgres --create --exit-on-error -d template1 < cockpit.dump
    ```
 
-5. Das Image eintragen, das zur Sicherung gehört (`COCKPIT_IMAGE_DIGEST` in der `.env`, in Coolify an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
+5. **Auf einem neuen Server unter Coolify** zuerst `/opt/cockpit-installer/installer.env` wiederherstellen, mit Eigentümer und
+   Modus wie bei der [Einrichtung](ersteinrichtung.md#coolify-die-datei-des-installers); ohne sie startet der Installer nicht. Dann
+   das Image eintragen, das zur Sicherung gehört (`COCKPIT_IMAGE_DIGEST` in der `.env`, in Coolify an allen Stellen derselbe Digest), dann `cockpit` starten, danach die übrigen
    Dienste und zuletzt `cockpit-installer`.
 6. Prüfen: anmelden, ein installiertes Modul öffnen, im Log des Installers `Installer arbeitet` suchen. Erst wenn alles stimmt,
    entfernen Sie `<datenbank>_vorher`.

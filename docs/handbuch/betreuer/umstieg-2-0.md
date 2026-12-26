@@ -11,7 +11,7 @@ Eine Instanz vor 2.0 behält ihre Daten und ihre Module. Neu sind die Navigation
 - Legt je Grundrolle (Betreuer, Betriebs-Admin, Mitarbeiter) ein Rollen-Dashboard an: der Kern-Standard der Rolle plus `<modul>.uebersicht` der angehefteten Module, die die Rolle sieht. Das Betreuer-Dashboard bekommt ein Fachmodul nur, wenn der Betriebs-Admin es freigegeben hat.
 - Handelnder ist der Hauptbetreuer. Gibt es keinen, bricht der Befehl mit Exit-Code 1 ab, auch im Probelauf.
 - Schreibt nur dort, wo noch nichts eingestellt ist. Was die Instanz schon eingestellt hat (eine Gruppe, eine Zuordnung, ein Rollen-Dashboard), bleibt unberührt und steht im Probelauf unter „Übersprungen“. Gelöscht wird nie. Ein zweiter Lauf ändert deshalb nichts.
-- Eine Zuordnung auf die alte Sammelkennung `erweiterung` (nur bei Instanzen, die die frühere Sammelgruppe umbenannt hatten) wirkt seit 2.0 nicht mehr, weil Erweiterungen jetzt `erweiterung.<kennung>` heißen. Sie bleibt stehen und wird unter „Übersprungen“ genannt; gelöscht wird sie nicht. Wer die Erweiterungen anders einordnen will, tut das unter Verwaltung → System → Navigation.
+- Eine Zuordnung auf die alte Sammelkennung `erweiterung` (nur bei Instanzen, die die frühere Sammelgruppe umbenannt hatten) wirkt seit 2.0 nicht mehr. Seit 2.14 gibt es die Erweiterungen auch nicht mehr, eigene Seiten kommen als Modul. Sie bleibt stehen und wird unter „Übersprungen“ genannt; gelöscht wird sie nicht.
 
 ## Ablauf
 

@@ -206,8 +206,10 @@ services:
       COCKPIT_LIZENZSCHLUESSEL: "${COCKPIT_LIZENZSCHLUESSEL:-}"
 ```
 
-In Coolify ergänzen Sie in der Compose-Datei nur die Zeile `COCKPIT_PRIVATE_QUELLE` bei beiden Diensten, keine für den Schlüssel
-([Datei des Installers](#coolify-die-datei-des-installers)).
+In Coolify brauchen beide Dienste die Zeile `COCKPIT_PRIVATE_QUELLE`. Für den Schlüssel gibt es keine Zeile und keine Variable:
+Der Installer bekommt ihn aus seiner Datei, dafür braucht er zusätzlich `command` und Ordner-Mount aus der
+[Datei des Installers](#coolify-die-datei-des-installers). Stehen Schlüssel oder `COCKPIT_INSTALLER_URL` schon als Variable in
+Coolify, folgen Sie [Bestehende Coolify-Instanz umstellen](#bestehende-coolify-instanz-umstellen).
 
 Danach beide Dienste neu anlegen (`docker compose up -d`, in Coolify neu ausrollen). Steht nur einer der beiden Werte da oder hat
 einer die falsche Form, startet der Installer nicht und nennt den Grund im Log, ohne den Wert zu nennen. Der Server braucht Zugriff
@@ -275,6 +277,37 @@ docker inspect -f '{{range .Config.Env}}{{index (split . "=") 0}}{{println}}{{en
 ```
 
 Weder `COCKPIT_LIZENZSCHLUESSEL` noch `COCKPIT_INSTALLER_URL` darf in einer der beiden Listen stehen.
+
+#### Bestehende Coolify-Instanz umstellen
+
+Für Instanzen, bei denen `COCKPIT_INSTALLER_URL` oder `COCKPIT_LIZENZSCHLUESSEL` als Variable des Service angelegt sind.
+Die Reihenfolge zählt: Ohne Datei startet der neue Installer nicht, und solange die Compose-Datei eine Variable nennt, legt Coolify
+sie wieder an.
+
+1. Die [Datei des Installers](#coolify-die-datei-des-installers) auf dem Server anlegen, mit den bisherigen Werten, samt
+   Eigentümer und Modus.
+2. In Ihrer Compose-Datei in Coolify beim Dienst `cockpit-installer` ergänzen:
+
+   ```yaml
+       command: ["node", "--env-file=/run/geheim/installer.env", "dist/installer/index.js"]
+       volumes:
+         - cockpit-module:/module
+         - /opt/cockpit-installer:/run/geheim:ro
+   ```
+
+   Dort die Zeilen `COCKPIT_INSTALLER_URL` und `COCKPIT_LIZENZSCHLUESSEL` unter `environment` entfernen, auch bei jedem anderen
+   Dienst. Speichern.
+3. Erst jetzt die Coolify-Variablen `COCKPIT_INSTALLER_URL` und `COCKPIT_LIZENZSCHLUESSEL` löschen.
+4. Ausrollen („Redeploy“).
+5. Mit dem `docker inspect` von oben bei beiden Containern nur die Namen kontrollieren und im Log des Installers
+   `Installer arbeitet` suchen.
+6. **Beide Zugänge erneuern**, denn sie standen vorher in der Umgebung des Cockpits, wo der Code von Modulen sie lesen konnte:
+   - Das Passwort der Installer-Rolle ändern, als Superuser in `psql`: `\password cockpit_installer` (bei eigenem Rollennamen
+     dieser).
+   - Vom Herausgeber der privaten Quelle einen neuen Lizenzzugang holen.
+   - Beide neuen Werte in die `installer.env` eintragen, Eigentümer und Modus prüfen (mancher Editor legt die Datei neu an), dann
+     `docker restart <installer-container>` und wieder `Installer arbeitet` im Log suchen.
+   - Den alten Lizenzzugang beim Herausgeber löschen lassen.
 
 ### 2. Das SQL für die Rollen erzeugen
 
@@ -358,7 +391,7 @@ Eine Zeile mit `"msg":"Installer arbeitet"` heißt: Rechte geprüft, Sperre erha
 | Meldung | Abhilfe |
 | --- | --- |
 | `… ist nicht gesetzt` | die Variable in der `.env` ergänzen, in Coolify `COCKPIT_INSTALLER_URL` in der `installer.env`, die übrigen als Variable des Service |
-| `installer.env: not found` (Coolify) | die [Datei des Installers](#coolify-die-datei-des-installers) anlegen |
+| `installer.env: not found` (Coolify) | die [Datei des Installers](#coolify-die-datei-des-installers) fehlt, oder Eigentümer oder Modus stimmen nicht: anlegen bzw. `chown -R 100 /opt/cockpit-installer`, Datei `chmod 400`, Ordner `chmod 500` |
 | Migration ausstehend (Exit 3) | `migrieren` ausführen |
 | der Rolle fehlt `CREATEROLE` oder `CREATE` | Schritt 2 und 3 wiederholen |
 | Rolle ist Superuser | in `COCKPIT_INSTALLER_URL` die Rolle aus Schritt 2 eintragen, nie den Superuser |
