@@ -1,6 +1,6 @@
 /**
- * Die Bestätigung in der Aktion (COPI-277) ohne Datenbank: was sie allein abweist, auch wenn vor ihm keine andere Prüfung
- * steht, und dass er normale Anfragen nicht anfasst. Den Ablauf mit Sitzung und Faktor prüft `bestaetigung-aktion-datenbank.test.ts`.
+ * Die Bestätigung in der Aktion (COPI-277) ohne Datenbank: was sie allein abweist, auch wenn vor ihr keine andere Prüfung
+ * steht, und dass sie normale Anfragen nicht anfasst. Den Ablauf mit Sitzung und Faktor prüft `bestaetigung-aktion-datenbank.test.ts`.
  */
 import { randomBytes } from 'node:crypto';
 import fastifyFormbody from '@fastify/formbody';

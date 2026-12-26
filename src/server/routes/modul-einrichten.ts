@@ -125,11 +125,11 @@ interface HinweisLink {
  * Wer die fehlende Freigabe selbst setzt, liest, wo das geht: der Hauptbetreuer auf der Betreiber-Instanz (`betreiberInstanz` ist
  * beim Betreuer nur dann gesetzt, `betreiberRechte`). `undefined`: es bleibt beim Text über den Betriebs-Admin.
  */
-function freigabeSelbst(zugang: Zugang): { readonly text: string; readonly link: HinweisLink } | undefined {
+function freigabeSelbst(zugang: Zugang): { readonly text: string; readonly satzLink: HinweisLink } | undefined {
   return zugang.betreiberInstanz === true && hatRecht(zugang, 'betreuer_zugriff_freigeben')
     ? {
         text: 'Token erzeugen können Sie, sobald Sie für dieses Modul die Freigabe „Lesen und entscheiden“ setzen, unter',
-        link: { href: BETREUUNG_PFAD, text: 'Verwaltung → Betrieb und Daten → Betreuung' },
+        satzLink: { href: BETREUUNG_PFAD, text: 'Verwaltung → Betrieb und Daten → Betreuung' },
       }
     : undefined;
 }
@@ -142,7 +142,7 @@ const TOKEN_ABWEISUNG = {
 
 function tokenAbweisung(zugang: Zugang, grund: keyof typeof TOKEN_ABWEISUNG): Pick<Abweisung, 'status' | 'meldung' | 'link'> {
   const selbst = grund === 'freigabe' ? freigabeSelbst(zugang) : undefined;
-  return selbst === undefined ? TOKEN_ABWEISUNG[grund] : { status: TOKEN_ABWEISUNG.freigabe.status, meldung: `Es wurde kein Token erzeugt. ${selbst.text}`, link: selbst.link };
+  return selbst === undefined ? TOKEN_ABWEISUNG[grund] : { status: TOKEN_ABWEISUNG.freigabe.status, meldung: `Es wurde kein Token erzeugt. ${selbst.text}`, link: selbst.satzLink };
 }
 
 export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengigkeiten: ModulEinrichtenAbhaengigkeiten): void {

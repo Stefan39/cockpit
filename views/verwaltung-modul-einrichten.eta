@@ -1,7 +1,7 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Verwaltung → System → Module → Einrichten (COPI-261). Angaben: `name`, `pfad`, `felder` (`routes/modul-einrichten-ansicht.ts`),
-  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler` samt `fehlerLink`, `freigabeSelbst` (`text`, `link`: statt des
+  `fehlt` (Namen der fehlenden Pflichtwerte), `hinweis`, `fehler` samt `fehlerLink`, `freigabeSelbst` (`text`, `satzLink`: statt des
   Hinweises auf den Betriebs-Admin für den, der die Freigabe selbst setzt), `basis` und
   `kennung` des Moduls, `liste` (`module/agenten-pruefliste.ts`, dazu `erzeugen`: ob der Zugang Token erzeugen darf), `fassung` (kommt als `stand` zurück; als `stand` hieße es im Seitenkopf „Stand: …“). Name, Beschriftungen und Möglichkeiten stammen
   aus dem Paket: maskiert, nie verlinkt. Ein Secret steht nie im Formular.
@@ -12,7 +12,7 @@
 <%~ include('partials/hinweis', { art: 'ok', text: it.hinweis }) %>
 <% } %>
 <% if (it.fehler) { %>
-<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler, link: it.fehlerLink }) %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler, satzLink: it.fehlerLink }) %>
 <% } %>
 <section class="seiten-abschnitt" aria-labelledby="einstellungen-titel">
   <h2 id="einstellungen-titel">Einstellungen</h2>

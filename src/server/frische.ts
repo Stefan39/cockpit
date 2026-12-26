@@ -6,14 +6,15 @@
  * abgeschickt worden.
  *
  * An einer Route: `preHandler: frische.kette(nurMitRecht)` — Recht und Herkunft vor dem Faktor und danach noch einmal —, und im
- * Handler nach den Prüfungen, die ohne Bestätigung schon abweisen (reine Eingabefehler; was etwas über fremde Daten verrät, etwa
- * ob es zu einer Adresse ein Konto gibt, kommt erst danach):
+ * Handler nach den Prüfungen, die ohne Bestätigung schon abweisen (etwa reine Eingabefehler). Ob es zu einer E-Mail-Adresse schon
+ * ein Konto, eine Einladung oder einen Antrag gibt, erfährt man erst nach der Bestätigung:
  *
  *     if (!frischAngemeldet(zugang, jetzt())) {
  *       return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten …', zurueck: SEITE });
  *     }
  *
- * `anlass` und `zurueck` kommen aus dem Code, nie aus Eingaben. Den Zugang liest der Handler selbst: nach der Bestätigung gilt er als
+ * `anlass` und `zurueck` kommen aus dem Code, nie aus Formulareingaben; beim Token steht im `anlass` zusätzlich der Agentenname aus
+ * dem Modulpaket (die Seite maskiert ihn). Den Zugang liest der Handler selbst: nach der Bestätigung gilt er als
  * frisch, weil `bestaetigung` die an der Anfrage gemerkte Bestätigung kennt (das Cookie steht erst in der Antwort).
  *
  * Eingaben, Siegel und Codes stehen nie im Log. Passt ein Siegel nicht, ist die Antwort immer dieselbe; den Grund nennt nur der Log.

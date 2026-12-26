@@ -191,8 +191,9 @@ Die Formulare der Seite gehen an **dieselbe Adresse** wie die Aktion und tragen 
 5. Bestätigungs-Cookie setzen, die Eingaben wieder einsetzen, **Recht und Herkunft noch einmal prüfen**.
 
 Danach läuft die Route mit allen ihren Prüfungen, als wäre das Formular eben erst abgeschickt worden. Im Handler stehen reine
-Formfehler **vor** `frischAngemeldet`: für eine Eingabe, die nichts bewirkt, soll sich niemand bestätigen. Was etwas über fremde Daten
-verrät, steht **danach**, etwa ob es zu einer E-Mail-Adresse schon ein Konto gibt. Vor der Bestätigung wird nichts geschrieben.
+Formfehler **vor** `frischAngemeldet`: für eine Eingabe, die nichts bewirkt, soll sich niemand bestätigen. Ob es zu einer
+E-Mail-Adresse schon ein Konto, eine Einladung oder einen Antrag gibt, erfährt man erst **nach** der Bestätigung. Vor der
+Bestätigung wird nichts geschrieben.
 
 ### Siegel und Nachweis
 

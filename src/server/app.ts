@@ -124,7 +124,10 @@ export interface AppAbhaengigkeiten {
   readonly basisUrl?: string;
   /** Überschreibt die Sitzungsabfrage der 2FA-Weiche (für Tests). */
   readonly sitzungLesen?: SitzungLesen;
-  /** Überschreibt die Zugangsabfrage der Einladungsroute (für Tests). */
+  /**
+   * Überschreibt die Zugangsabfrage der Einladungsroute (für Tests). Zusammen mit `auth` muss ein eigener Leser `bestaetigtBis`
+   * selbst liefern, sonst erscheint nach dem zweiten Faktor wieder die Bestätigungsseite.
+   */
   readonly zugangLesen?: ZugangLesen;
   /**
    * Zeitquelle für Zähler und Anmeldevorgänge der Anmeldung. In Tests

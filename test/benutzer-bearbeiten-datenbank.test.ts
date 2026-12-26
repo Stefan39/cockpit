@@ -235,6 +235,9 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
       expect(antwort.statusCode).toBe(200);
       expect(antwort.headers['cache-control']).toBe('no-store');
       expect(antwort.body).toContain('Er ist 3 Stunden gültig und wird nur jetzt angezeigt.');
+      // Die Seite hat selbst eine Angabe `link`: die Erfolgsmeldung darf daraus keinen Verweis machen.
+      expect(antwort.body).not.toContain('undefined');
+      expect(/<div class="hinweis hinweis-ok"[\s\S]*?<\/div>/.exec(antwort.body)?.[0]).not.toContain('<a ');
       const token = /http:\/\/localhost:3000\/zugang-wiederherstellen\/([A-Za-z0-9_-]+)/.exec(antwort.body)?.[1] ?? '';
       expect(await wiederherstellungPruefen(pool, token)).toMatchObject({ gueltig: true, email: 'ziel-admin@example.org' });
       expect((await app.inject({ method: 'GET', url: `/zugang-wiederherstellen/${token}` })).statusCode).toBe(200);
