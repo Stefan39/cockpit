@@ -60,6 +60,8 @@ Getestet in `test/status-uebersicht.test.ts` (die reinen Funktionen), `test/stat
   bestehendes Dashboard behält sein altes Aussehen (3 Spalten, Höhe nach Inhalt), bis eine geänderte Anordnung gespeichert wird;
   „Fertig“ ohne Änderung lässt es unverändert. Der Kern-Standard bleibt im alten Aussehen, „Anlegen“ bei den Dashboards der Rollen
   kopiert ihn so.
+- **Zu hoher Inhalt** scrollt ab 1024 Pixeln im Widget, der Kopf mit dem Titel bleibt stehen. Ein Schatten am Rand zeigt, dass es
+  weitergeht; der scrollende Bereich ist mit der Tabulatortaste erreichbar.
 - **Mindestgröße:** das Vierfache der Größe im Manifest des Widgets; ein Widget der Größe 1x1 braucht mindestens 4 × 4. Grenzen der
   Felder: Spalte 1 bis 12, Zeile 1 bis 200 (Zeile plus Höhe höchstens 200), Breite 1 bis 12, Höhe 1 bis 16.
 - **Katalog:** nur Widgets, die der ganze Kreis sehen darf, der das Dashboard sieht, bei einem geteilten also auch jede Rolle, mit der
@@ -77,6 +79,9 @@ letzte 24 Stunden“, darunter die Kacheln der Wachen) und „Letzte 7 Tage“ (
 Ein Modul mit dem Abschnitt `uebersicht:` im `cockpit:`-Block ([Modul-Vertrag](../../../modul-vertrag.md)) bringt ein Widget mit
 (`<modul>.uebersicht`): Kartenraster, Bänder und Messwerte.
 
+- **Karten:** sortiert rot → gelb → grün, dann nach Titel, höchstens 24 (die schlimmsten), sonst „+ n weitere“ mit Link aufs Modul.
+  Rote und gelbe stehen als volle Karten im Raster, grüne als kleine Chips darunter. Das Raster hat bis zu 4 Spalten; im Widget
+  entscheidet dessen Breite (mindestens 18 rem je Karte), nicht die des Fensters.
 - **Bänder:** 24 gleitende Stunden je Karte, Status je Stunde der schlimmste Verlaufspunkt, leere Stunden übernehmen
   den zuletzt bekannten Status, der jüngste Eimer zusätzlich den aktuellen Kartenstatus. Ohne lesbaren Verlauf (keine
   Verlaufs-View, Katalog oder Lesen gescheitert) bleiben die Bänder ganz neutral; die Karten erscheinen trotzdem.

@@ -7,6 +7,8 @@ Quellen mit denselben Regeln wie die Seiten dahinter.
 
 ## Posteingang
 
+- Die Zahl am Symbol zählt alles Ungelesene und jede offene Freigabe, über 99 steht „99+“. Die Zahl im Reiter ist das Ungelesene dort.
+- Ungelesenes steht oben, darunter die jüngsten gelesenen Einträge. Ohne Ungelesenes zeigt der Posteingang die letzten Einträge.
 - Die Reiter erscheinen, sobald das Skript geladen ist; mit den Pfeiltasten wechselt man zwischen ihnen.
 - Die gelesenen Einträge lädt der Posteingang erst beim Öffnen; bis dahin enthält die Seite nur das Ungelesene.
 - Esc schließt nur das oberste Element: ist der Posteingang offen, schließt es ihn und lässt die Navigation stehen.
@@ -14,6 +16,9 @@ Quellen mit denselben Regeln wie die Seiten dahinter.
   jeweiligen Seite etwas als gelesen, nie die Seite Benachrichtigungen.
 
 ## Die Seite Benachrichtigungen
+
+Eine Liste, neueste zuerst, höchstens 100 Einträge. Jede Zeile zeigt Titel, Art („Nachricht“ oder „Meldung“), Herkunft und Zeit und
+führt aufs Ziel: Chat-Nachrichten in den Chat, Meldungen auf die Seite Meldungen, Mails und andere Zeilen auf ihre Detailseite.
 
 Das Formular filtert ohne Skript (GET, die Adresse lässt sich speichern). Unbekannte Werte in der Adresse werden ignoriert. Ein Datum
 in der Zukunft gilt als heute; liegt „Von“ nach „Bis“, tauschen beide die Plätze. „Ungelesen“ heißt: neuer als der Lesestand der

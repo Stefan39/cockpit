@@ -18,8 +18,9 @@ stellen Sie sich eigene Dashboards zusammen.
 
 Sind mehrere Sachen betroffen, steht dort die entsprechende Zahl. **Jetzt ansehen** führt zu den [Meldungen](meldungen.md).
 
-**Darunter: Agenten.** Jeder Kasten steht für etwas, das regelmäßig geprüft wird, zum Beispiel die Datensicherung. Sie lesen dort
-**Läuft**, **Achtung** oder **Störung** und wann zuletzt geprüft wurde.
+**Darunter: Agenten.** So heißt die Überschrift, die Kästen zeigen aber nicht die KI-Helfer selbst, sondern was regelmäßig geprüft
+wird, zum Beispiel die Datensicherung. Sie lesen dort **Läuft**, **Achtung** oder **Störung** und wann zuletzt geprüft wurde. Die
+KI-Helfer finden Sie unter **Betrieb** → [**Agenten**](agenten-detail.md).
 
 **In der Mitte: was auf Sie wartet.** Unter **Nachrichten** stehen ungelesene Nachrichten, unter **Freigaben** alles, was Ihre
 Zustimmung braucht. Einzelne Bereiche können eine eigene Spalte haben. Ein Klick führt direkt zum Eintrag. Welche Spalten Sie
@@ -28,7 +29,9 @@ sehen, hängt von Ihren Rechten ab.
 **Unten: das eigentliche Dashboard** mit seinen Kästen, zum Beispiel „Letzte Meldungen“. Diese Kästen heißen **Widgets**. Gibt es
 mehrere Dashboards für Sie, wechseln Sie über die Reiter darüber.
 
-![Unterer Teil der Startseite: die Reiter „Start“ und „Gemeinsame Übersicht“, darunter die Kästen „Letzte Meldungen“, „Agenten-Status“ und „Meine Anfragen“](../bilder/dashboard-mitarbeiter-desktop.png)
+![Unterer Teil der Startseite: die Reiter „Start“, „Mein Überblick“ und „Gemeinsame Übersicht“, darunter die Kästen „Letzte Meldungen“, „Agenten-Status“ und „Meine Anfragen“](../bilder/dashboard-mitarbeiter-desktop.png)
+
+Passt der Inhalt nicht in einen Kasten, sehen Sie unten einen Schatten. Blättern Sie dann im Kasten weiter.
 
 Manche Kästen zeigen nur, was Ihnen persönlich zugeordnet ist. Ist ein Titel unterstrichen, öffnet ein Klick den Eintrag. Am Handy
 stehen die Kästen untereinander.
@@ -51,18 +54,19 @@ Das neue Dashboard sehen zunächst nur Sie. Es erscheint als Reiter auf der Star
 Das geht am besten am Rechner mit der Maus. Öffnen Sie Ihr Dashboard und wählen Sie **Bearbeiten**. Den Knopf gibt es nur an
 Dashboards, die Sie ändern dürfen.
 
-![Die Seite „Dashboard bearbeiten“ mit den Knöpfen „Fertig“ und „Abbrechen“ und drei Kästen zum Anordnen](../bilder/dashboard-bearbeiten-desktop.png)
+![Die Seite „Dashboard bearbeiten“ mit dem eigenen Dashboard „Mein Überblick“, den Knöpfen „Fertig“ und „Abbrechen“ und drei Kästen zum Anordnen](../bilder/dashboard-bearbeiten-desktop.png)
 
 1. **Verschieben:** Ziehen Sie den Kasten an seinem Titel an die neue Stelle.
 2. **Größe ändern:** Ziehen Sie an der rechten unteren Ecke.
 3. Wählen Sie **Fertig**. **Abbrechen** verwirft, was Sie verschoben haben.
 
-**Achtung, die Reihenfolge zählt:** **Hinzufügen** und **Entfernen** wirken sofort und laden die Seite neu. Was Sie vorher mit der
-Maus verschoben und noch nicht mit **Fertig** gespeichert haben, geht dabei verloren.
+**Achtung, die Reihenfolge zählt:** Haben Sie etwas mit der Maus verschoben, wählen Sie zuerst **Fertig**. **Hinzufügen**,
+**Entfernen**, **Übernehmen** und **Teilen speichern** laden die Seite neu, das Verschobene geht dabei verloren. Mit **Bearbeiten**
+kommen Sie danach zurück.
 
 **Am Handy oder auf einem schmalen Bildschirm** ziehen Sie nicht, sondern tragen Zahlen ein. Unter **Platz und Größe genau
 einstellen** stehen die Felder **Spalte**, **Zeile**, **Breite** und **Höhe**. Das Dashboard ist 12 Spalten breit. Speichern Sie
-jeden Kasten einzeln mit **Übernehmen**.
+jeden Kasten einzeln mit **Übernehmen**. Am Rechner ist der Punkt zugeklappt, dort brauchen Sie ihn nicht.
 
 ## Mit einem anderen Dashboard starten
 

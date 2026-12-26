@@ -78,9 +78,9 @@ Was dabei gilt:
 - **Challenge** in der Datenbank (`cockpit.passkey_vorgang`): eine je Konto, fünf Minuten gültig,
   **einmal** — sie wird beim Prüfen verbraucht, auch bei einem Fehlschlag.
 - **Nur für Konten ohne aktiven zweiten Faktor.** Sonst genügten Sitzung und Passwort, um einen
-  fremden Passkey neben TOTP zu hängen. Mehrere Passkeys je Konto, Umbenennen und Entfernen
-  kommen mit einer Verwaltungsseite, die den vorhandenen Faktor verlangt; der letzte Faktor
-  bleibt dort nie entfernbar.
+  fremden Passkey neben TOTP zu hängen. Weitere Passkeys und das Entfernen
+  gehören auf die Seite `/sicherheit`, die den vorhandenen Faktor verlangt
+  ([Zweite Faktoren verwalten](konto.md#zweite-faktoren-verwalten-sicherheit)).
 - **Ersatzcodes** aus einer eigenen Tabelle (`cockpit.ersatzcode`, nur Argon2id-Hash, einmal
   gültig): die Better-Auth-Codes gibt es nur bei aktivem TOTP (gemessen:
   `TWO_FACTOR_NOT_ENABLED`). Sie einzulösen geschieht bei der Anmeldung. Die Entsperrung bei Verlust aller
@@ -134,7 +134,8 @@ erst nach dem erfolgreichen zweiten Schritt; zwischen den Schritten gibt es nirg
   Prüfung eine Sitzung an;** deshalb darf ihn nur `routes/anmelden.ts` aufrufen, nach einem
   geprüften Nachweis (`test/sitzung-anlegen.test.ts` prüft das per Quelltext-Scan).
 - **Ohne JavaScript** bleibt das Passkey-Formular verborgen; TOTP und Ersatzcode funktionieren.
-  Die Anmeldung ohne Passwort steht im nächsten Abschnitt, die Verwaltung danach.
+  Die Anmeldung ohne Passwort steht im nächsten Abschnitt, die Verwaltung der Faktoren unter
+  [Mein Konto](konto.md#zweite-faktoren-verwalten-sicherheit).
 
 ### Anmeldung nur mit Passkey
 

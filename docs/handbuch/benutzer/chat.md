@@ -13,8 +13,9 @@ wichtige Auskünfte nach, bevor Sie sich darauf verlassen.
 
 Am Rechner stehen die Gespräche links unter **Verlauf**, am Handy wechseln Sie oben zwischen ihnen:
 
-- **Assistent:** Ihr eigenes Gespräch mit der KI. Andere Benutzer sehen es nicht. Über den Antworten steht oft der Name
-  „Koordinator“. So heißt der Agent, der für den Assistenten antwortet.
+- **Assistent:** Ihr eigenes Gespräch mit der KI. Andere Benutzer sehen es nicht. Unter den Antworten steht oft
+  „Koordinator · KI“. Koordinator heißt der Agent, der für den Assistenten antwortet. Hinweise des Cockpits selbst sind mit
+  „Cockpit“ gekennzeichnet.
 - **Team:** das gemeinsame Gespräch. Alle im Cockpit lesen mit, auch der Betreuer. Der Assistent antwortet hier nicht.
 - **Postfächer:** Nachrichten aus Ihren Bereichen, falls es welche gibt. Ein Klick öffnet den Eintrag.
 

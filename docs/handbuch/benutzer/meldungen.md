@@ -9,7 +9,8 @@ bleibt, kommt keine neue Meldung.
 
 1. Öffnen Sie den Posteingang oben rechts und wählen Sie unten **Meldungen**. Bei einer Störung führt auch **Jetzt ansehen** auf der
    Startseite dorthin.
-2. Suchen Sie nach einem Wort oder wählen Sie einen der Filter.
+2. Wählen Sie **Alle** oder einen der Filter aus der Tabelle. Oder tippen Sie ein Wort in das Feld **Suchen** und drücken Sie die
+   Eingabetaste.
 
 | Filter | Farbe | Bedeutung |
 | --- | --- | --- |

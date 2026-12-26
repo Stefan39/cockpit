@@ -13,9 +13,10 @@ Von oben nach unten finden Sie:
 
 - **Dashboard:** Ihre Startseite.
 - **Gruppen:** die Bereiche, die für Sie freigeschaltet sind. In der Gruppe **Betrieb** stehen **Agenten** und **Zeitplan**.
-- **Verwaltung:** nur für Personen, die das Cockpit verwalten.
+- **Verwaltung:** nur für Personen, die das Cockpit verwalten. Ein Punkt daneben heißt: Dort wartet ein Update.
 - **Mein Konto:** Ihre eigenen Einstellungen.
-- **Dark Mode** oder **Light Mode:** schaltet zwischen dunkler und heller Ansicht um.
+- **Dark Mode** oder **Light Mode:** schaltet zwischen dunkler und heller Ansicht um. Haben Sie selbst gewählt, steht darunter meist
+  auch **Wie System**, siehe [Mein Konto](mein-konto.md#hell-oder-dunkel).
 - **Abmelden:** beendet Ihre Sitzung auf diesem Gerät.
 
 Was Sie nicht öffnen dürfen, steht gar nicht erst da. Ihre Navigation kann deshalb anders aussehen als auf dem Bild oder bei
@@ -24,7 +25,7 @@ Kolleginnen und Kollegen.
 **Eine Zahl neben einem Bereich** zeigt, wie viele Einträge dort für Sie neu sind.
 
 **Eine Gruppe auf- oder zuklappen:** Wählen Sie ihren Namen. Das Cockpit merkt sich das in diesem Browser. Die Gruppe, in der Sie
-gerade arbeiten, bleibt immer offen.
+gerade arbeiten, ist beim nächsten Seitenaufruf wieder offen.
 
 ## Am Handy
 

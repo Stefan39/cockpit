@@ -31,6 +31,12 @@ Zeitplan ändern, Agenten pausieren oder fortsetzen sind Eingriffe über `cockpi
 Getestet in `test/status-agenten.test.ts` (die reinen Funktionen), `test/agenten-seiten-datenbank.test.ts` (die Seiten
 je Rolle, mit echten Sitzungen), `test/layout.test.ts` und `test/kontrast.test.ts` (Vorlagen und Farbpaare).
 
+## Freigaben der Repo-Wache
+
+In der Navigation steht unter **Betrieb** zusätzlich **Freigaben**, wenn die Instanz an eine Repo-Wache angebunden ist und das Konto
+das Recht „Technik sehen“ hat. Dort liegen die Entwürfe ihrer Agenten, die auf eine Freigabe warten; die Zahl am Eintrag zählt sie.
+Antwortentwürfe aus den Modulen stehen nicht hier, sondern im Posteingang.
+
 ## Die Seite eines Agenten: was nur der Betreuer sieht
 
 Ein Klick auf eine Karte öffnet die Seite des Agenten. Was alle dort sehen, steht im

@@ -39,10 +39,15 @@ an dieser Stelle weiter. Den Link brauchen Sie dafür nicht mehr.
 3. Auf derselben Seite stehen zehn **Ersatzcodes**. Bewahren Sie sie sicher auf, sie werden nur dieses eine Mal angezeigt.
 4. Tippen Sie den Code aus der App ein und wählen Sie **Einrichtung abschließen**.
 
-War der Code falsch, beginnt die Einrichtung von vorn, mit einem neuen QR-Code und neuen Ersatzcodes. Löschen Sie dann den ersten
-Eintrag in der App und werfen Sie die ersten Ersatzcodes weg.
+War der Code falsch, steht dort „Der Code war nicht korrekt. Bitte die Einrichtung erneut starten.“ Geben Sie dann Ihr Passwort
+noch einmal ein. Sie bekommen einen neuen QR-Code und neue Ersatzcodes. Löschen Sie den ersten Eintrag in der App und werfen Sie die
+ersten Ersatzcodes weg.
 
 ## Jeden Tag anmelden
+
+**So finden Sie die Anmeldeseite wieder:** Der Link aus der Einladung gilt nur einmal, aber seine Adresse bleibt. Sie brauchen nur
+den vorderen Teil, bis zum ersten Schrägstrich nach dem Namen. Aus `https://cockpit.ihr-betrieb.example/einladung/…` wird also
+`https://cockpit.ihr-betrieb.example`. Öffnen Sie diese Adresse und speichern Sie sie als Lesezeichen.
 
 ![Die Anmeldeseite: Felder für E-Mail-Adresse und Passwort mit dem Knopf „Weiter“, darunter „Mit Passkey anmelden“](../bilder/anmelden-start-desktop.png)
 
@@ -86,7 +91,8 @@ abgelaufen: Bitten Sie die Person, die Sie eingeladen hat, um eine neue Einladun
 
 **Sie haben Ihr Passwort vergessen.**
 Haben Sie einen Passkey, melden Sie sich damit an. Öffnen Sie dann [Mein Konto](mein-konto.md) → **Verwalten** → **Passwort
-ändern**. Das alte Passwort brauchen Sie dafür nicht. Dasselbe geht auf jedem Gerät, auf dem Sie noch angemeldet sind.
+ändern**. Bestätigen Sie mit dem Passkey, dass Sie es sind. Das alte Passwort brauchen Sie nicht. Dasselbe geht auf jedem Gerät, auf
+dem Sie noch angemeldet sind; dort bestätigen Sie mit Passkey, App-Code oder Ersatzcode.
 
 **Sie kommen auf keinem Weg mehr hinein.**
 Ihr Betriebs-Admin, also die Person, die in Ihrem Betrieb das Cockpit verwaltet, kann Ihren Zugang zurücksetzen. Sie bekommen dann

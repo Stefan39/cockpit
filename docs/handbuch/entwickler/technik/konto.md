@@ -22,6 +22,7 @@ nicht und folgt dem Cookie des Browsers, sonst dem Gerät.
   das eigene Konto betreffen können.
 - Sicherheitsmails („Neue Anmeldung“, „Faktor geändert“) sind fest und nicht abschaltbar, Push dazu ist wählbar.
 - „Mail an mich“ gibt es nur mit Mailversand, „Push“ nur, wenn Push eingerichtet ist. Sonst zeigt die Zeile einen Strich.
+  Ein Push kommt nur auf Geräten an, die das Konto unter „Benachrichtigungen“ angemeldet hat.
 - Die Nachricht nennt das Ereignis und führt ins Cockpit, ohne Fachdaten. Verliert das Konto das Recht, kommt nichts mehr an. Eine
   Admin-Vertretung erweitert die Auswahl nicht: es zählt nur, was das eigene Konto sehen darf.
 - Eine Auswahl mit einem unerlaubten Eintrag verwirft `POST /konto/wege` ganz (`422`).

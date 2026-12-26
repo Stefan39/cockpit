@@ -5,6 +5,8 @@
 Unter **Mein Konto** stellen Sie ein, was nur Sie betrifft: wie Sie sich anmelden, worüber das Cockpit Sie informiert und wie es
 aussieht. Sie finden die Seite unten in der Navigation.
 
+![Die Seite „Mein Konto“ mit den Abschnitten „Anmeldung & Sicherheit“, „Benachrichtigungen“, „Meldungen an Sie“ und „Darstellung“](../bilder/benutzer-konto-wege-desktop.png)
+
 ## Anmeldung und Sicherheit
 
 Hier verwalten Sie Passkeys, Authenticator-App, Passwort und Ersatzcodes. Was das ist, steht unter [Anmelden](anmelden.md).
@@ -24,7 +26,10 @@ ein Ersatzcode. Die Bestätigung gilt zehn Minuten. Nach jeder Änderung bekomme
 
 1. Wählen Sie bei **Authenticator-App** den Knopf **Einrichten** und bestätigen Sie, dass Sie es sind.
 2. Geben Sie Ihr Passwort ein und wählen Sie **Weiter**.
-3. Folgen Sie den Schritten auf der Seite. Sie sind dieselben wie [beim ersten Anmelden](anmelden.md#mit-einer-authenticator-app).
+3. Scannen Sie den QR-Code mit der App. Läuft die App auf demselben Gerät, kopieren Sie stattdessen den **Einrichtungsschlüssel**.
+4. Tippen Sie den Code aus der App ein und wählen Sie **Einrichtung abschließen**.
+
+Neue Ersatzcodes gibt es dabei nicht, Ihre bisherigen gelten weiter.
 
 ### Das Passwort ändern
 
@@ -43,8 +48,9 @@ Die Codes werden nur dieses eine Mal angezeigt. Alle alten gelten ab sofort nich
 
 ### Ein Gerät ist weg
 
-1. Wählen Sie bei dem Passkey dieses Geräts **Entfernen** und bestätigen Sie die Rückfrage. Niemand kann sich damit mehr anmelden.
-2. Ändern Sie Ihr Passwort, wie oben beschrieben. Damit werden Sie auf dem verlorenen Gerät auch abgemeldet.
+1. Wählen Sie bei dem Passkey dieses Geräts **Entfernen** und bestätigen Sie, dass Sie es sind.
+2. Wählen Sie auf der Rückfrage noch einmal **Entfernen**. Niemand kann sich damit mehr anmelden.
+3. Ändern Sie Ihr Passwort, wie oben beschrieben. Damit werden Sie auf dem verlorenen Gerät auch abgemeldet.
 
 Ihren einzigen zweiten Faktor können Sie nicht entfernen. Richten Sie dann zuerst einen anderen ein.
 
@@ -72,7 +78,7 @@ Hier wählen Sie, bei welchem Ereignis Sie zusätzlich eine E-Mail oder eine Pus
 1. Setzen Sie die Haken unter **Mail an mich** und **Push**.
 2. Wählen Sie **Speichern**.
 
-![Mein Konto mit der Tabelle „Meldungen an Sie“ und dem Abschnitt „Darstellung“](../bilder/benutzer-konto-wege-desktop.png)
+Ein Push kommt nur auf Geräten an, auf denen Sie die Benachrichtigungen eingeschaltet haben.
 
 - **„immer“** heißt: Diese E-Mail dient Ihrer Sicherheit und lässt sich nicht abschalten. „Neue Anmeldung“ meldet, dass sich
   jemand mit Ihrem Zugang angemeldet hat. „Faktor geändert“ meldet eine Änderung an Passkeys, Authenticator-App,
@@ -85,7 +91,8 @@ Wählen Sie unter **Darstellung** den Knopf **Dark Mode** für die dunkle oder *
 allen Ihren Geräten.
 
 - **Wie System** richtet sich nach der Einstellung Ihres Geräts.
-- **Wie Instanz** nimmt Ihre Wahl zurück. Es gilt dann, was für das ganze Cockpit eingestellt ist.
+- **Wie Instanz** nimmt Ihre Wahl zurück. Den Knopf gibt es nur, wenn für das ganze Cockpit Hell oder Dunkel fest eingestellt ist.
+  **Wie System** entfällt dann.
 
 Die Knöpfe erscheinen nur, wenn sie gerade etwas ändern würden.
 

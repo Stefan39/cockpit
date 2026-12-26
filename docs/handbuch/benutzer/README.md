@@ -16,8 +16,10 @@ Sind Sie neu hier? Dann lesen Sie zuerst „Anmelden“ und „Navigation“. Al
 | **Bereich** | Ein Teil des Cockpits für ein Thema, zum Beispiel „Anfragen“. An manchen Stellen heißt er „Modul“, gemeint ist dasselbe. |
 | **Vorgang** | Ein einzelner Eintrag in einem Bereich, etwa eine Anfrage oder eine Nachricht. |
 | **Dashboard** | Eine Seite mit Kästen, die das Wichtigste auf einen Blick zeigen. Ihre Startseite ist ein Dashboard. |
+| **Rolle** | Sie legt fest, was Sie im Cockpit sehen und tun dürfen, etwa als Mitarbeiter, Betriebs-Admin oder Betreuer. |
 | **Betriebs-Admin** | Die Person in Ihrem Betrieb, die das Cockpit verwaltet, etwa Zugänge und Rechte. |
 | **Betreuer** | Die Person, die das Cockpit für Ihren Betrieb technisch betreut. |
+| **Instanz** | Ihr Cockpit, so wie es für Ihren Betrieb läuft. Das Wort steht in manchen Meldungen. |
 
 ## Die ersten Schritte
 
