@@ -789,9 +789,11 @@ immer: **erst die Views, dann der Block**.
 
 ## Fachmigrationen: `fach` (optional)
 
-Hat ein Modul eigene **Fachtabellen** (z. B. `kommunikation.vorgang`), ändert sie der Einrichter — nie das Cockpit, und
-im Pilot auch kein Agent (dafür bräuchte er DDL- und Rollenrechte weit über
-`cockpit-update` hinaus). Damit das nachvollziehbar und prüfbar bleibt:
+Hat ein Modul eigene **Fachtabellen** (z. B. `kommunikation.vorgang`), ändert sie der Einrichter — nie das Cockpit und
+auch kein Agent (dafür bräuchte er DDL- und Rollenrechte weit über
+`cockpit-update` hinaus). Bei einem Modul als Paket spielt der Installer sie ein
+([Modul-Manifest](modul-manifest.md#paketaufbau-installer)). Für Module, die von Hand
+eingespielt werden, gelten diese Regeln:
 
 - **Ablage:** je Fachschema ein Ordner, **der Ordnername ist das Schema**: `sql/<schema>/NNNN_<beschreibung>.sql` in
   agent-blueprints (Beispiel im Cockpit-Repo: `docs/demo/fach/eingang/0001_vorgang.sql`).

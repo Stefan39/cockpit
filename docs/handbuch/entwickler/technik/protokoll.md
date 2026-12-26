@@ -7,7 +7,9 @@
 Jede sicherheitsrelevante Änderung im Zugang hinterlässt einen Eintrag in
 `cockpit.protokoll` (Migration `0009_protokoll`). Damit lassen sich
 Wechsel und Entsperrungen nachvollziehen. Eine Seite für das ganze Protokoll gibt es nicht; Mein Konto → Verwalten
-zeigt unter „Letzte Änderungen“ die Einträge, die das eigene Konto an seinen Zugangsmitteln ausgelöst hat.
+zeigt unter „Letzte Änderungen“ die fünf jüngsten Einträge, die das eigene Konto selbst ausgelöst hat, aus sechs Arten
+(`VERLAUF_ARTEN` in `src/auth/faktoren.ts`): zweiter Faktor eingerichtet, hinzugefügt oder entfernt, Ersatzcodes erneuert,
+Ersatzcode verwendet, Passwort geändert.
 
 **Nur anhängen.** Trigger in der Datenbank lassen `UPDATE`, `DELETE` und
 `TRUNCATE` scheitern (`protokoll_nur_anhaengen`), auch für die Anwendung und ohne

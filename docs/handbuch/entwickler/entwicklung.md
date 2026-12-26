@@ -94,7 +94,7 @@ dann entfallen Mailpit und die `SMTP_*`-Variablen, und die Einladungsroute
 wird nicht registriert.
 
 **Demodaten und Rollen-Vorschau.** Für Oberflächenänderungen, die
-sich wie auf dem Pilotserver ansehen lassen sollen — in jeder Rolle, ohne
+sich wie auf einem echten Server ansehen lassen sollen — in jeder Rolle, ohne
 Erststart und ohne Passkey:
 
 ```bash

@@ -44,9 +44,17 @@ Aufruf, bleibt das Release grün, und die Zusammenfassung des Laufs nennt den Gr
 **Zuletzt hängt der Job `handbuch` das Handbuch als PDF an das Release,** je Zielgruppe eine Datei. Er druckt den Stand des
 Release-Commits mit `npm run handbuch-pdf` und lädt erst hoch, wenn genau die vier PDFs dieser Version da sind
 (`.github/scripts/handbuch-pdfs.sh`, geprüft in `test/handbuch-release.test.ts`). Das Release ist dann schon fertig: Scheitert der
-Job, fehlen nur die PDFs. Starten Sie ihn über „Re-run failed jobs“ neu; „Re-run all jobs“ überspringt ihn, weil es den Tag dann schon gibt.
+Job, fehlen nur die PDFs.
 
-Versionen sind `X.Y.Z` ohne Zusatz: bis der Pilot bestanden ist `0.x`, die mittlere Zahl für neue
+- **Bei einer Störung** (Netz, Runner) starten Sie ihn über „Re-run failed jobs“ neu. „Re-run all jobs“ überspringt ihn, weil es den
+  Tag dann schon gibt.
+- **Bei einem Fehler im Inhalt**, etwa einer zu breiten Zeichnung, hilft kein Neustart: Der Job druckt immer den Commit des Releases.
+  Beheben Sie ihn auf `main`; das nächste Release bringt die PDFs. Eilt es, drucken Sie lokal und laden sie von Hand hoch:
+  `gh release upload v<version> handbuch-pdf/*.pdf`.
+
+**Vor dem Release-PR** lokal `npm run handbuch-pdf` laufen lassen: Die CI prüft Verweise, Bilder und Zeichen, den Druck selbst nicht.
+
+Versionen sind `X.Y.Z` ohne Zusatz: die erste Zahl für eine neue Hauptversion, die mittlere für neue
 Funktionen und Migrationen, die letzte für Fehlerbehebungen. Vorabversionen veröffentlicht der Workflow nicht.
 
 Das Image trägt genau ein Tag, die Version — kein `latest`, kein `X.Y`: Kundeninstanzen ziehen SemVer+Digest, nie

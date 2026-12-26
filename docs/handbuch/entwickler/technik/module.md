@@ -43,7 +43,7 @@ echte Datenbank: Rollen, Escaping, Injection, eine nachträglich veränderte Vie
 
 ## Demo-Modul „Eingang"
 
-Das erste Fachmodul im Pilot, hier als neutrales Demo: die Nachrichten an einen Assistenten, je eingegangener Nachricht
+Ein Fachmodul als neutrales Demo: die Nachrichten an einen Assistenten, je eingegangener Nachricht
 von einem Menschen eine Zeile mit der Triage des Assistenten. Dateien in `docs/demo/`:
 
 - `fach/eingang/0001_vorgang.sql` — die **Fachtabelle** `eingang.vorgang` im eigenen Schema (nicht `cockpit`), als

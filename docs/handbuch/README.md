@@ -30,6 +30,9 @@ npm run handbuch-pdf -- --teil admin --ziel /tmp/handbuch
 Ein vorhandenes Chromium nennt `HANDBUCH_BROWSER_PFAD`. Auf der Titelseite steht das Datum des letzten Commits, `HANDBUCH_STAND=2027-01-31`
 setzt ein anderes. Verweise ins Repo zeigen auf den Tag der Version in `package.json`; vor dem Release gibt es ihn noch nicht.
 
+Die Tests mit echtem Browser (`test/handbuch-pdf-browser.test.ts`) überspringt `npm test`, wenn das volle Chromium fehlt. Sie brauchen
+`npx playwright install chromium` oder `HANDBUCH_BROWSER_PFAD` mit dem Pfad der Headless-Shell; die Shell allein genügt ohne die Variable nicht.
+
 ## Weitere Dokumente
 
 - [Installation](../installation.md): eine Instanz aufsetzen, aktualisieren, zurückrollen

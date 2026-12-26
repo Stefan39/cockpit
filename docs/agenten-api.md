@@ -521,7 +521,7 @@ vom 01. und 02.10.2026):
 2. **Vorbedingung prüfen, bevor `laeuft`:** Block und SQL des Ziel-Commits holen. Nennt der Block im Feld `fach` eine
    Mindestversion der Fachmigrationen, lesend `max(version)` in `<schema>._migration` prüfen. Reicht sie nicht: nichts
    einspielen, `laeuft` und dann `fehlgeschlagen` mit `grund` „Fachmigration NNNN fehlt" melden und dem Betreuer Bescheid
-   geben. Fachmigrationen spielt der Einrichter von Hand ein (nur hinzufügend, `docs/modul-vertrag.md`).
+   geben. Fachmigrationen spielt der Einrichter von Hand ein (nur hinzufügend, [Modul-Vertrag](modul-vertrag.md)).
 3. **`laeuft`** melden, dann **erst die View** einspielen (`CREATE OR REPLACE VIEW`, neue Spalten nur am Ende) — als
    Login-Rolle `cockpit_modul` mit `SET ROLE cockpit`, damit `cockpit` Eigentümer bleibt (kein Superuser, kein
    `CREATEROLE`; Rechte- und Rollenänderungen bleiben Handarbeit) —, **dann den Block** mit
@@ -626,7 +626,7 @@ Parameter ist ein `400`.
 
 Ein Mensch kann im Cockpit einen Vorgang **übernehmen**: Ein Vorgang ist eine Zeile einer Modul-View —
 Modul-Kennung und `id` —, übernehmen lässt er sich in Modulen, deren `cockpit:`-Block `eingriffe: [uebernehmen]` trägt
-(`modul-vertrag.md`). Die Übernahme wirkt **sofort** und gilt, bis ein Mensch den Vorgang zurückgibt — es gibt keinen
+([Modul-Vertrag](modul-vertrag.md)). Die Übernahme wirkt **sofort** und gilt, bis ein Mensch den Vorgang zurückgibt — es gibt keinen
 Ablauf. Das Cockpit schickt den Agenten nichts; **sie fragen selbst**.
 
 > **Pflichtregel für jeden Agenten, der an Gäste oder Kunden schreibt:** Vor **jedem** Senden an einen Gast/Kunden in
@@ -699,7 +699,7 @@ nicht jeden Schritt. Ereignisse sind Nachweise: unveränderlich, nie gelöscht.
 
 ## Antwort freigeben: `GET /intern/vorgaenge/freigabe`
 
-In Modulen mit `eingriffe: [antwort_freigeben]` (`modul-vertrag.md`) schreibt der Agent einen **Entwurf** (als neue
+In Modulen mit `eingriffe: [antwort_freigeben]` ([Modul-Vertrag](modul-vertrag.md)) schreibt der Agent einen **Entwurf** (als neue
 Fassung in seine Fachtabelle, nie überschreiben) und **sendet erst, wenn ein Mensch genau diese Fassung im Cockpit
 freigegeben hat.** Die Freigabe im Cockpit ersetzt jede andere (Entscheidung vom 29.09.2026).
 
@@ -728,7 +728,7 @@ curl -H "Authorization: Bearer <token>" \
 
 ## Entscheidungen: `GET /intern/vorgaenge/entscheidungen`
 
-In Modulen mit `eingriffe: [entscheiden]` (`modul-vertrag.md`, etwa „Akquise") entscheidet ein Mensch im Cockpit über
+In Modulen mit `eingriffe: [entscheiden]` ([Modul-Vertrag](modul-vertrag.md), etwa „Akquise") entscheidet ein Mensch im Cockpit über
 einen Vorgang („Interessant", „Passt nicht", „Beworben"). Das Cockpit schreibt nichts in die Fachtabelle und schickt dem
 Agenten nichts — der Agent **fragt die geltenden Entscheidungen ab** und gleicht sie mit seinem eigenen Stand ab.
 
@@ -766,7 +766,7 @@ Der Agent übernimmt eine Wahl, indem sie für den gewählten Vorschlag den Schr
 
 ## Erfassungen: `GET /intern/vorgaenge/erfassungen` und `POST …/uebernommen`
 
-In Modulen mit `eingriffe: [erfassen]` (`modul-vertrag.md`, Abschnitt „Erfassen") legt ein Mensch im Cockpit einen neuen
+In Modulen mit `eingriffe: [erfassen]` ([Modul-Vertrag](modul-vertrag.md), Abschnitt „Erfassen") legt ein Mensch im Cockpit einen neuen
 Eintrag an, etwa eine Idee. Das Cockpit schreibt ihn nicht in die Fachtabelle: es hält ihn in `cockpit.erfassung`, bis der
 Agent ihn **abholt**, in sein eigenes Schema schreibt und die Übernahme **quittiert**. Ab dann steht der Eintrag in der View
 des Moduls, und die Modulseite zeigt ihn nicht mehr unter „Erfasst, wird übernommen".
@@ -805,7 +805,7 @@ curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/js
 
 ## Aufträge: `GET /intern/vorgaenge/auftraege` und `POST …/angenommen`, `…/erledigt`
 
-Ein Mensch beauftragt an einer Zeile des einen Moduls die Fähigkeit eines anderen (`modul-vertrag.md`, Abschnitt „Beauftragen"),
+Ein Mensch beauftragt an einer Zeile des einen Moduls die Fähigkeit eines anderen ([Modul-Vertrag](modul-vertrag.md), Abschnitt „Beauftragen"),
 etwa „Ticket erzeugen" an einer Idee. Der Agent des **Zielmoduls** holt den Auftrag ab, nimmt ihn an, arbeitet und meldet Schlüssel
 und Link. Der Agent des **beauftragenden** Moduls kann die Ergebnisse lesen und in sein Schema übernehmen. Ab Cockpit 2.6.
 
