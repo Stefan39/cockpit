@@ -2,10 +2,10 @@
 
 [Zurück zum Handbuch](../README.md)
 
-Das Cockpit ist doppelt geschützt. Zu Ihrem Passwort kommt immer ein zweiter Nachweis, dass wirklich Sie es sind. Selbst wer
-Ihr Passwort kennt, kommt damit nicht hinein.
+Das Cockpit ist doppelt geschützt. Zu Ihrem Passwort kommt immer ein zweiter Nachweis, dass wirklich Sie es sind. Im Cockpit heißt
+er **zweiter Faktor**. Wer nur Ihr Passwort kennt, kommt also nicht hinein.
 
-Für den zweiten Nachweis haben Sie zwei Möglichkeiten:
+Für den zweiten Faktor haben Sie zwei Möglichkeiten:
 
 - **Passkey (empfohlen):** Sie bestätigen mit Fingerabdruck, Gesicht oder der PIN Ihres Geräts. Damit können Sie sich später auch
   ganz ohne Passwort anmelden.
@@ -16,11 +16,13 @@ Für den zweiten Nachweis haben Sie zwei Möglichkeiten:
 Sie bekommen eine E-Mail mit einem persönlichen Link. Er gilt drei Stunden und nur einmal.
 
 1. Öffnen Sie den Link auf dem Gerät, mit dem Sie künftig arbeiten.
-2. Tragen Sie Ihren Namen ein und denken Sie sich ein Passwort mit mindestens 12 Zeichen aus. Wählen Sie **Zugang anlegen**.
-3. Richten Sie gleich danach den zweiten Nachweis ein, wie in den nächsten beiden Abschnitten beschrieben.
+2. Tragen Sie Ihren Namen ein. Denken Sie sich ein Passwort mit mindestens 12 Zeichen aus und geben Sie es zweimal ein. Wählen Sie
+   **Zugang anlegen**.
+3. Richten Sie gleich danach den zweiten Faktor ein, wie in den nächsten beiden Abschnitten beschrieben.
 
-Schieben Sie den dritten Schritt nicht auf: Ohne zweiten Nachweis können Sie nicht arbeiten, und nach drei Tagen wird der
-angefangene Zugang wieder entfernt.
+Schieben Sie den dritten Schritt nicht auf: Ohne zweiten Faktor können Sie nicht arbeiten, und nach drei Tagen wird der
+angefangene Zugang wieder entfernt. Wurden Sie unterbrochen, melden Sie sich einfach mit E-Mail-Adresse und Passwort an, dann geht es
+an dieser Stelle weiter. Den Link brauchen Sie dafür nicht mehr.
 
 ### Mit einem Passkey
 
@@ -36,6 +38,9 @@ angefangene Zugang wieder entfernt.
    **Einrichtungsschlüssel** und fügen ihn in der App ein.
 3. Auf derselben Seite stehen zehn **Ersatzcodes**. Bewahren Sie sie sicher auf, sie werden nur dieses eine Mal angezeigt.
 4. Tippen Sie den Code aus der App ein und wählen Sie **Einrichtung abschließen**.
+
+War der Code falsch, beginnt die Einrichtung von vorn, mit einem neuen QR-Code und neuen Ersatzcodes. Löschen Sie dann den ersten
+Eintrag in der App und werfen Sie die ersten Ersatzcodes weg.
 
 ## Jeden Tag anmelden
 
@@ -53,7 +58,8 @@ Ein Ersatzcode hilft, wenn Ihr Handy gerade nicht da oder kaputt ist. Melden Sie
 Sie beim zweiten Schritt einen Ersatzcode in das Feld **Code**. Jeder Ersatzcode funktioniert einmal.
 
 Bewahren Sie die Codes nicht nur auf dem Handy auf, sonst fehlen sie genau dann, wenn Sie sie brauchen. Ein Passwortmanager oder ein
-Ausdruck an einem sicheren Ort ist besser. Neue Codes erzeugen Sie unter [Mein Konto](mein-konto.md).
+Ausdruck an einem sicheren Ort ist besser. Neue Codes erzeugen Sie unter
+[Mein Konto](mein-konto.md) → **Verwalten** → **Neu erzeugen**.
 
 ## Wenn etwas nicht klappt
 
@@ -69,15 +75,18 @@ Versuchen Sie es noch einmal oder melden Sie sich mit E-Mail-Adresse und Passwor
 Ihr Browser kann keine Passkeys, oder dieser Weg ist in Ihrem Cockpit abgeschaltet. Melden Sie sich mit E-Mail-Adresse und Passwort an.
 
 **Ihr Passkey ist auf einem anderen Gerät.**
-Melden Sie sich mit Passwort und Ersatzcode an und legen Sie unter [Mein Konto](mein-konto.md) einen Passkey für dieses Gerät an.
+Melden Sie sich mit Passwort und einem Ersatzcode an. Öffnen Sie dann [Mein Konto](mein-konto.md) → **Verwalten** → **Passkey auf
+diesem Gerät hinzufügen**. Zur Sicherheit fragt das Cockpit dabei noch einmal nach, halten Sie also einen zweiten Ersatzcode bereit.
 
 **Der Link aus der Einladung funktioniert nicht mehr.**
-Er ist abgelaufen oder wurde schon benutzt. Bitten Sie die Person, die Sie eingeladen hat, um eine neue Einladung.
+Das Cockpit zeigt dann nur „Nicht gefunden“. Haben Sie Ihr Passwort schon festgelegt, melden Sie sich damit an. Sonst ist der Link
+abgelaufen: Bitten Sie die Person, die Sie eingeladen hat, um eine neue Einladung.
 
 **Sie haben Ihr Passwort vergessen.**
-Sind Sie auf einem Gerät noch angemeldet, vergeben Sie dort unter [Mein Konto](mein-konto.md) ein neues. Haben Sie einen Passkey,
-melden Sie sich damit an und tun dasselbe.
+Haben Sie einen Passkey, melden Sie sich damit an. Öffnen Sie dann [Mein Konto](mein-konto.md) → **Verwalten** → **Passwort
+ändern**. Das alte Passwort brauchen Sie dafür nicht. Dasselbe geht auf jedem Gerät, auf dem Sie noch angemeldet sind.
 
 **Sie kommen auf keinem Weg mehr hinein.**
-Ihr Betriebs-Admin kann Ihren Zugang zurücksetzen. Sie bekommen dann einen Link, der drei Stunden gilt. Damit legen Sie ein neues
-Passwort und einen neuen zweiten Nachweis fest. Sind Sie selbst der Betriebs-Admin, wenden Sie sich an Ihren Betreuer.
+Ihr Betriebs-Admin, also die Person, die in Ihrem Betrieb das Cockpit verwaltet, kann Ihren Zugang zurücksetzen. Sie bekommen dann einen Link, der drei Stunden gilt. Damit legen Sie ein neues
+Passwort und einen neuen zweiten Faktor fest. Sind Sie selbst der Betriebs-Admin, wenden Sie sich an den
+Betreuer, der das Cockpit für Sie betreibt.
