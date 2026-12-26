@@ -14,7 +14,8 @@
  * `COCKPIT_KOORDINATOR_URL`/`_SECRET` gelten wie beim echten Start: mit ihnen zeigt der Chat den Assistenten als angebunden.
  *
  * `VORSCHAU_KONTO=ja` zeigt „Mein Konto“ wie auf einer fertig eingerichteten Instanz: mit den zweiten Faktoren des Kontos, Mailversand
- * und Push. Beide verschicken nichts, das Schlüsselpaar für Push gilt nur für diesen Prozess.
+ * und Push, dazu die Seite Kanäle mit einem Schlüssel der Instanz. Nichts davon verschickt etwas, die Schlüssel gelten nur für diesen
+ * Prozess. `COCKPIT_INSTANZ_NAME` ersetzt wie beim echten Start den Namen „Vorschau (<Rolle>)“.
  *
  * Standard-Port 3100 (nie 3000 — dort läuft ggf. der normale Dev-Server, `npm run dev`).
  *
@@ -24,6 +25,7 @@
  * Platzhalter — die Vorschau setzt die Rolle selbst ein; für `betreuer` steht dort `betriebs_admin`, weil es höchstens
  * einen Betreuer geben darf und die Dev-Datenbank ihren echten vielleicht schon hat.
  */
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { ALLE_ROLLEN, rechteBerechnen, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
@@ -31,8 +33,10 @@ import { erzeugeAuth } from '../../src/auth/konfiguration.js';
 import { zugangLesenMitVorschau } from '../../src/auth/vorschau.js';
 import { koordinatorAusUmgebung } from '../../src/chat/koordinator.js';
 import { vapidErzeugen } from '../../src/chat/push.js';
+import { tresorAusUmgebung } from '../../src/geheimnisse/tresor.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
 import { buildApp, type AppAbhaengigkeiten } from '../../src/server/app.js';
+import { instanzNameAus } from '../../src/server/env.js';
 import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
 import { paketVersionLesen } from '../../src/status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../../src/status/update-hinweis.js';
@@ -75,13 +79,18 @@ async function vorschauKontoSicherstellen(pool: pg.Pool, rolle: Rolle, benutzerI
   );
 }
 
-/** Anmeldung, Mailversand und Push für „Mein Konto“ (`VORSCHAU_KONTO`); nichts davon verlässt den Rechner. */
-function kontoAusstattung(pool: pg.Pool, databaseUrl: string, port: number): Pick<AppAbhaengigkeiten, 'auth' | 'versand' | 'push' | 'pushVersender'> {
+/** Anmeldung, Mailversand, Push und Schlüssel der Instanz (`VORSCHAU_KONTO`); nichts davon verlässt den Rechner. */
+function kontoAusstattung(pool: pg.Pool, databaseUrl: string, port: number): Pick<AppAbhaengigkeiten, 'auth' | 'basisUrl' | 'versand' | 'push' | 'pushVersender' | 'senden' | 'tresor'> {
+  const tresor = tresorAusUmgebung(randomBytes(32).toString('base64'));
+  const basisUrl = `http://localhost:${String(port)}`;
   return {
-    auth: erzeugeAuth({ databaseUrl, basisUrl: `http://localhost:${String(port)}`, secret: VORSCHAU_GEHEIMNIS, pool }),
+    basisUrl,
+    auth: erzeugeAuth({ databaseUrl, basisUrl, secret: VORSCHAU_GEHEIMNIS, pool }),
     versand: { senden: () => Promise.resolve() },
     push: { ...vapidErzeugen(), kontakt: 'mailto:vorschau@localhost' },
     pushVersender: () => Promise.resolve(),
+    senden: () => Promise.reject(new Error('Die Vorschau verschickt nichts.')),
+    ...(tresor ? { tresor } : {}),
   };
 }
 
@@ -154,7 +163,7 @@ async function main(): Promise<void> {
       // Ebenso der Posteingang im Kopf (COPI-112) und die Navigationsgruppen (COPI-259): `buildApp` hängt sie nur an den
       // Zugangsleser, den es selbst baut, nicht an einen übergebenen.
       zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitVorschau(basisZugangLesen, pool, VORSCHAU_GEHEIMNIS), pool), pool, jetzt), pool),
-      instanzName: `Vorschau (${rolle})`,
+      instanzName: instanzNameAus(process.env.COCKPIT_INSTANZ_NAME) ?? `Vorschau (${rolle})`,
       jetzt,
     },
   );

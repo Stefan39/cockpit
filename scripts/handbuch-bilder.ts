@@ -10,7 +10,8 @@
  *
  * Für Seiten ohne Anmeldung (`rolle: 'abgemeldet'`) läuft statt der Vorschau das Cockpit selbst, gegen dieselbe Datenbank. Was eine
  * Aufnahme darüber hinaus braucht (`ausstattung`), bekommt sie in einem eigenen Prozess: der Chat ein erfundenes Gespräch und einen
- * Koordinator, bei dem niemand zuhört, „Mein Konto“ Anmeldung, Mailversand und Push ohne Versand. Kein Prozess erbt die
+ * Koordinator, bei dem niemand zuhört, „Mein Konto“, Kanäle und
+ * Betriebs-Admins Anmeldung, Mailversand und Push ohne Versand. Kein Prozess erbt die
  * Betriebswerte der eigenen Umgebung (`prozessUmgebung`), damit nie etwas nach draußen geht.
  *
  * Auf den Bildern steht nur, was die Demodaten enthalten (Präfix `demo-`, Adressen unter `.invalid`).
@@ -23,6 +24,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoBenutzerEinspielen } from './dev/demo-benutzer.js';
 import { demoChatEinspielen } from './dev/demo-chat.js';
+import { demoKanalEinspielen } from './dev/demo-kanal.js';
 import { DEMO_EIGENES_DASHBOARD, demoKontoEinspielen } from './dev/demo-konto.js';
 import { DEMO_MODUL_QUELLE } from './dev/demo-module-pakete.js';
 import { direktStarten } from './dev/direkt-starten.js';
@@ -40,7 +42,7 @@ export const GERAETE = {
 /** Wer die Seite sieht: eine Rolle, oder niemand (die Anmeldeseite). */
 type Sicht = Rolle | 'abgemeldet';
 
-/** Was der Prozess hinter einer Aufnahme zusätzlich hat: einen angebundenen Assistenten, oder alles, was „Mein Konto“ zeigt. */
+/** Was der Prozess hinter einer Aufnahme zusätzlich hat: einen angebundenen Assistenten, oder Anmeldung, Mailversand und Push wie auf einer eingerichteten Instanz. */
 type Ausstattung = 'assistent' | 'konto';
 
 /** Je Rolle und Ausstattung läuft ein Prozess. */
@@ -94,18 +96,18 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/verwaltung', datei: 'verwaltung-start-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/navigation', datei: 'verwaltung-navigation-desktop.png', geraet: 'desktop' },
   // Etappe 2b (COPI-259): Betriebs-Admins und Betreuer-Personen der Betreuung, Rollen, Vertretung, Ansicht als Rolle.
-  { rolle: 'betreuer', pfad: '/verwaltung/system/betriebs-admins', datei: 'verwaltung-betriebs-admins-desktop.png', geraet: 'desktop' },
+  { rolle: 'betreuer', ausstattung: 'konto', pfad: '/verwaltung/system/betriebs-admins', datei: 'verwaltung-betriebs-admins-desktop.png', geraet: 'desktop' },
   { rolle: 'betreuer', pfad: '/verwaltung/system/betreuung', datei: 'verwaltung-betreuer-personen-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/rollen', datei: 'verwaltung-rollen-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/betrieb/betreuung', datei: 'verwaltung-vertretung-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: START, datei: 'admin-vorschau-desktop.png', geraet: 'desktop', vorher: 'vorschau-mitarbeiter' },
   { rolle: 'betreuer', pfad: '/einrichtung', datei: 'betreuer-einrichtung-desktop.png', geraet: 'desktop' },
   { rolle: 'betreuer', pfad: '/einrichtung', datei: 'betreuer-einrichtung-mobil.png', geraet: 'mobil' },
-  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/kanaele', datei: 'admin-kanaele-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', ausstattung: 'konto', pfad: '/verwaltung/system/kanaele', datei: 'admin-kanaele-desktop.png', geraet: 'desktop-lang' },
   { rolle: 'betrieb_mitarbeiter', ausstattung: 'konto', pfad: '/konto', datei: 'benutzer-konto-wege-desktop.png', geraet: 'desktop-hoch' },
   { rolle: 'betrieb_mitarbeiter', ausstattung: 'konto', pfad: '/konto', datei: 'konto-darstellung-hell.png', geraet: 'desktop', abschnitt: 'darstellung-titel' },
   { rolle: 'betrieb_mitarbeiter', ausstattung: 'konto', pfad: '/konto', datei: 'konto-darstellung-dunkel.png', geraet: 'desktop', vorher: 'dunkel', abschnitt: 'darstellung-titel' },
-  { rolle: 'betreuer', pfad: '/module/:kennung', datei: 'modul-kennzahlen-desktop.png', geraet: 'desktop-hoch', modul: 'kundengewinnung' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung', datei: 'modul-kennzahlen-desktop.png', geraet: 'desktop-hoch', modul: 'kundengewinnung' },
   // COPI-260: Filter über der Liste und die Auftragskarte, mit Knopf und erledigt.
   { rolle: 'betriebs_admin', pfad: '/module/:kennung?f_objekt=Ferienhaus+A', datei: 'modul-filter-desktop.png', geraet: 'desktop', modul: 'demo-anfragen' },
   { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-desktop.png', geraet: 'desktop', modul: 'demo-anfragen', zeile: 'demo-vogt' },
@@ -144,11 +146,14 @@ const KOORDINATOR = { COCKPIT_KOORDINATOR_URL: 'http://127.0.0.1:9/', COCKPIT_KO
 
 /** Betriebswerte einer Instanz: Mailversand, Push, Webhooks, Schlüssel, Domain. Kein Prozess dieses Skripts bekommt sie. */
 const BETRIEBSWERT = /^(COCKPIT_|SMTP_|REPOWACHE_|BETTER_AUTH_|VORSCHAU_KONTO$)/;
+/** So heißt der Betrieb auf allen Bildern. */
+const INSTANZ_NAME = 'Musterbetrieb';
 const ERLAUBT: ReadonlySet<string> = new Set(['COCKPIT_VERSION']);
 
 /** Die Umgebung eines Prozesses: die eigene ohne Betriebswerte, dazu nur, was genau diese Aufnahmen brauchen. */
 export function prozessUmgebung(eigene: NodeJS.ProcessEnv, art: ProzessArt, port: number): NodeJS.ProcessEnv {
-  const umgebung = Object.fromEntries(Object.entries(eigene).filter(([name]) => ERLAUBT.has(name) || !BETRIEBSWERT.test(name)));
+  const geerbt = Object.fromEntries(Object.entries(eigene).filter(([name]) => ERLAUBT.has(name) || !BETRIEBSWERT.test(name)));
+  const umgebung = { ...geerbt, COCKPIT_INSTANZ_NAME: INSTANZ_NAME };
   if (art.rolle === 'abgemeldet') {
     return { ...umgebung, HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_SECRET: LOKALES_GEHEIMNIS };
   }
@@ -371,6 +376,7 @@ async function main(): Promise<void> {
     await demoBenutzerEinspielen(pool, jetzt);
     await demoChatEinspielen(pool, DEMO_BENUTZER);
     await demoKontoEinspielen(pool, DEMO_BENUTZER, jetzt);
+    await demoKanalEinspielen(pool, 'vorschau-betriebs_admin');
     browser = await browserStarten();
     for (const aufnahme of AUFNAHMEN) {
       const vorschau = gestartet.find((eintrag) => prozessSchluessel(eintrag) === prozessSchluessel(aufnahme));

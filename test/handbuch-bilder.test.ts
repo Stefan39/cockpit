@@ -85,6 +85,23 @@ describe('Handbuch-Bilder', () => {
       },
     );
 
+    it('nennt auf den Bildern einen neutralen Betrieb statt der Vorschau-Rolle', () => {
+      const eigene = { ...BETRIEB, COCKPIT_INSTANZ_NAME: 'Echter Betrieb' };
+      for (const aufnahme of AUFNAHMEN) {
+        expect(prozessUmgebung(eigene, aufnahme, 3104)).toMatchObject({ COCKPIT_INSTANZ_NAME: 'Musterbetrieb' });
+      }
+    });
+
+    it('zeigt Kanäle und Betriebs-Admins mit eingerichtetem Mailversand', () => {
+      for (const pfad of ['/verwaltung/system/kanaele', '/verwaltung/system/betriebs-admins']) {
+        expect(AUFNAHMEN.find((aufnahme) => aufnahme.pfad === pfad)).toMatchObject({ ausstattung: 'konto' });
+      }
+    });
+
+    it('zeigt die Kennzahlen, wie sie der Betriebs-Admin sieht', () => {
+      expect(AUFNAHMEN.find((aufnahme) => aufnahme.modul === 'kundengewinnung')).toMatchObject({ rolle: 'betriebs_admin' });
+    });
+
     it('startet das abgemeldete Cockpit nur auf dem eigenen Rechner', () => {
       expect(prozessUmgebung(BETRIEB, { rolle: 'abgemeldet' }, 3104)).toMatchObject({ HOST: '127.0.0.1', PORT: '3104' });
     });

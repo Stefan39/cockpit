@@ -9,10 +9,12 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { zugangFuerRolle } from '../src/dashboard/dashboard-rechte.js';
 import { auftragMoeglich } from '../src/module/auftrag.js';
+import { kanaeleLesen, regelnLesen } from '../src/ereignisse/kanal-speicher.js';
 import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
 import { aktiveModule } from '../src/module/modul-speicher.js';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoAnfragenZuweisen } from '../scripts/dev/demo-anfragen.js';
+import { DEMO_KANAL, demoKanalEinspielen } from '../scripts/dev/demo-kanal.js';
 import { demoDatenEinspielen } from '../scripts/dev/demo-daten.js';
 import { demoModulPaketeAbraeumen } from '../scripts/dev/demo-module-pakete.js';
 import { demoOberflaecheAbraeumen } from '../scripts/dev/demo-oberflaeche.js';
@@ -165,6 +167,20 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
     expect(anfragen?.manifest?.widgets[0]?.quelle).toMatchObject({ konto: 'bearbeiter_mail', verweis: 'anfrage_id' });
     const erledigt = await pool.query('SELECT 1 FROM cockpit.auftrag WHERE von_modul = $1 AND erledigt_am IS NOT NULL', ['demo-anfragen']);
     expect(erledigt.rowCount).toBe(1);
+  });
+
+  it('zeigt die Kundengewinnung auch dem Betriebs-Admin', async () => {
+    const stand = await registryLesen(pool);
+    expect(stand.module.find((modul) => modul.kennung === 'kundengewinnung')?.block?.rollen).toEqual(expect.arrayContaining(['betreuer', 'betriebs_admin']));
+  });
+
+  it('legt den Kanal für das Handbuch-Bild mit zwei Regeln an, auch bei einem zweiten Lauf nur einmal', async () => {
+    await demoKanalEinspielen(pool, 'demo-admin');
+    await demoKanalEinspielen(pool, 'demo-admin');
+
+    const kanaele = (await kanaeleLesen(pool)).filter((kanal) => kanal.name === DEMO_KANAL);
+    expect(kanaele).toHaveLength(1);
+    expect((await regelnLesen(pool)).filter((regel) => regel.kanalId === kanaele[0]?.id && regel.aktiv)).toHaveLength(2);
   });
 
   it('gibt die persönlichen Anfragen der geänderten Adresse des Vorschau-Kontos', async () => {
