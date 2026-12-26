@@ -11,7 +11,7 @@ Rechte stimmen), `POST /intern/befund`, `PUT /intern/agenten` sowie `GET /intern
 und `POST /intern/eingriffe/:id/status` (siehe unten). Den Update-Antrag stellt der Betreuer unter Verwaltung → Updates;
 der Agent holt ihn über die Agenten-API ab und meldet seinen Stand.
 
-**Der Vertrag steht in [`docs/agenten-api.md`](../../agenten-api.md)**: Zugang, Antworten und Fehler, Befunde
+**Der Vertrag steht in der [Agenten-API](../../agenten-api.md)**: Zugang, Antworten und Fehler, Befunde
 und Wachen samt der Regel „wann eine Wache ausbleibt", Versions-Wache, Inventar, Update-Anträge mit dem Ablauf für das
 Werkzeug `cockpit-update`, Protokoll. Er ist so geschrieben, dass die Agenten-Seite (`agent-blueprints`) keinen Blick in
 diesen Code braucht; wer hier eine Route ändert, ändert ihn mit. Hier steht, wie die API innen abgesichert ist.
@@ -26,7 +26,7 @@ diesen Code braucht; wer hier eine Route ändert, ändert ihn mit. Hier steht, w
 | `vorgang_lesen` | Fachagenten: vor jedem Senden an einen Gast fragen, ob ein Mensch den Vorgang übernommen hat (`GET /intern/vorgaenge/sperre`) und ob die Antwort freigegeben ist (`GET /intern/vorgaenge/freigabe`); Aufträge an ein Modul und Ergebnisse lesen (`GET /intern/vorgaenge/auftraege`); offene Erfassungen lesen (`GET /intern/vorgaenge/erfassungen`) |
 | `verbrauch_schreiben` | Werkzeuge (Claude-Code-Hook, Cowork, n8n): KI-Verbrauch melden — Modell und Tokens je Einsatz; die Kosten rechnet das Cockpit aus `cockpit.preis` (`POST /intern/verbrauch`); dazu der tägliche Wechselkurs für die Summe in Euro (`POST /intern/wechselkurs`) |
 | `verbrauch_lesen` | Täglicher Abgleich mit Jira: die Summen des KI-Verbrauchs je Ticket lesen (`GET /intern/verbrauch/tickets`) |
-| `pipeline_verwalten` | Koordinator: Jobs der Entwicklungspipeline anlegen und lesen, abgelaufene Leases aufräumen (`/intern/pipeline/*`, [`docs/pipeline-api.md`](../../pipeline-api.md)) |
+| `pipeline_verwalten` | Koordinator: Jobs der Entwicklungspipeline anlegen und lesen, abgelaufene Leases aufräumen (`/intern/pipeline/*`, [Pipeline-API](../../pipeline-api.md)) |
 | `modul_schreiben` | Modul-Agenten: was sie im Cockpit auslösen — eine Erfassung (Eingriff `erfassen`) als übernommen quittieren (`POST /intern/vorgaenge/erfassungen/:id/uebernommen`); die offenen Erfassungen liest `vorgang_lesen` (`GET /intern/vorgaenge/erfassungen`); einen Auftrag annehmen und erledigen (`POST /intern/vorgaenge/auftraege/:id/angenommen` und `…/erledigt`) |
 
 Zugänge legt das Server-Kommando an (`api-token-erzeugen`, `-auflisten`, `-widerrufen`), für den Agenten eines Moduls auch

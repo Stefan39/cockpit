@@ -5,16 +5,16 @@ bauen, ohne in den Code des Cockpits zu sehen. `test/pipeline-api-datenbank.test
 `test/pipeline-queue-datenbank.test.ts` halten Code und Vertrag zusammen.
 
 ```text
-Koordinator (n8n) ──POST /intern/pipeline/jobs──────▶ Cockpit ◀──POST /pipeline/claim──── Runner (Mini-PC)
-          ──POST /intern/pipeline/aufraeumen─▶  Queue  ◀──POST /pipeline/heartbeat──
-          ──GET  /intern/pipeline/jobs/:id───▶ (Postgres)◀─POST /pipeline/event────
-                Bearer-Token                             ◀──POST /pipeline/complete─  HMAC-Signatur
+Koordinator (n8n) ──POST /intern/pipeline/jobs──────> Cockpit <──POST /pipeline/claim──── Runner (Mini-PC)
+          ──POST /intern/pipeline/aufraeumen─>  Queue  <──POST /pipeline/heartbeat──
+          ──GET  /intern/pipeline/jobs/:id───> (Postgres)<─POST /pipeline/event────
+                Bearer-Token                             <──POST /pipeline/complete─  HMAC-Signatur
 ```
 
 ## Datenmodell
 
-Tabellen im Schema `cockpit` mit Präfix `pipeline_` (Migration 0051). Ein eigenes Schema `pipeline`, wie das Konzept es
-skizziert, gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und vorgesehen ist genau eines.
+Tabellen im Schema `cockpit` mit Präfix `pipeline_` (Migration 0051). Ein eigenes Schema `pipeline`
+gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und vorgesehen ist genau eines.
 
 | Tabelle | Inhalt |
 | --- | --- |
@@ -127,7 +127,7 @@ nicht mehr diesem Runner (abgelaufen und neu vergeben, oder abgeschlossen) — d
 | `job.rework_pushed` | Die Nacharbeit nach einem Review ist gepusht. | — |
 | `review.round_done` | Eine Review-Runde ist abgeschlossen. | `reviewer`, `round`, `pr`, `head_sha` |
 | `review.clean` | Das Review hat keine Befunde mehr. | `reviewer`, `round`, `pr`, `head_sha` |
-| `merge.approval_requested` | In Phase 0 die Freigabe-Anfrage an den Betreuer. | `pr`, `pr_url`, `head_sha` |
+| `merge.approval_requested` | Die Freigabe-Anfrage an den Betreuer. | `pr`, `pr_url`, `head_sha` |
 | `ticket.escalated` | Nach der dritten Review-Runde ohne `review.clean`. | — |
 
 Das Cockpit speichert die Ereignisse im Audit (`pipeline_job_event`) und wertet sie bisher nicht aus (Anzeige der
@@ -324,9 +324,9 @@ die Agenten-API änderbar.
 
 | Variable | Bedeutung |
 | --- | --- |
-| `COCKPIT_PIPELINE_SECRET` | das gemeinsame Geheimnis mit dem Runner, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert nimmt `/pipeline` nichts an (401); zu kurz hält den Start an. Rotation alle 90 Tage (Konzept §8): neuen Wert setzen, Cockpit und Runner neu starten |
+| `COCKPIT_PIPELINE_SECRET` | das gemeinsame Geheimnis mit dem Runner, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert nimmt `/pipeline` nichts an (401); zu kurz hält den Start an. Rotation alle 90 Tage: neuen Wert setzen, Cockpit und Runner neu starten |
 
 ## Noch nicht enthalten
 
 Cockpit-Ansicht und
-Freigabe-Buttons (Konzept Story 15), Verbrauchsauswertung je Ticket in der Oberfläche (Story 18).
+Freigabe-Buttons, Verbrauchsauswertung je Ticket in der Oberfläche.

@@ -30,6 +30,7 @@ import { DEMO_MODUL_QUELLE } from './dev/demo-module-pakete.js';
 import { direktStarten } from './dev/direkt-starten.js';
 import { festeZeit } from './dev/feste-zeit.js';
 import { sicherstellenLokaleDatenbankUrl } from './dev/lokal-schutz.js';
+import { browserStarten } from './handbuch/browser.js';
 
 export const GERAETE = {
   desktop: { width: 1440, height: 900 },
@@ -209,18 +210,6 @@ function vorschauenBeenden(gestartet: readonly Vorschau[]): void {
   for (const { prozess } of gestartet) {
     prozess.kill('SIGTERM');
   }
-}
-
-/** Der Browser, den `HANDBUCH_BROWSER_PFAD` nennt (Punkt 85); ohne die Variable gibt es keinen Ausweichpfad, auch nicht unter macOS. */
-export function browserPfadAus(umgebung: Readonly<Record<string, string | undefined>>): string | undefined {
-  const pfad = umgebung.HANDBUCH_BROWSER_PFAD;
-  return pfad === undefined || pfad === '' ? undefined : pfad;
-}
-
-async function browserStarten(): Promise<Browser> {
-  const { chromium } = await import('playwright');
-  const pfad = browserPfadAus(process.env);
-  return chromium.launch({ args: ['--lang=de-DE'], ...(pfad === undefined ? {} : { executablePath: pfad }) });
 }
 
 async function dashboardIdLesen(pool: pg.Pool, titel: string): Promise<string> {

@@ -5,9 +5,11 @@
 ## Protokoll
 
 Jede sicherheitsrelevante Änderung im Zugang hinterlässt einen Eintrag in
-`cockpit.protokoll` (Migration `0009_protokoll`). Das ist die Grundlage für das
-geplante „revisionssichere Protokoll" und für
-nachvollziehbare Wechsel und Entsperrungen. Angezeigt wird es hier noch nicht.
+`cockpit.protokoll` (Migration `0009_protokoll`). Damit lassen sich
+Wechsel und Entsperrungen nachvollziehen. Eine Seite für das ganze Protokoll gibt es nicht; Mein Konto → Verwalten
+zeigt unter „Letzte Änderungen“ die fünf jüngsten Einträge, die das eigene Konto selbst ausgelöst hat, aus sechs Arten
+(`VERLAUF_ARTEN` in `src/auth/faktoren.ts`): zweiter Faktor eingerichtet, hinzugefügt oder entfernt, Ersatzcodes erneuert,
+Ersatzcode verwendet, Passwort geändert.
 
 **Nur anhängen.** Trigger in der Datenbank lassen `UPDATE`, `DELETE` und
 `TRUNCATE` scheitern (`protokoll_nur_anhaengen`), auch für die Anwendung und ohne
@@ -17,7 +19,7 @@ ein verfallenes Konto lässt seine Einträge stehen. Geschrieben wird nur über
 `protokollSchreiben` (`src/auth/protokoll.ts`); ein Test stellt sicher, dass keine
 andere Datei die Tabelle anfasst.
 
-**Was drinsteht:**
+**Was drinsteht** (eine Auswahl; alle Arten nennt `PROTOKOLL_ARTEN` in `src/auth/protokoll.ts`):
 
 | Art | Wann | Akteur | Ziel | Einzelheiten |
 | --- | --- | --- | --- | --- |
@@ -59,7 +61,8 @@ andere Datei die Tabelle anfasst.
 - **Keine Adresse, kein Token, kein Passwort, keine IP** — nur Kennungen und feste
   Begriffe. `pruefeEreignis` erzwingt das: Kennungen bis 40 Zeichen aus
   `A–Z a–z 0–9 _ -` (eine Konto-ID passt, eine Adresse, IP, ein Satz oder ein
-  Token mit 43 Zeichen nicht) und eine feste Liste erlaubter Schlüssel.
+  Token mit 43 Zeichen nicht) und eine feste Liste erlaubter Schlüssel. Einzige
+  Ausnahme ist der Text einer `modul_meldung`, den ein Modul selbst verantwortet.
 - **Unbekannte Adressen hinterlassen nichts**, und Sperren einer IP oder einer
   unbekannten Adresse ebenso. Sonst gäbe das Protokoll Auskunft über Adressen, und
   ein Angreifer könnte die nicht abräumbare Tabelle mit erfundenen Adressen füllen.

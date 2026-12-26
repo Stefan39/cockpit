@@ -2,7 +2,7 @@
 
 [Zurück zum Handbuch](../../README.md)
 
-Der Vertrag für den Koordinator-Agenten steht in [`docs/koordinator-api.md`](../../../koordinator-api.md).
+Der Vertrag für den Koordinator-Agenten steht in der [Koordinator-API](../../../koordinator-api.md).
 
 Der Chat hat zwei Kanäle: je Benutzer den eigenen **Assistenten**-Kanal mit dem Koordinator-Agenten und einen
 gemeinsamen **Team**-Kanal der Instanz.

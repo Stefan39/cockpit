@@ -41,14 +41,27 @@ Webhook „Nach Deploy“ auf (`Authorization: Bearer` mit `COCKPIT_NACH_DEPLOY_
 sofort richtig und nicht erst um 06:20 am nächsten Morgen. Der Schritt läuft mit `continue-on-error`: Scheitert der
 Aufruf, bleibt das Release grün, und die Zusammenfassung des Laufs nennt den Grund.
 
-Versionen sind `X.Y.Z` ohne Zusatz: bis der Pilot bestanden ist `0.x`, die mittlere Zahl für neue
+**Zuletzt hängt der Job `handbuch` das Handbuch als PDF an das Release,** je Zielgruppe eine Datei. Er druckt den Stand des
+Release-Commits mit `npm run handbuch-pdf` und lädt erst hoch, wenn genau die vier PDFs dieser Version da sind
+(`.github/scripts/handbuch-pdfs.sh`, geprüft in `test/handbuch-release.test.ts`). Das Release ist dann schon fertig: Scheitert der
+Job, fehlen nur die PDFs.
+
+- **Bei einer Störung** (Netz, Runner) starten Sie ihn über „Re-run failed jobs“ neu. „Re-run all jobs“ überspringt ihn, weil es den
+  Tag dann schon gibt.
+- **Bei einem Fehler im Inhalt**, etwa einer zu breiten Zeichnung, hilft kein Neustart: Der Job druckt immer den Commit des Releases.
+  Beheben Sie ihn auf `main`; das nächste Release bringt die PDFs. Eilt es, drucken Sie lokal und laden sie von Hand hoch:
+  `gh release upload v<version> handbuch-pdf/*.pdf`.
+
+**Vor dem Release-PR** lokal `npm run handbuch-pdf` laufen lassen: Die CI prüft Verweise, Bilder und Zeichen, den Druck selbst nicht.
+
+Versionen sind `X.Y.Z` ohne Zusatz: die erste Zahl für eine neue Hauptversion, die mittlere für neue
 Funktionen und Migrationen, die letzte für Fehlerbehebungen. Vorabversionen veröffentlicht der Workflow nicht.
 
 Das Image trägt genau ein Tag, die Version — kein `latest`, kein `X.Y`: Kundeninstanzen ziehen SemVer+Digest, nie
 ein bewegliches Tag. Version und Commit werden ins Image gebacken
 (`COCKPIT_VERSION`, `COCKPIT_COMMIT`). Den Digest aus dem Release trägt man **einmal** ein, als `COCKPIT_IMAGE_DIGEST` in die `.env` neben der Compose-Datei; beide
 `image:`-Zeilen und die Selbstmeldung lesen ihn von dort. In Coolify steht er an allen Stellen der Compose-Datei
-([`docs/adr/0001-digest-aus-der-umgebung.md`](../../adr/0001-digest-aus-der-umgebung.md)).
+([ADR 0001](../../adr/0001-digest-aus-der-umgebung.md)).
 
 Das Image gibt es für **amd64 und arm64**. Beide bauen nativ auf ihrem eigenen
 Runner (`ubuntu-24.04-arm` für arm64) und werden nur per Digest gepusht. Erst danach fasst der Workflow sie zu
@@ -57,5 +70,5 @@ für beide Architekturen, Docker wählt beim Ziehen die passende. Scheitert eine
 noch Tag.
 
 Das Paket in GHCR ist **öffentlich**; Kundenserver ziehen es ohne Anmeldung. Der ganze Weg
-auf einen Server steht in [`docs/installation.md`](../../installation.md); `docker/compose.fragment.yaml` und
+auf einen Server steht unter [Das Cockpit auf eine Kundeninstanz bringen](../../installation.md); `docker/compose.fragment.yaml` und
 `docker/Caddyfile.fragment` sind die einzige Wahrheit für Dienstblock und Routing.

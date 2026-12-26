@@ -5,17 +5,17 @@ Stand: 23.09.2026. Grundlage für die Rolle `agent-koordinator.yaml` im Repo
 zu bauen, ohne in den Code des Cockpits zu sehen. Weicht der Code davon ab, ist das ein Fehler — im Code oder hier;
 `test/koordinator-vertrag.test.ts` und `test/chat-ende-zu-ende-datenbank.test.ts` halten beides zusammen.
 
-Die Agenten-API allgemein — Zugang, Fehler, Begrenzung — steht in [`agenten-api.md`](agenten-api.md); hier steht der
+Die Agenten-API allgemein — Zugang, Fehler, Begrenzung — steht in der [Agenten-API](agenten-api.md); hier steht der
 ganze Weg einer Frage, und was davon der Koordinator tun muss.
 
 ## Der Weg einer Frage
 
 ```text
-Browser ──POST /chat──▶ Cockpit ──(1) Webhook, signiert──▶ n8n: Koordinator-Workflow
-   ▲                       │  speichert die Frage,          │  quittiert sofort (2xx),
+Browser ──POST /chat──> Cockpit ──(1) Webhook, signiert──> n8n: Koordinator-Workflow
+   ^                       │  speichert die Frage,          │  quittiert sofort (2xx),
    │                       │  antwortet dem Browser sofort  │  dann läuft der Agent
-   │                       │                                ▼
-   │   (4) SSE + Push      ◀──(3) POST /intern/chat/antwort── Agentenlauf (liest ggf. (2) GET /intern/zustand)
+   │                       │                                v
+   │   (4) SSE + Push      <──(3) POST /intern/chat/antwort── Agentenlauf (liest ggf. (2) GET /intern/zustand)
    └───────────────────────┘
 ```
 
@@ -121,7 +121,7 @@ gesperrt (geprüft auf n8n 2.39.4).
 
 Recht `zustand_lesen`. Genau die Kundensicht der Übersicht: nur Befunde mit `kundensichtbar`, nur deren Klartext, keine
 Kennungen, keine Rohbefunde. Was der Kunde nicht sieht, kann der Koordinator nicht weitersagen. Form der
-Antwort in [`agenten-api.md`](agenten-api.md#zustand-get-internzustand).
+Antwort in der [Agenten-API](agenten-api.md#zustand-get-internzustand).
 
 ## 3. Antworten: `POST /intern/chat/antwort`
 
@@ -155,7 +155,7 @@ Weil je Frage nur eine Antwort gilt, darf der Workflow nach einem Netzfehler **g
 ## 4. Verbrauch: `GET /intern/chat/verbrauch`
 
 Recht `zustand_lesen`, für die **Budget-Wache des Admin-Agenten**, nicht für den Koordinator. Summen je Berliner
-Kalendertag; Form in [`agenten-api.md`](agenten-api.md#verbrauch-des-chats-get-internchatverbrauch). Das Tageslimit
+Kalendertag; Form in der [Agenten-API](agenten-api.md#verbrauch-des-chats-get-internchatverbrauch). Das Tageslimit
 (`COCKPIT_CHAT_TAGESLIMIT`, Standard 50 je Konto) setzt das Cockpit selbst durch: am Limit wird nichts gespeichert und
 nichts weitergeleitet — der Koordinator bekommt die Frage gar nicht erst.
 
@@ -184,9 +184,9 @@ Abschnitt sammelt, was man in n8n sonst nur durch Ausprobieren findet.
 **Aufbau des Workflows:**
 
 ```text
-Webhook ──▶ Code: Signatur prüfen ──▶ IF gültig ──ja──▶ Respond 200 ──▶ AI Agent ──▶ Code: Rumpf bauen ──▶ HTTP: POST /intern/chat/antwort
-                                               └─nein─▶ Respond 401
-                                                          AI Agent ◀── Werkzeug zustand_lesen (HTTP Request Tool)
+Webhook ──> Code: Signatur prüfen ──> IF gültig ──ja──> Respond 200 ──> AI Agent ──> Code: Rumpf bauen ──> HTTP: POST /intern/chat/antwort
+                                               └─nein─> Respond 401
+                                                          AI Agent <── Werkzeug zustand_lesen (HTTP Request Tool)
 ```
 
 - **Webhook:** `POST`, Antwortmodus „Using 'Respond to Webhook' Node" (`responseMode: responseNode`), nicht „Immediately"

@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ankerVergeber } from '../scripts/handbuch/anker.js';
 import { TEILE } from '../scripts/handbuch/regeln.js';
 
 const WURZEL = 'docs/handbuch';
@@ -42,22 +43,11 @@ function ohneAuszeichnung(ueberschrift: string): string {
     .join('');
 }
 
-/** Anker der Überschriften nach den Regeln von GitHub. */
+/** Anker der Überschriften einer Seite. */
 function anker(text: string): Set<string> {
-  const vergeben = new Set<string>();
-  for (const treffer of ohneCodeBloecke(text).matchAll(/^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/gm)) {
-    const basis = ohneAuszeichnung(treffer[1] ?? '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
-      .replace(/ /g, '-');
-    let name = basis;
-    for (let nummer = 1; vergeben.has(name); nummer += 1) {
-      name = `${basis}-${nummer}`;
-    }
-    vergeben.add(name);
-  }
-  return vergeben;
+  const vergeben = ankerVergeber();
+  const ueberschriften = ohneCodeBloecke(text).matchAll(/^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/gm);
+  return new Set(Array.from(ueberschriften, (treffer) => vergeben(ohneAuszeichnung(treffer[1] ?? '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1'))));
 }
 
 /** Ziele aller Links und Bilder samt Zeile; Code zählt nicht. */

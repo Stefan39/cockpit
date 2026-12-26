@@ -280,7 +280,7 @@ und [`docs/beispiele/server-zustand.cockpit.yaml`](beispiele/server-zustand.cock
 
 Mit `eingriffe: [uebernehmen]` kann ein Mensch einen **Vorgang** übernehmen — eine Zeile der Modul-View, also
 (`kennung`, `id`). Solange er übernommen ist, antworten die Agenten dort nicht (sie fragen vor jedem Senden
-`GET /intern/vorgaenge/sperre` ab, Pflichtregel in [`agenten-api.md`](agenten-api.md)). Entscheidungen vom 28.09.2026:
+`GET /intern/vorgaenge/sperre` ab, Pflichtregel in der [Agenten-API](agenten-api.md)). Entscheidungen vom 28.09.2026:
 
 - **Wer übernimmt:** jede Rolle, die das Modul sieht (`rollen`, der Betreuer immer). **Zurückgeben:** wer übernommen
   hat, dazu Betriebs-Admin und Betreuer immer; ein anderer Mitarbeiter nicht.
@@ -320,7 +320,7 @@ Block nennt dafür die Spalten der View, die die **jüngste Fassung** des Entwur
   0038). Bis zum Versand lässt sie sich zurückziehen (wer freigegeben hat, Betriebs-Admin, Betreuer). Ist der Vorgang
   übernommen, gibt es kein Freigeben. Offene Freigaben stehen als Aufgabe oben im Posteingang.
 - **Wer:** jede Rolle, die das Modul sieht. **Protokoll:** `antwort_freigegeben`, `freigabe_zurueckgezogen`.
-- **Was der Agent tun muss:** Pflichtregel in [`agenten-api.md`](agenten-api.md) („Antwort freigeben").
+- **Was der Agent tun muss:** Pflichtregel in der [Agenten-API](agenten-api.md) („Antwort freigeben").
 - Eine Zeile ohne Entwurf (`entwurf` NULL) zeigt keine Karte.
 
 ## Anhänge: `anhaenge:` (optional)
@@ -789,9 +789,11 @@ immer: **erst die Views, dann der Block**.
 
 ## Fachmigrationen: `fach` (optional)
 
-Hat ein Modul eigene **Fachtabellen** (z. B. `kommunikation.vorgang`), ändert sie der Einrichter — nie das Cockpit, und
-im Pilot auch kein Agent (dafür bräuchte er DDL- und Rollenrechte weit über
-`cockpit-update` hinaus). Damit das nachvollziehbar und prüfbar bleibt:
+Hat ein Modul eigene **Fachtabellen** (z. B. `kommunikation.vorgang`), ändert sie der Einrichter — nie das Cockpit und
+auch kein Agent (dafür bräuchte er DDL- und Rollenrechte weit über
+`cockpit-update` hinaus). Bei einem Modul als Paket spielt der Installer sie ein
+([Modul-Manifest](modul-manifest.md#paketaufbau-installer)). Für Module, die von Hand
+eingespielt werden, gelten diese Regeln:
 
 - **Ablage:** je Fachschema ein Ordner, **der Ordnername ist das Schema**: `sql/<schema>/NNNN_<beschreibung>.sql` in
   agent-blueprints (Beispiel im Cockpit-Repo: `docs/demo/fach/eingang/0001_vorgang.sql`).
@@ -871,7 +873,7 @@ Was `modul-einspielen` tut, in **einer** Transaktion:
 Scheitert ein Schritt, bleibt die bisher aktive Version aktiv. Exit-Codes: `0` eingespielt oder unverändert, `1`
 abgelehnt (Grund auf stderr), `2` falsche Bedienung.
 
-**Manifest statt Block (ab Cockpit 1.9; die Felder stehen in [Modul-Manifest](modul-manifest.md#einspielen)).** Trägt die Eingabe den obersten Schlüssel `manifest: 1`, liest
+**Manifest statt Block (ab Cockpit 1.9; die Felder stehen im [Modul-Manifest](modul-manifest.md#einspielen)).** Trägt die Eingabe den obersten Schlüssel `manifest: 1`, liest
 `modul-einspielen` sie als Modul-Manifest: Schema prüfen, dann `kern` (SemVer-Bereich) gegen die Version dieses Cockpits
 halten (`COCKPIT_VERSION`, sonst `package.json`) — passt sie nicht, lautet die Meldung „Das Modul <kennung> braucht
 Cockpit <bereich>, installiert ist <version>." Ein Manifest braucht in 1.9 eine `ansicht` (Module ohne Seite kommen mit

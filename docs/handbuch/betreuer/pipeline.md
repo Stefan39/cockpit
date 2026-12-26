@@ -5,8 +5,8 @@
 ## Job-Queue
 
 Die operative Queue der autonomen Entwicklungspipeline: Der Koordinator (n8n) legt Jobs an,
-der Runner auf einem eigenen Rechner holt sie per Lease, meldet und schließt ab. **Der Vertrag steht in
-[`docs/pipeline-api.md`](../../pipeline-api.md).**
+der Runner auf einem eigenen Rechner holt sie per Lease, meldet und schließt ab. **Der Vertrag steht in der
+[Pipeline-API](../../pipeline-api.md).**
 
 - **Runner:** `POST /pipeline/claim`, `/heartbeat`, `/event`, `/complete` — eigener Präfix, angemeldet per HMAC über den
   rohen Rumpf mit Zeitstempel (Fenster 5 Minuten, Geheimnis `COCKPIT_PIPELINE_SECRET`). Das Tor lässt den Präfix wie

@@ -61,8 +61,8 @@ Abschnitt „Erfassungen" unten), und quittieren die Übernahme:
 | Den Wechselkurs des Tages melden (für die Summe in Euro) | `POST /intern/wechselkurs` | `verbrauch_schreiben` |
 | Die Summen je Ticket lesen (täglicher Abgleich mit Jira) | `GET /intern/verbrauch/tickets` | `verbrauch_lesen` |
 
-Der **Koordinator** steuert die Job-Queue der Entwicklungspipeline; der Vertrag samt der Runner-Seite steht in
-[`pipeline-api.md`](pipeline-api.md):
+Der **Koordinator** steuert die Job-Queue der Entwicklungspipeline; der Vertrag samt der Runner-Seite steht in der
+[Pipeline-API](pipeline-api.md):
 
 | Aufgabe | Endpunkt | Recht |
 | --- | --- | --- |
@@ -289,8 +289,8 @@ das Feld.
 - **Nur an einem gelben Befund**, sonst `400` (Feld `update`). Eine falsche Wache für die Art ist `update.art`.
 - **Streng wie der Rest:** ein ungültiges oder unbekanntes Feld ist ein `400` mit dem Feldnamen (`update.ziel`,
   `update.version`, `update.seit`, …), und **der ganze Befund wird nicht gespeichert**. Dieselbe Form prüft die
-  Datenbank (`befund_update_ziel_form`, Migration 0049). Abweichend vom Ticket (422) bleibt es beim `400` aller anderen
-  Eingabefehler dieser API.
+  Datenbank (`befund_update_ziel_form`, Migration 0049). Die Antwort ist `400` wie bei allen anderen
+  Eingabefehlern dieser API, nicht `422`.
 - **Nur das jüngste Ziel zählt.** Meldet die Wache grün oder ohne `update`, gibt es kein Update mehr; ein schon
   beantragter Antrag bleibt davon unberührt. Meldet sie inzwischen ein anderes Ziel, gilt eine offene Bestätigungsseite
   nicht mehr und kommt mit dem neuen Ziel zurück.
@@ -521,7 +521,7 @@ vom 01. und 02.10.2026):
 2. **Vorbedingung prüfen, bevor `laeuft`:** Block und SQL des Ziel-Commits holen. Nennt der Block im Feld `fach` eine
    Mindestversion der Fachmigrationen, lesend `max(version)` in `<schema>._migration` prüfen. Reicht sie nicht: nichts
    einspielen, `laeuft` und dann `fehlgeschlagen` mit `grund` „Fachmigration NNNN fehlt" melden und dem Betreuer Bescheid
-   geben. Fachmigrationen spielt der Einrichter von Hand ein (nur hinzufügend, `docs/modul-vertrag.md`).
+   geben. Fachmigrationen spielt der Einrichter von Hand ein (nur hinzufügend, [Modul-Vertrag](modul-vertrag.md)).
 3. **`laeuft`** melden, dann **erst die View** einspielen (`CREATE OR REPLACE VIEW`, neue Spalten nur am Ende) — als
    Login-Rolle `cockpit_modul` mit `SET ROLE cockpit`, damit `cockpit` Eigentümer bleibt (kein Superuser, kein
    `CREATEROLE`; Rechte- und Rollenänderungen bleiben Handarbeit) —, **dann den Block** mit
@@ -537,8 +537,8 @@ vom 01. und 02.10.2026):
 ## Koordinator: `POST /intern/chat/antwort` und `GET /intern/zustand`
 
 Der Koordinator-Agent (Rolle `agent-koordinator.yaml`) bekommt Fragen aus dem Assistenten-Kanal über den
-n8n-Webhook (signiert; der ganze Weg samt Webhook und Signatur steht in
-[`koordinator-api.md`](koordinator-api.md)) und antwortet hierher. Er
+n8n-Webhook (signiert; der ganze Weg samt Webhook und Signatur steht in der
+[Koordinator-API](koordinator-api.md)) und antwortet hierher. Er
 bekommt einen eigenen Zugang, nie den des Admin-Agenten:
 
 ```bash
@@ -626,7 +626,7 @@ Parameter ist ein `400`.
 
 Ein Mensch kann im Cockpit einen Vorgang **übernehmen**: Ein Vorgang ist eine Zeile einer Modul-View —
 Modul-Kennung und `id` —, übernehmen lässt er sich in Modulen, deren `cockpit:`-Block `eingriffe: [uebernehmen]` trägt
-(`modul-vertrag.md`). Die Übernahme wirkt **sofort** und gilt, bis ein Mensch den Vorgang zurückgibt — es gibt keinen
+([Modul-Vertrag](modul-vertrag.md)). Die Übernahme wirkt **sofort** und gilt, bis ein Mensch den Vorgang zurückgibt — es gibt keinen
 Ablauf. Das Cockpit schickt den Agenten nichts; **sie fragen selbst**.
 
 > **Pflichtregel für jeden Agenten, der an Gäste oder Kunden schreibt:** Vor **jedem** Senden an einen Gast/Kunden in
@@ -699,7 +699,7 @@ nicht jeden Schritt. Ereignisse sind Nachweise: unveränderlich, nie gelöscht.
 
 ## Antwort freigeben: `GET /intern/vorgaenge/freigabe`
 
-In Modulen mit `eingriffe: [antwort_freigeben]` (`modul-vertrag.md`) schreibt der Agent einen **Entwurf** (als neue
+In Modulen mit `eingriffe: [antwort_freigeben]` ([Modul-Vertrag](modul-vertrag.md)) schreibt der Agent einen **Entwurf** (als neue
 Fassung in seine Fachtabelle, nie überschreiben) und **sendet erst, wenn ein Mensch genau diese Fassung im Cockpit
 freigegeben hat.** Die Freigabe im Cockpit ersetzt jede andere (Entscheidung vom 29.09.2026).
 
@@ -728,7 +728,7 @@ curl -H "Authorization: Bearer <token>" \
 
 ## Entscheidungen: `GET /intern/vorgaenge/entscheidungen`
 
-In Modulen mit `eingriffe: [entscheiden]` (`modul-vertrag.md`, etwa „Akquise") entscheidet ein Mensch im Cockpit über
+In Modulen mit `eingriffe: [entscheiden]` ([Modul-Vertrag](modul-vertrag.md), etwa „Akquise") entscheidet ein Mensch im Cockpit über
 einen Vorgang („Interessant", „Passt nicht", „Beworben"). Das Cockpit schreibt nichts in die Fachtabelle und schickt dem
 Agenten nichts — der Agent **fragt die geltenden Entscheidungen ab** und gleicht sie mit seinem eigenen Stand ab.
 
@@ -766,7 +766,7 @@ Der Agent übernimmt eine Wahl, indem sie für den gewählten Vorschlag den Schr
 
 ## Erfassungen: `GET /intern/vorgaenge/erfassungen` und `POST …/uebernommen`
 
-In Modulen mit `eingriffe: [erfassen]` (`modul-vertrag.md`, Abschnitt „Erfassen") legt ein Mensch im Cockpit einen neuen
+In Modulen mit `eingriffe: [erfassen]` ([Modul-Vertrag](modul-vertrag.md), Abschnitt „Erfassen") legt ein Mensch im Cockpit einen neuen
 Eintrag an, etwa eine Idee. Das Cockpit schreibt ihn nicht in die Fachtabelle: es hält ihn in `cockpit.erfassung`, bis der
 Agent ihn **abholt**, in sein eigenes Schema schreibt und die Übernahme **quittiert**. Ab dann steht der Eintrag in der View
 des Moduls, und die Modulseite zeigt ihn nicht mehr unter „Erfasst, wird übernommen".
@@ -805,7 +805,7 @@ curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/js
 
 ## Aufträge: `GET /intern/vorgaenge/auftraege` und `POST …/angenommen`, `…/erledigt`
 
-Ein Mensch beauftragt an einer Zeile des einen Moduls die Fähigkeit eines anderen (`modul-vertrag.md`, Abschnitt „Beauftragen"),
+Ein Mensch beauftragt an einer Zeile des einen Moduls die Fähigkeit eines anderen ([Modul-Vertrag](modul-vertrag.md), Abschnitt „Beauftragen"),
 etwa „Ticket erzeugen" an einer Idee. Der Agent des **Zielmoduls** holt den Auftrag ab, nimmt ihn an, arbeitet und meldet Schlüssel
 und Link. Der Agent des **beauftragenden** Moduls kann die Ergebnisse lesen und in sein Schema übernehmen. Ab Cockpit 2.6.
 
@@ -1041,7 +1041,7 @@ Für Koordinator (n8n), Recht `pipeline_verwalten`: Jobs anlegen (`POST /intern/
 (`GET /intern/pipeline/jobs/:id`), offene Freigabe-Anfragen lesen (`GET /intern/pipeline/freigaben`) und als erledigt
 markieren (`POST /intern/pipeline/jobs/:id/freigabe-erledigt`), abgelaufene Leases aufräumen (`POST /intern/pipeline/aufraeumen`). Ein Repo ohne
 Einstellungen ist `409` mit `repo_unbekannt`. Rümpfe, Antworten und die Runner-Seite (`/pipeline/*`, HMAC statt
-Bearer-Token) stehen in [`pipeline-api.md`](pipeline-api.md).
+Bearer-Token) stehen in der [Pipeline-API](pipeline-api.md).
 
 ## Was der Agent im Protokoll hinterlässt
 

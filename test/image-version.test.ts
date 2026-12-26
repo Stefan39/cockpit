@@ -49,11 +49,11 @@ describe('Release-Workflow', () => {
 
   it('veröffentlicht nur, was die Release-Entscheidung als neu meldet', () => {
     expect(release).toContain("sh .github/scripts/release-version.sh");
-    for (const schritt of ['docker/build-push-action', 'gh release create']) {
+    for (const schritt of ['docker/build-push-action', 'gh release create', 'gh release upload']) {
       // Seit COPI-86 in eigenen Jobs: jeder hängt an der Entscheidung des Jobs `version`.
       expect(release.slice(0, release.indexOf(schritt))).toContain("if: needs.version.outputs.stand == 'neu'");
     }
-    expect(release.match(/if: needs\.version\.outputs\.stand == 'neu'/g)).toHaveLength(2);
+    expect(release.match(/if: needs\.version\.outputs\.stand == 'neu'/g)).toHaveLength(3);
   });
 
   it('gibt dem Image genau ein Tag, die Version: Instanzen ziehen nie ein bewegliches Tag', () => {

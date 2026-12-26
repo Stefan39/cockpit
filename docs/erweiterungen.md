@@ -23,7 +23,7 @@ TypeScript-Konfiguration des Kerns noch Tailwind. Im Kern selbst und im Dockerfi
 | `@stefan39/cockpit/testen/<datei>` | die Testhilfen des Kerns (`hilfen`, `testdatenbank`, `global-setup`) als TypeScript-Quelle, nur für Tests |
 | `@stefan39/cockpit/testen/fach-migrationen` | der Einspieler für Fachmigrationen (`scripts/dev/fach-migrationen.ts`), nur für Tests |
 
-Eine Stabilitätszusage gibt es für das, was in diesem Dokument und in [`docs/modul-vertrag.md`](modul-vertrag.md) steht
+Eine Stabilitätszusage gibt es für das, was in diesem Dokument und im [Modul-Vertrag](modul-vertrag.md) steht
 (`modul-api`, `navigationFuerZugang`, die Agenten-API); der übrige Teil der Pfade ist die Fläche, die Module und ihre Tests
 bisher brauchen, und kann sich mit einer Minor-Version ändern. Die Verbraucher heben den Tag deshalb nur über einen PR mit
 voller CI an.

@@ -1,8 +1,8 @@
 # Das Cockpit auf eine Kundeninstanz bringen
 
 Diese Anleitung reicht aus, um das Cockpit ohne Blick in den Code auf einem Kundenserver aufzusetzen, zu
-aktualisieren und im Notfall zurückzunehmen. Sie gehört zu Phase 3 des Playbooks „neuen Kundenserver aufsetzen“;
-dort steht, wie der Server bis dahin entsteht.
+aktualisieren und im Notfall zurückzunehmen. Der Server selbst muss vorher
+stehen; was er mitbringen muss, sagen die [Voraussetzungen](#voraussetzungen).
 
 Alles hier macht ein Mensch am Server; freigegebene Updates kann danach ein Skript oder der Admin-Agent ausführen
 ([Schritt 8](#8-update)). **Das Cockpit selbst kann nichts davon**: Es hat weder Docker-Socket noch SSH noch Zugang zu GHCR, und es aktualisiert sich
@@ -13,7 +13,7 @@ Laufen die Agenten schon als Coolify-Service (mit Traefik statt eigenem Caddy), 
 
 ## Voraussetzungen
 
-- Der Server steht nach Playbook: `/opt/<kuerzel>/` mit `compose.yaml` und `.env`, Benutzer `deploy` (sudo,
+- Der Server ist eingerichtet: `/opt/<kuerzel>/` mit `compose.yaml` und `.env`, Benutzer `deploy` (sudo,
   Docker-Gruppe), Docker mit Compose-Plugin, die Netze `frontend` und `backend`, PostgreSQL als interner Dienst
   ohne offenen Port, Caddy als einziger Dienst mit 80/443.
 - **Domain und DNS stehen.** Entweder die Domain des Kunden oder `<kuerzel>.example.com`, mit A/AAAA auf den
@@ -55,8 +55,8 @@ v0.2.0 brach bei genau diesen Rechten mit `permission denied for database` ab.
 
 **Welche Datenbank?** Die der Instanz, in der auch die fachlichen Tabellen liegen. Die Modulseiten sind
 SQL-Views im Schema `cockpit` und können nur lesen, was in **derselben** Datenbank steht. Liegt n8n in einer
-eigenen Datenbank, ist das nicht die richtige. Das Playbook benennt die Datenbank bisher nicht ausdrücklich — im
-Zweifel vor der Anlage klären, denn ein späterer Wechsel ist eine Migration.
+eigenen Datenbank, ist das nicht die richtige. Klären Sie das im
+Zweifel vor der Anlage, denn ein späterer Wechsel ist eine Migration.
 
 ## 3. Werte für die `.env`
 
@@ -119,7 +119,7 @@ in seinem Netz-Namespace — und zwar nach **jedem** Start des Containers neu, d
 der Testinstanz tut das ein systemd-Wächter.
 
 Die Adresse des Betriebs-Admins gehört ins Zugangsdatenblatt. Das Cockpit liest sie noch nicht; eingeladen wird
-er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das VAPID-Schlüsselpaar für Web Push
+er später über die Oberfläche oder das Server-Kommando (`einladung`). Das VAPID-Schlüsselpaar für Web Push
 erzeugt `vapid-erzeugen`; ohne es startet das Cockpit, aber ohne Push.
 
 ## 4. Dienst und Routing einsetzen
@@ -188,7 +188,7 @@ nicht, oder eine Stelle der Compose-Datei liest ihn nicht von dort. Version und 
 
 ### Chat, Koordinator und Push
 
-Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt [`koordinator-api.md`](koordinator-api.md).
+Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt die [Koordinator-API](koordinator-api.md).
 
 1. Zwei Zugänge anlegen — die Tokens erscheinen einmal und gehören ins Zugangsdatenblatt bzw. als Credential in n8n:
 
