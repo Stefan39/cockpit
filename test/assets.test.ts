@@ -8,7 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -164,6 +164,30 @@ describe('Manifest prüfen', () => {
       expect(() => assetsLaden(arbeit)).toThrow(/Manifest der Assets ungültig/);
     } finally {
       rmSync(arbeit, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Bauen, während jemand liest', () => {
+  it('ersetzt jede Datei als Ganzes, statt sie zu leeren und neu zu füllen, und lässt nichts Unfertiges liegen', () => {
+    const ziel = mkdtempSync(path.join(tmpdir(), 'cockpit-assets-ersetzen-'));
+    const vorher = mkdtempSync(path.join(tmpdir(), 'cockpit-assets-vorher-'));
+    try {
+      const namen = [...Object.keys(manifest.dateien), 'manifest.json'];
+      for (const name of namen) {
+        writeFileSync(path.join(ziel, name), 'alter Stand');
+        // Zweiter Name derselben Datei: Er zeigt, ob der Build in sie hineinschreibt.
+        linkSync(path.join(ziel, name), path.join(vorher, name));
+      }
+
+      assetsBauen({ ziel });
+
+      expect(namen.filter((name) => readFileSync(path.join(vorher, name), 'utf8') !== 'alter Stand')).toEqual([]);
+      expect(readdirSync(ziel).sort()).toEqual([...namen].sort());
+      expect(assetsLaden(ziel).stylesheet).toBe(`/assets/${manifest.stylesheet}`);
+    } finally {
+      rmSync(ziel, { recursive: true, force: true });
+      rmSync(vorher, { recursive: true, force: true });
     }
   });
 });
