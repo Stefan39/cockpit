@@ -15,8 +15,7 @@ Verwalten.
 ## So kommen Sie hinein
 
 Den ersten Betriebs-Admin lädt der Betreuer ein. Sie bekommen eine E-Mail mit einem Link, der 3 Stunden gilt. Wie Sie ihn einlösen
-und den zweiten Faktor einrichten, steht unter [Anmelden](../benutzer/anmelden.md#zum-ersten-mal-anmelden). Danach hilft die
-[Reihenfolge für den Anfang](verwaltung.md#womit-sie-anfangen).
+und den zweiten Faktor einrichten, steht unter [Anmelden](../benutzer/anmelden.md#zum-ersten-mal-anmelden).
 
 ## Begriffe für das Verwalten
 
@@ -39,7 +38,7 @@ Dazu kommen:
 
 ## Erste Aufgaben
 
-- [Die Verwaltung im Überblick](verwaltung.md)
+- [Die Verwaltung im Überblick](verwaltung.md), auch mit einer Reihenfolge für den Anfang
 - [Mitarbeiter einladen](einladungen.md)
 
 ## Personen und Rechte

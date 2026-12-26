@@ -13,7 +13,7 @@ Ein Konto im Cockpit entsteht nur durch eine Einladung. Sie geben die E-Mail-Adr
 
 **Die Einladung gilt nur 3 Stunden.** Sagen Sie der Person am besten vorher Bescheid.
 
-**Prüfen Sie die Adresse vor dem Absenden.** Zurückziehen lässt sich eine Einladung nicht.
+**Prüfen Sie die Adresse vor dem Absenden.** Zurückziehen können Sie eine Einladung nicht.
 
 ## Einen Betriebs-Admin einladen
 
@@ -42,8 +42,13 @@ nicht mehr.
 
 **Die Einladung ging an die falsche Adresse.**
 Nach 3 Stunden gilt der Link nicht mehr. Sehen Sie bis dahin unter **Benutzer** nach, ob jemand ihn benutzt hat. Ein Konto als
-Mitarbeiter [entfernen Sie](benutzer.md#ein-konto-entfernen) dann. Bei einer Einladung als Betriebs-Admin geht das nicht: Sagen Sie
-sofort Ihrem Betreuer Bescheid.
+Mitarbeiter [entfernen Sie](benutzer.md#ein-konto-entfernen) dann.
+
+Bei einer Einladung als Betriebs-Admin warten Sie nicht ab, sondern rufen Sie sofort Ihren Betreuer an:
+
+- **Noch nicht angenommen:** Er kann die Einladung am Server ungültig machen.
+- **Schon angenommen:** Er muss den Zugang **am Server** zurücksetzen, nicht mit dem Knopf **Zugang wiederherstellen**. Der Knopf
+  schickt den neuen Link sonst an die fremde Adresse. Prüfen Sie danach, [was das Konto angelegt hat](benutzer.md#was-sie-danach-prüfen).
 
 **„Für diese Adresse gibt es bereits einen Zugang.“**
 Die Person hat schon ein Konto. Kommt sie nicht hinein, hilft [Zweiten Faktor zurücksetzen](benutzer.md#zugang-wiederherstellen).

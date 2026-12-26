@@ -67,17 +67,42 @@ Adresse aber neu einladen, dann entsteht ein neues Konto. Was die Person früher
 
 ## Wenn ein Betriebs-Admin den Betrieb verlässt
 
-Das Konto eines Betriebs-Admins kann das Cockpit bisher nicht entfernen, weder für Sie noch für den Betreuer. Der Betreuer kann aber
-den Zugang zurücksetzen. Danach gelten Passwort und zweiter Faktor nicht mehr, und die Person ist überall abgemeldet.
+**Bitten Sie sofort Ihren Betreuer, den Zugang zurückzusetzen.** Bis dahin bleibt die Person angemeldet und darf alles. Danach ist sie
+überall abgemeldet, und ihr Passwort und ihr zweiter Faktor gelten nicht mehr. Entfernen kann das Konto bisher niemand. Es bleibt in
+der Liste stehen.
 
-1. Ist die Person der einzige Betriebs-Admin, muss sie vorher noch ihre Nachfolge [einladen](einladungen.md#einen-betriebs-admin-einladen).
-2. Sorgen Sie dafür, dass die Person ihr E-Mail-Postfach nicht mehr lesen kann. Dorthin schickt das Cockpit gleich einen Link, mit dem
-   sich der Zugang neu einrichten lässt.
-3. Bitten Sie dann Ihren Betreuer, den **Zugang wiederherzustellen**. So heißt der Knopf bei ihm.
-4. Lassen Sie den Link ungenutzt. Er verfällt nach 3 Stunden.
+### Welchen Weg der Betreuer nimmt
 
-Hat die Person eine private Adresse benutzt, sprechen Sie zuerst mit Ihrem Betreuer. Sie könnte sich mit dem Link sonst selbst wieder
-Zugang verschaffen. Das Konto bleibt in jedem Fall in der Liste stehen.
+Sagen Sie ihm, ob die Person ihr E-Mail-Postfach noch lesen kann. Gemeint ist die Adresse, mit der sie sich anmeldet.
+
+| Postfach der Person | Was der Betreuer tut |
+| --- | --- |
+| **Noch lesbar oder unklar,** etwa bei einer privaten Adresse oder einer Weiterleitung | Er setzt den Zugang **am Server** zurück. Dabei geht keine E-Mail hinaus. |
+| **Sicher gesperrt** | Er kann den Knopf **Zugang wiederherstellen** nehmen. Das Cockpit schickt dann einen Link an dieses Postfach. |
+
+**Nehmen Sie im Zweifel den Weg über den Server.** Mit dem Link aus der E-Mail könnte sich die Person sonst selbst wieder Zugang
+verschaffen. Die Schritte für den Betreuer stehen unter
+[Wenn ein Betriebs-Admin geht](../betreuer/betriebs-admins.md#wenn-ein-betriebs-admin-geht).
+
+Meldet der Knopf, dass sich die E-Mail nicht verschicken ließ, ist der Zugang trotzdem gesperrt.
+
+### Was Sie danach prüfen
+
+Das Zurücksetzen sperrt nur dieses eine Konto. Was die Person vorher angelegt hat, gilt weiter:
+
+1. **Offene Einladungen:** Sehen Sie unter **Verwaltung → Benutzer** nach, wen die Person eingeladen hat. Kennen Sie eine Adresse nicht,
+   bitten Sie den Betreuer, diese Einladung am Server ungültig zu machen.
+2. **Neue Konten:** Prüfen Sie dort auch, ob Ihnen jedes Konto bekannt ist. Einen fremden Mitarbeiter
+   [entfernen Sie](#ein-konto-entfernen). Einen fremden Betriebs-Admin muss der Betreuer sofort am Server zurücksetzen.
+3. **Token der Agenten:** Wer ein Token kopiert hat, kommt damit weiter an die Daten des Moduls. Kannte die Person eines, wählen Sie unter
+   **Verwaltung → Module → Einrichten** beim alten **Widerrufen** und
+   [erzeugen Sie ein neues](module.md#agenten-anbinden). Token, die am Server angelegt wurden, prüft Ihr Betreuer.
+4. **Nach 3 Stunden:** Sehen Sie die Konten noch einmal durch. So lange kann jemand eine offene Einladung annehmen.
+
+### Wenn es der einzige Betriebs-Admin war
+
+Geht die Person im Guten, lädt sie vorher noch ihre Nachfolge [als Betriebs-Admin ein](einladungen.md#einen-betriebs-admin-einladen).
+Ist sie schon weg, kann der Betreuer am Server einen neuen Betriebs-Admin einladen. Dieser übernimmt dann die Prüfung oben.
 
 ## Wenn etwas nicht klappt
 
