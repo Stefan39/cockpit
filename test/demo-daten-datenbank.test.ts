@@ -9,8 +9,9 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { zugangFuerRolle } from '../src/dashboard/dashboard-rechte.js';
 import { auftragMoeglich } from '../src/module/auftrag.js';
-import { kanaeleLesen, regelnLesen } from '../src/ereignisse/kanal-speicher.js';
-import { registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
+import { geltendeKanaele } from '../src/ereignisse/regeln.js';
+import { kanaeleLesen, kanalAnlegen, regelnLesen, regelnSetzen } from '../src/ereignisse/kanal-speicher.js';
+import { ereignisArten, registryLesen, widgetKatalog } from '../src/module/manifest/registry.js';
 import { aktiveModule } from '../src/module/modul-speicher.js';
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { demoAnfragenZuweisen } from '../scripts/dev/demo-anfragen.js';
@@ -181,6 +182,20 @@ describe.skipIf(!datenbankUrl)('Demo-Seed (echte Datenbank)', () => {
     const kanaele = (await kanaeleLesen(pool)).filter((kanal) => kanal.name === DEMO_KANAL);
     expect(kanaele).toHaveLength(1);
     expect((await regelnLesen(pool)).filter((regel) => regel.kanalId === kanaele[0]?.id && regel.aktiv)).toHaveLength(2);
+  });
+
+  it('lässt beim Anlegen des Demo-Kanals die Regeln anderer Kanäle gelten und räumt nur den eigenen wieder ab', async () => {
+    await demoDatenEinspielen(pool, JETZT, () => undefined);
+    const eigener = await kanalAnlegen(pool, undefined, { art: 'mail', name: 'Eigener Kanal', ziel: 'eigen@example.org', von: 'demo-admin' });
+    await regelnSetzen(pool, 'demo-admin', new Set([`kern.anmeldung-neu|${String(eigener)}`]), ereignisArten(await registryLesen(pool)));
+
+    await demoKanalEinspielen(pool, 'demo-admin');
+    const geltend = geltendeKanaele(await regelnLesen(pool), 'kern.anmeldung-neu');
+    await demoDatenEinspielen(pool, JETZT, () => undefined);
+
+    expect(geltend).toEqual([eigener]);
+    expect((await kanaeleLesen(pool)).map((kanal) => kanal.name)).toEqual(['Eigener Kanal']);
+    expect(new Set((await regelnLesen(pool)).map((regel) => regel.kanalId))).toEqual(new Set([eigener]));
   });
 
   it('gibt die persönlichen Anfragen der geänderten Adresse des Vorschau-Kontos', async () => {
