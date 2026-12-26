@@ -44,6 +44,8 @@ Eintrag in der App und werfen Sie die ersten Ersatzcodes weg.
 
 ## Jeden Tag anmelden
 
+![Die Anmeldeseite: Felder für E-Mail-Adresse und Passwort mit dem Knopf „Weiter“, darunter „Mit Passkey anmelden“](../bilder/anmelden-start-desktop.png)
+
 **Mit Passkey:** Wählen Sie auf der Anmeldeseite **Mit Passkey anmelden** und bestätigen Sie auf dem Gerät. Mehr ist nicht nötig.
 Viele Browser bieten den Passkey schon an, wenn Sie in das Feld für die E-Mail-Adresse tippen.
 
@@ -87,6 +89,6 @@ Haben Sie einen Passkey, melden Sie sich damit an. Öffnen Sie dann [Mein Konto]
 ändern**. Das alte Passwort brauchen Sie dafür nicht. Dasselbe geht auf jedem Gerät, auf dem Sie noch angemeldet sind.
 
 **Sie kommen auf keinem Weg mehr hinein.**
-Ihr Betriebs-Admin, also die Person, die in Ihrem Betrieb das Cockpit verwaltet, kann Ihren Zugang zurücksetzen. Sie bekommen dann einen Link, der drei Stunden gilt. Damit legen Sie ein neues
-Passwort und einen neuen zweiten Faktor fest. Sind Sie selbst der Betriebs-Admin, wenden Sie sich an den
-Betreuer, der das Cockpit für Sie betreibt.
+Ihr Betriebs-Admin, also die Person, die in Ihrem Betrieb das Cockpit verwaltet, kann Ihren Zugang zurücksetzen. Sie bekommen dann
+einen Link, der drei Stunden gilt. Damit legen Sie ein neues Passwort und einen neuen zweiten Faktor fest. Sind Sie selbst der
+Betriebs-Admin, wenden Sie sich an den Betreuer, der das Cockpit für Sie betreibt.

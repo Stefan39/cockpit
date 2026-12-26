@@ -1,44 +1,42 @@
 # Handbuch für Benutzer
 
-Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Alltag.
-
 [Zurück zum Handbuch](../README.md)
 
-## Anmelden
+Das Cockpit ist die Schaltzentrale für die KI-Helfer in Ihrem Betrieb. Sie sehen dort, ob alles läuft und was auf Sie wartet, geben
+Antworten frei und stellen Fragen. Dieses Handbuch ist für alle, die im Alltag damit arbeiten. Technisches Vorwissen brauchen Sie
+nicht.
 
-- [Anmelden, Passkey, Ersatzcodes](anmelden.md)
+Sind Sie neu hier? Dann lesen Sie zuerst „Anmelden“ und „Navigation“. Alles Weitere können Sie nachschlagen, wenn Sie es brauchen.
 
-## Navigation
+## Die wichtigsten Begriffe
 
-- [Seitenleiste, Gruppen, Schublade am Telefon](navigation.md)
+| Begriff | Bedeutung |
+| --- | --- |
+| **Agent** | Ein KI-Helfer, der im Hintergrund eine bestimmte Aufgabe erledigt, etwa Nachrichten vorsortieren. |
+| **Bereich** | Ein Teil des Cockpits für ein Thema, zum Beispiel „Anfragen“. An manchen Stellen heißt er „Modul“, gemeint ist dasselbe. |
+| **Vorgang** | Ein einzelner Eintrag in einem Bereich, etwa eine Anfrage oder eine Nachricht. |
+| **Dashboard** | Eine Seite mit Kästen, die das Wichtigste auf einen Blick zeigen. Ihre Startseite ist ein Dashboard. |
+| **Betriebs-Admin** | Die Person in Ihrem Betrieb, die das Cockpit verwaltet, etwa Zugänge und Rechte. |
+| **Betreuer** | Die Person, die das Cockpit für Ihren Betrieb technisch betreut. |
 
-## Dashboard
+## Die ersten Schritte
 
-- [Übersicht](dashboard.md)
-- [Dashboards anlegen, ordnen und teilen](dashboards.md)
+- [Anmelden](anmelden.md)
+- [Navigation: sich zurechtfinden](navigation.md)
 
-## Glocke und Meldungen
+## Der tägliche Überblick
 
-- [Benachrichtigungen](benachrichtigungen.md)
-- [Meldungen](meldungen.md)
+- [Dashboard: Ihre Startseite](dashboard.md)
+- [Posteingang und Benachrichtigungen](benachrichtigungen.md)
+- [Meldungen aus dem Betrieb](meldungen.md)
 
-## Ideen
-
-Folgt mit Cockpit 2.0.
-
-## Freigaben
+## Mit den Agenten arbeiten
 
 - [Freigaben und Entscheidungen](freigaben.md)
+- [Chat mit Assistent und Team](chat.md)
+- [Agenten und Zeitplan ansehen](agenten-detail.md)
 
-## Agenten
+## Persönliche Einstellungen
 
-- [Agenten-Detailseite](agenten-detail.md)
-
-## Chat und App
-
-- [Chat](chat.md)
-- [Installierbare App](app.md)
-
-## Mein Konto
-
-- [Mein Konto: Sicherheit, Benachrichtigungen, Darstellung](mein-konto.md)
+- [Mein Konto](mein-konto.md)
+- [Das Cockpit auf dem Handy](app.md)

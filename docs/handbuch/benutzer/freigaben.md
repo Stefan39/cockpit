@@ -21,6 +21,8 @@ Hat ein Agent eine Antwort auf eine Nachricht geschrieben, steht sie im Eintrag 
 1. Lesen Sie den Text und prüfen Sie Empfänger und Betreff.
 2. Wählen Sie **Freigeben** und danach **Ja, freigeben**.
 
+![Ein Eintrag mit der Karte „Antwortentwurf“: Empfänger, Betreff und Text, darunter „Freigeben“ und „Selbst übernehmen“](../bilder/freigaben-antwortentwurf-desktop.png)
+
 Der Agent sieht in Abständen nach und verschickt dann genau diesen Text. Bis dahin können Sie die **Freigabe zurückziehen**. Später
 steht dort, wann die Antwort hinausging und wer sie freigegeben hat.
 
@@ -35,6 +37,8 @@ nicht mehr. Lesen Sie die neue Fassung und geben Sie sie frei, wenn sie passt.
 
 Bei manchen Einträgen legt Ihnen der Agent eine Auswahl vor, etwa „Vormerken“ oder „Passt nicht“. Wählen Sie den passenden Knopf.
 Der Agent macht dann entsprechend weiter. Was genau passiert, steht als Hinweis unter den Knöpfen.
+
+![Ein Eintrag, der auf eine Entscheidung wartet: der Entwurf, darunter die Knöpfe zur Auswahl, „Text kopieren“ und der Hinweis](../bilder/freigaben-auswahl-desktop.png)
 
 - **Begründung:** Manchmal steht über den Knöpfen ein Feld **Begründung**. In Klammern steht dabei, ob und für welche Auswahl sie
   Pflicht ist.

@@ -1,22 +1,42 @@
-# Agenten-Detailseite
+# Agenten und Zeitplan
 
 [Zurück zum Handbuch](../README.md)
 
-## Agenten-Detailseite (COPI-113)
+Hier sehen Sie, welche Agenten für Ihren Betrieb arbeiten, was sie dürfen und was sie zuletzt getan haben. Sie können auf diesen
+Seiten nur nachsehen, nichts verstellen.
 
-Jede Karte unter `/agenten` öffnet `/agenten/<schlüssel>` — der Schlüssel sind die ersten 16 Hex-Zeichen von SHA-256 der
-Kennung: die Kundensicht zeigt die Kennung nirgends, auch nicht in einem Link (COPI-38). Ein entfernter Agent bleibt
-erreichbar. Reiter als Links (`?bereich=`), ohne Skript:
+## Einen Agenten ansehen
 
-| Bereich | Was | Wer |
-| --- | --- | --- |
-| Steckbrief | Kennzahlen (offene Mails, Nachrichten 7 Tage, Kosten des Monats, letzte Meldung), Grenzen, Zeitplan, Module, Zuletzt | jeder; Kennung, Version und Kosten nur mit `technik_sehen` |
-| Chats | Gespräche: mit anderen Agenten (Kanal-Art `agent`, nur lesen), dazu Team-Kanal und **eigener** Assistenten-Kanal, wenn der Agent dort schrieb | Agentenkanäle nur mit `technik_sehen`; fremde Assistenten-Kanäle nie |
-| Mails | Zeilen der Module mit `agent: <kennung>` und `posteingang:` | nur Module, die das Konto sieht |
-| Protokoll | letzte 30 Tage: Mails, Übernahmen, Nachrichten zwischen Agenten, Befunde seiner Wachen und **gemeldete Ereignisse** (COPI-114, `POST /intern/agenten/ereignis`; `?art=` filtert, bei Ereignissen `?stufe=`) | Sicht der Seite Meldungen, Ereignisse für Kunden nur kundensichtbar im Klartext; **keine Container-Logs** (ADR) |
-| Verbrauch | Kosten des Monats, je Tag (30 Tage), je Modell, aus Einsätzen mit `agent` | nur `technik_sehen` |
+1. Wählen Sie in der Navigation unter **Betrieb** die Seite **Agenten**. Auf jeder Karte stehen die **Grenzen** des Agenten, etwa ob
+   er Nachrichten nur nach Freigabe verschickt.
+2. Wählen Sie eine Karte. Die Seite des Agenten öffnet sich.
+3. Wechseln Sie zwischen den Reitern:
 
-Die Zuordnung kommt aus Meldungen (Migration 0037): `agent` am Befund (gehört zur Wache), am KI-Verbrauch und an der
-Antwort des Koordinators, `agent:` im Modul-Block, und `POST /intern/chat/agenten` für Nachrichten zwischen Agenten
-(`docs/agenten-api.md`). Was ein Agent getan hat, meldet er selbst als Ereignis (COPI-114, Migration 0039, höchstens 50 je
-Agent und Stunde); der Steckbrief zählt die gemeldeten Fehler der letzten sieben Tage.
+| Reiter | Was Sie dort finden |
+| --- | --- |
+| **Steckbrief** | Kennzahlen, Grenzen, Zeitplan, die zugehörigen Bereiche und was zuletzt geschah |
+| **Chats** | was der Agent in Ihrem Gespräch mit dem Assistenten und im Team geschrieben hat |
+| **Mails** | die Postfächer, um die er sich kümmert, soweit Sie sie sehen dürfen |
+| **Protokoll** | was in den letzten 30 Tagen geschah |
+
+Im Protokoll grenzen Sie die Liste mit den Knöpfen darüber ein:
+
+- **Mails:** eingegangene Nachrichten.
+- **Übernahmen:** Vorgänge, die ein Mensch selbst übernommen oder an den Agenten zurückgegeben hat.
+- **Befunde:** Ergebnisse seiner Prüfungen, zum Beispiel ob die Datensicherung geklappt hat.
+- **Ereignisse:** was der Agent selbst gemeldet hat. Hier lässt sich zusätzlich **nur Fehler** oder **Warnungen** wählen.
+
+## Den Zeitplan ansehen
+
+Unter **Betrieb** → **Zeitplan** steht für jeden Agenten, wann er was erledigt, zum Beispiel „täglich 07:00“.
+
+## Wenn etwas nicht klappt
+
+**„Noch kein Inventar gemeldet“**
+Mit „Inventar“ meint das Cockpit die Liste der Agenten. Sie ist noch nicht angekommen. Bleibt das so, fragen Sie Ihren Betriebs-Admin.
+
+**„Nicht mehr gemeldet seit …“**
+Der Agent steht nicht mehr auf der Liste, er wurde vermutlich abgeschaltet. Seine Seite bleibt zum Nachlesen erhalten.
+
+**„Kein Postfach“**
+Der Agent hat kein Postfach, oder Sie dürfen es nicht sehen.

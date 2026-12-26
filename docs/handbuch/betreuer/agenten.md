@@ -30,3 +30,17 @@ Zeitplan ändern, Agenten pausieren oder fortsetzen sind Eingriffe über `cockpi
 
 Getestet in `test/status-agenten.test.ts` (die reinen Funktionen), `test/agenten-seiten-datenbank.test.ts` (die Seiten
 je Rolle, mit echten Sitzungen), `test/layout.test.ts` und `test/kontrast.test.ts` (Vorlagen und Farbpaare).
+
+## Die Seite eines Agenten: was nur der Betreuer sieht
+
+Ein Klick auf eine Karte öffnet die Seite des Agenten. Was alle dort sehen, steht im
+[Handbuch für Benutzer](../benutzer/agenten-detail.md). Mit dem Recht „Technik sehen“ kommt hinzu:
+
+- im Kopf **Kennung und Version** des Agenten;
+- im Steckbrief die Kennzahl **Kosten** des laufenden Monats;
+- unter **Chats** auch die Gespräche der Agenten untereinander, nur zum Lesen;
+- im Protokoll der Filter **Agent ↔ Agent**;
+- der Reiter **Verbrauch**: Kosten, Einsätze und Tokens des Monats, Kosten je Tag und je Modell. Gezählt wird, was mit der Kennung des
+  Agenten gemeldet wurde.
+
+Wie die Daten zugeordnet werden: [Übersicht, Meldungen und Agenten](../entwickler/technik/uebersicht.md#agenten-detailseite).
