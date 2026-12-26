@@ -147,7 +147,7 @@ const KOORDINATOR = { COCKPIT_KOORDINATOR_URL: 'http://127.0.0.1:9/', COCKPIT_KO
 /** So heißt der Betrieb auf allen Bildern. */
 const INSTANZ_NAME = 'Musterbetrieb';
 /** Nur das erben die Prozesse dieses Skripts; Zugangsdaten und Betriebswerte einer Instanz bleiben damit draußen, auch künftige. */
-const GEERBT: ReadonlySet<string> = new Set(['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'DATABASE_URL', 'VORSCHAU_JETZT', 'COCKPIT_VERSION']);
+const GEERBT: ReadonlySet<string> = new Set(['PATH', 'HOME', 'USER', 'TMPDIR', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'DATABASE_URL', 'VORSCHAU_JETZT', 'COCKPIT_VERSION']);
 
 /** Die Umgebung eines Prozesses: das Geerbte, dazu nur, was genau diese Aufnahmen brauchen. */
 export function prozessUmgebung(eigene: NodeJS.ProcessEnv, art: ProzessArt, port: number): NodeJS.ProcessEnv {
