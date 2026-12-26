@@ -1,6 +1,6 @@
 /**
  * Die Sperre der Ansicht als Rolle (COPI-259, E6, Review Focus 4): solange das Vorschau-Cookie für dieses Konto gilt, antwortet jede
- * Anfrage außer GET und HEAD mit `403`, bevor ein Handler läuft — auch an Erweiterungen und an `/benutzer/:id/…`. Kein Handler muss
+ * Anfrage außer GET und HEAD mit `403`, bevor ein Handler läuft — auch an Seiten von Modulen und an `/benutzer/:id/…`. Kein Handler muss
  * daran denken. Ausgenommen sind nur das Beenden der Vorschau, das Abmelden und Better Auth (`/api/auth/…`).
  *
  * Ein Cookie, das nicht gilt (abgelaufen, fremdes Konto, verändert), ändert nichts und wird gelöscht. Ohne Cookie kostet der Haken

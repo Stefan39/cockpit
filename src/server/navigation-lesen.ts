@@ -1,7 +1,7 @@
 /**
  * Reichert einen `ZugangLesen` um die Navigationsgruppen an (COPI-259): die Menüeinträge der Registry (nur, was dieser
- * Zugang sehen darf, `menueEintraege`), die Einträge der Erweiterungen (`zugang.erweiterungen`) und die Einstellungen der
- * Instanz werden zu `zugang.navigation`. Hängt deshalb hinter `zugangLesenMitErweiterungen` und `zugangLesenMitFreigaben`.
+ * Zugang sehen darf, `menueEintraege`) und die Einstellungen der Instanz werden zu `zugang.navigation`. Hängt deshalb hinter
+ * `zugangLesenMitFreigaben`.
  *
  * Für jede Anfrage außer dem Ereignisstrom und den Widget-Fragmenten (`ohneSeitenrahmen`), nicht nur für GET: auch eine Seite, die ein POST nach einem Formularfehler
  * rendert, zeigt die Gruppen. Das kostet bei einem reinen Redirect-POST zwei Lesezugriffe, die Entscheidung trifft erst
@@ -25,7 +25,7 @@ export function zugangLesenMitNavigation(basis: ZugangLesen, pool: pg.Pool, gela
     }
     try {
       const [stand, einstellungen] = await Promise.all([registryJeAnfrage(request, pool), navEinstellungenLesen(pool)]);
-      const gruppen = navGruppenBilden(menueEintraege(stand, zugang, geladenerCode), zugang.erweiterungen ?? [], einstellungen);
+      const gruppen = navGruppenBilden(menueEintraege(stand, zugang, geladenerCode), einstellungen);
       return { ...zugang, navigation: { gruppen } };
     } catch (fehler) {
       request.log.warn({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Navigation: Gruppen konnten nicht gelesen werden');

@@ -26,9 +26,9 @@ Folgt mit Cockpit 2.0.
 
 - [Ereignisse auslösen und speichern](ereignisse.md)
 
-## Erweiterungen
+## Der Kern als Paket
 
-- [Erweiterungen im Cockpit-Kern](../../erweiterungen.md)
+- [Der Kern als Abhängigkeit](../../erweiterungen.md)
 
 ## Den Kern entwickeln
 

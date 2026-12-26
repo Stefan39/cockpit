@@ -77,7 +77,7 @@ function zuordnungPlanen(registry: RegistryStand, zuordnung: ReadonlyMap<string,
     }
   }
   if (zuordnung.has(ALTE_ERWEITERUNG)) {
-    uebersprungen.push(`Zuordnung „${ALTE_ERWEITERUNG}“: veraltet und ohne Wirkung (Erweiterungen heißen jetzt ${ALTE_ERWEITERUNG}.<kennung>); bleibt stehen, nichts wird gelöscht`);
+    uebersprungen.push(`Zuordnung „${ALTE_ERWEITERUNG}“: veraltet und ohne Wirkung (den Erweiterungspunkt gibt es nicht mehr); bleibt stehen, nichts wird gelöscht`);
   }
   return ergebnis;
 }

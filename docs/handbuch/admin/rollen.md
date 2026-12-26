@@ -105,7 +105,7 @@ und dem Knopf **Beenden** steht dann auf jeder Seite.
 
 - **Nur lesend, höchstens eine Stunde.** Das Cookie `__Host-cockpit-vorschau` (signiert, an das Konto gebunden, `Secure`,
   `HttpOnly`, `SameSite=Lax`) hält das Ziel. Ein abgelaufenes, verändertes oder fremdes Cookie gilt nicht und wird gelöscht.
-  Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403`, noch bevor ein Handler läuft, auch an Erweiterungen
+  Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403`, noch bevor ein Handler läuft, auch an Seiten von Modulen
   und an `/benutzer/:id/…`; es wird nichts geschrieben. Ausgenommen sind nur `POST /vorschau/beenden`, `/abmelden` und Better
   Auth (`/api/auth/…`); Abmelden und Better Auth beenden die Ansicht dabei mit. Geprüft wird der rohe Pfad der Anfrage, ohne
   Normalisierung: ein Umweg wie `/api/auth/../x` gilt nie als Ausnahme. Auch Lesemarken (Chat, Meldungen, Postfächer) setzt die

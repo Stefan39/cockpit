@@ -7,7 +7,6 @@
  * nebenbei die übrigen umordnet, schreibt jeder Wunsch an einer Gruppe die gezeigte Position (1, 2, 3, …) für alle
  * Gruppen, deren gespeicherter Stand davon abweicht (auch ohne Zeile); die gezeigte Reihenfolge bleibt so gleich.
  */
-import type { ErweiterungEintrag } from '../../auth/berechtigung.js';
 import { KERN_KENNUNG, KERN_MANIFEST } from './kern.js';
 import { navGruppenBilden, type NavEinstellungen, type NavGruppeEinstellung } from './navigation-gruppen.js';
 import type { MenueEintrag, RegistryStand } from './registry.js';
@@ -33,13 +32,13 @@ function alsEintrag(modul: VerwaltungModul, gruppe: { readonly kennung: string; 
 }
 
 /** Alle Gruppen in der Reihenfolge der Navigation; jedes Modul genau einmal, in seiner wirksamen Gruppe. */
-export function verwaltungGruppen(stand: RegistryStand, erweiterungen: readonly ErweiterungEintrag[], einstellungen: NavEinstellungen): VerwaltungGruppe[] {
+export function verwaltungGruppen(stand: RegistryStand, einstellungen: NavEinstellungen): VerwaltungGruppe[] {
   const eintraege = [
     alsEintrag({ kennung: KERN_KENNUNG, name: 'Kern' }, KERN_MANIFEST.gruppe),
     // Module ohne Menüeintrag zeigt die Seitenleiste nie; hier hätten sie nichts zu ordnen.
     ...stand.module.filter((modul) => modul.manifest.menue.length > 0).map((modul) => alsEintrag({ kennung: modul.kennung, name: modul.manifest.name }, modul.manifest.gruppe)),
   ];
-  const gruppen = navGruppenBilden(eintraege, erweiterungen, einstellungen);
+  const gruppen = navGruppenBilden(eintraege, einstellungen);
   return gruppen.map((gruppe) => {
     const module = new Map<string, VerwaltungModul>();
     for (const eintrag of gruppe.eintraege) {

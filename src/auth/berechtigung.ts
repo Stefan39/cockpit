@@ -121,11 +121,6 @@ export interface Zugang {
    */
   readonly angemeldetSeit?: Date;
   /**
-   * Die Navigationseinträge der Erweiterungen (COPI-193), die dieser Zugang sehen darf (Recht geprüft). Ergänzt in
-   * `server/erweiterungen.ts`; ohne Angabe keiner — im Kundenimage ist die Liste der Erweiterungen leer.
-   */
-  readonly erweiterungen?: readonly ErweiterungEintrag[];
-  /**
    * Der Hinweis „Update verfügbar" (COPI-84): der Text der Versions-Wache, wenn ihr jüngster Befund gelb ist. Nur für
    * Konten mit `technik_sehen` gelesen (`status/update-hinweis.ts`, ergänzt in `server/app.ts`); die Kundensicht lädt nie
    * Daten der Wache (ADR 13.1). Ohne Angabe: kein Hinweis.
@@ -148,9 +143,9 @@ export interface Zugang {
    */
   readonly freigaben?: { readonly offen: number | undefined };
   /**
-   * Die Navigationsgruppen der Seitennavigation (COPI-259): Registry, Erweiterungen und Einstellungen der Instanz in einer
+   * Die Navigationsgruppen der Seitennavigation (COPI-259): Registry und Einstellungen der Instanz in einer
    * Liste, schon nach Sichtbarkeit und Recht gefiltert. Ergänzt in `server/app.ts` (`server/navigation-lesen.ts`) nur für
-   * angezeigte Seiten, hinter `erweiterungen` und `freigaben`. Ohne Angabe: keine Gruppen.
+   * angezeigte Seiten, hinter `freigaben`. Ohne Angabe: keine Gruppen.
    */
   readonly navigation?: { readonly gruppen: readonly NavGruppe[] };
   /**
@@ -164,14 +159,6 @@ export interface Zugang {
    * zeigt nie ein Modul, das die Person ohne sie nicht sähe, auch wenn die Rolle der Ansicht es nennt.
    */
   readonly modulGrenze?: ReadonlySet<string>;
-}
-
-/** Der Navigationseintrag einer Erweiterung (COPI-193): Kennung, Text und Ziel; `gruppe`: eine eigene Gruppe statt „Erweiterungen". */
-export interface ErweiterungEintrag {
-  readonly kennung: string;
-  readonly text: string;
-  readonly href: string;
-  readonly gruppe?: { readonly kennung: string; readonly name: string };
 }
 
 export const OHNE_ZUGANG: Zugang = {

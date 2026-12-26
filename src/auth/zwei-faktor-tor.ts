@@ -203,15 +203,6 @@ export function istPipelinePfad(pfad: string): boolean {
   return pfadVarianten(pfad).every((kandidat) => beginntMit(kandidat, PIPELINE_PFAD));
 }
 
-/**
- * Zeigt **irgendeine** Schreibweise des Pfades (roh, klein, prozent-dekodiert) auf `/intern` oder `/pipeline`? Die
- * Gegenrichtung zu `istInternerPfad`: das Tor gibt diese Bereiche nur frei, wenn jede Schreibweise passt; wer eine Route
- * dort anlegen will (Erweiterungen, COPI-193), wird schon abgewiesen, wenn eine einzige passt.
- */
-export function beruehrtMaschinellenBereich(pfad: string): boolean {
-  return pfadVarianten(pfad).some((kandidat) => beginntMit(kandidat, INTERN_PFAD) || beginntMit(kandidat, PIPELINE_PFAD));
-}
-
 /** Eine der beiden maschinellen Schnittstellen: ohne Sitzung, die Routen prüfen selbst. */
 function istMaschinellerPfad(pfad: string): boolean {
   return istInternerPfad(pfad) || istPipelinePfad(pfad);

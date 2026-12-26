@@ -54,7 +54,7 @@ without a deliberate decision are in [`docs/architektur-leitplanken.md`](docs/ar
 | [`docs/installation.md`](docs/installation.md) | Install an instance, update, roll back |
 | [`docs/modul-vertrag.md`](docs/modul-vertrag.md) | Module contract: the `cockpit:` block and the SQL view |
 | [`docs/agenten-api.md`](docs/agenten-api.md) | The API agents use to report findings, drafts and usage |
-| [`docs/erweiterungen.md`](docs/erweiterungen.md) | Extending the core: extension point and using the core as a package |
+| [`docs/erweiterungen.md`](docs/erweiterungen.md) | Using the core as a package (tests of modules) |
 
 ## Status and license
 
