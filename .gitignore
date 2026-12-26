@@ -29,3 +29,6 @@ assets/gebaut/
 
 # Blob-Berichte der Test-Shards (COPI-72): entstehen mit --reporter=blob
 .vitest/
+
+# Das Handbuch als PDF (COPI-262): entsteht mit `npm run handbuch-pdf`
+/handbuch-pdf/

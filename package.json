@@ -60,6 +60,7 @@
     "secretscan": "sh scripts/secret-scan.sh",
     "raster-css": "tsx scripts/raster-css.ts",
     "handbuch-bilder": "tsx scripts/handbuch-bilder.ts",
+    "handbuch-pdf": "tsx scripts/handbuch-pdf.ts",
     "migrate": "tsx db/migrate.ts up",
     "migrate:down": "tsx db/migrate.ts down",
     "prepare": "node scripts/kern-vorbereiten.mjs"
@@ -99,6 +100,8 @@
     "js-yaml": "^5.4.2",
     "jscpd": "^5.0.0",
     "jsqr": "^1.4.0",
+    "marked": "18.4.4",
+    "pdfjs-dist": "6.5.438",
     "playwright": "^1.66.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.19.2",
