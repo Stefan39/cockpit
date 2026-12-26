@@ -1156,6 +1156,16 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     ersatzcodes: 6,
     verlauf: [{ zeit: '14:34', text: 'Passkey hinzugefügt' }],
   },
+  'aktion-bestaetigen.eta': {
+    titel: 'Bestätigen',
+    nav: navBeispiel('verwaltung'),
+    anlass: 'Sie möchten ein Token für „Lagerhelfer“ erzeugen.',
+    adresse: '/verwaltung/system/module/lagerliste/agent/helfer/token',
+    felder: { __bestaetigung: 'AQ' },
+    zurueck: '/verwaltung/system/module/lagerliste/einrichten',
+    passkeyMoeglich: true,
+    fehler: 'Die Bestätigung ist nicht gelungen.',
+  },
   'sicherheit-bestaetigen.eta': {
     titel: 'Bestätigen',
     nav: navBeispiel('konto'),
@@ -1741,6 +1751,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       expect(mitNav.sort()).toEqual([
         'agent-detail.eta',
         'agenten.eta',
+        'aktion-bestaetigen.eta',
         'benachrichtigungen.eta',
         'benutzer-bearbeiten.eta',
         'benutzer-bestaetigen.eta',

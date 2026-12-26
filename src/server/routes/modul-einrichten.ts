@@ -13,8 +13,9 @@
  * die Seite den abgeschickten Stand.
  *
  * **Wer:** wie auf den übrigen Seiten unter Verwaltung → Module das Recht `module_installieren`, POSTs mit belegter Herkunft. Ein
- * Secret zu setzen oder zu entfernen braucht dazu eine frische Anmeldung. Ein Token zu erzeugen braucht sie auch, und die Betreuung
- * bei einem Fachmodul die Freigabe „entscheiden" (`agentTokenErlaubt`, G3). Widerrufen nimmt nur Zugriff weg: das Recht genügt.
+ * Secret zu setzen oder zu entfernen braucht dazu eine frische Anmeldung. Ein Token zu erzeugen braucht sie auch; ist sie älter, geht
+ * die Bestätigung mit einem zweiten Faktor direkt in der Aktion (`../frische.ts`). Die Betreuung braucht dafür bei einem Fachmodul die
+ * Freigabe „entscheiden" (`agentTokenErlaubt`, G3). Widerrufen nimmt nur Zugriff weg: das Recht genügt.
  *
  * Ein Secret wird nur verschlüsselt gespeichert (`COCKPIT_SCHLUESSEL`) und nie zurückgegeben. Nur ein Modul mit Manifest hat
  * Einstellungen; unbekannte Module und Bestandsmodule sind die neutrale 404.
@@ -37,6 +38,7 @@ import type { ModulManifest } from '../../module/manifest/schema.js';
 import { aktiveModule, mitAnsicht, type AktivesModul } from '../../module/modul-speicher.js';
 import { genannteVorlagen, vorlageLesen, vorlagenPfade } from '../../module/modul-vorlagen.js';
 import { aktiveInhaltSumme } from '../../status/modul-installation-speicher.js';
+import type { Frische } from '../frische.js';
 import { text } from './formular.js';
 import { fehlendeNamen, feldAnsicht, schrittAus, type Formular, type Schritt } from './modul-einrichten-ansicht.js';
 import { nichtGefunden } from './neutral.js';
@@ -46,6 +48,7 @@ export interface ModulEinrichtenAbhaengigkeiten {
   readonly pool: pg.Pool;
   readonly zugangLesen: ZugangLesen;
   readonly jetzt: () => Date;
+  readonly frische: Frische;
   readonly tresor?: Tresor | undefined;
   /** Für die Mail zu einem neuen Token. */
   readonly versand?: Mailversand | undefined;
@@ -116,16 +119,11 @@ function aenderungenAus(schritte: ReadonlyMap<string, Schritt>, tresor: Tresor |
 /** Warum kein Token entstanden ist. */
 const TOKEN_ABWEISUNG = {
   freigabe: { status: 403, meldung: 'Es wurde kein Token erzeugt. Für dieses Modul braucht die Betreuung dazu die Freigabe „Lesen und entscheiden“ durch den Betriebs-Admin.' },
-  frisch: {
-    status: 403,
-    meldung: 'Es wurde kein Token erzeugt. Das geht nur, wenn die Anmeldung höchstens 15 Minuten alt ist.',
-    neuAnmelden: 'Ein Token lässt sich nur erzeugen, wenn die Anmeldung höchstens 15 Minuten zurückliegt.',
-  },
   veraltet: { status: 409, meldung: 'Es wurde kein weiteres Token erzeugt, weil es seit dem Öffnen der Seite schon ein neues gibt. Haben Sie es nicht notiert, widerrufen Sie es und erzeugen Sie ein neues.' },
 } as const;
 
 export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengigkeiten: ModulEinrichtenAbhaengigkeiten): void {
-  const { pool, zugangLesen, jetzt, tresor, versand } = abhaengigkeiten;
+  const { pool, zugangLesen, jetzt, frische, tresor, versand } = abhaengigkeiten;
   const { senden, hinweisSeite, nurMitRecht } = moduleSeiten(app, zugangLesen);
 
   async function lageLesen(kennung: string): Promise<Lage | undefined> {
@@ -220,7 +218,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
   }
 
   /** Die Seite mit dem, was jetzt gilt, ohne die abgeschickten Eingaben; ist das Modul nicht mehr aktiv, `404`. */
-  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung' | 'neuAnmelden'>): Promise<FastifyReply> {
+  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung'>): Promise<FastifyReply> {
     const lage = await lageLesen(kennung);
     if (lage === undefined) {
       await nichtGefunden(app, reply);
@@ -270,7 +268,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     }
   }
 
-  app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: nurMitRecht }, async (request, reply) => {
+  app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: [nurMitRecht, frische.vorHandler] }, async (request, reply) => {
     const zugang = await zugangLesen(request);
     const lage = await lageLesen(request.params.kennung);
     const agent = lage?.manifest.agenten.find((eintrag) => eintrag.kennung === request.params.agent);
@@ -282,7 +280,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.freigabe);
     }
     if (!frischAngemeldet(zugang, jetzt())) {
-      return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.frisch);
+      return frische.verlangen(request, reply, zugang, { anlass: `Sie möchten ein Token für „${agent.name}“ erzeugen.`, zurueck: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten` });
     }
     let ergebnis: AgentTokenErgebnis;
     try {

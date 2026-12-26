@@ -74,7 +74,7 @@ import { datumText, zeitText } from '../../chat/ansicht.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { FaktorAenderung } from '../../mail/faktor-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
-import { faktorNachweisBauen } from '../faktor-nachweis.js';
+import { FEHLER_BESTAETIGUNG, faktorNachweisBauen } from '../faktor-nachweis.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { passwortFehler, text } from './formular.js';
 import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
@@ -117,7 +117,6 @@ const HINWEISE: Readonly<Record<string, string>> = {
 };
 
 const FEHLER_LETZTER = 'Das ist der letzte zweite Faktor dieses Kontos. Bitte erst einen weiteren einrichten.';
-const FEHLER_BESTAETIGUNG = 'Die Bestätigung ist nicht gelungen. Bitte erneut versuchen – nach mehreren Fehlversuchen ist sie 15 Minuten gesperrt.';
 const FEHLER_PASSKEY = 'Der Passkey konnte nicht angelegt werden. Bitte erneut versuchen.';
 
 const ANLASS: Readonly<Record<string, string>> = {

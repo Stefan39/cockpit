@@ -22,6 +22,9 @@ import { text } from './routes/formular.js';
 /** Sechs Ziffern: ein Code der App. Alles andere wird als Ersatzcode versucht. */
 const TOTP_FORM = /^\d{6}$/;
 
+/** Die Meldung nach einem abgelehnten Versuch, überall dieselbe: sie verrät nicht, ob der Code falsch war oder die Sperre greift. */
+export const FEHLER_BESTAETIGUNG = 'Die Bestätigung ist nicht gelungen. Bitte erneut versuchen – nach mehreren Fehlversuchen ist sie 15 Minuten gesperrt.';
+
 export type Nachweis = { readonly ok: true; readonly faktor: BestaetigterFaktor } | { readonly ok: false };
 
 export interface FaktorNachweis {

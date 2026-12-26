@@ -79,8 +79,7 @@ import type { PipelineKonfiguration } from '../pipeline/signatur.js';
 import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
-import { zugangLeserBauen, type BestaetigungVon, type ZugangLesen } from '../auth/berechtigung.js';
-import { bestaetigungLesen } from '../auth/faktor-bestaetigung.js';
+import { OHNE_ZUGANG, zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
 import { zugangLesenMitEigenenRollen } from '../auth/eigene-rollen-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
@@ -91,6 +90,7 @@ import {
 } from '../auth/zwei-faktor-tor.js';
 import { viewZugangErstellen } from '../module/view-zugang.js';
 import type { CockpitEnv } from './env.js';
+import { frischeBauen } from './frische.js';
 import { loggerEinstellung } from './logging.js';
 
 const hierDatei = fileURLToPath(import.meta.url);
@@ -338,10 +338,18 @@ export function buildApp(
   // Ein von außen gereichter Zugangsleser (Tests, lokale Vorschau) ersetzt nur den innersten Leser: Rollen, Vertretung und Vorschau
   // legen sich auch um ihn (Reihenfolge wie beim selbst gebauten; die Vorschau bleibt die äußerste Rechteschicht und kann nie weiten).
   // Der Schlüssel der Bestätigung mit einem zweiten Faktor lebt nur im Speicher des Prozesses: nach einem Neustart bestätigt man eben neu.
-  // Zugangsleser und `/sicherheit` teilen ihn (COPI-277): eine gültige Bestätigung zählt als frische Anmeldung.
+  // `/sicherheit` und die Bestätigung in der Aktion teilen ihn (COPI-277): eine gültige Bestätigung zählt als frische Anmeldung.
   const bestaetigungsSchluessel = randomBytes(32);
-  const bestaetigungVon: BestaetigungVon = (request, bezug) => bestaetigungLesen(bestaetigungsSchluessel, request.headers.cookie, bezug, jetzt());
-  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz, bestaetigungVon) : undefined);
+  const frische = frischeBauen(app, {
+    auth,
+    pool,
+    jetzt,
+    basisUrl: abhaengigkeiten.basisUrl,
+    bestaetigungsSchluessel,
+    // Erst bei der Anfrage: der fertige Leser entsteht weiter unten und fragt selbst nach der Bestätigung.
+    zugangLesen: (request) => zugangLesen?.(request) ?? Promise.resolve(OHNE_ZUGANG),
+  });
+  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz, frische.bestaetigung) : undefined);
   const zugangLesenVorschau =
     basisLeser && pool ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(basisLeser, pool, jetzt), pool, vorschauGeheimnis, jetzt) : basisLeser;
   if (zugangLesenVorschau) {
@@ -404,7 +412,7 @@ export function buildApp(
     registriereFreigabeModusRoute(app, { pool, zugangLesen });
     // Module hinzufügen (COPI-261): Prüfung anfragen und die Installation beantragen.
     registriereVerwaltungModuleRouten(app, { pool, zugangLesen, jetzt, codeLauf: abhaengigkeiten.codeLauf, privateQuelle: env.privateQuelle });
-    registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
+    registriereModulEinrichtenRouten(app, { pool, zugangLesen, jetzt, frische, tresor: abhaengigkeiten.tresor, versand: abhaengigkeiten.versand });
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
     // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
@@ -527,7 +535,7 @@ export function buildApp(
         pool,
         jetzt,
         bestaetigungsSchluessel,
-        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, bestaetigungVon),
+        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, frische.bestaetigung),
         ...(basisUrl !== undefined ? { basisUrl } : {}),
         ...(versand ? { versand } : {}),
       });
@@ -540,7 +548,7 @@ export function buildApp(
           pool,
           versand,
           basisUrl,
-          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, bestaetigungVon),
+          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, frische.bestaetigung),
         });
       }
     }

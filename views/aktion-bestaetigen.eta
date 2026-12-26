@@ -1,0 +1,16 @@
+<% layout('layout', { nav: it.nav }) %>
+<%/*
+  Die Bestätigung mit einem zweiten Faktor direkt in der Aktion (COPI-277, `server/frische.ts`). Angaben: `anlass` (ein Satz, worum es
+  geht), `adresse` (die der Aktion selbst), `felder` (das Siegel mit den Eingaben), `zurueck`, `passkeyMoeglich` und `fehler`.
+*/%>
+<div class="seite-schmal">
+<%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad }) %>
+<% if (it.fehler) { %>
+<%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
+<% } %>
+<section class="bereich" aria-labelledby="bestaetigen-titel">
+  <h2 id="bestaetigen-titel" class="bereich-name">Bitte bestätigen Sie, dass Sie es sind</h2>
+  <p class="bereich-satz"><%= it.anlass %> Ihre Anmeldung liegt länger als 15 Minuten zurück, deshalb braucht es dafür einen zweiten Faktor. Danach läuft die Aktion mit Ihren Eingaben weiter. Die Bestätigung gilt 10 Minuten für diese Sitzung.</p>
+  <%~ include('partials/faktor-bestaetigen', { aktionPasskey: it.adresse, aktionCode: it.adresse, felder: it.felder, abbrechen: it.zurueck, passkeyMoeglich: it.passkeyMoeglich }) %>
+</section>
+</div>

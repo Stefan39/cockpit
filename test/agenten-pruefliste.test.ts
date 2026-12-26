@@ -381,7 +381,8 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
       const alt = await post(`${BASIS}/agent/helfer/token`, { bisher: '0' });
 
       expect([fremd.statusCode, alt.statusCode]).toEqual([403, 403]);
-      expect(alt.body).toContain('Bitte neu anmelden');
+      // Ohne echte Sitzung (gereichter Zugang) gibt es nichts zu versiegeln; die Bestätigungsseite prüft `bestaetigung-aktion-datenbank`.
+      expect(alt.body).toContain('Bitte bestätigen Sie sich zuerst');
       expect(await anzahl()).toBe(0);
     });
 
