@@ -75,8 +75,8 @@ Hier wählen Sie, bei welchem Ereignis Sie zusätzlich eine E-Mail oder eine Pus
 ![Mein Konto mit der Tabelle „Meldungen an Sie“ und dem Abschnitt „Darstellung“](../bilder/benutzer-konto-wege-desktop.png)
 
 - **„immer“** heißt: Diese E-Mail dient Ihrer Sicherheit und lässt sich nicht abschalten. „Neue Anmeldung“ meldet, dass sich
-  jemand mit Ihrem Zugang angemeldet hat. „Faktor geändert“ meldet, dass ein Passkey oder die Authenticator-App dazukam oder
-  entfernt wurde. Waren Sie das nicht, ändern Sie Ihr Passwort und sagen Sie Ihrem Betriebs-Admin Bescheid.
+  jemand mit Ihrem Zugang angemeldet hat. „Faktor geändert“ meldet eine Änderung an Passkeys, Authenticator-App,
+  Passwort oder Ersatzcodes. Waren Sie das nicht, ändern Sie Ihr Passwort und sagen Sie Ihrem Betriebs-Admin Bescheid.
 - **Ein Strich** heißt: Dieser Weg ist gerade nicht möglich.
 
 ## Hell oder dunkel
