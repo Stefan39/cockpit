@@ -2,168 +2,82 @@
 
 [Zurück zum Handbuch](../README.md)
 
-## Anmeldung (Epic E2)
+Das Cockpit ist doppelt geschützt. Zu Ihrem Passwort kommt immer ein zweiter Nachweis, dass wirklich Sie es sind. Selbst wer
+Ihr Passwort kennt, kommt damit nicht hinein.
 
-Die Wurzelseite ist **nicht** öffentlich: ohne Sitzung führt jede geschützte
-Adresse mit `303` auf `/anmelden`. Ein zentrales Tor
-(`torEntscheidung` in `src/auth/zwei-faktor-tor.ts`) entscheidet das an genau
-einer Stelle und arbeitet *deny by default* — ohne Sitzung ist nur eine
-ausdrückliche Liste erreichbar: `/anmelden*`, `/erststart/<token>`,
-`/einladung/<token>`, `/zugang-wiederherstellen/<token>`, `/gesund`, `/abmelden`. Zwei Ausnahmen bekommen ohne
-Sitzung bewusst keine Umleitung, sondern dieselbe neutrale 404-Seite wie eine
-fehlende Route:
+Für den zweiten Nachweis haben Sie zwei Möglichkeiten:
 
-- `/einladung` (das Formular) — Vertrag aus COPI-11: dieselbe Antwort für
-  „nicht angemeldet", „falsche Rolle" und „kein Token". Ebenso `/zugang-wiederherstellen`
-  ohne Token (COPI-28).
-- `/api/auth/*` (die rohen Better-Auth-Endpunkte) — in **jedem** Zustand, auch
-  mit Sitzung; siehe den folgenden Abschnitt.
+- **Passkey (empfohlen):** Sie bestätigen mit Fingerabdruck, Gesicht oder der PIN Ihres Geräts. Damit können Sie sich später auch
+  ganz ohne Passwort anmelden.
+- **Authenticator-App:** Eine App wie 1Password oder Google Authenticator zeigt Ihnen einen sechsstelligen Code, den Sie eintippen.
 
-### Zweiter Faktor aktiv — eine Quelle
+## Zum ersten Mal anmelden
 
-Ob ein Konto einen aktiven zweiten Faktor hat, entscheidet **eine** Stelle: die
-Datenbank-Funktion `cockpit.zweiter_faktor_aktiv` (Migration `0011`). Tor,
-Rechteprüfung, Einrichtungsseite, Betreuerübergabe und der Trigger, der
-`aktiviert_am` setzt, fragen alle sie und nicht die Spalte `twoFactorEnabled`.
+Sie bekommen eine E-Mail mit einem persönlichen Link. Er gilt drei Stunden und nur einmal.
 
-Warum: Die Spalte setzt das Better-Auth-Plugin nur für TOTP. Ein Passkey (COPI-26)
-würde sie nicht setzen. Wer sie direkt liest, hielte ein Konto mit Passkey für
-ungeschützt, und der 72-h-Verfall (COPI-17) löschte es. Mit der einen Funktion hat COPI-26
-nur sie erweitert (`CREATE OR REPLACE`, Migration `0012`: TOTP **oder** ein Passkey), ohne
-eine der Stellen anzufassen: Ein Konto mit Passkey kommt durch das Tor, die
-Einrichtungsseite schickt es weiter, der Trigger setzt `aktiviert_am`.
+1. Öffnen Sie den Link auf dem Gerät, mit dem Sie künftig arbeiten.
+2. Tragen Sie Ihren Namen ein und denken Sie sich ein Passwort mit mindestens 12 Zeichen aus. Wählen Sie **Zugang anlegen**.
+3. Richten Sie gleich danach den zweiten Nachweis ein, wie in den nächsten beiden Abschnitten beschrieben.
 
-- Im Code liest **niemand** die Spalte; `test/zweiter-faktor.test.ts` prüft das per
-  Quelltext-Scan (Kommentare ausgenommen). Nur die Migrationen dürfen sie nennen.
-- Die Funktion bekommt die **Zeile** (`cockpit."user"`), nicht die Konto-ID: Der Trigger
-  prüft den neuen Zustand (`NEW`) einer noch nicht geschriebenen Zeile; eine Funktion, die
-  per ID nachschlägt, sähe dort noch den alten. Sie liefert immer wahr oder falsch, nie
-  NULL.
-- Der Wert kommt bei jeder Anfrage aus der Datenbank, nicht aus dem Sitzungsobjekt: eine
-  Änderung wirkt sofort, auch bei einer laufenden Sitzung.
-- **Kosten** (gemessen, Abfragen je Anfrage mit Sitzung, vorher → nachher): Seite hinter
-  dem Tor 2 → 3, Einladungsformular 8 → 9, Einrichtungsseite 4 → 6, ohne Sitzung 0 → 0. Es
-  sind Zugriffe über den Primärschlüssel. Das Einladungsformular prüft Tor, Haken und
-  Handler je für sich (bewusst unabhängig), Rolle und Faktor kommen dort in einer Abfrage.
-- Auch der **Anmeldeschritt** fragt sie (COPI-27): ob nach dem Passwort ein zweiter Schritt
-  folgt, entscheidet nicht mehr allein `twoFactorRedirect` des Plugins (das kennt nur TOTP),
-  sondern `zweiter_faktor_aktiv` (siehe „Anmeldung mit Passkey").
+Schieben Sie den dritten Schritt nicht auf: Ohne zweiten Nachweis können Sie nicht arbeiten, und nach drei Tagen wird der
+angefangene Zugang wieder entfernt.
 
-### Passkey einrichten
+### Mit einem Passkey
 
-Die Einrichtungsseite `/zwei-faktor` bietet neben der Authenticator-App (TOTP) einen
-**Passkey** an: gleichwertig, empfohlen (ADR Abschnitt 7 Punkt 6). Ablauf:
+1. Geben Sie unter **Passkey (empfohlen)** Ihr Passwort ein. Wenn Sie mögen, geben Sie dem Gerät einen Namen, etwa „Handy“.
+2. Wählen Sie **Passkey einrichten** und bestätigen Sie mit Fingerabdruck, Gesicht oder PIN.
+3. Das Cockpit zeigt Ihnen zehn **Ersatzcodes**. Bewahren Sie sie sicher auf, sie werden nur dieses eine Mal angezeigt.
+4. Wählen Sie **Weiter zum Cockpit**.
 
-1. Das Passwort bestätigen. Ein kleines Skript holt die Optionen
-   (`POST /zwei-faktor/passkey/optionen`).
-2. Das Gerät verlangt PIN oder Biometrie und signiert die Challenge.
-3. `POST /zwei-faktor/passkey/pruefen` prüft die Antwort. Bei Erfolg entsteht der Passkey, das
-   Konto hat einen aktiven zweiten Faktor (`aktiviert_am` gesetzt, das Tor lässt es durch), und die
-   Seite zeigt **einmal** zehn Ersatzcodes an (`Cache-Control: no-store`). Im Protokoll steht
-   `zweiter_faktor_eingerichtet` mit `faktor: passkey`, ohne Adresse, Namen oder Kennung des Geräts.
+### Mit einer Authenticator-App
 
-Was dabei gilt:
+1. Geben Sie unter **Authenticator-App (TOTP)** Ihr Passwort ein und wählen Sie **Weiter**.
+2. Scannen Sie den QR-Code mit der App. Läuft die App auf demselben Gerät, kopieren Sie stattdessen den
+   **Einrichtungsschlüssel** und fügen ihn in der App ein.
+3. Auf derselben Seite stehen zehn **Ersatzcodes**. Bewahren Sie sie sicher auf, sie werden nur dieses eine Mal angezeigt.
+4. Tippen Sie den Code aus der App ein und wählen Sie **Einrichtung abschließen**.
 
-- **Bibliothek:** `@simplewebauthn/server` direkt, nicht das Better-Auth-Plugin
-  `@better-auth/passkey`. Das Plugin zielt auf die Anmeldung *ohne* Passwort und öffnet rohe
-  Endpunkte; die Registrierung läuft stattdessen über eigene Routen im Prozess. Die Freigabeliste
-  unter `/api/auth` (COPI-20) bleibt unverändert.
-- **rpID und Herkunft** kommen ausschließlich aus der festen Basis-URL (ADR 13.3): die Domain ohne
-  Port, die Herkunft mit Port. **Ein Domainwechsel macht jeden Passkey ungültig** — er ist eine
-  Migration, keine Einstellung; die Konten müssen ihre Passkeys danach neu einrichten. Eine
-  Basis-URL mit IP-Adresse oder mit `http` außerhalb von `localhost` weist das Cockpit beim Start
-  ab (der Browser lehnte WebAuthn dort ohnehin ab). Ohne Basis-URL gibt es keine Passkey-Routen.
-- **`userVerification: required`**, Attestation `none`: der Passkey soll allein ein zweiter Faktor
-  sein. Ein Gerät, das keine Benutzerprüfung kann, nimmt TOTP.
-- **Challenge** in der Datenbank (`cockpit.passkey_vorgang`): eine je Konto, fünf Minuten gültig,
-  **einmal** — sie wird beim Prüfen verbraucht, auch bei einem Fehlschlag.
-- **Nur für Konten ohne aktiven zweiten Faktor.** Sonst genügten Sitzung und Passwort, um einen
-  fremden Passkey neben TOTP zu hängen. Mehrere Passkeys je Konto, Umbenennen und Entfernen
-  kommen mit einer Verwaltungsseite, die den vorhandenen Faktor verlangt; der letzte Faktor
-  bleibt dort nie entfernbar.
-- **Ersatzcodes** aus einer eigenen Tabelle (`cockpit.ersatzcode`, nur Argon2id-Hash, einmal
-  gültig): die Better-Auth-Codes gibt es nur bei aktivem TOTP (gemessen:
-  `TWO_FACTOR_NOT_ENABLED`). Sie einzulösen geschieht bei der Anmeldung (COPI-27); die Entsperrung bei Verlust aller
-  Faktoren ist COPI-28.
-- **Browser-Skript:** `assets/js/passkey.js`, vom Cockpit selbst unter
-  `/zwei-faktor/passkey/skript.js` ausgeliefert (hinter dem Tor, kein zusätzliches Paket; für die
-  Anmeldung dieselbe Datei unter `/anmelden/passkey/skript.js`). Ohne
-  JavaScript oder ohne WebAuthn bleibt das Passkey-Formular verborgen; TOTP funktioniert weiter.
-  Das Image bringt den Ordner `assets` mit, fehlt er, startet die Anwendung nicht.
+## Jeden Tag anmelden
 
-Von Hand ausprobieren, ohne Gerät: in Chrome die Entwicklerwerkzeuge öffnen, den Tab
-„WebAuthn" wählen, „Enable virtual authenticator environment" einschalten und einen
-Authenticator mit „Supports user verification" anlegen (Protokoll `ctap2`, Transport
-`internal`, „Supports resident keys" an).
+**Mit Passkey:** Wählen Sie auf der Anmeldeseite **Mit Passkey anmelden** und bestätigen Sie auf dem Gerät. Mehr ist nicht nötig.
+Viele Browser bieten den Passkey schon an, wenn Sie in das Feld für die E-Mail-Adresse tippen.
 
-### Anmeldung mit Passkey
+**Mit Passwort:**
 
-Nach dem Passwort gibt es einen **Anmeldevorgang ohne Sitzung** (`cockpit.anmeldevorgang`), sobald
-das Konto **irgendeinen** aktiven zweiten Faktor hat. Auf der Codeseite `/anmelden/code` stehen
-dann Passkey (wenn das Konto einen hat), TOTP-Code und Ersatzcode zur Wahl. Eine Sitzung entsteht
-erst nach dem erfolgreichen zweiten Schritt; zwischen den Schritten gibt es nirgends eine.
+1. Geben Sie E-Mail-Adresse und Passwort ein und wählen Sie **Weiter**.
+2. Bestätigen Sie mit dem Passkey, oder tippen Sie den Code aus der Authenticator-App ein und wählen Sie **Anmelden**.
 
-- **Der zweite Schritt hängt an `zweiter_faktor_aktiv`, nicht nur an `twoFactorRedirect`.** Ein
-  Konto nur mit Passkey bekommt von Better Auth nach dem Passwort trotzdem eine Sitzung angelegt;
-  die Anwendung beendet sie selbst, bevor der Browser sie sieht (`signOut`), und legt den
-  Anmeldevorgang an. Ein Konto mit TOTP behält den `two_factor`-Cookie von Better Auth.
-- **Ablauf des Passkeys:** `POST /anmelden/passkey/optionen` (die Challenge steht in der Zeile des
-  Vorgangs, Migration `0013`), das Gerät signiert, `POST /anmelden/passkey/pruefen` prüft. Die
-  Challenge ist **einmal** verbrauchbar (auch bei einem Fehlschlag), fünf Minuten gültig und an den
-  Vorgang gebunden. Der Passkey muss zum Konto des Vorgangs gehören; Herkunft, rpID und
-  Benutzerprüfung wie bei der Einrichtung.
-- **Signaturzähler:** Er muss steigen. Ein zurückgegangener oder gleicher Zähler wird abgelehnt und
-  als `anmeldung_fehlgeschlagen` mit `schritt: passkey_zaehler` protokolliert — möglicherweise ein
-  kopierter Passkey. Der Vergleich ist eine einzige Datenbankanweisung (atomar). Ein Gerät ohne
-  Zähler (synchronisierte Passkeys liefern immer 0) bleibt zulässig: 0 gespeichert, 0 geliefert.
-  Die Bibliothek vergleicht den Zähler nicht selbst, damit der Fall protokolliert werden kann.
-- **Ratenbegrenzung:** derselbe Zähler `code-konto` für Passkey, TOTP und Ersatzcode: fünf
-  Fehlversuche in 15 Minuten je Konto, dieselbe neutrale Meldung („Der Code stimmt nicht."), erst
-  reservieren, dann prüfen. Optionen zu holen zählt nicht, jeder Prüfversuch schon; eine Eingabe von
-  falscher Form (kein JSON, leer) verbraucht kein Budget.
-- **Ersatzcode:** für ein Konto mit Passkey aus `cockpit.ersatzcode`, jeder Code einmal, das
-  Verbrauchen eine einzige bedingte Anweisung. Die Better-Auth-Codes eines TOTP-Kontos gelten
-  unverändert.
-- **Protokoll:** Erfolg `anmeldung_erfolgreich` mit `schritt: code`, `faktor: passkey`; Fehlschlag
-  `anmeldung_fehlgeschlagen` mit `faktor: passkey`. Nie eine Kennung des Geräts.
-- **Die Sitzung nach dem Passkey** legt ein nur-serverseitiger Endpunkt an
-  (`src/auth/sitzung-anlegen.ts`, `createAuthEndpoint.serverOnly`, so definiert Better Auth auch
-  `generateTOTP`): Better Auths eigene Bausteine, derselbe Cookie und dieselben Attribute wie bei
-  jeder Sitzung. Er ist über HTTP nicht erreichbar (gemessen: 404, auch über Better Auths eigenen
-  Router), die Liste unter `/api/auth` bleibt unverändert. **Er legt für jedes Konto ohne weitere
-  Prüfung eine Sitzung an;** deshalb darf ihn nur `routes/anmelden.ts` aufrufen, nach einem
-  geprüften Nachweis (`test/sitzung-anlegen.test.ts` prüft das per Quelltext-Scan).
-- **Ohne JavaScript** bleibt das Passkey-Formular verborgen; TOTP und Ersatzcode funktionieren.
-  Die Anmeldung ohne Passwort steht im nächsten Abschnitt, die Verwaltung danach.
+## Wozu die Ersatzcodes da sind
 
-### Anmeldung nur mit Passkey (COPI-268)
+Ein Ersatzcode hilft, wenn Ihr Handy gerade nicht da oder kaputt ist. Melden Sie sich mit E-Mail-Adresse und Passwort an und tippen
+Sie beim zweiten Schritt einen Ersatzcode in das Feld **Code**. Jeder Ersatzcode funktioniert einmal.
 
-Auf `/anmelden` gibt es neben E-Mail und Passwort den Knopf **„Mit Passkey anmelden“**. Kann der
-Browser Conditional UI (Safari, Chrome, iOS), bietet schon das E-Mail-Feld den Passkey im Autofill
-an (`autocomplete="username webauthn"`). Das Gerät prüft PIN oder Biometrie, danach ist man
-angemeldet — **ohne Passwort und ohne zweiten Schritt**. Ein Passkey ist Besitz (der Schlüssel liegt
-im Gerät) und Benutzerprüfung in einem, also schon zwei Faktoren.
+Bewahren Sie die Codes nicht nur auf dem Handy auf, sonst fehlen sie genau dann, wenn Sie sie brauchen. Ein Passwortmanager oder ein
+Ausdruck an einem sicheren Ort ist besser. Neue Codes erzeugen Sie unter [Mein Konto](mein-konto.md).
 
-- **Ablauf:** `POST /anmelden/passkey-direkt/optionen` liefert Optionen **ohne** `allowCredentials`
-  und mit `userVerification: required`; sie nennen weder Konto noch Passkey. Die Challenge steht in
-  `cockpit.passkey_direkt` (Migration `0078`) und wird über sich selbst gefunden: das Gerät signiert
-  sie in `clientDataJSON` mit. `POST /anmelden/passkey-direkt/pruefen` verbraucht sie (auch bei
-  einem Fehlschlag), bestimmt das Konto über die Kennung des Passkeys, verlangt einen passenden
-  `userHandle`, falls das Gerät einen schickt, und prüft wie im zweiten Schritt (Signatur,
-  Herkunft, rpID, Benutzerprüfung, Zähler).
-- **Grenzen:** Herkunft wie bei jedem Formular. Vor der Prüfung zählt der IP-Zähler des
-  Passwortschritts (`passwort-ip`, 20 in 15 Minuten; ein Erfolg schreibt ihn gut), danach der
-  Kontozähler des zweiten Schritts (`code-konto`, fünf in 15 Minuten). Eine Sperre aus dem zweiten
-  Schritt gilt also auch hier und umgekehrt. Optionen zu holen zählt nicht; je Adresse bleiben
-  höchstens zehn Challenges offen, abgelaufene räumt jeder Abruf ab.
-- **Eine Meldung für jeden Fehlschlag:** „Die Anmeldung mit dem Passkey ist nicht gelungen.“ — ob es
-  den Passkey gibt, ob das Konto gesperrt ist oder die Signatur nicht stimmt, sagt die Antwort nicht.
-- **Protokoll:** Erfolg `anmeldung_erfolgreich` mit `schritt: passkey`, `faktor: passkey`, dazu der
-  Hinweis „Neue Anmeldung“ wie bei jeder Anmeldung. Ein Fehlschlag mit einem bekannten Passkey
-  `anmeldung_fehlgeschlagen` am Konto (`schritt: passkey` oder `passkey_zaehler`); ein unbekannter
-  Passkey hinterlässt keinen Eintrag, sonst wüchse das Protokoll mit erfundenen Kennungen.
-- **Abschalten:** `COCKPIT_PASSKEY_DIREKT=aus` (Standard: an). Ohne feste Basis-URL gibt es den Weg
-  ohnehin nicht. E-Mail und Passwort mit zweitem Schritt bleiben immer.
-- **Entfernte Konten** haben keine Passkeys mehr (archiviert), Sitzungen gelöschter Konten verwirft
-  der Sitzungs-Hook, und die Gültigkeit einer Betreuer-Person prüft das Tor bei jeder Anfrage — der
-  Weg ohne Passwort umgeht davon nichts.
+## Wenn etwas nicht klappt
+
+**„E-Mail-Adresse oder Passwort stimmen nicht.“** oder **„Der Code stimmt nicht.“**
+Prüfen Sie die Eingabe. Nach fünf falschen Versuchen ist die Anmeldung 15 Minuten lang gesperrt. Das Cockpit sagt das aus
+Sicherheitsgründen nicht dazu: Es zeigt dieselbe Meldung, auch wenn die Eingabe inzwischen stimmt. Warten Sie dann eine
+Viertelstunde. Lehnt das Cockpit jeden Code der App ab, geht meist die Uhr Ihres Handys falsch. Stellen Sie sie auf automatisch.
+
+**„Die Anmeldung mit dem Passkey ist nicht gelungen.“**
+Versuchen Sie es noch einmal oder melden Sie sich mit E-Mail-Adresse und Passwort an.
+
+**Der Knopf „Mit Passkey anmelden“ fehlt.**
+Ihr Browser kann keine Passkeys, oder dieser Weg ist in Ihrem Cockpit abgeschaltet. Melden Sie sich mit E-Mail-Adresse und Passwort an.
+
+**Ihr Passkey ist auf einem anderen Gerät.**
+Melden Sie sich mit Passwort und Ersatzcode an und legen Sie unter [Mein Konto](mein-konto.md) einen Passkey für dieses Gerät an.
+
+**Der Link aus der Einladung funktioniert nicht mehr.**
+Er ist abgelaufen oder wurde schon benutzt. Bitten Sie die Person, die Sie eingeladen hat, um eine neue Einladung.
+
+**Sie haben Ihr Passwort vergessen.**
+Sind Sie auf einem Gerät noch angemeldet, vergeben Sie dort unter [Mein Konto](mein-konto.md) ein neues. Haben Sie einen Passkey,
+melden Sie sich damit an und tun dasselbe.
+
+**Sie kommen auf keinem Weg mehr hinein.**
+Ihr Betriebs-Admin kann Ihren Zugang zurücksetzen. Sie bekommen dann einen Link, der drei Stunden gilt. Damit legen Sie ein neues
+Passwort und einen neuen zweiten Nachweis fest. Sind Sie selbst der Betriebs-Admin, wenden Sie sich an Ihren Betreuer.

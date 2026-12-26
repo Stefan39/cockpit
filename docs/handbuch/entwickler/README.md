@@ -36,3 +36,8 @@ Folgt mit Cockpit 2.0.
 - [Oberfläche und Stylesheet](oberflaeche.md)
 - [Struktur des Repos](struktur.md)
 - [Status](status.md)
+
+## Technik im Einzelnen
+
+- [Anmeldung](technik/anmeldung.md)
+- [Freigaben, Auswahl und Anhänge](technik/freigaben.md)

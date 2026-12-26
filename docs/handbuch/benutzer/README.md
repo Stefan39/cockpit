@@ -6,7 +6,7 @@ Für alle, die mit dem Cockpit arbeiten: Mitarbeiter und Betriebs-Admins im Allt
 
 ## Anmelden
 
-- [Anmeldung, zweiter Faktor, Passkey](anmelden.md)
+- [Anmelden, Passkey, Ersatzcodes](anmelden.md)
 
 ## Navigation
 
@@ -28,7 +28,7 @@ Folgt mit Cockpit 2.0.
 
 ## Freigaben
 
-- [Antwort freigeben, Auswahl treffen, Einträge erfassen, Anhänge](freigaben.md)
+- [Freigaben und Entscheidungen](freigaben.md)
 
 ## Agenten
 
