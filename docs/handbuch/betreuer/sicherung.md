@@ -83,7 +83,8 @@ Sicherung darin geschrieben haben.
    `cockpit-module` gehört nicht zur Sicherung, der Installer füllt es neu: unterschriebene Pakete aus der Datenbank, also auch nach dem
    Ende einer Lizenz oder ohne die Quelle, alle anderen aus ihrer Quelle. Steht dort nach einigen Minuten nicht „Code läuft“, installieren Sie
    das Modul noch einmal.
-   - `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL` bleiben in der `.env` stehen, auch nach dem Ende einer Lizenz: Updates,
+   - `COCKPIT_PRIVATE_QUELLE` und `COCKPIT_LIZENZSCHLUESSEL` bleiben in der `.env` stehen (unter Coolify der Schlüssel in der
+     [Datei des Installers](ersteinrichtung.md#coolify-die-datei-des-installers)), auch nach dem Ende einer Lizenz: Updates,
      Lizenzprüfung und alles, was nicht aufgehoben ist, brauchen sie. Ohne die Adresse lädt das Cockpit auch den aufgehobenen Code
      privater Module nicht; fehlt nur der Schlüssel, startet der Installer nicht.
    - Ein vor Cockpit 2.13 installiertes Modul hat erst nach dem ersten Abgleich mit erreichbarer Quelle ein aufgehobenes Paket. Ist

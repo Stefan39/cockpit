@@ -177,8 +177,9 @@ nicht mehr hat, installieren Sie das Modul neu.
 ### Private Modulquelle mit Lizenzschlüssel
 
 Gekaufte oder gemietete Module kommen nicht von GitHub, sondern von einem eigenen Server des Herausgebers (ab Cockpit 2.13). Seine
-Adresse und den Lizenzschlüssel bekommen Sie mit der Lizenz. Beides steht in der `.env` neben der `compose.yaml`, in Coolify bei
-den Umgebungsvariablen des Service:
+Adresse und den Lizenzschlüssel bekommen Sie mit der Lizenz. Beides steht in der `.env` neben der `compose.yaml`. **In Coolify**
+gehört nur die Adresse zu den Umgebungsvariablen des Service; den Schlüssel tragen Sie in die
+[Datei des Installers](#coolify-die-datei-des-installers) ein, nie als Variable:
 
 ```dotenv
 COCKPIT_PRIVATE_QUELLE=https://module.example.com
@@ -204,6 +205,9 @@ services:
       COCKPIT_PRIVATE_QUELLE: "${COCKPIT_PRIVATE_QUELLE:-}"
       COCKPIT_LIZENZSCHLUESSEL: "${COCKPIT_LIZENZSCHLUESSEL:-}"
 ```
+
+In Coolify ergänzen Sie in der Compose-Datei nur die Zeile `COCKPIT_PRIVATE_QUELLE` bei beiden Diensten, keine für den Schlüssel
+([Datei des Installers](#coolify-die-datei-des-installers)).
 
 Danach beide Dienste neu anlegen (`docker compose up -d`, in Coolify neu ausrollen). Steht nur einer der beiden Werte da oder hat
 einer die falsche Form, startet der Installer nicht und nennt den Grund im Log, ohne den Wert zu nennen. Der Server braucht Zugriff
@@ -235,7 +239,42 @@ COMPOSE_PROFILES=installer
 
 **Zwei Instanzen auf demselben PostgreSQL-Server brauchen eigene Rollennamen**, etwa `cockpit_installer_kunde_a` und `cockpit_leser_kunde_a`: Rollen gelten für den ganzen Server, und `installer-sql` setzt das Passwort jedes Mal neu. Auch die Rollen der Module (`<schema>_modul`) gelten serverweit; dasselbe Schema lässt sich deshalb nur in einer der Instanzen installieren.
 
-Ist schon ein `COMPOSE_PROFILES` gesetzt, hängen Sie `installer` mit Komma an. **In Coolify** gibt es weder `.env` noch `COMPOSE_PROFILES`: Dort entkommentieren Sie den Block `cockpit-installer`, ersetzen `<DIGEST>` und legen `COCKPIT_INSTALLER_URL` und `COCKPIT_LESER_URL` als Umgebungsvariablen des Service an. Noch nicht ausrollen.
+Ist schon ein `COMPOSE_PROFILES` gesetzt, hängen Sie `installer` mit Komma an. **In Coolify** gibt es weder `.env` noch `COMPOSE_PROFILES`: Dort entkommentieren Sie den Block `cockpit-installer`, ersetzen `<DIGEST>`, legen `COCKPIT_LESER_URL` als Umgebungsvariable des Service an und schreiben `COCKPIT_INSTALLER_URL` in die Datei des Installers (nächster Abschnitt). Noch nicht ausrollen.
+
+#### Coolify: die Datei des Installers
+
+Coolify gibt **jede** Umgebungsvariable des Service an **alle** Container, auch ohne Zeile in der Compose-Datei. Das Cockpit und damit
+der Code seiner Module bekämen so den Lizenzschlüssel und den Zugang des Installers. Beide Werte stehen deshalb in einer Datei auf
+dem Server, die nur der Installer einbindet. Auf dem Server (per SSH), als `root`:
+
+```bash
+install -d -m 700 /opt/cockpit-installer
+(umask 077; nano /opt/cockpit-installer/installer.env)
+chown -R 100 /opt/cockpit-installer    # uid 100: der Benutzer im Image
+chmod 400 /opt/cockpit-installer/installer.env
+chmod 500 /opt/cockpit-installer
+```
+
+Inhalt der Datei (die zweite Zeile nur mit einer [privaten Modulquelle](#private-modulquelle-mit-lizenzschlüssel)):
+
+```dotenv
+COCKPIT_INSTALLER_URL="postgres://cockpit_installer:<erstes passwort>@<postgres-dienst>:5432/<datenbank>"
+COCKPIT_LIZENZSCHLUESSEL="<kunde>:<zugang>"
+```
+
+Der Block der Vorlage bindet den **Ordner** nur lesend unter `/run/geheim` ein und startet den Installer mit
+`node --env-file=/run/geheim/installer.env dist/installer/index.js`. Die Datei muss vor dem Ausrollen da sein, sonst startet er nicht.
+`COCKPIT_INSTALLER_URL` und `COCKPIT_LIZENZSCHLUESSEL` dürfen weder als Zeile unter `environment` noch als Variable des Service in
+Coolify stehen, auch nicht leer: Ein Wert aus der Umgebung geht der Datei vor. Wer sie dort schon angelegt hatte, löscht sie und rollt
+neu aus. Eine geänderte Datei wirkt nach `docker restart <installer-container>`.
+
+**Kontrolle**, für den Container des Cockpits und den des Installers. Der Befehl zeigt nur die Namen, keine Werte:
+
+```bash
+docker inspect -f '{{range .Config.Env}}{{index (split . "=") 0}}{{println}}{{end}}' <container>
+```
+
+Weder `COCKPIT_LIZENZSCHLUESSEL` noch `COCKPIT_INSTALLER_URL` darf in einer der beiden Listen stehen.
 
 ### 2. Das SQL für die Rollen erzeugen
 
@@ -251,7 +290,7 @@ Der Befehl führt nichts aus. Die Rollennamen nimmt er aus den beiden Adressen.
 docker exec <cockpit-container> node dist/cli/index.js installer-sql > installer.sql
 ```
 
-Er kennt die neuen Adressen noch nicht. Bei eigenen Rollennamen geben Sie sie mit, ohne Passwort: `docker exec -e COCKPIT_INSTALLER_URL=postgres://<rolle>@x/x -e COCKPIT_LESER_URL=postgres://<rolle>@x/x <cockpit-container> …`.
+Er kennt die Adresse des Installers nicht und die der Leserolle noch nicht. Bei eigenen Rollennamen geben Sie sie mit, ohne Passwort: `docker exec -e COCKPIT_INSTALLER_URL=postgres://<rolle>@x/x -e COCKPIT_LESER_URL=postgres://<rolle>@x/x <cockpit-container> …`.
 
 Die Ausgabe (gekürzt):
 
@@ -318,7 +357,8 @@ Eine Zeile mit `"msg":"Installer arbeitet"` heißt: Rechte geprüft, Sperre erha
 
 | Meldung | Abhilfe |
 | --- | --- |
-| `… ist nicht gesetzt` | die Variable in der `.env` ergänzen |
+| `… ist nicht gesetzt` | die Variable in der `.env` ergänzen, in Coolify `COCKPIT_INSTALLER_URL` in der `installer.env`, die übrigen als Variable des Service |
+| `installer.env: not found` (Coolify) | die [Datei des Installers](#coolify-die-datei-des-installers) anlegen |
 | Migration ausstehend (Exit 3) | `migrieren` ausführen |
 | der Rolle fehlt `CREATEROLE` oder `CREATE` | Schritt 2 und 3 wiederholen |
 | Rolle ist Superuser | in `COCKPIT_INSTALLER_URL` die Rolle aus Schritt 2 eintragen, nie den Superuser |
@@ -392,7 +432,7 @@ Eine Prüfung, die länger als 30 Minuten offen war (etwa weil der Installer nic
 
 ### Wieder entfernen
 
-1. Die Zeile `COMPOSE_PROFILES` (oder `installer` darin) und `COCKPIT_INSTALLER_URL` aus der `.env` nehmen, in Coolify den Block wieder auskommentieren.
+1. Die Zeile `COMPOSE_PROFILES` (oder `installer` darin) und `COCKPIT_INSTALLER_URL` aus der `.env` nehmen. In Coolify den Block wieder auskommentieren und `/opt/cockpit-installer` auf dem Server löschen; der Lizenzschlüssel darin geht damit verloren, bewahren Sie ihn vorher auf.
 2. `docker compose --profile installer rm -s -f cockpit-installer`
    In Coolify stattdessen neu ausrollen; bleibt der Container stehen, `docker rm -f <installer-container>`.
 3. Die Rolle stilllegen, als Superuser: `ALTER ROLE cockpit_installer NOLOGIN PASSWORD NULL;`
