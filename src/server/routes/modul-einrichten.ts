@@ -22,7 +22,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { agentTokenErzeugen, type AgentTokenErgebnis } from '../../intern/agent-token.js';
 import { apiTokenWiderrufen, gebundeneZugaenge } from '../../intern/token-speicher.js';
@@ -39,6 +39,7 @@ import { aktiveModule, mitAnsicht, type AktivesModul } from '../../module/modul-
 import { genannteVorlagen, vorlageLesen, vorlagenPfade } from '../../module/modul-vorlagen.js';
 import { aktiveInhaltSumme } from '../../status/modul-installation-speicher.js';
 import type { Frische } from '../frische.js';
+import { BETREUUNG_PFAD } from './einstellungen.js';
 import { text } from './formular.js';
 import { fehlendeNamen, feldAnsicht, schrittAus, type Formular, type Schritt } from './modul-einrichten-ansicht.js';
 import { nichtGefunden } from './neutral.js';
@@ -87,6 +88,8 @@ interface Lage {
 interface Abweisung {
   readonly status: 403 | 409 | 422;
   readonly meldung: string;
+  /** Ein Link am Ende der Meldung. */
+  readonly link?: HinweisLink | undefined;
   /** Fehlt bei einem veralteten Stand: dann zeigt die Seite, was gilt, samt neuem Stand. */
   readonly formular?: Formular;
   readonly schritte: ReadonlyMap<string, Schritt>;
@@ -113,11 +116,34 @@ function aenderungenAus(schritte: ReadonlyMap<string, Schritt>, tresor: Tresor |
   return aenderungen;
 }
 
+interface HinweisLink {
+  readonly href: string;
+  readonly text: string;
+}
+
+/**
+ * Wer die fehlende Freigabe selbst setzt, liest, wo das geht: der Hauptbetreuer auf der Betreiber-Instanz (`betreiberInstanz` ist
+ * beim Betreuer nur dann gesetzt, `betreiberRechte`). `undefined`: es bleibt beim Text über den Betriebs-Admin.
+ */
+function freigabeSelbst(zugang: Zugang): { readonly text: string; readonly link: HinweisLink } | undefined {
+  return zugang.betreiberInstanz === true && hatRecht(zugang, 'betreuer_zugriff_freigeben')
+    ? {
+        text: 'Token erzeugen können Sie, sobald Sie für dieses Modul die Freigabe „Lesen und entscheiden“ setzen, unter',
+        link: { href: BETREUUNG_PFAD, text: 'Verwaltung → Betrieb und Daten → Betreuung' },
+      }
+    : undefined;
+}
+
 /** Warum kein Token entstanden ist. */
 const TOKEN_ABWEISUNG = {
   freigabe: { status: 403, meldung: 'Es wurde kein Token erzeugt. Für dieses Modul braucht die Betreuung dazu die Freigabe „Lesen und entscheiden“ durch den Betriebs-Admin.' },
   veraltet: { status: 409, meldung: 'Es wurde kein weiteres Token erzeugt, weil es seit dem Öffnen der Seite schon ein neues gibt. Haben Sie es nicht notiert, widerrufen Sie es und erzeugen Sie ein neues.' },
 } as const;
+
+function tokenAbweisung(zugang: Zugang, grund: keyof typeof TOKEN_ABWEISUNG): Pick<Abweisung, 'status' | 'meldung' | 'link'> {
+  const selbst = grund === 'freigabe' ? freigabeSelbst(zugang) : undefined;
+  return selbst === undefined ? TOKEN_ABWEISUNG[grund] : { status: TOKEN_ABWEISUNG.freigabe.status, meldung: `Es wurde kein Token erzeugt. ${selbst.text}`, link: selbst.link };
+}
 
 export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengigkeiten: ModulEinrichtenAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt, frische, tresor, versand } = abhaengigkeiten;
@@ -167,6 +193,8 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
         fehlt: fehlendeNamen(lage.ansicht),
         hinweis: zusatz.stand,
         fehler: abweisung?.meldung,
+        fehlerLink: abweisung?.link,
+        freigabeSelbst: freigabeSelbst(zugang),
         kennung: lage.kennung,
         basis: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}`,
         liste: await agentenAnsicht(zugang, lage),
@@ -214,7 +242,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
   }
 
   /** Die Seite mit dem, was jetzt gilt, ohne die abgeschickten Eingaben; ist das Modul nicht mehr aktiv, `404`. */
-  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung'>): Promise<FastifyReply> {
+  async function seiteJetzt(reply: FastifyReply, zugang: Zugang, kennung: string, abweisung: Pick<Abweisung, 'status' | 'meldung' | 'link'>): Promise<FastifyReply> {
     const lage = await lageLesen(kennung);
     if (lage === undefined) {
       await nichtGefunden(app, reply);
@@ -273,7 +301,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       return reply;
     }
     if (!agentTokenErlaubt(zugang, lage.modul)) {
-      return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG.freigabe);
+      return seiteJetzt(reply, zugang, lage.kennung, tokenAbweisung(zugang, 'freigabe'));
     }
     if (!frischAngemeldet(zugang, jetzt())) {
       return frische.verlangen(request, reply, zugang, { anlass: `Sie möchten ein Token für „${agent.name}“ erzeugen.`, zurueck: `${MODULE_VERWALTUNG_PFAD}/${lage.kennung}/einrichten` });
@@ -295,7 +323,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
       await nichtGefunden(app, reply);
       return reply;
     }
-    return seiteJetzt(reply, zugang, lage.kennung, TOKEN_ABWEISUNG[ergebnis.grund]);
+    return seiteJetzt(reply, zugang, lage.kennung, tokenAbweisung(zugang, ergebnis.grund));
   });
 
   app.post<{ Params: { kennung: string; agent: string; id: string } }>(`${ROUTE_TOKEN}/:id/widerrufen`, { preHandler: nurMitRecht }, async (request, reply) => {
