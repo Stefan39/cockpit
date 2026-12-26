@@ -34,6 +34,7 @@ import type pg from 'pg';
 import type { NavGruppe } from '../module/manifest/navigation-gruppen.js';
 import type { PosteingangAnsicht } from '../posteingang/posteingang.js';
 import { betreuerGueltig, istBetreuerArt, type BetreuerArt } from './betreuer-gueltig.js';
+import type { Bestaetigung, Sitzungsbezug } from './faktor-bestaetigung.js';
 import { SITZUNGS_COOKIE_NAME, type CockpitAuth } from './konfiguration.js';
 
 /** Die Rolle mit vollständigen Rechten. Höchstens ein Konto, nie vergebbar (siehe Kopf). */
@@ -120,6 +121,11 @@ export interface Zugang {
    * die Sitzung als nicht frisch — im Zweifel zu.
    */
   readonly angemeldetSeit?: Date;
+  /**
+   * Bis wann die Bestätigung mit einem zweiten Faktor in dieser Sitzung gilt (COPI-277): zählt wie eine frische Anmeldung
+   * (`frischAngemeldet`). Gesetzt vom Zugangsleser; ohne Angabe: keine Bestätigung.
+   */
+  readonly bestaetigtBis?: Date;
   /**
    * Der Hinweis „Update verfügbar" (COPI-84): der Text der Versions-Wache, wenn ihr jüngster Befund gelb ist. Nur für
    * Konten mit `technik_sehen` gelesen (`status/update-hinweis.ts`, ergänzt in `server/app.ts`); die Kundensicht lädt nie
@@ -436,6 +442,9 @@ export async function zugangsZustandLesen(
 
 export type ZugangLesen = (request: FastifyRequest) => Promise<Zugang>;
 
+/** Die gültige Bestätigung dieser Anfrage für die Sitzung `bezug` (COPI-277), sonst `undefined`. */
+export type BestaetigungVon = (request: FastifyRequest, bezug: Sitzungsbezug) => Bestaetigung | undefined;
+
 /**
  * Anfragen ohne Seitenrahmen (COPI-259): der SSE-Strom `…/ereignisse` und die Widget-Fragmente `/widget/…`. Sie brauchen
  * Rolle, zweiten Faktor und die Freigaben der Module (aus dem Basis-Zugangsleser), aber weder Glocke noch Navigation,
@@ -453,8 +462,9 @@ export function ohneSeitenrahmen(request: FastifyRequest): boolean {
  * Die Rolle kommt bewusst aus der Datenbank und nicht aus der Sitzung: eine
  * Rollenänderung wirkt damit sofort und nicht erst nach dem nächsten
  * Anmelden. Ohne Sitzungs-Cookie wird die Datenbank gar nicht erst gefragt.
+ * `bestaetigungVon` bekommt Sitzung und Konto, wie Better Auth sie liefert, nie Werte aus der Anfrage.
  */
-export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInstanz = false): ZugangLesen {
+export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInstanz = false, bestaetigungVon?: BestaetigungVon): ZugangLesen {
   return async (request: FastifyRequest): Promise<Zugang> => {
     if (!request.headers.cookie?.includes(SITZUNGS_COOKIE_NAME)) {
       return OHNE_ZUGANG;
@@ -467,6 +477,7 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
     }
     const zustand = await zugangsZustandLesen(pool, sitzung.user.id);
     const betreiber = betreiberRechte(betreiberInstanz, zustand);
+    const bestaetigung = bestaetigungVon?.(request, { sitzungId: sitzung.session.id, benutzerId: sitzung.user.id });
     return {
       angemeldet: true,
       rolle: zustand.rolle,
@@ -474,6 +485,7 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
       zweiterFaktorAktiv: zustand.zweiterFaktorAktiv,
       benutzerId: sitzung.user.id,
       angemeldetSeit: sitzung.session.createdAt,
+      ...(bestaetigung ? { bestaetigtBis: bestaetigung.bis } : {}),
       rechte: rechteBerechnen({ rolle: zustand.rolle, zweiterFaktorAktiv: zustand.zweiterFaktorAktiv, betreiberInstanz: betreiber }),
       betreiberInstanz: betreiber,
     };

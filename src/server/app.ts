@@ -79,7 +79,8 @@ import type { PipelineKonfiguration } from '../pipeline/signatur.js';
 import { ASSETS_ORDNER, assetsLaden, type Assets } from '../assets/manifest.js';
 import { AUTH_BASIS_PFAD, type CockpitAuth } from '../auth/konfiguration.js';
 import { sitzungLeserBauen } from '../auth/sitzung.js';
-import { zugangLeserBauen, type ZugangLesen } from '../auth/berechtigung.js';
+import { zugangLeserBauen, type BestaetigungVon, type ZugangLesen } from '../auth/berechtigung.js';
+import { bestaetigungLesen } from '../auth/faktor-bestaetigung.js';
 import { zugangLesenMitEigenenRollen } from '../auth/eigene-rollen-speicher.js';
 import { anzeigeVersion } from '../status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../status/update-hinweis.js';
@@ -336,7 +337,11 @@ export function buildApp(
   const vorschauGeheimnis = vorschauGeheimnisAbleiten(env.authSecret);
   // Ein von außen gereichter Zugangsleser (Tests, lokale Vorschau) ersetzt nur den innersten Leser: Rollen, Vertretung und Vorschau
   // legen sich auch um ihn (Reihenfolge wie beim selbst gebauten; die Vorschau bleibt die äußerste Rechteschicht und kann nie weiten).
-  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz) : undefined);
+  // Der Schlüssel der Bestätigung mit einem zweiten Faktor lebt nur im Speicher des Prozesses: nach einem Neustart bestätigt man eben neu.
+  // Zugangsleser und `/sicherheit` teilen ihn (COPI-277): eine gültige Bestätigung zählt als frische Anmeldung.
+  const bestaetigungsSchluessel = randomBytes(32);
+  const bestaetigungVon: BestaetigungVon = (request, bezug) => bestaetigungLesen(bestaetigungsSchluessel, request.headers.cookie, bezug, jetzt());
+  const basisLeser = abhaengigkeiten.zugangLesen ?? (auth && pool ? zugangLeserBauen(auth, pool, betreiberInstanz, bestaetigungVon) : undefined);
   const zugangLesenVorschau =
     basisLeser && pool ? zugangLesenMitVorschau(zugangLesenMitEigenenRollen(basisLeser, pool, jetzt), pool, vorschauGeheimnis, jetzt) : basisLeser;
   if (zugangLesenVorschau) {
@@ -516,15 +521,13 @@ export function buildApp(
       }
       // Anmeldung nur mit Passkey (COPI-268): Standard an, ausdrücklich `false` schaltet sie ab.
       registriereAnmeldenRouten(app, { auth, pool, jetzt, passkeyDirekt: env.passkeyDirekt !== false, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
-      // Nur im Speicher des Prozesses: nach einem Neustart bestätigt man eben neu.
-      const bestaetigungsSchluessel = randomBytes(32);
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.
       registriereSicherheitRouten(app, {
         auth,
         pool,
         jetzt,
         bestaetigungsSchluessel,
-        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
+        zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, bestaetigungVon),
         ...(basisUrl !== undefined ? { basisUrl } : {}),
         ...(versand ? { versand } : {}),
       });
@@ -537,7 +540,7 @@ export function buildApp(
           pool,
           versand,
           basisUrl,
-          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
+          zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz, bestaetigungVon),
         });
       }
     }

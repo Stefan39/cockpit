@@ -81,8 +81,14 @@ export function vergebbareRollenFuer(akteur: Zugang, ziel: BearbeitenZiel): read
 /** So lange gilt eine Anmeldung als frisch. */
 export const FRISCH_MS = 15 * 60_000;
 
-/** Ist die Sitzung höchstens 15 Minuten alt? Ohne Zeitpunkt nie; eine Sitzung aus der Zukunft auch nicht. */
+/**
+ * Ist die Sitzung höchstens 15 Minuten alt, oder gilt noch eine Bestätigung mit einem zweiten Faktor (COPI-277)? Ohne beides
+ * nie; eine Sitzung aus der Zukunft zählt nicht, eine Bestätigung ist zu ihrem Ablaufzeitpunkt vorbei.
+ */
 export function frischAngemeldet(akteur: Zugang, jetzt: Date): boolean {
+  if (akteur.bestaetigtBis !== undefined && akteur.bestaetigtBis.getTime() > jetzt.getTime()) {
+    return true;
+  }
   const seit = akteur.angemeldetSeit;
   if (seit === undefined) {
     return false;
