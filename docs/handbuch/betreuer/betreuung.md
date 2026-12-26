@@ -1,8 +1,8 @@
-# Weitere Betreuer-Personen (für Betreuer)
+# Weitere Betreuer-Personen
+
+[Zurück zum Handbuch](../README.md)
 
 Eine Instanz hat genau einen **Hauptbetreuer**. Er kann weitere Personen einladen, die mit ihm betreuen, zum Beispiel eine Vertretung im Urlaub. Eine weitere Person hat dieselben Rechte wie der Hauptbetreuer, mit einer Ausnahme: Einladen und Wechseln der Betreuung bleibt dem Hauptbetreuer. Wie bei jedem Betreuer sieht sie Fachdaten eines Moduls nur nach Freigabe durch den Betriebs-Admin ([Betreuer-Zugriff](../admin/betreuer-zugriff.md)).
-
-[Zurück zum Handbuch für Betreuer](README.md)
 
 ## Die Seite Betreuer-Personen
 

@@ -183,8 +183,7 @@ in Wiederherstellung".
   keinen zweiten Faktor, und `aktiviert_am` verhindert den 72-h-Verfall. Bricht die Person die
   Einrichtung ab, gilt wieder „wer das neue Passwort kennt, kann ein Gerät binden". Dann erneut
   entsperren.
-- **Nicht Teil:** Selbstbedienungs-Reset per E-Mail (bewusst nicht), Entsperren durch den
-  Betriebs-Admin in der Oberfläche.
+- **Nicht Teil:** Selbstbedienungs-Reset per E-Mail (bewusst nicht).
 - Die Route `/zugang-wiederherstellen/<token>` liegt in der Anonym-Allowlist des Tors, nicht unter
   `/api/auth`; ohne Token, mit unbekanntem, abgelaufenem oder verbrauchtem Token antwortet sie mit
   derselben neutralen 404 wie die Einladung. Den Faktor-Zustand liest niemand aus der Spalte des

@@ -1,8 +1,8 @@
-# Verwaltung → System und Betrieb (für Betreuer)
+# Verwaltung → System und Betrieb
 
-Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früheren Einstellungen geblieben sind. Die Rechte sind wie vorher, mit einer Ausnahme: Die Versionen (Updates) sieht der Mitarbeiter nicht mehr, weil sie zum Bereich System gehören. Die Seiten sind aufgeteilt.
+[Zurück zum Handbuch](../README.md)
 
-[Zurück zum Handbuch für Betreuer](README.md)
+Was Sie als Betreuer unter **Verwaltung** (`/verwaltung`) finden und welches Recht jede Seite braucht.
 
 ## Seiten und Rechte
 

@@ -5,6 +5,9 @@
 Unter **Verwaltung → Updates** beantragen Sie Updates des Cockpits und der Module ohne Paket und stellen ein, wie Updates freigegeben
 werden. Was der Betriebs-Admin dort sieht, steht unter [Updates](../admin/updates.md) im Handbuch für Administratoren.
 
+Modul-Pakete aus eigener Quelle können auch Sie unter **Verwaltung → Module** installieren. Bei einer fremden Quelle darf das nur ein
+Betriebs-Admin ([Module hinzufügen](../admin/module.md#ein-modul-hinzufügen)).
+
 ## Was nur Sie sehen
 
 - **Reiter System:** Version, laufender Digest, Soll-Digest, verfügbare Version, Stand der Versions-Wache und der letzte Antrag. Der

@@ -23,7 +23,8 @@ Einladungen** steht, wer noch nicht angenommen hat und wie lange der Link gilt. 
 
 Den Knopf **Bearbeiten** gibt es nur bei Mitarbeitern:
 
-- **Ihr eigenes Konto** ändern Sie unter [Mein Konto](../benutzer/mein-konto.md).
+- **Ihr eigenes Konto:** Passwort und zweiten Faktor ändern Sie unter [Mein Konto](../benutzer/mein-konto.md). Name und E-Mail-Adresse
+  eines Betriebs-Admins lassen sich bisher nicht ändern, auch nicht dort.
 - **Andere Betriebs-Admins** können Sie nicht ändern. Hat einer seinen zweiten Faktor verloren, hilft Ihr Betreuer.
 - **Personen der Betreuung** verwalten Sie unter [Was der Betreuer sehen darf](betreuer-zugriff.md).
 
@@ -69,7 +70,8 @@ Adresse aber neu einladen, dann entsteht ein neues Konto. Was die Person früher
 
 **Bitten Sie sofort Ihren Betreuer, den Zugang zurückzusetzen.** Bis dahin bleibt die Person angemeldet und darf alles. Danach ist sie
 überall abgemeldet, und ihr Passwort und ihr zweiter Faktor gelten nicht mehr. Entfernen kann das Konto bisher niemand. Es bleibt in
-der Liste stehen.
+der Liste stehen und bekommt weiter die [Sicherheitsmails an alle Betriebs-Admins](protokoll.md#welche-sicherheitsmails-sie-bekommen).
+Kann die Person ihr Postfach noch lesen, liest sie also mit.
 
 ### Welchen Weg der Betreuer nimmt
 
@@ -94,10 +96,15 @@ Das Zurücksetzen sperrt nur dieses eine Konto. Was die Person vorher angelegt h
    bitten Sie den Betreuer, diese Einladung am Server ungültig zu machen.
 2. **Neue Konten:** Prüfen Sie dort auch, ob Ihnen jedes Konto bekannt ist. Einen fremden Mitarbeiter
    [entfernen Sie](#ein-konto-entfernen). Einen fremden Betriebs-Admin muss der Betreuer sofort am Server zurücksetzen.
-3. **Token der Agenten:** Wer ein Token kopiert hat, kommt damit weiter an die Daten des Moduls. Kannte die Person eines, wählen Sie unter
+3. **Mitarbeiter ohne Zugang:** Steht jemand auf **wird wiederhergestellt**, oder kommt jemand plötzlich nicht mehr hinein? Dann hat die
+   Person vielleicht noch dessen Link. [Setzen Sie den zweiten Faktor noch einmal zurück](#zugang-wiederherstellen). Der alte Link gilt
+   danach nicht mehr. Den neuen geben Sie dem Mitarbeiter persönlich.
+4. **Token der Agenten:** Wer ein Token kopiert hat, kommt damit weiter an die Daten des Moduls. Kannte die Person eines, wählen Sie unter
    **Verwaltung → Module → Einrichten** beim alten **Widerrufen** und
    [erzeugen Sie ein neues](module.md#agenten-anbinden). Token, die am Server angelegt wurden, prüft Ihr Betreuer.
-4. **Nach 3 Stunden:** Sehen Sie die Konten noch einmal durch. So lange kann jemand eine offene Einladung annehmen.
+5. **Kanäle:** Sehen Sie unter **Verwaltung → Kanäle** nach, ob Meldungen an ein privates Postfach oder einen privaten Chat der Person
+   gehen, und [entfernen Sie](kanaele.md) solche Kanäle.
+6. **Nach 3 Stunden:** Sehen Sie die Konten noch einmal durch. So lange kann jemand eine offene Einladung annehmen.
 
 ### Wenn es der einzige Betriebs-Admin war
 

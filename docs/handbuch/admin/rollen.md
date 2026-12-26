@@ -43,8 +43,10 @@ das sofort für alle, die sie haben.
 
 „Chat nutzen“ hat jeder Mitarbeiter ohnehin. „Mitarbeiter einladen“ und „Benutzer bearbeiten“ kreuzen Sie besser
 nicht an: Beides kann nur ein Betriebs-Admin. Beim Mitarbeiter erscheint sonst womöglich ein Eintrag **Einladen**, der nicht
-funktioniert. Ebenfalls den Betriebs-Admins vorbehalten sind Module installieren und die Freigabe für den
-Betreuer.
+funktioniert. Auch die Freigabe für den Betreuer bleibt den Betriebs-Admins vorbehalten.
+
+Module installieren können Sie ebenfalls nicht über eine eigene Rolle vergeben. Das dürfen nur Betriebs-Admins und der Betreuer, der
+Betreuer aber nur bei Modulen aus [eigener Quelle](module.md#vor-dem-installieren-worauf-sie-achten).
 
 ## Das Cockpit mit den Augen anderer sehen
 

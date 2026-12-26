@@ -135,6 +135,12 @@ npm run coverage    # Gate 3 — Vitest + Coverage
 npm run dupes        # Gate 4 — jscpd, Schwelle ≤ 1 %
 ```
 
+**Handbuch-Wächter:** `test/handbuch-sprache.test.ts` läuft mit Gate 3 und verbietet in allen Teilen Ticketnummern, Epic- und
+Punktnummern, ADR-Nummern ohne Link, Personennamen und Vertröstungen auf spätere Versionen, in den Teilen für Benutzer und
+Administratoren außerdem Quelltextpfade, Tabellennamen, Routen, Statuscodes und Hinweise auf Tests. Trifft er einen normalen Satz,
+machen Sie das Muster in `scripts/handbuch/regeln.ts` enger und nehmen den Satz in die Beispiele auf, die der Test durchlassen muss;
+eine Ausnahmeliste für Seiten gibt es nicht.
+
 **Gate 3 nur mit Testdatenbank aussagekräftig:** Ohne `TEST_DATABASE_URL`
 überspringt Vitest die Datenbank-Tests (darunter Erststart,
 Einladung, Anmeldung, Konto-Verfall, Betreuer-Regeln, Protokoll, Server-Kommando,

@@ -38,8 +38,9 @@ mehr lesen kann, denn der Link geht dorthin.
    docker compose exec cockpit node dist/cli/index.js entsperren --konto <adresse>
    ```
 
-   Passwort, zweite Faktoren und Sitzungen des Kontos gelten sofort nicht mehr. Eine Mail geht nicht hinaus, auch nicht an die anderen
-   Betriebs-Admins. Sagen Sie ihnen selbst Bescheid.
+   Passwort, zweite Faktoren und Sitzungen des Kontos gelten sofort nicht mehr. Dabei geht keine Mail hinaus, auch nicht an die anderen
+   Betriebs-Admins. Sagen Sie ihnen selbst Bescheid. Spätere Sicherheitsmails an alle Betriebs-Admins bekommt das gesperrte Konto
+   weiterhin.
 3. Der Befehl zeigt einen Link zur Wiederherstellung. **Benutzen Sie ihn nicht und geben Sie ihn nicht weiter.** Er verfällt nach
    3 Stunden, das Konto bleibt danach gesperrt.
 4. Machen Sie offene Einladungen ungültig, die der Betrieb nicht kennt. Dazu laden Sie dieselbe Adresse am Server noch einmal ein:
@@ -53,6 +54,9 @@ mehr lesen kann, denn der Link geht dorthin.
    Betriebs-Admin sperren Sie wie in Schritt 2.
 5. Kannte die Person Token, die am Server erzeugt wurden, widerrufen Sie diese mit `api-token-widerrufen` und legen neue an
    ([Server-Kommando](befehle.md)).
+6. Hat die Person kurz vorher einen Mitarbeiter zurückgesetzt, kennt sie womöglich dessen Link. Ein Betriebs-Admin setzt den Mitarbeiter
+   dann noch einmal zurück, damit der alte Link nicht mehr gilt. Gibt es keinen Betriebs-Admin mehr, geht das mit dem Befehl aus
+   Schritt 2. Diesen Link übergeben Sie dem Mitarbeiter persönlich.
 
 Was der Betrieb selbst prüft, steht im Handbuch für Administratoren unter
 [Was Sie danach prüfen](../admin/benutzer.md#was-sie-danach-prüfen).

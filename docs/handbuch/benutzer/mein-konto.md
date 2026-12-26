@@ -3,7 +3,7 @@
 [Zurück zum Handbuch](../README.md)
 
 Unter **Mein Konto** stellen Sie ein, was nur Sie betrifft: wie Sie sich anmelden, worüber das Cockpit Sie informiert und wie es
-aussieht. Sie finden die Seite unten in der Navigation.
+aussieht. Sie finden die Seite unten in der Navigation. Name und E-Mail-Adresse von Mitarbeitern ändert der Betriebs-Admin.
 
 ![Die Seite „Mein Konto“ mit den Abschnitten „Anmeldung & Sicherheit“, „Benachrichtigungen“, „Meldungen an Sie“ und „Darstellung“](../bilder/benutzer-konto-wege-desktop.png)
 

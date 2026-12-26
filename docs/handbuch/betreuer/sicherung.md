@@ -1,6 +1,6 @@
 # Sicherung und Wiederherstellung der Datenbank
 
-[Zurück zum Handbuch für Betreuer](README.md)
+[Zurück zum Handbuch](../README.md)
 
 Diese Schritte gelten vor jedem Update, vor jeder Modul-Installation und vor dem Umstieg auf 2.0. `<postgres-dienst>`,
 `<datenbank>` und `postgres` (der Superuser) stehen für die Namen Ihrer Instanz. In Coolify ersetzen Sie
