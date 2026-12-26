@@ -268,7 +268,7 @@ export function registriereModulEinrichtenRouten(app: FastifyInstance, abhaengig
     }
   }
 
-  app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: [nurMitRecht, frische.vorHandler] }, async (request, reply) => {
+  app.post<AgentAnfrage>(ROUTE_TOKEN, { preHandler: frische.kette(nurMitRecht) }, async (request, reply) => {
     const zugang = await zugangLesen(request);
     const lage = await lageLesen(request.params.kennung);
     const agent = lage?.manifest.agenten.find((eintrag) => eintrag.kennung === request.params.agent);

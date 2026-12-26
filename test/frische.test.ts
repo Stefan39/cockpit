@@ -1,5 +1,5 @@
 /**
- * Die Bestätigung in der Aktion (COPI-277) ohne Datenbank: was `vorHandler` allein abweist, auch wenn vor ihm keine andere Prüfung
+ * Die Bestätigung in der Aktion (COPI-277) ohne Datenbank: was sie allein abweist, auch wenn vor ihm keine andere Prüfung
  * steht, und dass er normale Anfragen nicht anfasst. Den Ablauf mit Sitzung und Faktor prüft `bestaetigung-aktion-datenbank.test.ts`.
  */
 import { randomBytes } from 'node:crypto';
@@ -12,7 +12,7 @@ import { formular, FORMULAR_KOPF } from './hilfen.js';
 
 const EIGENE_HERKUNFT = { host: 'cockpit.example', origin: 'https://cockpit.example' };
 
-describe('Bestätigung in der Aktion: vorHandler', () => {
+describe('Bestätigung in der Aktion: Kette vor der Route', () => {
   let app: FastifyInstance;
   let gelaufen: unknown[];
 
@@ -25,7 +25,7 @@ describe('Bestätigung in der Aktion: vorHandler', () => {
       bestaetigungsSchluessel: randomBytes(32),
       zugangLesen: () => Promise.resolve(OHNE_ZUGANG),
     });
-    app.post('/aktion', { preHandler: frische.vorHandler }, (request) => {
+    app.post('/aktion', { preHandler: frische.kette(() => Promise.resolve(undefined)) }, (request) => {
       gelaufen.push(request.body);
       return 'gelaufen';
     });
@@ -49,6 +49,6 @@ describe('Bestätigung in der Aktion: vorHandler', () => {
 
   it('schickt ohne Sitzung zur Anmeldung', async () => {
     const antwort = await senden({ __bestaetigung: 'x', code: '000000' }, EIGENE_HERKUNFT);
-    expect([antwort.statusCode, antwort.headers.location, gelaufen]).toEqual([303, '/anmelden', []]);
+    expect([antwort.statusCode, antwort.headers.location, antwort.headers['cache-control'], gelaufen]).toEqual([303, '/anmelden', 'no-store', []]);
   });
 });

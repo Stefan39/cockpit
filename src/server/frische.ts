@@ -1,12 +1,12 @@
 /**
  * Die Bestätigung mit einem zweiten Faktor direkt in der Aktion (COPI-277). Verlangt eine Route eine frische Anmeldung und die
  * Sitzung ist älter, zeigt sie statt einer Abweisung die Bestätigungsseite (`verlangen`). Deren Formulare gehen an **dieselbe**
- * Adresse und tragen die ursprünglichen Eingaben versiegelt im Feld `__bestaetigung` mit (`auth/versiegelt.ts`). `vorHandler` prüft
- * den Faktor und setzt die Eingaben wieder ein; danach läuft die Route samt **aller** ihrer Prüfungen, als wäre sie eben erst
+ * Adresse und tragen die ursprünglichen Eingaben versiegelt im Feld `__bestaetigung` mit (`auth/versiegelt.ts`). Die `kette` vor der
+ * Route prüft den Faktor und setzt die Eingaben wieder ein; danach läuft die Route samt **aller** ihrer Prüfungen, als wäre sie eben erst
  * abgeschickt worden.
  *
- * An einer Route: `preHandler: [nurMitRecht, frische.vorHandler]` — Recht und Herkunft zuerst —, und im Handler nach den
- * Prüfungen, die ohne Bestätigung schon abweisen:
+ * An einer Route: `preHandler: frische.kette(nurMitRecht)` — Recht und Herkunft vor dem Faktor und danach noch einmal —, und im
+ * Handler nach den Prüfungen, die ohne Bestätigung schon abweisen:
  *
  *     if (!frischAngemeldet(zugang, jetzt())) {
  *       return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten …', zurueck: SEITE });
@@ -30,7 +30,7 @@ import { SIEGEL_HOECHSTENS, siegelBauen, type GeoeffnetesVorhaben } from '../aut
 import { FEHLER_BESTAETIGUNG, faktorNachweisBauen } from './faktor-nachweis.js';
 import { navigationFuerZugang } from './navigation.js';
 
-/** Das Feld mit dem Siegel; an ihm erkennt `vorHandler` die Bestätigungsseite. */
+/** Das Feld mit dem Siegel; an ihm erkennt die `kette` die Bestätigungsseite. */
 export const BESTAETIGUNG_FELD = '__bestaetigung';
 
 /** Was die Formulare der Bestätigungsseite schicken. */
@@ -40,16 +40,22 @@ const FELDER_DER_SEITE: ReadonlySet<string> = new Set([BESTAETIGUNG_FELD, 'code'
 const SELBST_BESTAETIGEN = '/sicherheit/bestaetigen';
 
 const HINWEIS = {
-  abgelaufen: 'Die Bestätigung ist abgelaufen, es wurde nichts ausgeführt. Bitte starten Sie die Aktion neu.',
-  ausgefuehrt: 'Diese Aktion wurde schon ausgeführt und lief kein zweites Mal. Ob sie geklappt hat, sehen Sie auf der Seite, von der Sie kamen.',
+  abgelaufen: 'Die Bestätigung ist abgelaufen, diese Anfrage hat nichts ausgeführt. Bitte prüfen Sie zuerst, ob die Aktion schon erledigt ist, und starten Sie sie sonst neu.',
+  verarbeitet: 'Dieses Formular wurde schon verarbeitet und lief kein zweites Mal. Ob die Aktion geklappt hat, sehen Sie auf der Seite, von der Sie kamen.',
   zuerst: 'Es wurde nichts ausgeführt. Bitte bestätigen Sie sich zuerst unter „Anmeldung & Sicherheit“ und wiederholen Sie die Aktion danach.',
 } as const;
+
+/** Ein `preHandler`, der entweder antwortet oder die Anfrage weiterlässt. */
+export type Vorpruefung = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
 
 export interface Frische {
   /** Die Bestätigungsseite für diese Anfrage (403); bei zu großen Eingaben der Hinweis, sich zuerst zu bestätigen (413). */
   verlangen(request: FastifyRequest, reply: FastifyReply, zugang: Zugang, angaben: { readonly anlass: string; readonly zurueck: string }): Promise<FastifyReply>;
-  /** Steht hinter der Prüfung des Rechts. Ohne das Feld `__bestaetigung` tut er nichts. */
-  readonly vorHandler: (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
+  /**
+   * Die `preHandler` einer Route, die `verlangen` benutzt, aus ihrer Prüfung von Recht und Herkunft: diese Prüfung, dann die
+   * Bestätigung und nach einem Faktor die Prüfung noch einmal, denn das Recht kann inzwischen entzogen sein.
+   */
+  kette(recht: Vorpruefung): Vorpruefung[];
   /** Die Bestätigung dieser Anfrage: die eben gegebene, sonst die aus dem Cookie. */
   readonly bestaetigung: BestaetigungVon;
 }
@@ -142,6 +148,44 @@ export function frischeBauen(app: FastifyInstance, abhaengigkeiten: FrischeAbhae
     return undefined;
   }
 
+  /** Ohne das Feld `__bestaetigung` tut er nichts. */
+  async function vorHandler(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+    const felder = felderAus(request.body);
+    if (!Object.hasOwn(felder, BESTAETIGUNG_FELD)) {
+      return undefined;
+    }
+    if (!herkunftBelegt(request.headers.origin, request.headers.referer, request.headers.host)) {
+      return reply.code(403).header('cache-control', 'no-store').send();
+    }
+    const bezug = await bezugLesen(request);
+    if (bezug === undefined || nachweis === undefined) {
+      return reply.header('cache-control', 'no-store').redirect('/anmelden', 303);
+    }
+    const wert = felder[BESTAETIGUNG_FELD];
+    const vorhaben = vorhabenLesen(request, bezug, wert);
+    if (vorhaben === undefined) {
+      return hinweis(reply, await zugangLesen(request), 400, HINWEIS.abgelaufen, '/', 'Zur Startseite');
+    }
+    const schonVerarbeitet = async (): Promise<FastifyReply> => hinweis(reply, await zugangLesen(request), 409, HINWEIS.verarbeitet, vorhaben.zurueck);
+    // Vor dem Faktor: Wer die Ergebnisseite neu lädt, schickt den alten Code mit. Das ist kein Fehlversuch.
+    if (siegel.verbraucht(vorhaben.nummer)) {
+      return schonVerarbeitet();
+    }
+    // Genau das Feld des abgeschickten Formulars: `antwort` hat nur das des Passkeys.
+    const eingabe = Object.hasOwn(felder, 'antwort') ? { antwort: felder['antwort'] } : { code: felder['code'] };
+    const ergebnis = await nachweis.pruefen(request, bezug.benutzerId, eingabe);
+    if (!ergebnis.ok) {
+      return bestaetigungsSeite(reply, await zugangLesen(request), String(wert), vorhaben, FEHLER_BESTAETIGUNG);
+    }
+    if (!siegel.verbrauchen(vorhaben.nummer)) {
+      return schonVerarbeitet();
+    }
+    bestaetigungSetzen(request, reply, bezug, ergebnis.faktor);
+    // Ohne Prototyp wie das Formular selbst: ein Feldname wie `constructor` findet nichts.
+    request.body = Object.assign(Object.create(null) as Record<string, unknown>, vorhaben.koerper);
+    return undefined;
+  }
+
   return {
     async verlangen(request, reply, zugang, { anlass, zurueck }) {
       const bezug = await bezugLesen(request);
@@ -156,42 +200,8 @@ export function frischeBauen(app: FastifyInstance, abhaengigkeiten: FrischeAbhae
       return bestaetigungsSeite(reply, zugang, wert, vorhaben);
     },
 
-    async vorHandler(request, reply) {
-      const felder = felderAus(request.body);
-      if (!Object.hasOwn(felder, BESTAETIGUNG_FELD)) {
-        return undefined;
-      }
-      if (!herkunftBelegt(request.headers.origin, request.headers.referer, request.headers.host)) {
-        return reply.code(403).header('cache-control', 'no-store').send();
-      }
-      const bezug = await bezugLesen(request);
-      if (bezug === undefined || nachweis === undefined) {
-        return reply.redirect('/anmelden', 303);
-      }
-      const wert = felder[BESTAETIGUNG_FELD];
-      const vorhaben = vorhabenLesen(request, bezug, wert);
-      if (vorhaben === undefined) {
-        return hinweis(reply, await zugangLesen(request), 400, HINWEIS.abgelaufen, '/', 'Zur Startseite');
-      }
-      const schonAusgefuehrt = async (): Promise<FastifyReply> => hinweis(reply, await zugangLesen(request), 409, HINWEIS.ausgefuehrt, vorhaben.zurueck);
-      // Vor dem Faktor: Wer die Ergebnisseite neu lädt, schickt den alten Code mit. Das ist kein Fehlversuch.
-      if (siegel.verbraucht(vorhaben.nummer)) {
-        return schonAusgefuehrt();
-      }
-      // Genau das Feld des abgeschickten Formulars: `antwort` hat nur das des Passkeys.
-      const eingabe = Object.hasOwn(felder, 'antwort') ? { antwort: felder['antwort'] } : { code: felder['code'] };
-      const ergebnis = await nachweis.pruefen(request, bezug.benutzerId, eingabe);
-      if (!ergebnis.ok) {
-        return bestaetigungsSeite(reply, await zugangLesen(request), String(wert), vorhaben, FEHLER_BESTAETIGUNG);
-      }
-      if (!siegel.verbrauchen(vorhaben.nummer)) {
-        return schonAusgefuehrt();
-      }
-      bestaetigungSetzen(request, reply, bezug, ergebnis.faktor);
-      // Ohne Prototyp wie das Formular selbst: ein Feldname wie `constructor` findet nichts.
-      request.body = Object.assign(Object.create(null) as Record<string, unknown>, vorhaben.koerper);
-      return undefined;
-    },
+    // Der letzte Schritt nur nach einem Faktor: sonst hat sich seit der ersten Prüfung nichts getan.
+    kette: (recht) => [recht, vorHandler, (request, reply) => (gemerkt.has(request) ? recht(request, reply) : Promise.resolve(undefined))],
 
     bestaetigung(request, bezug) {
       const eben = gemerkt.get(request);

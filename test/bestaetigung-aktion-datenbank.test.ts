@@ -10,10 +10,14 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { Writable } from 'node:stream';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
+import { zugangLeserBauen } from '../src/auth/berechtigung.js';
+import { frischAngemeldet } from '../src/auth/benutzer-bearbeiten.js';
 import { erzeugeAuth, SITZUNGS_COOKIE_NAME, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { apiTokenAuflisten } from '../src/intern/token-speicher.js';
 import { buildApp } from '../src/server/app.js';
+import { frischeBauen } from '../src/server/frische.js';
 import { betreuerDarf, cookieKopf, formular, FORMULAR_KOPF, kontenLoeschen, kontoEinrichten, passkeyEinrichten, sperrenLeeren, totpCode, type Konto } from './hilfen.js';
 import { installationenAbraeumen, KENNUNG, manifestBeispiel, modulInstalliert } from './modul-installation-hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -32,8 +36,10 @@ const AGENTEN = [
 ];
 const SEITE_BESTAETIGEN = 'Bitte bestätigen Sie, dass Sie es sind';
 const FEHLER_CODE = 'Die Bestätigung ist nicht gelungen.';
-const ABGELAUFEN = 'Die Bestätigung ist abgelaufen';
-const SCHON_AUSGEFUEHRT = 'schon ausgeführt';
+const ABGELAUFEN = 'Die Bestätigung ist abgelaufen, diese Anfrage hat nichts ausgeführt.';
+const SCHON_VERARBEITET = 'Dieses Formular wurde schon verarbeitet und lief kein zweites Mal.';
+/** Eine Aktion nur für diesen Test, ohne eigene Standprüfung: sie zählt, wie oft sie läuft. */
+const ZAEHLENDE_AKTION = '/test-aktion';
 const MINUTE = 60_000;
 
 describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (echte Datenbank)', () => {
@@ -45,6 +51,8 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
   /** Das Konto mit dem Passkey. */
   let kontoId: string;
   let logs: string;
+  /** Wie oft `ZAEHLENDE_AKTION` gelaufen ist. */
+  let ausfuehrungen: number;
   /** Um wie viel die Uhr des Cockpits vorgeht. */
   let uhrVorMs: number;
 
@@ -117,6 +125,41 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
 
   const mitCode = (cookie: string, siegel: string, code: string, url = TOKEN): Promise<LightMyRequestResponse> => senden(cookie, url, { __bestaetigung: siegel, code });
 
+  /**
+   * Zwei Anfragen mit demselben Siegel und je einem gültigen Ersatzcode, sicher gleichzeitig: die Tabelle der Fehlversuche bleibt
+   * gesperrt, bis beide an ihr warten, also hinter der ersten Prüfung der Einmal-Nummer stehen. Sortiert nach Status.
+   */
+  async function gleichzeitig(cookie: string, siegel: string, url: string): Promise<LightMyRequestResponse[]> {
+    const sperre = await pool.connect();
+    try {
+      await sperre.query('BEGIN');
+      await sperre.query('LOCK TABLE cockpit.anmeldeversuch IN ACCESS EXCLUSIVE MODE');
+      const laufend = Promise.all([mitCode(cookie, siegel, ersatzcodes[0] ?? '', url), mitCode(cookie, siegel, ersatzcodes[1] ?? '', url)]);
+      await expect
+        .poll(async () => (await sperre.query(`SELECT 1 FROM pg_locks WHERE relation = 'cockpit.anmeldeversuch'::regclass AND NOT granted`)).rowCount, { timeout: 4000 })
+        .toBe(2);
+      await sperre.query('COMMIT');
+      return (await laufend).sort((a, b) => a.statusCode - b.statusCode);
+    } finally {
+      await sperre.query('ROLLBACK');
+      sperre.release();
+    }
+  }
+
+  /** Stuft das Konto in dem Augenblick zum Mitarbeiter herab, in dem sein Faktor als bestätigt protokolliert wird. */
+  async function herabstufenBeimFaktor(id: string): Promise<() => Promise<void>> {
+    await pool.query(`
+      CREATE FUNCTION cockpit.test_herabstufen() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = NEW.akteur; RETURN NEW; END $$`);
+    await pool.query(`
+      CREATE TRIGGER test_herabstufen AFTER INSERT ON cockpit.protokoll
+      FOR EACH ROW WHEN (NEW.art = 'faktor_bestaetigt' AND NEW.akteur = '${id}') EXECUTE FUNCTION cockpit.test_herabstufen()`);
+    return async () => {
+      await pool.query('DROP TRIGGER test_herabstufen ON cockpit.protokoll');
+      await pool.query('DROP FUNCTION cockpit.test_herabstufen()');
+    };
+  }
+
   /** Wie viele Fehlversuche beim zweiten Faktor gezählt sind, über alle Konten. */
   const versuche = async (): Promise<number> =>
     (await pool.query<{ summe: number }>(`SELECT coalesce(sum(fehlversuche), 0)::int AS summe FROM cockpit.anmeldeversuch WHERE art = 'code-konto'`)).rows[0]?.summe ?? -1;
@@ -136,11 +179,23 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
     auth = erzeugeAuth({ databaseUrl: testDatenbankUrl ?? '', basisUrl: BASIS_URL, secret: 'test-geheimnis-mit-mehr-als-32-zeichen-laenge', pool });
     const logStrom = new Writable({ write: (teil, _k, fertig) => { logs += String(teil); fertig(); } });
     app = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: BASIS_URL, jetzt: () => new Date(Date.now() + uhrVorMs), logStrom });
+    const jetzt = (): Date => new Date(Date.now() + uhrVorMs);
+    const frische = frischeBauen(app, { auth, pool, jetzt, basisUrl: BASIS_URL, bestaetigungsSchluessel: randomBytes(32), zugangLesen: (request) => zugangLesen(request) });
+    const zugangLesen = zugangLeserBauen(auth, pool, false, frische.bestaetigung);
+    app.post(ZAEHLENDE_AKTION, { preHandler: frische.kette(() => Promise.resolve(undefined)) }, async (request, reply) => {
+      const zugang = await zugangLesen(request);
+      if (!frischAngemeldet(zugang, jetzt())) {
+        return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten zählen.', zurueck: EINRICHTEN });
+      }
+      ausfuehrungen += 1;
+      return 'gelaufen';
+    });
   }, 60_000);
 
   beforeEach(async () => {
     uhrVorMs = 0;
     logs = '';
+    ausfuehrungen = 0;
     await abraeumen();
     await modulInstalliert(pool, manifestBeispiel({ agenten: AGENTEN }));
     const konto = await kontoEinrichten(app, auth, { email: ADRESSE, passwort: PASSWORT, name: 'Stefan', mitZweitemFaktor: false });
@@ -227,7 +282,7 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
 
       expect(nochmal.statusCode).toBe(409);
       expect(nochmal.headers['cache-control']).toBe('no-store');
-      expect(nochmal.body).toContain(SCHON_AUSGEFUEHRT);
+      expect(nochmal.body).toContain(SCHON_VERARBEITET);
       expect(nochmal.body).toContain(`<a href="${EINRICHTEN}"`);
       expect(nochmal.headers['set-cookie']).toBeUndefined();
       expect(await versuche()).toBe(0);
@@ -237,10 +292,39 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung zählt als frische Anmeldung (e
     it('führt von zwei gleichzeitigen Anfragen mit gültigen Codes nur eine aus', async () => {
       const sitzung = await sitzungOeffnen(16);
       const siegel = await siegelHolen(sitzung);
-      const antworten = await Promise.all([mitCode(sitzung, siegel, ersatzcodes[0] ?? ''), mitCode(sitzung, siegel, ersatzcodes[1] ?? '')]);
+      const antworten = await gleichzeitig(sitzung, siegel, TOKEN);
 
-      expect(antworten.map((antwort) => antwort.statusCode).sort()).toEqual([200, 409]);
+      expect(antworten.map((antwort) => antwort.statusCode)).toEqual([200, 409]);
+      expect(antworten[1]?.body).toContain(SCHON_VERARBEITET);
       expect(await anzahlToken()).toBe(1);
+    });
+
+    it('führt auch eine Aktion ohne eigene Standprüfung bei gleichzeitigen Anfragen nur einmal aus', async () => {
+      const sitzung = await sitzungOeffnen(16);
+      const antworten = await gleichzeitig(sitzung, await siegelHolen(sitzung, ZAEHLENDE_AKTION), ZAEHLENDE_AKTION);
+
+      expect(ausfuehrungen).toBe(1);
+      expect(antworten.map((antwort) => antwort.statusCode)).toEqual([200, 409]);
+      expect(antworten[1]?.body).toContain(SCHON_VERARBEITET);
+    });
+
+    it('prüft das Recht nach dem Faktor noch einmal', async () => {
+      const { ansicht } = manifestBeispiel();
+      await installationenAbraeumen(pool);
+      await modulInstalliert(pool, manifestBeispiel({ agenten: AGENTEN, ansicht: { ...ansicht, rollen: ['betriebs_admin', 'betrieb_mitarbeiter'] } }));
+      const sitzung = await sitzungOeffnen(16);
+      const siegel = await siegelHolen(sitzung);
+      const aufheben = await herabstufenBeimFaktor(kontoId);
+      try {
+        const antwort = await mitCode(sitzung, siegel, ersatzcodes[0] ?? '');
+
+        expect((await pool.query<{ rolle: string }>('SELECT rolle FROM cockpit."user" WHERE id = $1', [kontoId])).rows[0]?.rolle).toBe('betrieb_mitarbeiter');
+        expect(antwort.statusCode).toBe(403);
+        expect(antwort.body).toContain('Nicht erlaubt');
+        expect(await anzahlToken()).toBe(0);
+      } finally {
+        await aufheben();
+      }
     });
 
     it('zeigt bei falschem Code dieselbe Seite mit Fehler; danach geht der richtige', async () => {
