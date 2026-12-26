@@ -1,47 +1,48 @@
-# Verwaltung
+# Die Verwaltung im Überblick
 
-Die Seite **Verwaltung** (`/verwaltung`) bündelt, was Sie an der Instanz einstellen. Sie steht in der Seitennavigation unten, über „Mein Konto“. Seit COPI-259 ersetzt sie die frühere Seite „Mehr“ und den Einstellungen-Teil für die Instanz.
+[Zurück zum Handbuch](../README.md)
 
-[Zurück zum Handbuch für Administratoren](README.md)
+Unter **Verwaltung** stellen Sie alles ein, was für den ganzen Betrieb gilt. Der Eintrag steht links unten im Menü, über „Mein
+Konto“. Ihre Mitarbeiter sehen ihn nicht, solange Sie ihnen keine Rechte dafür geben.
 
-## Zwei Bereiche
+![Die Seite Verwaltung mit den Bereichen „System“ und „Betrieb und Daten“](../bilder/verwaltung-start-desktop.png)
 
-![Die Seite Verwaltung](../bilder/verwaltung-start-desktop.png)
+## Was Sie wo finden
 
-**System** erscheint, wenn Sie das Recht „Erscheinungsbild ändern“ oder „Update beantragen“ haben:
+| Unter „System“ | Wofür |
+| --- | --- |
+| **Erscheinungsbild** | [Logo, helle oder dunkle Darstellung](erscheinungsbild.md) |
+| **Navigation** | [Gruppen im Menü benennen und ordnen](navigation.md) |
+| **Dashboards** | [die Startseite je Rolle festlegen](dashboards.md) |
+| **Kanäle** | [Meldungen an ein Postfach, Slack oder Telegram schicken](kanaele.md) |
+| **Rollen** | [Rechte bündeln und das Cockpit mit den Augen anderer sehen](rollen.md) |
+| **Module** | [Module hinzufügen und einrichten](module.md) |
+| **Updates** | [sehen, ob alles aktuell ist](updates.md) |
 
-| Eintrag | Adresse | Wer |
-| --- | --- | --- |
-| Erscheinungsbild | `/verwaltung/system/erscheinungsbild` | Betreuer, Betriebs-Admin |
-| Navigation | `/verwaltung/system/navigation` | Betreuer, Betriebs-Admin ([Navigation einrichten](navigation.md)) |
-| Dashboards | `/verwaltung/system/dashboards` | Betreuer, Betriebs-Admin ([Dashboards der Rollen](dashboards.md)) |
-| Rollen | `/verwaltung/system/rollen` | Betreuer, Betriebs-Admin ([Eigene Rollen](rollen.md#eigene-rollen)) |
-| Module | `/verwaltung/system/module` | Betreuer, Betriebs-Admin ([Module hinzufügen](module.md#module-hinzufügen-copi-261)); wer System sieht, ohne installieren zu dürfen, kommt von hier auf `/module` ([Module](module.md)) |
-| Updates | `/verwaltung/system/updates` | wer System sieht oder Module installieren darf; je Reiter eigene Rechte ([Updates](updates.md)) |
+| Unter „Betrieb und Daten“ | Wofür |
+| --- | --- |
+| **Benutzer** | [Konten ansehen und bearbeiten](benutzer.md) |
+| **Einladen** | [neue Personen einladen](einladungen.md) |
+| **Betreuung** | [bestimmen, was der Betreuer sieht](betreuer-zugriff.md), und eine [Vertretung](vertretung.md) einsetzen |
 
-**Betrieb und Daten** erscheint, wenn Sie „Benutzer sehen“ oder „Betreuer-Zugriff freigeben“ haben:
+Auf manchen Seiten steht oben rechts **Ansicht: Betriebs-Admin**. Das nennt nur Ihre Rolle.
 
-| Eintrag | Adresse | Wer |
-| --- | --- | --- |
-| Benutzer | `/benutzer` | Betreuer, Betriebs-Admin ([Benutzer](benutzer.md)) |
-| Einladen | `/einladung` | wer einladen darf ([Einladungen](einladungen.md)) |
-| Betreuung | `/verwaltung/betrieb/betreuung` | Betriebs-Admin ändert, der Betreuer sieht den Stand ([Betreuer-Zugriff auf Fachmodule](betreuer-zugriff.md)) |
+## Womit Sie anfangen
 
-Wer weder das eine noch das andere Recht hat (der Mitarbeiter), sieht den Eintrag „Verwaltung“ nicht; die Adresse antwortet wie eine unbekannte Seite.
+Ist Ihr Cockpit neu, empfiehlt sich diese Reihenfolge:
 
-## Das Erscheinungsbild
+1. Laden Sie eine zweite Person als **Betriebs-Admin** ein, der Sie voll vertrauen. Dann ist immer jemand da, der verwalten kann.
+   Lesen Sie vorher, [was dabei zu beachten ist](einladungen.md#einen-betriebs-admin-einladen).
+2. Laden Sie Ihre Mitarbeiter ein.
+3. Sehen Sie sich das Cockpit unter **Rollen** mit **Ansehen als** aus Sicht eines Mitarbeiters an. So merken Sie, ob etwas fehlt.
+4. Laden Sie unter **Erscheinungsbild** Ihr Logo hoch.
+5. Sobald Module installiert sind, legen Sie unter **Betreuung** fest, was Ihr Betreuer davon sehen darf. Bis dahin ist alles gesperrt.
 
-Hier laden Sie ein eigenes Logo als App-Symbol hoch oder setzen auf den Standard zurück (siehe [Installierbare App](../benutzer/app.md)). Nach dem Speichern oder Zurücksetzen kehren Sie auf diese Seite zurück.
+## Wenn etwas nicht klappt
 
-Darunter steht **Hell und Dunkel** (COPI-259): der Standard der Instanz, „System“ (folgt dem Gerät), „Hell“ oder „Dunkel“. Er gilt für alle, die in [Mein Konto](../benutzer/mein-konto.md) keine eigene Wahl getroffen haben; eine eigene Wahl, auch „Wie System“, geht vor. Jede Änderung wird als neue Zeile mit Ihrem Namen angehängt, die jüngste gilt. Die Anmeldeseite hat kein Konto und folgt weiter dem Gerät bzw. dem Cookie des Browsers.
+**Ein Eintrag fehlt.**
+Ihnen fehlt das Recht dafür. Haben Sie das Recht über eine eigene Rolle bekommen, fragen Sie den Betriebs-Admin, der sie vergeben hat.
 
-## Was sich gegenüber den Einstellungen geändert hat
-
-Die Rechte sind wie vorher, mit einer Ausnahme (Versionen, siehe erster Punkt); die Orte sind neu:
-
-- Versionen, Freigabemodus und Update-Antrag: **Verwaltung → Updates** (vorher Abschnitt „Versionen“). Ausnahme: Der Mitarbeiter sah dort bisher einen Satz je Bereich; die Seite gehört jetzt zum Bereich System und ist für ihn nicht mehr erreichbar.
-- Betreuer-Zugriff: **Verwaltung → Betreuung**.
-- App-Symbol: **Verwaltung → Erscheinungsbild**.
-- Anmeldung & Sicherheit, Benachrichtigungen: **Mein Konto** ([Mein Konto](../benutzer/mein-konto.md)).
-- Alte Lesezeichen: `/einstellungen` leitet auf `/konto`, `/mehr` auf `/verwaltung` (ohne Verwaltungsrecht auf das Dashboard).
-- Die Formulare senden weiter an die bisherigen Adressen unter `/einstellungen/…`; danach geht es auf die neue Seite zurück.
+**„Bitte neu anmelden“**
+Bei wichtigen Änderungen, etwa an Konten oder Modulen, darf Ihre Anmeldung höchstens 15 Minuten alt sein. Melden Sie sich ab, wieder
+an und wiederholen Sie den Schritt.

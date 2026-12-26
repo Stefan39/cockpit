@@ -2,10 +2,10 @@
 
 [Zurück zum Handbuch](../README.md)
 
-## Entwicklungspipeline: Job-Queue (COPI-145)
+## Job-Queue
 
-Die operative Queue der autonomen Entwicklungspipeline (Epic JAC-732, Konzept TEAM 127172609): Koordinator (n8n) legt Jobs an,
-der Runner auf dem Mini-PC holt sie per Lease, meldet und schließt ab. **Der Vertrag steht in
+Die operative Queue der autonomen Entwicklungspipeline: Der Koordinator (n8n) legt Jobs an,
+der Runner auf einem eigenen Rechner holt sie per Lease, meldet und schließt ab. **Der Vertrag steht in
 [`docs/pipeline-api.md`](../../pipeline-api.md).**
 
 - **Runner:** `POST /pipeline/claim`, `/heartbeat`, `/event`, `/complete` — eigener Präfix, angemeldet per HMAC über den
@@ -20,8 +20,4 @@ der Runner auf dem Mini-PC holt sie per Lease, meldet und schließt ab. **Der Ve
   Index); erschöpfte Anbieter bekommen nichts. Abgelaufene Leases räumt jede Vergabe auf (`attempt + 1`, nach
   `max_attempts` `parked`), ein Abo-Limit zählt nicht als Versuch.
 - **Tabellen** `cockpit.pipeline_*` (Migration 0051) statt eines eigenen Schemas: die Rolle `cockpit` legt keine Schemas
-  an (COPI-66). Audit und Verbrauch nur anhängen, nichts löschen.
-
-Tests: `test/pipeline-queue-datenbank.test.ts` (gleichzeitige Vergaben, Leases, Abschluss, Idempotenz),
-`test/pipeline-api-datenbank.test.ts` (Signatur, Replay-Fenster, Endpunkte), `test/pipeline-signatur.test.ts`,
-`test/cli-pipeline-datenbank.test.ts`.
+  an. Audit und Verbrauch nur anhängen, nichts löschen.

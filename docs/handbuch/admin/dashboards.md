@@ -1,43 +1,48 @@
 # Dashboards der Rollen
 
-Jede Rolle kann ein eigenes Dashboard haben. Es ist das Start-Dashboard aller Konten dieser Rolle, solange sie kein anderes als Start gewählt haben. Ohne Dashboard der Rolle gilt der Kern-Standard des Cockpits. Wie Benutzer eigene Dashboards anlegen und teilen, steht unter [Dashboards anlegen, ordnen und teilen](../benutzer/dashboards.md).
+[Zurück zum Handbuch](../README.md)
 
-[Zurück zum Handbuch für Administratoren](README.md)
-
-## Wer das darf
-
-Wer das Recht „Erscheinungsbild ändern“ hat: der Betreuer und der Betriebs-Admin. Beide dürfen die Dashboards aller Rollen anlegen, bearbeiten und entfernen. Alle anderen sehen die Seite nicht (die Adresse antwortet wie eine unbekannte Seite).
+Das Dashboard ist die Seite, mit der alle im Cockpit starten. Sie können für jede Rolle festlegen, was dort steht, zum Beispiel
+für alle Mitarbeiter dasselbe. Die einzelnen Kästen heißen im Cockpit **Widgets**.
 
 ## Ein Dashboard für eine Rolle anlegen
 
-![Die Dashboards der Rollen unter Verwaltung](../bilder/verwaltung-dashboards-desktop.png)
+![Die Seite Dashboards: je Rolle ein Dashboard mit der Zahl der Widgets und dem Knopf „Bearbeiten“](../bilder/verwaltung-dashboards-desktop.png)
 
-Unter **Verwaltung → System → Dashboards** (`/verwaltung/system/dashboards`) steht jede Rolle mit ihrem Dashboard oder „Kern-Standard“. **Anlegen** kopiert den Kern-Standard der Rolle (im alten Aussehen) in ein eigenes Dashboard „Dashboard <Rolle>“ und öffnet es zum Bearbeiten:
+1. Öffnen Sie **Verwaltung → Dashboards**.
+2. Steht bei der Rolle **Kern-Standard**, nutzt sie das mitgelieferte Dashboard. Wählen Sie **Anlegen**, um daraus ein eigenes zu
+   machen. Gibt es schon eines, wählen Sie **Bearbeiten**.
+3. Fügen Sie zuerst Widgets hinzu und entfernen Sie, was Sie nicht brauchen. Dabei lädt die Seite jedes Mal neu.
+4. Verschieben Sie die Widgets erst danach. Das geht wie bei einem
+   [eigenen Dashboard](../benutzer/dashboard.md#kästen-verschieben-und-in-der-größe-ändern).
+5. Wählen Sie **Fertig**. Was Sie verschoben haben, geht sonst verloren.
 
-| Rolle | Kern-Standard |
-| --- | --- |
-| Betreuer | Offene Freigaben, Zustand, KI-Verbrauch, Agenten-Status, Letzte Meldungen |
-| Betriebs-Admin | Letzte Meldungen, Agenten-Status, die Übersichten der Module, die die Rolle sieht |
-| Mitarbeiter | Letzte Meldungen, die Übersichten der Module, die die Rolle sieht |
+**Anlegen speichert schon.** **Abbrechen** nimmt das nicht zurück. Haben Sie es sich anders überlegt, wählen Sie **Dashboard
+entfernen**.
 
-Je Rolle gibt es höchstens ein Dashboard. Ein zweites Anlegen weist die Seite mit einer Meldung ab.
+![Ein Dashboard für Betriebs-Admins am Rechner](../bilder/dashboard-admin-desktop.png)
 
-## Bearbeiten
+Am Handy stehen dieselben Widgets untereinander.
 
-Bearbeitet wird wie ein eigenes Dashboard: Widgets auf dem 12-Spalten-Raster mit der Maus verschieben und in der Größe ändern, alternativ über die Felder „Platz und Größe genau einstellen“, dazu Hinzufügen und Entfernen (Einzelheiten unter [Dashboards anlegen, ordnen und teilen](../benutzer/dashboards.md#bearbeiten)). Ein neu angelegtes Rollen-Dashboard hat zunächst das alte Aussehen des Kern-Standards (3 Spalten, Höhe nach Inhalt); das Raster gilt, sobald Sie einmal **Fertig** gewählt oder eine Anordnung über die Felder gespeichert haben. Die Anordnung gilt für alle Konten der Rolle; auf dem Telefon stehen die Widgets in einer Spalte untereinander. Der Katalog zeigt nur Widgets, die **die Rolle** sehen darf, nicht die, die Sie selbst sehen: für Mitarbeiter fehlen also etwa „Server-Zustand“ und „KI-Verbrauch“. Beim Anzeigen prüft das Cockpit jedes Widget noch einmal gegen das Konto, das das Dashboard sieht. Ein Widget, dessen Modul abgeschaltet wird oder für das ein Recht fehlt, fällt dann still weg.
+![Dasselbe Dashboard am Handy](../bilder/dashboard-admin-mobil.png)
 
-Fachmodule sieht der Betreuer nur mit Ihrer Freigabe ([Betreuer-Zugriff](betreuer-zugriff.md)). Ohne Freigabe stehen sie auch nicht im Katalog für das Dashboard der Rolle Betreuer.
+Das Dashboard gilt für alle mit dieser Rolle. Wer sich ein anderes als Start gewählt hat, behält seine Wahl. Zur Auswahl stehen nur
+Widgets, die die Rolle sehen darf. Es können also weniger sein, als Sie von Ihrem eigenen Dashboard kennen.
 
-Ein Widget, das ein Modulrecht verlangt, steht im Katalog einer Rolle, wenn die Rolle dieses Recht ohne eigene Rolle hat (Betriebs-Admin immer, Betreuer in Betriebsmodulen und bei „Lesen und entscheiden“, Mitarbeiter nie; siehe [Rollen](rollen.md)). Für Mitarbeiter mit einer eigenen Rolle erscheint es trotzdem auf ihrem eigenen Dashboard.
+Wie es für Mitarbeiter aussieht, prüfen Sie mit [Ansehen als](rollen.md#das-cockpit-mit-den-augen-anderer-sehen).
 
-**Fertig** speichert die Anordnung und führt zurück zu **Verwaltung → System → Dashboards**: das Dashboard einer anderen Rolle als Ihrer eigenen können Sie bearbeiten, aber nicht als Ihr Dashboard ansehen.
+## Zurück zum mitgelieferten Dashboard
 
-Rollen-Dashboards werden nicht geteilt: sie gelten schon für die ganze Rolle.
+Wählen Sie beim Bearbeiten ganz unten **Dashboard entfernen**. Das Cockpit fragt nicht nach. Die Rolle startet dann wieder mit dem
+mitgelieferten Dashboard.
 
-## Entfernen
+## Wenn etwas nicht klappt
 
-**Dashboard entfernen** im Bearbeiten-Modus nimmt das Dashboard der Rolle weg; die Rolle startet danach wieder mit dem Kern-Standard, und **Anlegen** steht wieder bereit. Gelöscht wird nichts, das Dashboard ist nur als entfernt markiert.
+**Jemand sieht das neue Dashboard nicht.**
+Wahrscheinlich hat die Person ein anderes als Start gewählt. Zurück geht es unter **Mein Konto → Start-Dashboard**.
 
-## Einstellungen einzelner Widgets
+**Bei einer Person fehlt ein Widget.**
+Ihr fehlt das Recht dafür, oder das Modul dahinter ist nicht mehr aktiv. Das Cockpit lässt das Widget dann einfach weg.
 
-Widgets können künftig Einstellungen haben (etwa einen Zeitraum). Bisher erklärt kein Widget eine; das Formular dafür kommt mit dem ersten solchen Widget.
+**Für den Betreuer fehlt ein Modul in der Auswahl.**
+Er sieht es erst, wenn Sie es ihm [freigeben](betreuer-zugriff.md).

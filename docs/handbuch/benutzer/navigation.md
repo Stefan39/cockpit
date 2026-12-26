@@ -1,55 +1,51 @@
 # Navigation
 
-Das Cockpit hat eine Navigation für alle Geräte: am Rechner eine feste Seitenleiste links, am Telefon dieselbe Navigation
-als Schublade, die sich über den Menüknopf oben links öffnet.
+[Zurück zum Handbuch](../README.md)
 
-## Aufbau
+Über die Navigation erreichen Sie alle Seiten des Cockpits. Am Rechner steht sie immer links. Am Handy ist sie eingeklappt, damit der
+Platz für den Inhalt bleibt.
 
-![Seitenleiste mit Dashboard, Gruppen, Verwaltung und Mein Konto](../bilder/navigation-seitenleiste-desktop.png)
+## Der Aufbau
 
-Von oben nach unten:
+![Startseite am Rechner: links die Navigation mit Dashboard, Gruppen, Verwaltung und Mein Konto, oben rechts der Posteingang](../bilder/navigation-seitenleiste-desktop.png)
 
-- **Dashboard**: Ihre Startseite.
-- **Gruppen**: die Bereiche, die Ihnen zur Verfügung stehen, zum Beispiel „Betrieb" mit Agenten, Zeitplan und Freigaben,
-  dazu je eine Gruppe pro Fachmodul. Welche Einträge Sie sehen, hängt von Ihrer Rolle ab: Was Sie nicht öffnen dürfen,
-  steht gar nicht erst da.
-- **Verwaltung**: nur, wenn Ihre Rolle etwas zu verwalten hat, etwa Benutzer, Erscheinungsbild oder Updates.
-- **Mein Konto**: Ihre eigenen Einstellungen, auch die Anmeldung und die Sicherheit.
+Von oben nach unten finden Sie:
 
-Ganz unten stehen die Version des Cockpits, der Schalter für den Dunkelmodus und **Abmelden**.
+- **Dashboard:** Ihre Startseite.
+- **Gruppen:** die Bereiche, die für Sie freigeschaltet sind. In der Gruppe **Betrieb** stehen **Agenten** und **Zeitplan**.
+- **Verwaltung:** nur für Personen, die das Cockpit verwalten. Ein Punkt daneben heißt: Dort wartet ein Update.
+- **Mein Konto:** Ihre eigenen Einstellungen.
+- **Dark Mode** oder **Light Mode:** schaltet zwischen dunkler und heller Ansicht um. Haben Sie selbst gewählt, steht darunter meist
+  auch **Wie System**, siehe [Mein Konto](mein-konto.md#hell-oder-dunkel).
+- **Abmelden:** beendet Ihre Sitzung auf diesem Gerät.
 
-Die Seite, auf der Sie gerade sind, ist in der Navigation hervorgehoben.
+Was Sie nicht öffnen dürfen, steht gar nicht erst da. Ihre Navigation kann deshalb anders aussehen als auf dem Bild oder bei
+Kolleginnen und Kollegen.
 
-## Gruppen auf- und zuklappen
+**Eine Zahl neben einem Bereich** zeigt, wie viele Einträge dort für Sie neu sind.
 
-Ein Klick auf den Namen einer Gruppe klappt sie auf oder zu. Das Cockpit merkt sich Ihre Wahl in diesem Browser, nicht auf
-anderen Geräten. Die Gruppe mit der Seite, auf der Sie sind, bleibt immer offen. Ob eine Gruppe von Anfang an offen oder zu
-ist, bestimmt die Instanz.
+**Eine Gruppe auf- oder zuklappen:** Wählen Sie ihren Namen. Das Cockpit merkt sich das in diesem Browser. Die Gruppe, in der Sie
+gerade arbeiten, ist beim nächsten Seitenaufruf wieder offen.
 
-## Zahlen an den Einträgen
+## Am Handy
 
-Eine kleine Zahl an einem Eintrag zeigt, wie viel dort auf Sie wartet, zum Beispiel ungelesene Nachrichten eines
-Fachmoduls oder offene Freigaben.
+1. Tippen Sie oben links auf das Menüsymbol. Die Navigation schiebt sich ins Bild.
+2. Tippen Sie auf die gewünschte Seite.
 
-## Am Telefon: die Schublade
+Zum Schließen tippen Sie auf das Kreuz oder auf die abgedunkelte Fläche daneben.
 
-![Die geöffnete Schublade am Telefon](../bilder/navigation-schublade-offen.png)
+![Handy mit geöffneter Navigation, der Rest der Seite ist abgedunkelt](../bilder/navigation-schublade-offen.png)
 
-Oben links steht der Menüknopf. Er öffnet die Navigation von links; der Rest der Seite wird abgedunkelt. Schließen können Sie
-die Schublade
+## Der Posteingang oben rechts
 
-- mit dem Schließen-Knopf oben in der Schublade,
-- mit einem Tipp auf den abgedunkelten Bereich,
-- am Rechner mit der Taste Esc.
+Das Symbol mit dem Ablagefach ist auf jeder Seite da. Es zeigt als Zahl, wie viel neu ist, und führt auch zum [Chat](chat.md) und zu
+den [Meldungen](meldungen.md). Beide stehen nicht in der Navigation. Mehr dazu unter
+[Posteingang und Benachrichtigungen](benachrichtigungen.md).
 
-Danach steht der Fokus wieder auf dem Menüknopf, so lässt sich die Schublade auch ohne Maus bedienen.
+## Wenn etwas nicht klappt
 
-## Glocke
+**Ein Bereich fehlt, den Sie brauchen.**
+Klappen Sie zuerst alle Gruppen auf. Fehlt er dann immer noch, ist er für Sie nicht freigeschaltet. Fragen Sie Ihren Betriebs-Admin.
 
-Rechts oben in der Kopfzeile steht die Glocke mit allem Ungelesenen: Nachrichten, Meldungen und offene Freigaben. Von dort aus
-erreichen Sie auch den Chat und die Meldungen; beide stehen nicht mehr in der Navigation. Mehr dazu unter
-[Benachrichtigungen](benachrichtigungen.md), [Meldungen](meldungen.md) und [Chat](chat.md).
-
-## Alte Adressen
-
-Die frühere Seite „Mehr" gibt es nicht mehr. Wer sie als Lesezeichen gespeichert hat, landet automatisch in der Verwaltung, ohne Verwaltungsrecht auf dem Dashboard. Auch die frühere Seite „Einstellungen“ ist aufgeteilt: Persönliches steht unter „Mein Konto“, die Instanz unter „Verwaltung“.
+**„Diese Seite gibt es nicht.“**
+Die Adresse stimmt nicht, oder Sie dürfen die Seite nicht öffnen. Das Cockpit unterscheidet das nicht. Gehen Sie über die Navigation.

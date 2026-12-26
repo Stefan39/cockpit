@@ -20,8 +20,10 @@ export async function kundengewinnungEinspielen(pool: pg.Pool, jetzt: Date, akte
     .replace('CREATE VIEW', 'CREATE OR REPLACE VIEW')
     .replaceAll('CURRENT_DATE', `'${BERLINER_TAG.format(jetzt)}'::date`);
   await pool.query(view);
+  // Das Beispiel gehört nur dem Betreuer; in der Demo sieht es auch der Betriebs-Admin, für das Handbuch.
+  const rohtext = readFileSync(MODUL_YAML_DATEI, 'utf8').replace('rollen: [betreuer]', 'rollen: [betreuer, betriebs_admin]');
   const ergebnis = await modulEinspielen(pool, {
-    rohtext: readFileSync(MODUL_YAML_DATEI, 'utf8'),
+    rohtext,
     akteur,
     herkunft: 'scripts/dev/demo-kundengewinnung.ts',
   });

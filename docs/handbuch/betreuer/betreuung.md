@@ -1,8 +1,8 @@
-# Weitere Betreuer-Personen (für Betreuer)
+# Weitere Betreuer-Personen
+
+[Zurück zum Handbuch](../README.md)
 
 Eine Instanz hat genau einen **Hauptbetreuer**. Er kann weitere Personen einladen, die mit ihm betreuen, zum Beispiel eine Vertretung im Urlaub. Eine weitere Person hat dieselben Rechte wie der Hauptbetreuer, mit einer Ausnahme: Einladen und Wechseln der Betreuung bleibt dem Hauptbetreuer. Wie bei jedem Betreuer sieht sie Fachdaten eines Moduls nur nach Freigabe durch den Betriebs-Admin ([Betreuer-Zugriff](../admin/betreuer-zugriff.md)).
-
-[Zurück zum Handbuch für Betreuer](README.md)
 
 ## Die Seite Betreuer-Personen
 
@@ -44,5 +44,3 @@ Der Hauptbetreuer wechselt nur am Server ([`betreuer-uebergeben`](befehle.md)). 
 - Die Regel „gilt dieser Betreuer?“ steht einmal in `src/auth/betreuer-gueltig.ts` und wird beim Lesen des Zugangs (`zugangsZustandLesen`, eine Abfrage) und im Update-Planer angewandt.
 - Der Schutz „ein aktivierter Betreuer bleibt bestehen“ gilt weiter für den Hauptbetreuer; eine weitere Person darf herabgestuft werden.
 - Die Rücknahme von `0066` (`migrieren --zurueck`) befördert niemanden: weitere Betreuer werden Mitarbeiter und als gelöscht markiert, ihre Sitzungen enden.
-
-Getestet in `test/betreuer-personen-datenbank.test.ts`, `test/betreuer-datenbank.test.ts` (Übergabe), `test/update-planer-datenbank.test.ts` und `test/betreuer-gueltig.test.ts`.

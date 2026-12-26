@@ -126,7 +126,7 @@ async function rolleHatDashboard(pool: pg.Pool, rolle: Rolle): Promise<boolean> 
 }
 
 /** Speichert die Plätze der Reihe nach für die Widgets des Dashboards: die Demo zeigt so das Raster (COPI-264). */
-async function plaetzeSetzen(pool: pg.Pool, dashboardId: number, plaetze: readonly Platz[]): Promise<void> {
+export async function plaetzeSetzen(pool: pg.Pool, dashboardId: number, plaetze: readonly Platz[]): Promise<void> {
   const widgets = (await dashboardLesen(pool, dashboardId))?.widgets ?? [];
   const eintraege = widgets.flatMap((widget, index) => (widget.id === undefined || plaetze[index] === undefined ? [] : [{ id: widget.id, ...plaetze[index] }]));
   await anordnungSpeichern(pool, dashboardId, eintraege, new Map());

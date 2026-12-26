@@ -1,0 +1,15 @@
+# Bilder erneuern
+
+[Zurück zum Handbuch](../README.md)
+
+Die Bilder für das Handbuch liegen in [`docs/handbuch/bilder/`](../bilder/).
+
+Die Bilder entstehen aus der Demo-Instanz, nicht von Hand: Auf ihnen stehen nur Demodaten (Kennungen mit `demo-`, Adressen unter `.invalid`), keine echten Namen und keine Kundendaten. Die Aufnahmen und ihre Dateinamen (`<bereich>-<seite>-<zustand>.png`) stehen in `AUFNAHMEN` in `scripts/handbuch-bilder.ts`.
+
+1. Eine lokale Datenbank bereitstellen und `DATABASE_URL` darauf setzen (Host `localhost`; das Werkzeug bricht bei allem anderen und unter `CI` ab). Nie die Testdatenbank (`_test`) und nie eine Instanz mit echten Daten nehmen.
+2. Die Demodaten einspielen: `VORSCHAU_JETZT=2026-12-01T09:00:00Z ./dev demo` (oder `npx tsx scripts/dev/demo-daten.ts`); mit derselben festen Zeit wie in Schritt 4, sonst liegen die Zeiten der Demodaten und die Uhr der Vorschau auseinander. Das räumt vorher nur die eigenen Demodaten ab. Für gleiche Zähler im Kopf vor jedem Lauf eine frische Datenbank nehmen.
+3. Einmalig Playwright mit einem Chromium versorgen: `npx playwright install chromium`. Ist schon eine Chromium-Headless-Shell in `~/Library/Caches/ms-playwright` installiert, nimmt das Skript sie nur, wenn Sie ihren Pfad in `HANDBUCH_BROWSER_PFAD` nennen (zum Beispiel `~/Library/Caches/ms-playwright/chromium_headless_shell-<revision>/chrome-headless-shell-mac-arm64/chrome-headless-shell`); ohne die Variable startet Playwrights eigenes Chromium.
+4. `VORSCHAU_JETZT=2026-12-01T09:00:00Z npm run handbuch-bilder`. Die feste Zeit (ISO-Zeitpunkt mit Zeitzone) hält die Uhr der Vorschauen an, damit „vor 3 Min.“ und „Stand: heute, 14:00“ bei jedem Lauf gleich bleiben und nicht als Bildrauschen im Diff erscheinen. Die Bilder von Chat, Antwortentwurf und Auswahl zeigen Zeiten aus der Datenbank; für sie Demodaten und Aufnahme ohne `VORSCHAU_JETZT` laufen lassen. Das Skript startet je Rolle eine Vorschau (`scripts/dev/vorschau.ts`, Ports ab 3100), für die Anmeldeseite das Cockpit selbst, und eigene Prozesse für den Chat, „Mein Konto“, Kanäle und Betriebs-Admins (`ausstattung` in `AUFNAHMEN`). Aus der eigenen Umgebung bekommen sie nur, was in `GEERBT` in `scripts/handbuch-bilder.ts` steht (etwa `PATH`, `DATABASE_URL`, `VORSCHAU_JETZT`, `COCKPIT_VERSION`), also keine Zugangsdaten. Es gibt den Konten der Vorschau erfundene Namen, nennt den Betrieb „Musterbetrieb“, legt ein erfundenes Gespräch, einen Passkey, den Kanal „Team-Postfach“ und das eigene Dashboard „Mein Überblick“ an, nimmt alle Bilder auf (Desktop 1440 × 900, lange Seiten 1440 × 1424, mobil 390 × 844) und beendet die Vorschauen wieder. Die Darstellung der Vorschau-Konten setzt es danach auf „Wie System“ zurück.
+5. Die Bilder ansehen (Schublade offen, Glocke offen, Konto dunkel) und mit den geänderten Handbuchseiten committen. Eine neue Aufnahme braucht einen Eintrag in `AUFNAHMEN` und einen Link in der passenden Seite.
+
+Die Bilder sind auf die Fenstergröße zugeschnitten und bleiben meist unter 200 KB. Ein Lauf gehört nie in die CI und nicht in `npm test`.

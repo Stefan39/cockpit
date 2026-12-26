@@ -6,7 +6,7 @@ dort steht, wie der Server bis dahin entsteht.
 
 Alles hier macht ein Mensch am Server; freigegebene Updates kann danach ein Skript oder der Admin-Agent ausführen
 ([Schritt 8](#8-update)). **Das Cockpit selbst kann nichts davon**: Es hat weder Docker-Socket noch SSH noch Zugang zu GHCR, und es aktualisiert sich
-nicht selbst (Architektur-Vorschlag Abschnitt 4 und 13.1). Ein Update ist dort ein Antrag, keine Handlung.
+nicht selbst. Ein Update ist dort ein Antrag, keine Handlung.
 
 Laufen die Agenten schon als Coolify-Service (mit Traefik statt eigenem Caddy), steht der Compose-Entwurf in
 `docker/compose.coolify.yaml`.
@@ -18,14 +18,14 @@ Laufen die Agenten schon als Coolify-Service (mit Traefik statt eigenem Caddy), 
   ohne offenen Port, Caddy als einziger Dienst mit 80/443.
 - **Domain und DNS stehen.** Entweder die Domain des Kunden oder `<kuerzel>.example.com`, mit A/AAAA auf den
   Server. Caddy holt das Zertifikat selbst. Die Domain steht mit der Anlage fest: Ein Wechsel ist eine Migration,
-  keine Einstellung (Abschnitt 13.3), weil Sitzungs-Cookies und später die Push-Abos am Ursprung hängen.
+  keine Einstellung, weil Sitzungs-Cookies und später die Push-Abos am Ursprung hängen.
 - **Mail:** ein eigenes App-Passwort dieser Instanz auf mailcow, nicht das Passwort eines Postfachs.
-- **Ein Release existiert:** Version und Digest stehen im GitHub-Release (siehe Handbuch, „Release“). Der Digest gilt für
-  amd64 und arm64 (seit COPI-86); ältere Releases gibt es nur für amd64.
+- **Ein Release existiert:** Version und Digest stehen im GitHub-Release (siehe [Release](handbuch/entwickler/release.md)). Der Digest gilt für
+  amd64 und arm64; ältere Releases gibt es nur für amd64.
 
 ## 1. Image prüfen
 
-Das Image `ghcr.io/stefan39/cockpit` ist öffentlich (seit 17.11.2026, COPI-204): Kein Server braucht ein Token oder
+Das Image `ghcr.io/stefan39/cockpit` ist öffentlich (seit 17.11.2026): Kein Server braucht ein Token oder
 `docker login`. Probe mit dem Digest aus dem Release:
 
 ```bash
@@ -37,7 +37,7 @@ Ziehen immer per Digest, nie per Tag: Der Digest aus dem Release ist die Angabe,
 ## 2. Datenbank: eigene Rolle, eigenes Schema
 
 Das Cockpit bekommt keinen eigenen Datenbankdienst, sondern ein eigenes Schema `cockpit` in der vorhandenen
-PostgreSQL (Abschnitt 2). Es bekommt aber eine **eigene Rolle** mit eigenem Passwort: Sie ist die Grenze, an der
+PostgreSQL. Es bekommt aber eine **eigene Rolle** mit eigenem Passwort: Sie ist die Grenze, an der
 sich später auch die engeren Rechte des Admin-Agenten festmachen lassen.
 
 ```bash
@@ -50,10 +50,10 @@ SQL
 
 Das Schema legt hier die Verwaltung an, nicht das Cockpit: So braucht die Rolle `cockpit` kein Recht, in der
 Datenbank weitere Schemas anzulegen. Alles Weitere macht `migrieren` (Schritt 5) in ihrem eigenen Schema. Ein
-`GRANT CREATE ON DATABASE` ist **nicht** nötig: Seit v0.3.0 legt `migrieren` das Schema nur an, wenn es fehlt
-(COPI-66). v0.2.0 brach bei genau diesen Rechten mit `permission denied for database` ab.
+`GRANT CREATE ON DATABASE` ist **nicht** nötig: Seit v0.3.0 legt `migrieren` das Schema nur an, wenn es fehlt.
+v0.2.0 brach bei genau diesen Rechten mit `permission denied for database` ab.
 
-**Welche Datenbank?** Die der Instanz, in der auch die fachlichen Tabellen liegen. Die Modulseiten (E5) sind
+**Welche Datenbank?** Die der Instanz, in der auch die fachlichen Tabellen liegen. Die Modulseiten sind
 SQL-Views im Schema `cockpit` und können nur lesen, was in **derselben** Datenbank steht. Liegt n8n in einer
 eigenen Datenbank, ist das nicht die richtige. Das Playbook benennt die Datenbank bisher nicht ausdrücklich — im
 Zweifel vor der Anlage klären, denn ein späterer Wechsel ist eine Migration.
@@ -69,16 +69,16 @@ Der Dienstblock liest diese Werte aus der `.env` neben der `compose.yaml`:
 | `COCKPIT_AUTH_SECRET` | `openssl rand -base64 32`, je Instanz eigen. Ein Wechsel entwertet alle Sitzungen |
 | `COCKPIT_SMTP_HOST`, `COCKPIT_SMTP_PORT` | mailcow der Instanz; `587` spricht STARTTLS, `465` TLS von Anfang an |
 | `COCKPIT_SMTP_USER`, `COCKPIT_SMTP_PASS` | das App-Passwort dieser Instanz |
-| `COCKPIT_SMTP_FROM` | Absenderadresse. Ein Anzeigename wird verworfen (Abschnitt 7) |
-| `COCKPIT_KOORDINATOR_URL` | Webhook des Koordinator-Workflows in n8n, etwa `http://n8n:5678/webhook/koordinator` (COPI-54) |
+| `COCKPIT_SMTP_FROM` | Absenderadresse. Ein Anzeigename wird verworfen |
+| `COCKPIT_KOORDINATOR_URL` | Webhook des Koordinator-Workflows in n8n, etwa `http://n8n:5678/webhook/koordinator` |
 | `COCKPIT_KOORDINATOR_SECRET` | `openssl rand -base64 32`, je Instanz eigen; dasselbe Geheimnis prüft der Workflow. Mit der URL zusammen oder gar nicht |
-| `COCKPIT_PIPELINE_SECRET` | nur auf Stefans eigener Instanz (Entwicklungspipeline, COPI-145): `openssl rand -base64 32`, dasselbe Geheimnis bekommt der Runner. Ohne Wert nimmt `/pipeline` nichts an |
+| `COCKPIT_PIPELINE_SECRET` | nur auf der eigenen Instanz des Betreibers (Entwicklungspipeline): `openssl rand -base64 32`, dasselbe Geheimnis bekommt der Runner. Ohne Wert nimmt `/pipeline` nichts an |
 | `COCKPIT_AUTO_MERGE_SPERRLISTE` | optional, nur mit Entwicklungspipeline: kommagetrennte Repos (`owner/name`), für die `auto_merge` nie erlaubt ist (Standard: leer) |
 | `COCKPIT_PIPELINE_PAUSCHALE_FREIGABE_MIN`, `COCKPIT_PIPELINE_PAUSCHALE_ESKALATION_MIN` | optional, nur mit Entwicklungspipeline: Minuten je Freigabe (Standard 5) und je Eskalation (Standard 15) in der Kalkulation; ganze Zahlen 0 bis 240, sonst Standard |
 | `COCKPIT_KOORDINATOR_FRIST` | optional, Sekunden bis „Der Assistent antwortet gerade nicht" (Standard 120) |
 | `COCKPIT_CHAT_TAGESLIMIT` | optional, Nachrichten an den Assistenten je Konto und Tag (Standard 50) |
 | `COCKPIT_CHAT_MAIL_NACH_MINUTEN` | optional, Minuten bis eine dringende, ungelesene Nachricht per E-Mail gemeldet wird (Standard 15; braucht SMTP) |
-| `COCKPIT_WARTUNGSFENSTER` | optional, `di 07-09` (Standard: Kundeninstanzen behalten den Dienstag 07:00–09:00) oder `jederzeit` (automatische Image-Updates ohne Fenster und ohne Tagesgrenze, nur wo Stefan es für die Instanz entschieden hat, COPI-235). Jeder andere Wert verhindert den Start, auch einer mit Leerzeichen am Rand. Der Dienstblock in `docker/compose.fragment.yaml` reicht die Variable nicht von selbst an den Container weiter: Wer `jederzeit` will, ergänzt `COCKPIT_WARTUNGSFENSTER: "${COCKPIT_WARTUNGSFENSTER}"` im `environment`-Block der lokalen `compose.yaml`, sonst gilt weiter der Dienstag |
+| `COCKPIT_WARTUNGSFENSTER` | optional, `di 07-09` (Standard: Kundeninstanzen behalten den Dienstag 07:00–09:00) oder `jederzeit` (automatische Image-Updates ohne Fenster und ohne Tagesgrenze, nur wo der Betreuer es für die Instanz entschieden hat). Jeder andere Wert verhindert den Start, auch einer mit Leerzeichen am Rand. Der Dienstblock in `docker/compose.fragment.yaml` reicht die Variable nicht von selbst an den Container weiter: Wer `jederzeit` will, ergänzt `COCKPIT_WARTUNGSFENSTER: "${COCKPIT_WARTUNGSFENSTER}"` im `environment`-Block der lokalen `compose.yaml`, sonst gilt weiter der Dienstag |
 | `COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY` | Web Push: `docker compose run --rm cockpit node dist/cli/index.js vapid-erzeugen`, je Instanz eigen, ins Zugangsdatenblatt. Beide oder keins. Ein neues Paar entwertet alle Abos |
 | `COCKPIT_VAPID_KONTAKT` | optional, `mailto:` oder `https:` für die Push-Dienste (ohne Angabe die Adresse des Cockpits) |
 | `COCKPIT_INSTALLER_URL`, `COCKPIT_LESER_URL` | optional, nur mit dem Installer für Module, siehe [„Installer einrichten“](handbuch/betreuer/ersteinrichtung.md#installer-einrichten-freiwillig). Ohne sie ändert sich nichts |
@@ -92,20 +92,20 @@ Betriebs-Admin käme dann nicht an seinen Zugang.
 
 ### SMTP nur mit TLS — kein interner Relay ohne Verschlüsselung
 
-Das Cockpit schickt keine Mail über eine offene Verbindung (Abschnitt 7): Auf `465` spricht es TLS von Anfang an,
+Das Cockpit schickt keine Mail über eine offene Verbindung: Auf `465` spricht es TLS von Anfang an,
 auf **jedem anderen Port** verlangt es STARTTLS (`requireTLS`). Das gilt auch ohne `COCKPIT_SMTP_USER`. Ein
-interner Weiterleitungs-Relay, der kein Server-TLS anbietet (etwa das Relay-Muster, das FEWOTEST-36 für n8n gebaut
-hat), ist deshalb **kein gültiger `COCKPIT_SMTP_HOST`**. Die Verbindung bricht dann mit
+interner Weiterleitungs-Relay, der kein Server-TLS anbietet (etwa ein Relay nur für n8n),
+ist deshalb **kein gültiger `COCKPIT_SMTP_HOST`**. Die Verbindung bricht dann mit
 `502 5.5.1 Error: command not implemented` ab, sobald das Cockpit `STARTTLS` sendet. Den Schalter gibt es bewusst
 nicht. Stattdessen:
 
-- `COCKPIT_SMTP_HOST` direkt auf mailcow (`587`, STARTTLS) mit dem App-Passwort dieser Instanz — so auf FEWOTEST
-  (COPI-67), oder
+- `COCKPIT_SMTP_HOST` direkt auf mailcow (`587`, STARTTLS) mit dem App-Passwort dieser Instanz — so auf der
+  Testinstanz, oder
 - ein Relay, der selbst mindestens STARTTLS anbietet.
 
 **Mehrere Netze und eine SMTP-Firewall-Ausnahme:** Hängt der Cockpit-Dienst in mehreren Docker-Netzen (Fragment:
 `frontend` und `backend`; mit eigenem Mail-Netz drei), bekommt er den Default-Gateway aus **irgendeinem** davon.
-Weder die Reihenfolge in der `compose.yaml` noch `networks.<name>.priority` haben das auf FEWOTEST beeinflusst
+Weder die Reihenfolge in der `compose.yaml` noch `networks.<name>.priority` haben das auf der Testinstanz beeinflusst
 (Docker 29.8, Compose v5.5.1). Ausgehender SMTP läuft dann womöglich über das falsche Netz, an einer host-seitigen
 Firewall-Ausnahme für das Mail-Netz vorbei, und die Mail geht nicht raus. Prüfen:
 
@@ -115,12 +115,12 @@ docker compose exec cockpit ip route   # welches Netz trägt "default via"?
 
 Zeigt der Default-Gateway nicht ins Mail-Netz, braucht der Dienst eine eigene Route zum SMTP-Ziel über das
 Mail-Netz. Der Container kann sie nicht selbst setzen (kein `NET_ADMIN`, Docker-Standard), also setzt sie der Host
-in seinem Netz-Namespace — und zwar nach **jedem** Start des Containers neu, denn sie geht mit ihm verloren. Vorlage
-ist der systemd-Wächter auf FEWOTEST (`/usr/local/sbin/fewotest-cockpit-route.sh`, FEWOTEST-69).
+in seinem Netz-Namespace — und zwar nach **jedem** Start des Containers neu, denn sie geht mit ihm verloren. Auf
+der Testinstanz tut das ein systemd-Wächter.
 
 Die Adresse des Betriebs-Admins gehört ins Zugangsdatenblatt. Das Cockpit liest sie noch nicht; eingeladen wird
 er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das VAPID-Schlüsselpaar für Web Push
-(COPI-59) erzeugt `vapid-erzeugen`; ohne es startet das Cockpit, aber ohne Push.
+erzeugt `vapid-erzeugen`; ohne es startet das Cockpit, aber ohne Push.
 
 ## 4. Dienst und Routing einsetzen
 
@@ -167,7 +167,7 @@ Im Log steht ein abgegrenzter Block mit dem Erststart-Token. Der Link `https://<
 24 Stunden, lässt sich einmal einlösen und verfällt, sobald ein Benutzer existiert; ein Neustart entwertet ihn
 und gibt ein neues Token aus. Gespeichert wird nur sein Hash — ein fertiges Passwort gibt das Cockpit nie aus.
 
-Der Zugang, der so entsteht, ist der **Betreuer** (Stefan), nicht der des Betriebs-Admins. Direkt danach verlangt
+Der Zugang, der so entsteht, ist der **Betreuer**, nicht der des Betriebs-Admins. Direkt danach verlangt
 das Cockpit einen zweiten Faktor (Passkey oder TOTP). Das Token gehört wie das Datenbankpasswort ins
 Zugangsdatenblatt. Der Betriebs-Admin bekommt seinen Zugang später per Einladung, die drei Stunden gilt.
 Nach dem zweiten Faktor öffnet sich der [Ersteinrichtungs-Assistent](handbuch/betreuer/ersteinrichtung.md): Er bestätigt die Domain und prüft den Mailversand mit einer Testmail.
@@ -186,7 +186,7 @@ Die letzte Zeile ist die Selbstmeldung: Beim Start schreibt das Cockpit Version 
 der Umgebung) nach `cockpit.instanz`. Stimmen sie nicht mit dem Release überein, stimmt der Digest in der `.env`
 nicht, oder eine Stelle der Compose-Datei liest ihn nicht von dort. Version und Digest gehören ins Kundenregister.
 
-### Chat, Koordinator und Push (E4)
+### Chat, Koordinator und Push
 
 Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt [`koordinator-api.md`](koordinator-api.md).
 
@@ -201,7 +201,7 @@ Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt [`koordina
 2. Im Koordinator-Workflow von n8n: Webhook unter der Adresse aus `COCKPIT_KOORDINATOR_URL`, Signatur und Frische
    prüfen, sofort quittieren, antworten über `POST /intern/chat/antwort` mit dem Token `koordinator`. Die n8n-Instanz
    braucht dafür `NODE_FUNCTION_ALLOW_BUILTIN=crypto` in ihrer Umgebung, sonst scheitert die Signaturprüfung im
-   Code-Knoten zur Laufzeit (COPI-70).
+   Code-Knoten zur Laufzeit.
 3. Prüfen:
 
 | Prüfung | Erwartung |
@@ -211,8 +211,6 @@ Den ganzen Weg einer Frage, den Webhook und seine Signatur beschreibt [`koordina
 | Mein Konto → Benachrichtigungen, auf Android und iPhone (dort erst nach „Zum Home-Bildschirm") einschalten, dann eine Frage stellen | Push „Neue Antwort des Assistenten", ohne Text; der Klick öffnet den Chat |
 | Eine dringende Antwort ungelesen lassen | nach `COCKPIT_CHAT_MAIL_NACH_MINUTEN` (Standard 15) eine E-Mail ohne Inhalt, höchstens eine je Stunde |
 | `curl -H "Authorization: Bearer <budget-wache>" https://<domain>/intern/chat/verbrauch` | Summen je Tag, keine Kennungen |
-
-Den Nachweis auf echten Geräten für die erste Instanz führt FEWOTEST-69.
 
 ## 8. Update
 

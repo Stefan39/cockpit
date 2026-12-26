@@ -17,10 +17,10 @@
  *   * `installer-sql` — das SQL für die Rollen des Installers ausgeben, ohne es auszuführen (COPI-261).
  *   * `agent-zugang` — ein neues Passwort für die Datenbankrolle eines Modul-Agenten; nur mit dem Zugang des Installers (COPI-261).
  *   * `pipeline-repo`, `pipeline-repos` — die Einstellungen je Repo der Entwicklungspipeline (COPI-145).
- *     Phase und Auto-Merge entscheidet nur Stefan; deshalb hier und nicht in der Agenten-API.
+ *     Phase und Auto-Merge entscheidet nur ein Mensch am Server; deshalb hier und nicht in der Agenten-API.
  *   * `pipeline-anbieter`, `pipeline-anbieter-setzen` — den Zustand der KI-Anbieter der Pipeline zeigen und
  *     von Hand auf ok oder aus (disabled) setzen (COPI-181).
- *   * `pipeline-freigaben` — die Pipeline-PRs auflisten, die auf Stefans Freigabe warten; nur lesend (COPI-184).
+ *   * `pipeline-freigaben` — die Pipeline-PRs auflisten, die auf eine Freigabe warten; nur lesend (COPI-184).
  *   * `umstellen-2-0` — bestehende Instanz auf 2.0 umstellen (Navigationsgruppen, Rollen-Dashboards); Probelauf oder `--ausfuehren` (COPI-259).
  *   * `modul-signieren` — Schlüssel des Herausgebers erzeugen und ein Modul-Repo unterschreiben (COPI-261).
  *   * `kern-update` — freigegebene Anträge auf ein neues Image für ein Skript auf dem Server (COPI-261, `kern-update.ts`).
@@ -175,7 +175,7 @@ export const NUTZUNG = `Nutzung: <kommando> <befehl> [optionen]
       meldet nur der Runner.
 
   pipeline-freigaben
-      Zeigt die PRs der Entwicklungspipeline, die auf Stefans Freigabe warten: Ticket, Repo, PR,
+      Zeigt die PRs der Entwicklungspipeline, die auf eine Freigabe warten: Ticket, Repo, PR,
       Runden (saubere Review-Runden), Zeitpunkt der Anfrage und Titel (auf 60 Zeichen gekürzt),
       älteste zuerst. Ohne offene Freigaben eine Zeile. Nur lesend.
 
@@ -982,7 +982,7 @@ function freigabeTitel(titel: string | null): string {
   return zeichen.length > FREIGABE_TITEL_MAX ? `${zeichen.slice(0, FREIGABE_TITEL_MAX - 1).join('')}…` : einzeilig;
 }
 
-/** Listet die Pipeline-PRs, die auf Stefans Freigabe warten; schreibt nichts (COPI-184). */
+/** Listet die Pipeline-PRs, die auf eine Freigabe warten; schreibt nichts (COPI-184). */
 async function pipelineFreigabenAusfuehren(umgebung: CliUmgebung): Promise<number> {
   const freigaben = await offeneFreigaben(umgebung.pool);
   if (freigaben.length === 0) {

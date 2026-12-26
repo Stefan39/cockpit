@@ -2,92 +2,116 @@
 
 [Zurück zum Handbuch](../README.md)
 
-> **Seit Cockpit 2.0 (COPI-259)** ist die Startseite `/` Ihr Start-Dashboard aus Widgets: oben weiter die Statuskarte
-> und die Kacheln der Wachen (unten beschrieben), darunter „Zu tun" und das Raster. „Letzte Meldungen" (jetzt fünf) und die
-> Karten der Module sind Widgets geworden. Wie Sie Dashboards anlegen, ordnen und teilen: [Dashboards](dashboards.md).
+Nach dem Anmelden landen Sie auf Ihrem Dashboard. Es zeigt, ob im Betrieb alles läuft und was auf Sie wartet. Wenn Sie möchten,
+stellen Sie sich eigene Dashboards zusammen.
 
-## Übersicht (Epic E3, COPI-37)
+## Was Sie auf der Startseite sehen
 
-Die Startseite `/` ist aufgebaut wie im Prototyp (seit COPI-43): oben ein Satz zum Betrieb mit dem Text dazu und bei
-Rot oder Gelb „Jetzt ansehen" (zu den Meldungen), darunter je Wache eine kompakte Kachel — Name und „Läuft · vor 4 Min.
-geprüft" (Zustand als Farbe **und Wort**: `Läuft`, `Achtung`, `Störung`; Farbe allein ist keine Auskunft) —, ab
-1280 px rechts, darunter unten die **drei letzten Meldungen** (siehe „Meldungen"). Die schwerste Farbe steht zuerst,
-danach nach Namen. Das Cockpit **übersetzt nichts**: der Text ist der
-Klartext, den der Schreiber des Befunds mitgeliefert hat (später der Koordinator, E4). Angesprochen wird mit „Sie".
+**Ganz oben: der Stand im Betrieb.** Ein Satz fasst zusammen, wie es steht:
 
-| Sicht | Wer | Was sie zeigt |
-| --- | --- | --- |
-| Kunde | Betriebs-Admin, Mitarbeiter — und jedes Konto mit unbekannter Rolle | nur Wachen mit einem **kundensichtbaren** Befund, und von ihm allein Farbe, Klartext und „zuletzt geprüft" |
-| Betreuer | Recht `rohbefunde_sehen` (nur der Betreuer) | jede Wache mit dem jüngsten Befund gleich welcher Sichtbarkeit: Rohbefund, Kennung, „für Kunden sichtbar"/„nur intern", der Klartext des Kunden |
-
-| Statuskarte | Wenn |
+| Dort steht | Bedeutung |
 | --- | --- |
-| „Noch keine Meldungen" | keine Kachel |
-| „Alles läuft" | alle grün |
-| „Alles läuft, N Sache(n) im Blick" | mindestens eine gelb, keine rot |
-| „N Sache(n) braucht/brauchen Ihre Aufmerksamkeit" | mindestens eine rot |
+| **Alles läuft** | Es gibt nichts zu tun. |
+| **Alles läuft, 1 Sache im Blick** | Etwas ist auffällig, aber noch keine Störung. |
+| **1 Sache braucht Ihre Aufmerksamkeit** | Es gibt eine Störung. |
+| **Noch keine Meldungen** | Der Betrieb hat noch nichts gemeldet. |
 
-Darunter steht der Text der ersten Kachel der schwersten Farbe; das Cockpit erfindet keinen.
+Sind mehrere Sachen betroffen, steht dort die entsprechende Zahl. **Jetzt ansehen** führt zu den [Meldungen](meldungen.md).
 
-- **Die Trennung liegt in der Abfrage, nicht in der Vorlage.** Die Kundenabfrage (`src/status/uebersicht-speicher.ts`)
-  liest keinen Rohbefund und keine Herkunft und liefert eine Wache ohne kundensichtbaren Befund gar nicht erst — der
-  Kunde erfährt nicht, dass es sie gibt. Die Eingabe der Kundensicht (`KundenZeile`) hat kein Feld für einen Rohbefund,
-  und die Kachel hat keins für die Kennung (sie dient nur der festen Reihenfolge).
-  Ein interner Befund ändert die Kundenseite deshalb nicht, auch nicht Farbe oder „zuletzt geprüft"; die Seite ist mit
-  und ohne interne Befunde **byteidentisch** (getestet).
-- **Der jüngste Befund ist der zuletzt eingetroffene** (`id`), nicht der mit dem spätesten Zeitpunkt: springt die
-  Uhr zurück, gilt der neueste Befund trotzdem.
-- **Die Farbe folgt `wachenZustand`:** eine ausbleibende Wache wird gelb (Kachel und „zuletzt geprüft" in Warnfarbe),
-  ein gemeldetes Rot bleibt rot. Bei der Kundensicht zählt der Herzschlag des sichtbaren Befunds, beim Betreuer der der
-  Wache selbst.
-- **Alles wird maskiert, nichts verlinkt** (Text vom Agenten kann Fremdtext enthalten). Die Seite hat
-  `Cache-Control: no-store`; die Sicht wird bei jeder Anfrage aus der **frisch gelesenen** Rolle bestimmt, ein
-  entzogenes Recht wirkt also sofort.
-- **Nicht enthalten:** das Kontingent des Prototyps (dafür gibt es bis E4 keine Daten). Den Update-Antrag gibt es in den
-  Einstellungen (COPI-40).
+**Darunter: Agenten.** So heißt die Überschrift, die Kästen zeigen aber nicht die KI-Helfer selbst, sondern was regelmäßig geprüft
+wird, zum Beispiel die Datensicherung. Sie lesen dort **Läuft**, **Achtung** oder **Störung** und wann zuletzt geprüft wurde. Die
+KI-Helfer finden Sie unter **Betrieb** → [**Agenten**](agenten-detail.md).
 
-Getestet in `test/status-uebersicht.test.ts` (die reinen Funktionen), `test/status-uebersicht-datenbank.test.ts`
-(die Abfragen), `test/uebersicht-datenbank.test.ts` (die Seite je Rolle, mit echten Sitzungen), dazu
-`test/layout.test.ts` und `test/kontrast.test.ts` (Vorlagen und Farbpaare).
+**In der Mitte: was auf Sie wartet.** Unter **Nachrichten** stehen ungelesene Nachrichten, unter **Freigaben** alles, was Ihre
+Zustimmung braucht. Einzelne Bereiche können eine eigene Spalte haben. Ein Klick führt direkt zum Eintrag. Welche Spalten Sie
+sehen, hängt von Ihren Rechten ab.
 
-### Dashboard aus Modul-Karten (COPI-81)
+**Unten: das eigentliche Dashboard** mit seinen Kästen, zum Beispiel „Letzte Meldungen“. Diese Kästen heißen **Widgets**. Gibt es
+mehrere Dashboards für Sie, wechseln Sie über die Reiter darüber.
 
-> **Seit COPI-259** ist die Übersicht eines Moduls ein Widget (`<modul>.uebersicht`), das auf einem Dashboard steht. Das
-> Kartenraster, die Bänder und die Messwerte unten gelten dort unverändert. Zustandsband, die vier Kennzahlen, das
-> Wochendiagramm und „Alle Wachen · nur Betreuer" gibt es auf `/` nicht mehr: die Statuskarte steht oben, die Wachen des
-> Betreuers zeigt das Widget „Zustand“ (`kern.zustand`: Statuszeile oder Statuskarte, bei Modulen mit Karten dazu das
-> Band „Verfügbarkeit, letzte 24 Stunden“, darunter die Kacheln der Wachen). Das Wochendiagramm ist das Widget „Letzte 7
-> Tage“ (`kern.woche`). Beide sehen nur Konten mit dem Recht „Technik sehen“; Kunden-Konten sehen im Widget „Zustand“ nur
-> die Kundensicht. „Server-Zustand“ bleibt im Katalog, steht aber in keinem Kern-Standard mehr.
+![Unterer Teil der Startseite: die Reiter „Start“, „Mein Überblick“ und „Gemeinsame Übersicht“, darunter die Kästen „Letzte Meldungen“, „Agenten-Status“ und „Meine Anfragen“](../bilder/dashboard-mitarbeiter-desktop.png)
 
-Sieht ein Zugang mindestens ein aktives Modul mit dem Abschnitt `uebersicht:` im `cockpit:`-Block (Vertrag:
-`docs/modul-vertrag.md`; dieselbe Sichtbarkeit wie die Modulseiten), wurde `/` bis COPI-259 ein Dashboard. Ohne ein
-solches Modul blieb die Seite genau wie oben beschrieben.
+Passt der Inhalt nicht in einen Kasten, sehen Sie unten einen Schatten. Blättern Sie dann im Kasten weiter.
 
-- **Aufbau:** „Stand: heute, 10:02", das **Zustandsband** (die Statuskarte mit `band`: „1 Störung, 1 Hinweis" oder
-  „Alles in Ordnung", die Kurztexte der roten und gelben Karten, „Jetzt ansehen" zur schlimmsten Karte bzw. — wenn
-  mehrere gleich schlimm sind — zu ihrem Modul), **vier Kennzahlen** (Dienste in Ordnung, Verfügbarkeit 24 Std.,
-  Offene Punkte, Letzte Prüfung), je Modul ein **Kartenraster** (1/2/3/4 Spalten ab mobil/md/lg/xl, rot → gelb →
-  grün, höchstens 24 Karten, sonst „+ n weitere"), darunter **Zustand der letzten 7 Tage** (2/3) und „Letzte
-  Meldungen" (1/3). Die Wachen-Kacheln sieht dann **nur noch der Betreuer** („Alle Wachen · nur Betreuer").
-- **Bänder:** 24 gleitende Stunden je Karte, Status je Stunde der schlimmste Verlaufspunkt, leere Stunden übernehmen
-  den zuletzt bekannten Status, der jüngste Eimer zusätzlich den aktuellen Kartenstatus. Ohne lesbaren Verlauf (keine
-  Verlaufs-View, Katalog oder Lesen gescheitert) bleiben die Bänder ganz neutral; die Karten erscheinen trotzdem.
-  Verfügbarkeit = Anteil grüner unter den belegten Stunden, abgerundet. Das Wochendiagramm zählt je Kalendertag
-  (Europe/Berlin, 23/24/25 Stunden) den schlimmsten Status über alle Karten.
-- **Diagramme ohne Skript und ohne `style`:** Bänder und Säulen sind serverseitig gerenderte Inline-SVGs
-  (`partials/band.eta`, `partials/woche-diagramm.eta`), Lage und Höhe nur als SVG-Attribute, Farbe über Klassen mit
-  eigenen Theme-Werten (`band-ok`, `band-warn`, `band-danger`, `danger-hauch`/`-rand`, `warn-hauch`/`-rand`, hell und
-  dunkel). Jede Farbe hat ein Wort daneben, jedes Band und das Diagramm eine Textalternative (`<title>`, `aria-label`).
+Manche Kästen zeigen nur, was Ihnen persönlich zugeordnet ist. Ist ein Titel unterstrichen, öffnet ein Klick den Eintrag. Am Handy
+stehen die Kästen untereinander.
 
-- **Messwerte (COPI-83):** trägt eine Zeile der Modul-View die optionale Spalte `wert` (dazu `einheit`, `wert_max`,
-  `wert_warnung`; Verlaufs-View optional `wert`), zeigt die Karte groß den Wert, bei `wert_max` Bezug und Füllbalken
-  und statt des Bands eine 24-Std.-Kurve (Fläche + Linie) mit „vor 24 Std. · 80 – 86 % · jetzt". Karten ohne Wert
-  bleiben unverändert. Kurve und Balken sind Inline-SVG ohne `style`: Pfade als `d`-Attribut, der Balken mit einer
-  Prozentbreite als Attribut (`width="86%"`, ohne `viewBox`, damit die runden Enden rund bleiben), Farbe, Strichstärke
-  und Strichelung per Klasse, `vector-effect: non-scaling-stroke` gegen die gedehnte `viewBox`.
+![Dieselben Kästen am Handy untereinander](../bilder/dashboard-mitarbeiter-mobil.png)
 
-Rechnung in `src/module/zeitraster.ts`, `src/module/uebersicht-karten.ts` und `src/module/messwert-kurve.ts` (reine
-Funktionen; Skalierung, Pfade mit Lücken, Karte und Kachel teilen den Code), Lesen in
-`src/module/uebersicht-lesen.ts`. Getestet in `test/modul-uebersicht-rechnung.test.ts`,
-`test/modul-uebersicht-block.test.ts` und `test/modul-uebersicht-datenbank.test.ts`.
+Die Startseite aktualisiert sich jede Minute von selbst.
+
+## Ein eigenes Dashboard anlegen
+
+1. Öffnen Sie ganz unten auf der Startseite **Neues Dashboard**.
+2. Geben Sie einen **Titel** ein, höchstens 60 Zeichen, und wählen Sie **Anlegen**. Die Seite **Dashboard bearbeiten** öffnet sich.
+3. Wählen Sie unter **Widget hinzufügen** einen Kasten aus der Liste und dann **Hinzufügen**. Wiederholen Sie das für jeden Kasten.
+4. Ordnen Sie die Kästen an, wie im nächsten Abschnitt beschrieben, und wählen Sie **Fertig**.
+
+Das neue Dashboard sehen zunächst nur Sie. Es erscheint als Reiter auf der Startseite.
+
+## Kästen verschieben und in der Größe ändern
+
+Das geht am besten am Rechner mit der Maus. Öffnen Sie Ihr Dashboard und wählen Sie **Bearbeiten**. Den Knopf gibt es nur an
+Dashboards, die Sie ändern dürfen.
+
+![Die Seite „Dashboard bearbeiten“ mit dem eigenen Dashboard „Mein Überblick“, den Knöpfen „Fertig“ und „Abbrechen“ und drei Kästen zum Anordnen](../bilder/dashboard-bearbeiten-desktop.png)
+
+1. **Verschieben:** Ziehen Sie den Kasten an seinem Titel an die neue Stelle.
+2. **Größe ändern:** Ziehen Sie an der rechten unteren Ecke.
+3. Wählen Sie **Fertig**. **Abbrechen** verwirft, was Sie verschoben haben.
+
+**Achtung, die Reihenfolge zählt:** Haben Sie etwas mit der Maus verschoben, wählen Sie zuerst **Fertig**. **Hinzufügen**,
+**Entfernen**, **Übernehmen** und **Teilen speichern** laden die Seite neu, das Verschobene geht dabei verloren. Mit **Bearbeiten**
+kommen Sie danach zurück.
+
+**Am Handy oder auf einem schmalen Bildschirm** ziehen Sie nicht, sondern tragen Zahlen ein. Unter **Platz und Größe genau
+einstellen** stehen die Felder **Spalte**, **Zeile**, **Breite** und **Höhe**. Das Dashboard ist 12 Spalten breit. Speichern Sie
+jeden Kasten einzeln mit **Übernehmen**. Am Rechner ist der Punkt zugeklappt, dort brauchen Sie ihn nicht.
+
+## Mit einem anderen Dashboard starten
+
+Öffnen Sie das Dashboard über seinen Reiter und wählen Sie **Als Start-Dashboard**. Es erscheint ab jetzt gleich nach dem Anmelden.
+Zurück geht es unter [Mein Konto](mein-konto.md) → **Start-Dashboard** → **Zurück zum Standard**.
+
+## Ein Dashboard teilen
+
+Sie teilen ein eigenes Dashboard nicht mit einzelnen Personen, sondern mit allen, die eine bestimmte Rolle haben.
+
+1. Öffnen Sie das Dashboard und wählen Sie **Bearbeiten**.
+2. Kreuzen Sie unter **Teilen** die Rollen an, zum Beispiel **Mitarbeiter**.
+3. Wählen Sie **Teilen speichern**.
+
+Die anderen sehen das Dashboard dann als Reiter. Ändern können sie es nicht. Um das Teilen zu beenden, nehmen Sie den Haken wieder
+weg und speichern erneut.
+
+![Ein geteiltes Dashboard, wie es ein Mitarbeiter sieht: ohne den Knopf „Bearbeiten“](../bilder/dashboard-geteilt-desktop.png)
+
+## Ein Dashboard entfernen
+
+Wählen Sie auf der Seite **Dashboard bearbeiten** ganz unten **Dashboard entfernen**. Das Cockpit fragt nicht nach: Das Dashboard
+verschwindet sofort, auch bei allen, mit denen Sie es geteilt haben.
+
+## Wenn etwas nicht klappt
+
+**„Dieses Widget lässt sich gerade nicht laden.“**
+Nur dieser eine Kasten ist betroffen. Laden Sie die Seite später neu.
+
+**„Keine Einträge für Sie.“**
+Der Kasten zeigt nur, was Ihnen zugeordnet ist, und gerade ist Ihnen nichts zugeordnet.
+
+**„Widgets dürfen sich nicht überlappen.“** oder **„Das Widget … darf nicht kleiner als … sein.“**
+Es wurde nichts gespeichert. Wählen Sie einen freien Platz oder eine größere Fläche.
+
+**„Auf dem Dashboard ist kein Platz mehr für ein weiteres Widget.“** oder **„Ein Dashboard hat höchstens 30 Widgets.“**
+Entfernen Sie zuerst einen Kasten, den Sie nicht mehr brauchen.
+
+**„Sie können höchstens 20 eigene Dashboards anlegen.“**
+Entfernen Sie zuerst eines Ihrer Dashboards.
+
+**„Das Dashboard hat sich geändert; bitte laden Sie die Seite neu.“**
+Das Dashboard wurde inzwischen an anderer Stelle geändert, etwa in einem zweiten Fenster. Laden Sie die Seite neu und ordnen Sie noch
+einmal an.
+
+**Ein Dashboard oder ein Kasten ist verschwunden.**
+Wahrscheinlich teilt es niemand mehr mit Ihnen, oder der Bereich dahinter ist für Sie nicht mehr freigeschaltet. Fragen Sie Ihren
+Betriebs-Admin.

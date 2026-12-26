@@ -2,35 +2,45 @@
 
 [Zurück zum Handbuch](../README.md)
 
-Sind Sie im Urlaub oder krank, kann eine Person der Betreuung Sie für kurze Zeit vertreten: Sie bekommt Ihre Rechte als Betriebs-Admin, etwa die Benutzerverwaltung, die eigenen Rollen und die Einladungen. Die Vertretung gilt für **eine** Person und **höchstens 30 Tage**.
+Sind Sie im Urlaub oder krank, kann eine Person der Betreuung Sie vertreten. Sie bekommt dann Ihre Rechte, zum Beispiel für die
+Benutzerverwaltung. Eine Vertretung gilt für eine Person und höchstens 30 Tage.
 
-![Verwaltung › Betrieb und Daten › Betreuung mit dem Formular für die Vertretung](../bilder/verwaltung-vertretung-desktop.png)
+## Eine Vertretung einsetzen
 
-## Was die Vertretung nicht gibt
+![Die Seite Betreuung: oben die Personen der Betreuung, darunter „Vertretung auf Zeit“ mit Person, Datum und „Erteilen“](../bilder/verwaltung-vertretung-desktop.png)
 
-Die Freigabe der Fachdaten für die Betreuung ([Betreuer-Zugriff](betreuer-zugriff.md)) bleibt allein bei Ihnen. Eine Person, die Sie vertritt, sieht Fachmodule weiterhin nur nach Ihrer Freigabe. Aus demselben Grund erreicht sie die Seite nicht, auf der Vertretungen erteilt und beendet werden: eine Vertretung kann sich weder selbst verlängern noch weitergeben.
+1. Öffnen Sie **Verwaltung → Betreuung** und gehen Sie zum Abschnitt **Vertretung auf Zeit**.
+2. Wählen Sie die **Person**.
+3. Tragen Sie unter **Vertretung bis** den letzten Tag ein. Er zählt noch ganz mit.
+4. Wählen Sie **Erteilen**.
 
-Bei Konten gilt die Reichweite des Betriebs-Admins: Die Person bearbeitet Mitarbeiter und lädt Mitarbeiter ein, aber keine Betriebs-Admins, auch nicht Sie.
+Die Person und alle Betriebs-Admins bekommen eine E-Mail. Solange die Vertretung läuft, sieht die Person oben auf jeder Seite
+„Vertretung bis …“ mit dem letzten Tag.
 
-**Wichtig:** Während einer Vertretung kann die Person Mitarbeiter einladen, und Mitarbeiter sehen die Fachmodule, die für ihre Rolle freigegeben sind. Damit gibt es einen Weg zu Fachdaten, den die Vertretung nicht selbst hat. Deshalb wird **jede** Einladung, jedes Zurücksetzen eines zweiten Faktors und jede beantragte neue E-Mail-Adresse durch die vertretende Person per Sicherheitsmail an alle Betriebs-Admins gemeldet („Aktion der Vertretung des Betriebs-Admins“: wer, was, welches Konto; ohne Link). Die vertretende Person selbst bekommt zu ihren eigenen Aktionen weder Mail noch Push. Eine eigene Rolle, die sie anlegt oder vergibt, enthält höchstens Ihre Rechte als Betriebs-Admin, nie Rechte der Betreuung wie `technik_sehen`. Den Link zur Wiederherstellung sieht die vertretende Person nie: er geht nur per Mail an das Konto selbst, und ohne Mailversand lässt sich der zweite Faktor dort nicht zurücksetzen.
+## Was die Vertretung darf
 
-## Erteilen
+- **Sie darf** Mitarbeiter einladen, deren Konten bearbeiten und eigene Rollen verwalten.
+- **Sie darf nicht** andere Betriebs-Admins einladen oder ändern, auch Sie nicht. Sie kann auch nicht festlegen,
+  [was der Betreuer sehen darf](betreuer-zugriff.md), oder ihre Vertretung verlängern.
 
-1. **Verwaltung → Betrieb und Daten → Betreuung**, Abschnitt „Vertretung auf Zeit“.
-2. Person wählen (nur Betreuer-Personen mit Zugang, die nicht schon vertreten) und den letzten Tag nennen. Am genannten Tag gilt die Vertretung noch den ganzen Tag; das Feld nennt den spätesten möglichen Tag.
-3. **Erteilen.**
+**Gut zu wissen:** Wer Mitarbeiter einladen darf, könnte über ein neues Konto an Inhalte kommen, die Sie der Betreuung nicht
+freigegeben haben. Deshalb meldet das Cockpit allen Betriebs-Admins per E-Mail, wenn die Vertretung jemanden einlädt, einen zweiten
+Faktor zurücksetzt oder eine E-Mail-Adresse ändern will. Kommt Ihnen eine solche Meldung seltsam vor, beenden Sie die Vertretung.
 
-Die Person hat die Rechte mit der nächsten Anfrage und sieht in der Kopfzeile „Vertretung bis …“. Sie und alle Betriebs-Admins erhalten eine Sicherheitsmail („Vertretung des Betriebs-Admins erteilt“).
+## Eine Vertretung beenden
 
-## Ende
+Mit Ablauf des letzten Tages endet sie von selbst. Früher geht es mit **Beenden** im selben Abschnitt. Dann bekommen wieder die Person
+und alle Betriebs-Admins eine E-Mail.
 
-- **Von selbst:** Mit Ablauf des Tages. Es gibt keinen Takt; geprüft wird bei jeder Anfrage.
-- **Vorzeitig:** Beim Abschnitt auf **Beenden** klicken. Wieder bekommen die Person und alle Betriebs-Admins eine Mail („Vertretung des Betriebs-Admins beendet“).
-- **Sperre, Übergabe oder Ablauf der Person:** Sperre und Übergabe der Betreuung beenden die Vertretung (Protokoll `admin_vertretung_beendet`); die Person und alle Betriebs-Admins bekommen dieselbe Mail wie beim Beenden von Hand. Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
+Die Vertretung endet auch, wenn die Person [gesperrt wird](betreuer-zugriff.md#wer-sie-betreut) oder ihr Zugang zur Betreuung abläuft.
 
-## Protokoll und Technik
+## Wenn etwas nicht klappt
 
-- Protokollarten `admin_vertretung_erteilt` (mit dem Ende als Zahl `bis`, Sekunden seit 1970) und `admin_vertretung_beendet`, jeweils mit der vertretenden Person als Ziel.
-- Tabelle `cockpit.admin_vertretung` (Migration 0067), nie gelöscht. Die Datenbank hält die Grenze von 30 Tagen ein und lässt nach dem Erteilen nur noch das Ende einmal setzen.
-- Routen: `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` und `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden`, beide mit Herkunftsprüfung und dem Recht `betreuer_zugriff_freigeben`.
-- Getestet in `test/admin-vertretung.test.ts` und `test/admin-vertretung-datenbank.test.ts`.
+**„Eine Vertretung gilt höchstens 30 Tage.“** oder **„Der Tag muss in der Zukunft liegen.“**
+Wählen Sie ein anderes Datum. Das späteste mögliche steht unter dem Feld.
+
+**„Diese Person vertritt schon. Beenden Sie die laufende Vertretung zuerst.“**
+Zum Verlängern beenden Sie die alte Vertretung und erteilen eine neue.
+
+**„Es gibt zurzeit keine Person, der Sie eine Vertretung erteilen können.“**
+In der Betreuung ist niemand mit gültigem Zugang frei. Sprechen Sie Ihren Betreuer an.

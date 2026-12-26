@@ -33,6 +33,7 @@ import { befundMelden } from '../../src/status/befund-speicher.js';
 import { auswahlEinspielen } from './demo-auswahl.js';
 import { anfragenAuftragEinspielen, anfragenEinspielen } from './demo-anfragen.js';
 import { fachMigrationenEinspielen } from './fach-migrationen.js';
+import { demoKanalAbraeumen } from './demo-kanal.js';
 import { kiVerbrauchEinspielen } from './demo-ki-verbrauch.js';
 import { kundengewinnungEinspielen } from './demo-kundengewinnung.js';
 import { eingangEinspielen } from './demo-eingang.js';
@@ -70,6 +71,7 @@ async function demoDatenAufraeumen(pool: pg.Pool): Promise<void> {
     // Die Übernahmen der Demo-Module (COPI-85): jeder Lauf beginnt mit freien Anfragen.
     await client.query('DELETE FROM cockpit.vorgang_sperre WHERE modul_kennung LIKE $1', [`${DEMO_PRAEFIX}%`]);
     await demoModulPaketeAbraeumen(client);
+    await demoKanalAbraeumen(client);
     await client.query('COMMIT');
   } catch (fehler) {
     await client.query('ROLLBACK');

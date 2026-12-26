@@ -11,6 +11,12 @@
  *
  * `VORSCHAU_JETZT` (ISO-Zeitpunkt) hält die Uhr der Vorschau an (`feste-zeit.ts`); so sind die Handbuch-Bilder wiederholbar.
  *
+ * `COCKPIT_KOORDINATOR_URL`/`_SECRET` gelten wie beim echten Start: mit ihnen zeigt der Chat den Assistenten als angebunden.
+ *
+ * `VORSCHAU_KONTO=ja` zeigt „Mein Konto“ wie auf einer fertig eingerichteten Instanz: mit den zweiten Faktoren des Kontos, Mailversand
+ * und Push, dazu die Seite Kanäle mit einem Schlüssel der Instanz. Nichts davon verschickt etwas, die Schlüssel gelten nur für diesen
+ * Prozess. `COCKPIT_INSTANZ_NAME` ersetzt wie beim echten Start den Namen „Vorschau (<Rolle>)“.
+ *
  * Standard-Port 3100 (nie 3000 — dort läuft ggf. der normale Dev-Server, `npm run dev`).
  *
  * **Ein Konto je Vorschau-Rolle (COPI-85).** Die Übernahme-Sperre schreibt, wer übernommen hat, per Fremdschlüssel auf
@@ -19,12 +25,18 @@
  * Platzhalter — die Vorschau setzt die Rolle selbst ein; für `betreuer` steht dort `betriebs_admin`, weil es höchstens
  * einen Betreuer geben darf und die Dev-Datenbank ihren echten vielleicht schon hat.
  */
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { ALLE_ROLLEN, rechteBerechnen, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
+import { erzeugeAuth } from '../../src/auth/konfiguration.js';
 import { zugangLesenMitVorschau } from '../../src/auth/vorschau.js';
+import { koordinatorAusUmgebung } from '../../src/chat/koordinator.js';
+import { vapidErzeugen } from '../../src/chat/push.js';
+import { tresorAusUmgebung } from '../../src/geheimnisse/tresor.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
-import { buildApp } from '../../src/server/app.js';
+import { buildApp, type AppAbhaengigkeiten } from '../../src/server/app.js';
+import { instanzNameAus } from '../../src/server/env.js';
 import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
 import { paketVersionLesen } from '../../src/status/instanz.js';
 import { zugangLesenMitUpdateHinweis } from '../../src/status/update-hinweis.js';
@@ -65,6 +77,21 @@ async function vorschauKontoSicherstellen(pool: pg.Pool, rolle: Rolle, benutzerI
      ON CONFLICT (id) DO NOTHING`,
     [benutzerId, VORSCHAU_NAMEN[rolle], `${benutzerId}@vorschau.invalid`, rolle === 'betreuer' ? 'betriebs_admin' : rolle],
   );
+}
+
+/** Anmeldung, Mailversand, Push und Schlüssel der Instanz (`VORSCHAU_KONTO`); nichts davon verlässt den Rechner. */
+function kontoAusstattung(pool: pg.Pool, databaseUrl: string, port: number): Pick<AppAbhaengigkeiten, 'auth' | 'basisUrl' | 'versand' | 'push' | 'pushVersender' | 'senden' | 'tresor'> {
+  const tresor = tresorAusUmgebung(randomBytes(32).toString('base64'));
+  const basisUrl = `http://localhost:${String(port)}`;
+  return {
+    basisUrl,
+    auth: erzeugeAuth({ databaseUrl, basisUrl, secret: VORSCHAU_GEHEIMNIS, pool }),
+    versand: { senden: () => Promise.resolve() },
+    push: { ...vapidErzeugen(), kontakt: 'mailto:vorschau@localhost' },
+    pushVersender: () => Promise.resolve(),
+    senden: () => Promise.reject(new Error('Die Vorschau verschickt nichts.')),
+    ...(tresor ? { tresor } : {}),
+  };
 }
 
 /** Reine Funktion — testbar ohne Server oder Datenbank. */
@@ -111,23 +138,32 @@ async function main(): Promise<void> {
     rolle,
     zweiterFaktorAktiv: true,
     benutzerId,
-    angemeldetSeit: new Date(),
+    // Dieselbe Uhr wie die Seiten: sonst gilt die Anmeldung mit fester Zeit als nicht frisch.
+    angemeldetSeit: jetzt(),
     rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false }),
   };
   const basisZugangLesen: ZugangLesen = () => Promise.resolve(zugang);
+
+  const koordinator = koordinatorAusUmgebung({
+    koordinatorUrl: process.env.COCKPIT_KOORDINATOR_URL,
+    koordinatorGeheimnis: process.env.COCKPIT_KOORDINATOR_SECRET,
+    koordinatorFristSekunden: undefined,
+  });
 
   const app = buildApp(
     // Die Versionszeile (COPI-84) zeigt sonst nur eine im Image gebackene Version; hier die aus `package.json`.
     { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen(), authSecret: VORSCHAU_GEHEIMNIS, ...(process.env.COCKPIT_DOMAIN ? { cockpitDomain: process.env.COCKPIT_DOMAIN } : {}) },
     {
       pool,
+      ...(koordinator ? { koordinator } : {}),
+      ...(process.env.VORSCHAU_KONTO === 'ja' ? kontoAusstattung(pool, databaseUrl, port) : {}),
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
       // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `updateVerfuegbar` (COPI-84) kommt aus dem
       // echten Befund der Versions-Wache.
       // Ebenso der Posteingang im Kopf (COPI-112) und die Navigationsgruppen (COPI-259): `buildApp` hängt sie nur an den
       // Zugangsleser, den es selbst baut, nicht an einen übergebenen.
       zugangLesen: zugangLesenMitNavigation(zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenMitVorschau(basisZugangLesen, pool, VORSCHAU_GEHEIMNIS), pool), pool, jetzt), pool),
-      instanzName: `Vorschau (${rolle})`,
+      instanzName: instanzNameAus(process.env.COCKPIT_INSTANZ_NAME) ?? `Vorschau (${rolle})`,
       jetzt,
     },
   );

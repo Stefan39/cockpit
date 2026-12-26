@@ -1,7 +1,7 @@
-# Der Kern als Abhängigkeit (COPI-250)
+# Der Kern als Abhängigkeit
 
 Eigene Seiten kommen als [Modul mit Code](modul-code.md) ins Cockpit; den früheren Erweiterungspunkt
-(`Erweiterung`, `cockpitStarten(erweiterungen)`) gibt es nicht mehr (COPI-261). Ein Projekt, das den Kern braucht, etwa ein Modul
+(`Erweiterung`, `cockpitStarten(erweiterungen)`) gibt es nicht mehr. Ein Projekt, das den Kern braucht, etwa ein Modul
 für seine Tests oder Typen, bindet ihn als Paket ein. Der Kern heißt `@stefan39/cockpit`, ist per Git-Tag installierbar und ist
 kein veröffentlichtes npm-Paket.
 

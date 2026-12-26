@@ -10,11 +10,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { tabelleBauen } from './routen-kategorien.js';
 
-const START = '<!-- e2-routen:start -->';
-const ENDE = '<!-- e2-routen:ende -->';
+const START = '<!-- routen:start -->';
+const ENDE = '<!-- routen:ende -->';
 
 function readmeTabelle(): string {
-  const readme = readFileSync('docs/handbuch/betreuer/routen.md', 'utf8');
+  const readme = readFileSync('docs/handbuch/entwickler/routen.md', 'utf8');
   const von = readme.indexOf(START);
   const bis = readme.indexOf(ENDE);
   if (von < 0 || bis < von) {
@@ -23,7 +23,7 @@ function readmeTabelle(): string {
   return readme.slice(von + START.length, bis).trim();
 }
 
-describe('README: E2, was erreichbar ist', () => {
+describe('Handbuch: Routen, was erreichbar ist', () => {
   it('enthält die Tabelle zwischen den Markierungen', () => {
     expect(readmeTabelle()).not.toBe('');
   });

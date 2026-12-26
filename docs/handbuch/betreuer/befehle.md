@@ -2,12 +2,10 @@
 
 [Zurück zum Handbuch](../README.md)
 
-## Server-Kommando (Epic E2)
-
 Für alles, was nicht über die Oberfläche gehen darf, gibt es ein Kommando auf dem
 Server. Die Vertrauensgrenze ist der **Serverzugang**: wer `docker compose exec`
 ausführen kann, darf es, es gibt keine eigene Anmeldung — und das öffentlich
-erreichbare Cockpit kennt diese Befehle nicht (Architektur-Vorschlag 13.2).
+erreichbare Cockpit kennt diese Befehle nicht.
 
 ```bash
 docker compose exec cockpit node dist/cli/index.js <befehl> [optionen]
@@ -18,25 +16,33 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | --- | --- |
 | `erststart` | neues Erststart-Token (entwertet offene), **nur solange noch kein Benutzer existiert** |
 | `einladung --email <adresse> --rolle <betriebs_admin\|betrieb_mitarbeiter>` | Einladung **ohne Mail**, für Kunden ohne Mail oder mit heikler Adresse; der Link kommt auf stdout |
-| `betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin\|betrieb_mitarbeiter\|weitere>]` | Betreuer-Rolle an ein anderes Konto übergeben (siehe „Rollen") |
-| `migrieren [--status \| --zurueck --bestaetigt]` | Schema anlegen und nachziehen (siehe „Schema und Migrationen"); **mit `docker compose run --rm`**, nicht `exec`, weil das Cockpit ohne Schema nicht startet |
-| `kern-update naechster \| start <id> \| status <id> \| fehlgeschlagen <id> <grund>` | einen freigegebenen Antrag auf ein neues Cockpit-Image abholen und seinen Stand melden (COPI-261). Nutzt [`cockpit-aktualisieren.sh`](../../installation.md#8-update); von Hand nur beim Update von Hand |
-| `entsperren --konto <adresse>` | Zugang bei **verlorenem zweitem Faktor** wiederherstellen (siehe „Zweiter Faktor verloren"); der Link kommt auf stdout |
-| `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe „Agenten-API"); das Token kommt einmalig auf stdout |
-| `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand, bei einem [gebundenen Token](sicherheit.md#agenten-token-aus-der-verwaltung-copi-261) auch sein Modul — nie ein Token |
+| `betreuer-uebergeben --an <adresse> [--bisheriger-wird <betriebs_admin\|betrieb_mitarbeiter\|weitere>]` | Betreuer-Rolle an ein anderes Konto übergeben (siehe [Betreuer wechseln](#betreuer-wechseln)) |
+| `migrieren [--status \| --zurueck --bestaetigt]` | Schema anlegen und nachziehen (siehe [Schema und Migrationen](schema-migrationen.md)); **mit `docker compose run --rm`**, nicht `exec`, weil das Cockpit ohne Schema nicht startet |
+| `kern-update naechster \| start <id> \| status <id> \| fehlgeschlagen <id> <grund>` | einen freigegebenen Antrag auf ein neues Cockpit-Image abholen und seinen Stand melden. Nutzt [`cockpit-aktualisieren.sh`](../../installation.md#8-update); von Hand nur beim Update von Hand |
+| `entsperren --konto <adresse>` | Zugang bei **verlorenem zweitem Faktor** wiederherstellen (siehe [Zweiter Faktor verloren](#zweiter-faktor-verloren)); der Link kommt auf stdout |
+| `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe [Agenten-API](../../agenten-api.md)); das Token kommt einmalig auf stdout |
+| `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand, bei einem [gebundenen Token](sicherheit.md#agenten-token-aus-der-verwaltung) auch sein Modul — nie ein Token |
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
+| `vapid-erzeugen` | das Schlüsselpaar für Web Push erzeugen und einmal ausgeben (`COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY`). Braucht keine Datenbank; ein neues Paar entwertet alle Abos |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
 | `installer-sql [--schema <name> …]` | das SQL für die Datenbankrollen des Installers **ausgeben**; ausgeführt wird nichts (siehe unten) |
 | `agent-zugang <kennung>` | neues Passwort für die Datenbankrolle `<schema>_agent` eines installierten Moduls, einmalig auf stdout; nur im Container des Installers (siehe unten) |
 | `umstellen-2-0 [--ausfuehren]` | bestehende Instanz auf 2.0 umstellen: Gruppen „Module“ und „Weitere Module“, je Grundrolle ein Rollen-Dashboard. Ohne `--ausfuehren` ein Probelauf, der nichts schreibt; Handelnder ist der Hauptbetreuer (ohne ihn Exit 1); ein zweiter Lauf ändert nichts. Ablauf: [Umstieg auf 2.0](umstieg-2-0.md) |
-| `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis, COPI-97). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
+| `modul-signieren schluessel <datei>` | das Schlüsselpaar eines Herausgebers erzeugen: `<datei>` (privat, mit Passphrase) und `<datei>.pub`. Überschreibt nichts, braucht keine Datenbank |
+| `modul-signieren <ordner> --schluessel <datei>` | den Stand von `HEAD` eines Modul-Repos unterschreiben (siehe [Signatur](../../modul-manifest.md#signatur)) |
+| `pipeline-repo` | die Einstellungen eines Repos der [Entwicklungspipeline](pipeline.md) (YAML) von stdin anlegen oder ersetzen |
+| `pipeline-repos` | die Repos der Pipeline mit Quelle, Basis-Branch, Phase und Auto-Merge |
+| `pipeline-anbieter` | den Zustand der KI-Anbieter der Pipeline zeigen |
+| `pipeline-anbieter-setzen --anbieter <claude\|codex\|gemini\|copilot> --zustand <ok\|aus>` | einen KI-Anbieter von Hand zurücksetzen oder abschalten |
+| `pipeline-freigaben` | die PRs der Pipeline, die auf eine Freigabe warten, älteste zuerst; nur lesend |
+| `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
 
 `--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen
 `DATABASE_URL`; die Adresse in den Links kommt aus `COCKPIT_DOMAIN` (ohne sie
 `http://localhost:PORT`), beides sind im Container schon die Werte der Anwendung.
 
-**Installer einrichten (`installer-sql`, COPI-261).** Der Installer spielt Module aus Paketen ein. Er braucht PostgreSQL 16
+**Installer einrichten (`installer-sql`).** Der Installer spielt Module aus Paketen ein. Er braucht PostgreSQL 16
 oder neuer und zwei eigene Datenbankrollen, die nur ein Superuser anlegen kann:
 
 | Rolle | darf |
@@ -96,16 +102,16 @@ wartet höchstens einige Sekunden auf die Datenbank und endet dann mit `1`.
 **Signieren (`modul-signieren`).** Nur für Herausgeber von Modulen, die eigenen Code haben oder ihn gerade aufgeben, auf dem eigenen Rechner: siehe
 [Signatur](../../modul-manifest.md#signatur).
 
-**`modul-freigabe` entfällt (COPI-259).** Den Betreuer-Zugriff auf ein Fachmodul setzt der Betriebs-Admin unter Verwaltung › Betrieb und Daten › Betreuung; auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) tut das der Betreuer dort selbst. Der alte Befehl antwortet mit Exit-Code 2 und einem Hinweis darauf.
+**`modul-freigabe` entfällt.** Den Betreuer-Zugriff auf ein Fachmodul setzt der Betriebs-Admin unter Verwaltung › Betrieb und Daten › Betreuung; auf der Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) tut das der Betreuer dort selbst. Der alte Befehl antwortet mit Exit-Code 2 und einem Hinweis darauf.
 
 **Manifest einspielen.** `modul-einspielen` akzeptiert statt eines Blocks auch ein Modul-Manifest (oberster
 Schlüssel `manifest: 1`, mit `ansicht`); Einzelheiten und Fehlermeldungen in `docs/modul-vertrag.md`. `module-auflisten`
 zeigt dazu die Spalte „Format".
 
-**Modul-Einspielen (Epic E5, COPI-77).** `modul-einspielen` liest einen `cockpit:`-Block (YAML) von der
+**Modul-Einspielen.** `modul-einspielen` liest einen `cockpit:`-Block (YAML) von der
 Standardeingabe — direkt oder unter dem Schlüssel `cockpit:`, wie er in einer Agent-Blueprint-YAML steht
 (sodass sich der Abschnitt direkt aus so einer Datei herauspipen lässt). Geprüft wird streng, bevor sich
-etwas ändert: erst das Schema (Kennung, Ansichtstyp — von den fünf der ADR sind `liste-detail` und `kennzahlen`
+etwas ändert: erst das Schema (Kennung, Ansichtstyp — von den fünf vorgesehenen sind `liste-detail` und `kennzahlen`
 umgesetzt, jeder andere scheitert mit einer eigenen Meldung —, View-Name, Spalten, Rollen), dann der
 Katalog (die genannte View muss im Schema `cockpit` existieren, die Pflichtspalten `id`/`titel`/`status`/
 `aktualisiert_am` im richtigen Typ tragen und jede deklarierte Spalte besitzen; ist eine andere Rolle als
@@ -125,9 +131,12 @@ Neustart aus. `module-auflisten` zeigt, was gerade aktiv ist.
   erzeugt nichts: das Token wäre wertlos.
 - Einladung ohne Mail: `einladung`, der Link gilt 3 Stunden und ist einmal
   einlösbar; eine frühere offene Einladung an dieselbe Adresse wird entwertet. Die
-  Rolle `betreuer` ist nie einladbar.
+  Rolle `betreuer` vergibt dieser Befehl nicht: Weitere Betreuer-Personen lädt der Hauptbetreuer in der
+  Oberfläche ein ([Weitere Betreuer-Personen](betreuung.md#eine-person-einladen)).
 
-**Betreuer wechseln.** Die neue Person braucht zuerst ein eigenes, aktiviertes Konto:
+## Betreuer wechseln
+
+Die neue Person braucht zuerst ein eigenes, aktiviertes Konto:
 
 1. `einladung --email <adresse> --rolle betriebs_admin` (oder `betrieb_mitarbeiter`),
    die Person löst den Link ein und richtet ihren zweiten Faktor ein.
@@ -138,8 +147,10 @@ Neustart aus. `module-auflisten` zeigt, was gerade aktiv ist.
    dabei seinen Ablauf), nicht aber ein gesperrter. Lehnt das Kommando ab (Konto unbekannt,
    nicht aktiviert, schon Hauptbetreuer), bleibt alles unverändert.
 
-**Zweiter Faktor verloren (Runbook).** Wer sein Gerät verliert und keine Ersatzcodes mehr hat,
-kommt nicht mehr an. Es gibt bewusst **keinen E-Mail-Reset** (ADR Abschnitt 7): das Ende der
+## Zweiter Faktor verloren
+
+Wer sein Gerät verliert und keine Ersatzcodes mehr hat,
+kommt nicht mehr an. Es gibt bewusst **keinen E-Mail-Reset**: das Ende der
 Kette ist der Betreuer am Server.
 
 1. **Erst die Person prüfen**, nicht das Konto: Rückruf über einen bekannten Weg (Telefon,
@@ -157,7 +168,7 @@ Kette ist der Betreuer am Server.
    Passwort ist ungültig). Dann noch einmal `entsperren`: der alte Link wird entwertet.
 
 Warum das Passwort mit entwertet wird: Würde das Kommando nur den Faktor entfernen, könnte danach
-**jeder, der das Passwort kennt,** ein eigenes Gerät binden (der Angriff aus COPI-17). Bei einem
+**jeder, der das Passwort kennt,** ein eigenes Gerät binden. Bei einem
 neuen Konto begrenzt ihn der 72-h-Verfall; bei einem aktivierten Konto (`aktiviert_am` gesetzt,
 bleibt beim Entsperren erhalten, das Konto verfällt also nicht) greift der Verfall bewusst nicht.
 Das Passwort ist deshalb ein **gültiger Argon2id-Hash eines verworfenen Zufallswerts**, kein
@@ -172,8 +183,7 @@ in Wiederherstellung".
   keinen zweiten Faktor, und `aktiviert_am` verhindert den 72-h-Verfall. Bricht die Person die
   Einrichtung ab, gilt wieder „wer das neue Passwort kennt, kann ein Gerät binden". Dann erneut
   entsperren.
-- **Nicht Teil:** Selbstbedienungs-Reset per E-Mail (bewusst nicht), Entsperren durch den
-  Betriebs-Admin in der Oberfläche.
+- **Nicht Teil:** Selbstbedienungs-Reset per E-Mail (bewusst nicht).
 - Die Route `/zugang-wiederherstellen/<token>` liegt in der Anonym-Allowlist des Tors, nicht unter
   `/api/auth`; ohne Token, mit unbekanntem, abgelaufenem oder verbrauchtem Token antwortet sie mit
   derselben neutralen 404 wie die Einladung. Den Faktor-Zustand liest niemand aus der Spalte des

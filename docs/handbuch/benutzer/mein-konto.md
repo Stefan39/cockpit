@@ -2,69 +2,123 @@
 
 [Zurück zum Handbuch](../README.md)
 
-**Mein Konto** (`/konto`) steht unten in der Seitennavigation und ist für jedes angemeldete Konto da. Es ist der frühere persönliche Teil der Einstellungen (COPI-259): die Seite hat vier Abschnitte.
+Unter **Mein Konto** stellen Sie ein, was nur Sie betrifft: wie Sie sich anmelden, worüber das Cockpit Sie informiert und wie es
+aussieht. Sie finden die Seite unten in der Navigation. Name und E-Mail-Adresse von Mitarbeitern ändert der Betriebs-Admin.
 
-- **Anmeldung & Sicherheit:** eine Zusammenfassung Ihrer zweiten Faktoren mit dem Weg zu `/sicherheit` (unten).
-- **Benachrichtigungen:** ob Push auf diesem Gerät geht, die Geräte mit Benachrichtigungen und der Test-Push (siehe [Installierbare App](app.md)).
-- **Meldungen an Sie:** bei welchem Ereignis Sie eine Mail oder einen Push bekommen (unten).
-- **Darstellung:** Hell, Dunkel, „Wie Instanz“ oder „Wie System“ (COPI-259). Ihre Wahl gilt für Ihr Konto auf jedem Gerät, auch ohne Cookie. „Wie System“ folgt dem jeweiligen Gerät und geht dem Standard vor, den die Instanz setzt (Verwaltung → Erscheinungsbild); es wird nur angeboten, solange die Instanz keinen festen Standard (Hell oder Dunkel) hat. „Wie Instanz“ nimmt Ihre eigene Wahl zurück: es erscheint, sobald Sie selbst gewählt haben und die Instanz einen Standard setzt. Wählen Sie nichts, gilt dieser Standard.
-- **Start-Dashboard:** haben Sie selbst ein Start-Dashboard gewählt, bringt **Zurück zum Standard** Sie wieder zum Dashboard Ihrer Rolle (oder zum Kern-Standard). Die Anmeldeseite kennt Ihr Konto noch nicht und folgt dem Gerät.
+![Die Seite „Mein Konto“ mit den Abschnitten „Anmeldung & Sicherheit“, „Benachrichtigungen“, „Meldungen an Sie“ und „Darstellung“](../bilder/benutzer-konto-wege-desktop.png)
 
-Was die Instanz betrifft (Erscheinungsbild, Updates, Betreuer-Zugriff), steht unter [Verwaltung](../admin/verwaltung.md). Die alte Adresse `/einstellungen` leitet hierher.
+## Anmeldung und Sicherheit
 
-![Mein Konto im hellen Modus](../bilder/konto-darstellung-hell.png)
+Hier verwalten Sie Passkeys, Authenticator-App, Passwort und Ersatzcodes. Was das ist, steht unter [Anmelden](anmelden.md).
 
-![Mein Konto im dunklen Modus](../bilder/konto-darstellung-dunkel.png)
+Wählen Sie **Verwalten**. Bevor Sie etwas ändern, prüft das Cockpit, ob wirklich Sie am Gerät sitzen. Wählen Sie dann **Mit Passkey
+bestätigen**, oder tippen Sie einen Code ein und wählen Sie **Mit Code bestätigen**. Als Code gilt der aus der Authenticator-App oder
+ein Ersatzcode. Die Bestätigung gilt zehn Minuten. Nach jeder Änderung bekommen Sie zur Sicherheit eine E-Mail.
 
-### Meldungen an Sie
+### Einen Passkey für ein weiteres Gerät anlegen
 
-![Mein Konto mit Meldungen an Sie](../bilder/benutzer-konto-wege-desktop.png)
+1. Melden Sie sich auf dem neuen Gerät an und öffnen Sie dort **Mein Konto** → **Verwalten**.
+2. Wählen Sie **Passkey auf diesem Gerät hinzufügen** und bestätigen Sie, dass Sie es sind.
+3. Geben Sie dem Gerät einen Namen, etwa „Handy“, und wählen Sie **Passkey anlegen**.
+4. Bestätigen Sie mit Fingerabdruck, Gesicht oder PIN.
 
-Je Ereignis, das Sie im Cockpit sehen dürfen, wählen Sie zwei Wege: **Mail an mich** und **Push**. **Speichern** übernimmt die Auswahl.
+### Eine Authenticator-App einrichten
 
-- Es erscheint nur, was Sie sehen dürfen: ein Konto ohne das Recht „Technik sehen“ findet „Update verfügbar“ und „Freigabe offen“ hier nicht. „Modul-Update verfügbar“ steht nur da, wenn Sie Module installieren dürfen. Sicherheitsereignisse stehen nur da, wenn sie Ihr eigenes Konto betreffen können.
-- **Sicherheitsmails sind fest.** Bei „Neue Anmeldung“ und „Faktor geändert“ steht bei „Mail an mich“ **immer**: diese Mail an Ihr Konto lässt sich nicht abschalten. Push dazu können Sie wählen.
-- „Mail an mich“ wirkt nur, wenn die Instanz Mailversand hat; „Push“ nur, wenn Push eingerichtet ist und Sie ein Gerät unter „Benachrichtigungen“ angemeldet haben. Sonst zeigt die Zeile einen Strich.
-- Die Nachricht nennt das Ereignis und führt ins Cockpit, ohne Fachdaten. Verlieren Sie das Recht, ein Ereignis zu sehen, kommt auch nichts mehr dazu an. Eine Admin-Vertretung erweitert Ihre Meldungen nicht: sie zählt für die Auswahl nicht mit, es gilt nur, was Ihr eigenes Konto sehen darf.
+1. Wählen Sie bei **Authenticator-App** den Knopf **Einrichten** und bestätigen Sie, dass Sie es sind.
+2. Geben Sie Ihr Passwort ein und wählen Sie **Weiter**.
+3. Scannen Sie den QR-Code mit der App. Läuft die App auf demselben Gerät, kopieren Sie stattdessen den **Einrichtungsschlüssel**.
+4. Tippen Sie den Code aus der App ein und wählen Sie **Einrichtung abschließen**.
 
-Welche Ereignisse zusätzlich an Postfächer, Slack oder Telegram gehen, stellt der Betriebs-Admin unter [Kanäle und Regeln](../admin/kanaele.md) ein.
+Neue Ersatzcodes gibt es dabei nicht, Ihre bisherigen gelten weiter.
 
-### Zweite Faktoren verwalten (`/sicherheit`)
+### Das Passwort ändern
 
-„Anmeldung & Sicherheit" (COPI-94), erreichbar über den Abschnitt oben auf „Mein Konto“, für
-jede Rolle (es ist das eigene Konto): die Passkeys mit Name und Datum, die Authenticator-App, die
-Zahl offener Ersatzcodes und die letzten Änderungen aus dem Protokoll. Von dort: einen weiteren
-Passkey auf diesem Gerät anlegen (etwa am iPhone neben dem iMac), die App einrichten oder
-entfernen, einen Passkey entfernen, zehn neue Ersatzcodes erzeugen.
+1. Wählen Sie **Passwort ändern** und bestätigen Sie, dass Sie es sind. Nach dem alten Passwort fragt das Cockpit nicht.
+2. Geben Sie das neue Passwort zweimal ein, mindestens 12 Zeichen, und wählen Sie **Passwort ändern**.
 
-- **Frische Bestätigung vor jeder Änderung**, durch einen Faktor, den das Konto schon hat: Passkey,
-  Code der App oder Ersatzcode — **nie das Passwort allein**. Ein signiertes Cookie
-  (`__Host-faktor-bestaetigt`, HMAC über Sitzung, Konto und Faktor, `SameSite=Strict`) gilt zehn
-  Minuten und nur für diese Sitzung (`src/auth/faktor-bestaetigung.ts`). Seiten ohne Bestätigung
-  führen zu `/sicherheit/bestaetigen` und danach zurück; Formulare ohne sie ändern nichts.
-- **Fehlversuche** zählen auf `code-konto`, dasselbe Budget wie der Codeschritt der Anmeldung (Better
-  Auth begrenzt die TOTP-Prüfung mit Sitzung nicht). Jedes Formular verlangt die eigene Herkunft.
-- **Am iPhone mit einem iMac-Passkey:** dort mit Passwort und Ersatzcode anmelden, mit einem
-  weiteren Ersatzcode bestätigen, Passkey anlegen. Ein Passkey vom Mac lässt sich am Telefon nicht
-  per QR-Code verwenden (das geht nur vom Telefon aus); ein synchronisierter (iCloud-Schlüsselbund)
-  steht dort ohnehin bereit.
-- **Nie der letzte Faktor:** Passkeys und eine geprüfte App zählen, Ersatzcodes nicht. Gezählt und
-  entfernt wird in einer Transaktion nach einer Sperre auf das Konto (`src/auth/faktoren.ts`).
-- **Nie löschen:** Passkey und App gehen über den Trigger aus `0025` ohne Geheimnis ins
-  `zugangsmittel_archiv`, wer entfernt hat, steht im Protokoll. Ersatzcodes werden entwertet
-  (`entwertet_am`, Migration `0042`), nicht gelöscht.
-- **Ersatzcodes in einer Tabelle:** „Neu erzeugen" entwertet alle bisherigen, auch die der App
-  (Better Auth; nur-serverseitiger Endpunkt `src/auth/app-ersatzcodes.ts`). Beim Einrichten der App
-  neben einem Passkey entstehen keine sichtbaren neuen Codes; die bisherigen gelten weiter.
-- **Protokoll:** `faktor_bestaetigt`, `zweiter_faktor_hinzugefuegt`, `zweiter_faktor_entfernt`,
-  `ersatzcodes_erneuert` (jeweils mit `faktor`, nie der Gerätename). **Hinweis-Mail** an die eigene
-  Adresse nach jeder Änderung, ohne Link und ohne Code.
-- **Passwort ändern (`/sicherheit/passwort`, COPI-269):** nach derselben frischen Bestätigung durch
-  einen Faktor, **nicht** durch das bisherige Passwort — so lässt sich auch ein vergessenes Passwort
-  ersetzen, solange man noch irgendwo angemeldet ist. Regeln wie bei Einladung und Wiederherstellung
-  (12 bis 1024 Zeichen, zweimal eingeben). Danach sind alle **anderen** Sitzungen beendet, die
-  eigene bleibt. Protokoll `passwort_geaendert` (mit `anzahl` der beendeten Sitzungen), Hinweis-Mail
-  an die eigene Adresse. Wer nirgends mehr angemeldet ist, braucht weiterhin den Wiederherstellungs-
-  Link vom Server-Kommando `entsperren`.
-- `/zwei-faktor` bleibt die Einrichtung für Konten **ohne** Faktor: mit aktivem Faktor leitet sie auch
-  beim Absenden um (vorher ließ sich dort mit Sitzung und Passwort eine App neben einen Passkey hängen).
+Auf allen anderen Geräten werden Sie dabei abgemeldet.
+
+### Neue Ersatzcodes erzeugen
+
+1. Wählen Sie bei **Ersatzcodes** den Knopf **Neu erzeugen** und bestätigen Sie, dass Sie es sind.
+2. Wählen Sie noch einmal **Neu erzeugen**.
+3. Bewahren Sie die zehn neuen Codes sicher auf und wählen Sie **Notiert – zurück**.
+
+Die Codes werden nur dieses eine Mal angezeigt. Alle alten gelten ab sofort nicht mehr.
+
+### Ein Gerät ist weg
+
+1. Wählen Sie bei dem Passkey dieses Geräts **Entfernen** und bestätigen Sie, dass Sie es sind.
+2. Wählen Sie auf der Rückfrage noch einmal **Entfernen**. Niemand kann sich damit mehr anmelden.
+3. Ändern Sie Ihr Passwort, wie oben beschrieben. Damit werden Sie auf dem verlorenen Gerät auch abgemeldet.
+
+Ihren einzigen zweiten Faktor können Sie nicht entfernen. Richten Sie dann zuerst einen anderen ein.
+
+## Hinweise auf Handy oder Rechner
+
+Eine Push-Benachrichtigung ist der kurze Hinweis, der auch erscheint, wenn das Cockpit nicht geöffnet ist. Sie schalten ihn für jedes
+Gerät einzeln ein.
+
+1. Öffnen Sie **Mein Konto** auf dem Gerät, das die Hinweise bekommen soll.
+2. Wählen Sie unter **Benachrichtigungen** den Knopf **Auf diesem Gerät einschalten** und erlauben Sie es, wenn das Gerät fragt.
+3. Prüfen Sie es mit **Test-Push senden**.
+
+Auf iPhone und iPad muss das Cockpit vorher auf dem Home-Bildschirm liegen, siehe [Das Cockpit auf dem Handy](app.md).
+
+Ein Hinweis kommt, sobald im Posteingang etwas Neues ist, höchstens einer pro Minute. Antworten des Assistenten und dringende
+Nachrichten kommen sofort. Wer geschrieben hat und worum es geht, steht nie im Hinweis.
+
+Mit **Auf diesem Gerät ausschalten** beenden Sie die Hinweise wieder. Ein Gerät, das Sie nicht mehr haben, nehmen Sie unter **Geräte
+mit Benachrichtigungen** mit **Entfernen** heraus.
+
+## Meldungen an Sie
+
+Hier wählen Sie, bei welchem Ereignis Sie zusätzlich eine E-Mail oder eine Push-Benachrichtigung bekommen.
+
+1. Setzen Sie die Haken unter **Mail an mich** und **Push**.
+2. Wählen Sie **Speichern**.
+
+Ein Push kommt nur auf Geräten an, auf denen Sie die Benachrichtigungen eingeschaltet haben.
+
+- **„immer“** heißt: Diese E-Mail dient Ihrer Sicherheit und lässt sich nicht abschalten. „Neue Anmeldung“ meldet, dass sich
+  jemand mit Ihrem Zugang angemeldet hat. „Faktor geändert“ meldet eine Änderung an Passkeys, Authenticator-App,
+  Passwort oder Ersatzcodes. Waren Sie das nicht, ändern Sie Ihr Passwort und sagen Sie Ihrem Betriebs-Admin Bescheid.
+- **Ein Strich** heißt: Dieser Weg ist gerade nicht möglich.
+
+## Hell oder dunkel
+
+Wählen Sie unter **Darstellung** den Knopf **Dark Mode** für die dunkle oder **Light Mode** für die helle Ansicht. Ihre Wahl gilt auf
+allen Ihren Geräten.
+
+- **Wie System** richtet sich nach der Einstellung Ihres Geräts.
+- **Wie Instanz** nimmt Ihre Wahl zurück. Den Knopf gibt es nur, wenn für das ganze Cockpit Hell oder Dunkel fest eingestellt ist.
+  **Wie System** entfällt dann.
+
+Die Knöpfe erscheinen nur, wenn sie gerade etwas ändern würden.
+
+![Mein Konto in der dunklen Ansicht](../bilder/konto-darstellung-dunkel.png)
+
+## Zum gewohnten Start-Dashboard zurück
+
+Haben Sie selbst ein Dashboard als Start gewählt, gibt es den Abschnitt **Start-Dashboard**. **Zurück zum Standard** macht die Wahl
+rückgängig. Mehr dazu unter [Dashboard](dashboard.md#mit-einem-anderen-dashboard-starten).
+
+## Wenn etwas nicht klappt
+
+**„Die Bestätigung ist nicht gelungen.“**
+Prüfen Sie den Code und versuchen Sie es noch einmal. Nach mehreren falschen Versuchen ist die Bestätigung 15 Minuten gesperrt.
+
+**„Einziger Faktor – lässt sich erst entfernen, wenn ein weiterer eingerichtet ist.“**
+Legen Sie zuerst einen zweiten Passkey an oder richten Sie die Authenticator-App ein.
+
+**„Benachrichtigungen sind auf diesem Gerät abgelehnt.“**
+Sie haben die Frage des Geräts früher verneint. Erlauben Sie die Benachrichtigungen in den Einstellungen des Browsers oder des Geräts.
+
+**„Dieser Browser kann keine Benachrichtigungen empfangen …“**
+Nehmen Sie einen anderen Browser oder aktualisieren Sie das Gerät. Auf iPhone und iPad geht es ab iOS 16.4.
+
+**„Push-Benachrichtigungen sind auf dieser Instanz nicht eingerichtet.“**
+Das gilt für Ihr ganzes Cockpit. Fragen Sie Ihren Betriebs-Admin, wenn Sie die Hinweise brauchen.
+
+**Der Test-Push kommt nicht an.**
+Schalten Sie die Benachrichtigungen auf dem Gerät aus und wieder ein. Warten Sie vor dem nächsten Test eine halbe Minute.

@@ -21,7 +21,7 @@ Reihenfolge der Schritte zu kennen:
 | `./dev test [Argumente]` | `npm test` mit geladener `.env`; Argumente gehen an Vitest, z. B. `./dev test test/geheimnis-datenbank.test.ts`. Startet Postgres, falls es nicht läuft, und stoppt es danach wieder. |
 | `./dev coverage` | Wie `./dev test`, aber `npm run coverage` (Gate 3). |
 | `./dev reset` | Löscht die Dev-Datenbank (Docker-Volume) nach Rückfrage. Das nächste `./dev up` legt sie neu an, und der Dev-Server gibt ein frisches Erststart-Token aus. |
-| `./dev demo` | Füllt die Dev-Datenbank mit realistischen Demodaten (COPI-80): sechs Wachen mit Befund-Verlauf über 7 Tage und dem Beispiel-Modul „Server & Dienste". Startet Postgres bei Bedarf, lässt es aber laufen. Wiederholbar — räumt vorher nur die eigenen Zeilen ab (Präfix `demo-`). |
+| `./dev demo` | Füllt die Dev-Datenbank mit realistischen Demodaten: sechs Wachen mit Befund-Verlauf über 7 Tage und dem Beispiel-Modul „Server & Dienste". Startet Postgres bei Bedarf, lässt es aber laufen. Wiederholbar — räumt vorher nur die eigenen Zeilen ab (Präfix `demo-`). |
 | `./dev vorschau --rolle <rolle> [--port N]` | Startet das Cockpit gegen die Dev-Datenbank mit einer eingesetzten Sitzung für `betreuer`, `betriebs_admin` oder `betrieb_mitarbeiter` — angemeldet, zweiter Faktor aktiv, ohne Anmeldeformular und ohne Passkey. Standard-Port 3100 (nie 3000). |
 
 Ist beim Start ein Port schon belegt — etwa weil der Stack eines anderen Projekts
@@ -30,7 +30,7 @@ schon etwas gestartet wurde. Die Meldung nennt den Verursacher (Container oder
 Prozess); dort zuerst herunterfahren, dann erneut `./dev up`. Bei einer anderen
 Node-Version als in `.nvmrc` warnt das Skript, startet aber trotzdem. Beim
 Arbeiten an Views oder am Stylesheet ist der Asset-Watcher schon dabei (siehe
-„Oberfläche und Stylesheet"): jede Änderung baut neu, ein Neuladen im Browser
+[Oberfläche und Stylesheet](oberflaeche.md)): jede Änderung baut neu, ein Neuladen im Browser
 genügt.
 
 **Die `.env` wird per Shell geladen.** Werte mit Leerzeichen oder
@@ -38,8 +38,8 @@ Sonderzeichen (`$`, `!`, `#`, `;`, `"` …) gehören deshalb in **einfache**
 Anführungszeichen; darin ist alles wörtlich. Doppelte Anführungszeichen mit
 `$` darin, ein nicht geschlossenes Anführungszeichen oder eine Zeile ohne
 `NAME=Wert` lassen `./dev up` und `./dev test` abbrechen, bevor etwas startet.
-Die Meldung nennt Zeile und Namen, nie den Wert (COPI-63;
-`docker/env-pruefen.sh`). Früher lief der Dev-Server dann mit einer halb
+Die Meldung nennt Zeile und Namen, nie den Wert
+(`docker/env-pruefen.sh`). Sonst liefe der Dev-Server mit einer halb
 geladenen Umgebung an, etwa ohne VAPID-Schlüssel. Secrets am besten gleich
 ohne Sonderzeichen erzeugen: `openssl rand -hex 32`. Halb eingerichtete Paare
 (Koordinator-URL ohne `_SECRET`, nur ein VAPID-Schlüssel) meldet `./dev` als
@@ -93,7 +93,7 @@ Ohne Docker genügt ein beliebiger erreichbarer Postgres über `DATABASE_URL`;
 dann entfallen Mailpit und die `SMTP_*`-Variablen, und die Einladungsroute
 wird nicht registriert.
 
-**Demodaten und Rollen-Vorschau (COPI-80).** Für Oberflächenänderungen, die
+**Demodaten und Rollen-Vorschau.** Für Oberflächenänderungen, die
 sich wie auf dem Pilotserver ansehen lassen sollen — in jeder Rolle, ohne
 Erststart und ohne Passkey:
 
@@ -106,7 +106,7 @@ Erststart und ohne Passkey:
 `./dev demo` legt sechs Wachen mit einem Befund-Verlauf über 7 Tage an
 (Container, Plattenplatz, Erreichbarkeit, Zertifikat, Datensicherung, dazu
 eine rein interne, die nie kundensichtbar ist) und spielt das Beispiel-Modul
-„Server & Dienste" ein (`docs/beispiele/`, COPI-78). Aktueller Stand:
+„Server & Dienste" ein (`docs/beispiele/`). Aktueller Stand:
 Erreichbarkeit rot, Zertifikat überfällig (gelb), der Rest grün — dazwischen
 ein paar gelbe/rote Episoden. Alle Kennungen tragen das Präfix `demo-`: ein
 erneuter Lauf räumt vorher nur diese eigenen Zeilen ab, nichts sonst.
@@ -124,7 +124,9 @@ auf `localhost`/`127.0.0.1`/`::1` zeigt — das gilt auch für den Löschschutz,
 den `./dev demo` zum Abräumen der eigenen Demodaten kurz lokal aushebelt
 („Nie löschen, nur markieren").
 
-## Quality Gates (siehe docs/architektur-leitplanken.md)
+## Quality Gates
+
+Was die Gates schützen, steht in den [Architektur-Leitplanken](../../architektur-leitplanken.md).
 
 ```bash
 npm run typecheck  # Gate 1 — TypeScript strict
@@ -133,10 +135,16 @@ npm run coverage    # Gate 3 — Vitest + Coverage
 npm run dupes        # Gate 4 — jscpd, Schwelle ≤ 1 %
 ```
 
+**Handbuch-Wächter:** `test/handbuch-sprache.test.ts` läuft mit Gate 3 und verbietet in allen Teilen Ticketnummern, Epic- und
+Punktnummern, ADR-Nummern ohne Link, Personennamen und Vertröstungen auf spätere Versionen, in den Teilen für Benutzer und
+Administratoren außerdem Quelltextpfade, Tabellennamen, Routen, Statuscodes und Hinweise auf Tests. Trifft er einen normalen Satz,
+machen Sie das Muster in `scripts/handbuch/regeln.ts` enger und nehmen den Satz in die Beispiele auf, die der Test durchlassen muss;
+eine Ausnahmeliste für Seiten gibt es nicht.
+
 **Gate 3 nur mit Testdatenbank aussagekräftig:** Ohne `TEST_DATABASE_URL`
-überspringt Vitest die Datenbank-Tests (1049 von 2213, darunter Erststart,
+überspringt Vitest die Datenbank-Tests (darunter Erststart,
 Einladung, Anmeldung, Konto-Verfall, Betreuer-Regeln, Protokoll, Server-Kommando,
-zweiter Faktor, Passkey, Entsperrung, die E2-Abnahme, der Routen-Test, die Migrationen, das Schema des Zustandsbilds, die Agenten-API,
+zweiter Faktor, Passkey, Entsperrung, die Abnahme der Anmeldung, der Routen-Test, die Migrationen, das Schema des Zustandsbilds, die Agenten-API,
 die Übersicht, Agenten und Zeitplan, die Einstellungen, die Selbstmeldung, die Meldungen und die Messreihe der rohen Auth-Endpunkte)
 und meldet trotzdem grün; zu Beginn des Laufs steht dazu ein Hinweis. Lokal also
 mit Testdatenbank prüfen — `./dev coverage` lädt die `.env` (mit `TEST_DATABASE_URL`),
@@ -159,7 +167,7 @@ Deshalb gilt:
   falls sie fehlt (über die Wartungsdatenbank `postgres` desselben Servers; der
   Dev-Postgres erlaubt das). Ein `./dev reset` nimmt sie mit, der nächste Lauf
   legt sie neu an. `npm run migrate` ist dafür nicht nötig.
-- Die Testdateien laufen **parallel** (COPI-73, `./dev test` ca. 70 s statt 215 s). Dazu legt das `globalSetup`
+- Die Testdateien laufen **parallel** (`./dev test`). Dazu legt das `globalSetup`
   nach dem Migrieren je Vitest-Worker eine Kopie an (`cockpit_w1_test` bis `cockpit_w6_test`, in der CI zwei;
   `CREATE DATABASE … TEMPLATE cockpit_test`, mit gesetztem `cockpit.testdaten_loeschen`). Jeder Worker arbeitet nur
   in seiner Kopie (`VITEST_POOL_ID`, gelesen in `test/testdatenbank.ts`); `cockpit_test` selbst ist nur die Vorlage.
@@ -172,7 +180,7 @@ Deshalb gilt:
 
 Der Dev-Postgres ist wie in der CI Version 16.
 
-Docker-Build lokal (Sandbox hat kein Docker, daher nur in CI/lokal bei dir geprüft):
+Docker-Build lokal (Gate 6; braucht Docker, läuft sonst nur in der CI):
 
 ```bash
 docker build -f docker/Dockerfile -t cockpit:lokal .
@@ -187,3 +195,12 @@ sh docker/smoke-code.sh cockpit:lokal
 # docker/cockpit-aktualisieren.sh, docker/compose.fragment.yaml oder kern-update:
 sh docker/smoke-aktualisieren.sh cockpit:lokal
 ```
+
+**CI (Gate 6).** Der Docker-Job startet eine leere PostgreSQL und lässt `docker/smoke-schema.sh` den Weg
+einer neuen Instanz nachspielen: Start ohne Schema (Exit 3 mit Meldung), `migrieren`, zweiter Aufruf tut
+nichts, `--status` zeigt nichts Offenes, danach Start und Antwort auf `/gesund`. Das Skript läuft auch
+lokal (Nutzung im Kopf der Datei).
+
+**Migrationen im Test.** `test/migrationen-datenbank.test.ts` geht die ganze Kette rückwärts durch alle Migrationen
+bis zur leeren Datenbank und wieder vorwärts. Die `down` von `0001` entfernt auch das
+Verzeichnis der Migrationen; der Runner trägt den Eintrag deshalb nur nach, wenn es noch da ist.

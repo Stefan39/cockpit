@@ -1,23 +1,32 @@
-# Glocke und Meldungen
+# Meldungen
 
 [Zurück zum Handbuch](../README.md)
 
-## Meldungen (Epic E3, COPI-43)
+Meldungen zeigen, was sich im Betrieb geändert hat: eine Störung, eine Warnung oder dass etwas wieder läuft. Solange alles gleich
+bleibt, kommt keine neue Meldung.
 
-Die Seite **Meldungen** (`/meldungen`) und „Letzte Meldungen" auf der Übersicht zeigen, was sich im Betrieb geändert
-hat, aufgebaut wie im Prototyp: Suche, Filter (Alle, Warnung, Fehler, Info), je Zeile ein Symbol in der Farbe des Status,
-der Text und „vor 2 Std. · Rechnungs-Agent".
+## Meldungen ansehen
 
-- **Eine Meldung ist ein Wechsel:** ein Befund, dessen Status oder Text sich gegenüber dem vorigen derselben Wache
-  geändert hat. Eine Wache, die alle fünf Minuten „Alles läuft." meldet, ergibt eine Meldung, nicht hundert.
-- **Getrennt je Sicht, in der Abfrage** (`src/status/meldungen-speicher.ts`): Betriebs-Admin und Mitarbeiter lesen nur
-  kundensichtbare Befunde, ihren Klartext und den Anzeigenamen — keine Kennung, auch nicht für die Suche; auch der
-  Wechsel wird nur unter den sichtbaren bestimmt. Der Betreuer (Recht `rohbefunde_sehen`) liest alle, mit Rohbefund,
-  Kennung und der Marke „nur intern".
-- **Ohne Skript:** die Filter sind Links, die die Suche mitnehmen; die Suche ist ein GET-Formular, das den Filter behält.
-  „Warnung" ist Gelb, „Fehler" Rot, „Info" Grün. Die Suche ist `ILIKE`, `%`, `_` und `\` gelten wörtlich; höchstens 100
-  Zeichen. Die Seite zeigt die 50 neuesten, die Übersicht die drei neuesten.
-- Alles wird maskiert, nichts verlinkt; `no-store`.
+1. Öffnen Sie den Posteingang oben rechts und wählen Sie unten **Meldungen**. Bei einer Störung führt auch **Jetzt ansehen** auf der
+   Startseite dorthin.
+2. Wählen Sie **Alle** oder einen der Filter aus der Tabelle. Oder tippen Sie ein Wort in das Feld **Suchen** und drücken Sie die
+   Eingabetaste.
 
-Getestet in `test/status-meldungen.test.ts` (Filter, Anzeige), `test/meldungen-speicher-datenbank.test.ts` (Wechsel,
-Trennung, Suche, Filter) und `test/meldungen-datenbank.test.ts` (die Seite je Rolle, mit echten Sitzungen).
+| Filter | Farbe | Bedeutung |
+| --- | --- | --- |
+| **Fehler** | Rot | Etwas ist gestört. |
+| **Warnung** | Gelb | Etwas ist auffällig, läuft aber noch. |
+| **Info** | Grün | Etwas ist in Ordnung oder läuft wieder. |
+
+Unter jeder Meldung stehen die Zeit und wer oder was sie gemeldet hat. Sobald Sie die Seite öffnen, gelten die Meldungen als gelesen.
+
+## Wenn etwas nicht klappt
+
+**„Noch keine Meldungen“**
+Der Betrieb hat noch nichts gemeldet.
+
+**„Keine passenden Meldungen“**
+Zu Ihrer Suche oder Ihrem Filter gibt es nichts. Wählen Sie **Alle** und leeren Sie das Suchfeld.
+
+**Eine ältere Meldung fehlt.**
+Die Seite zeigt die 50 neuesten. Mit einem passenden Suchwort finden Sie auch ältere.
