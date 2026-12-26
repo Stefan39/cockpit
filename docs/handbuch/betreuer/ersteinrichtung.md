@@ -286,7 +286,8 @@ sie wieder an.
 
 1. Die [Datei des Installers](#coolify-die-datei-des-installers) auf dem Server anlegen, mit den bisherigen Werten, samt
    Eigentümer und Modus.
-2. In Ihrer Compose-Datei in Coolify beim Dienst `cockpit-installer` ergänzen:
+2. In Ihrer Compose-Datei in Coolify beim Dienst `cockpit-installer` die vorhandenen Einträge `command` und `volumes` **durch diese
+   ersetzen** (doppelt dürfen sie nicht dastehen; fehlt einer, ergänzen):
 
    ```yaml
        command: ["node", "--env-file=/run/geheim/installer.env", "dist/installer/index.js"]
@@ -301,13 +302,19 @@ sie wieder an.
 4. Ausrollen („Redeploy“).
 5. Mit dem `docker inspect` von oben bei beiden Containern nur die Namen kontrollieren und im Log des Installers
    `Installer arbeitet` suchen.
-6. **Beide Zugänge erneuern**, denn sie standen vorher in der Umgebung des Cockpits, wo der Code von Modulen sie lesen konnte:
-   - Das Passwort der Installer-Rolle ändern, als Superuser in `psql`: `\password cockpit_installer` (bei eigenem Rollennamen
-     dieser).
-   - Vom Herausgeber der privaten Quelle einen neuen Lizenzzugang holen.
-   - Beide neuen Werte in die `installer.env` eintragen, Eigentümer und Modus prüfen (mancher Editor legt die Datei neu an), dann
-     `docker restart <installer-container>` und wieder `Installer arbeitet` im Log suchen.
-   - Den alten Lizenzzugang beim Herausgeber löschen lassen.
+6. **Beide Zugänge erneuern**, denn sie standen vorher in der Umgebung des Cockpits, wo der Code von Modulen sie lesen konnte. In
+   dieser Reihenfolge steht der Installer nur Sekunden ohne gültigen Zugang da:
+   1. Vom Herausgeber der privaten Quelle einen neuen Lizenzzugang holen. Der alte gilt so lange weiter.
+   2. Ein neues Passwort für die Installer-Rolle erzeugen: `openssl rand -hex 24`. Sonderzeichen wie `@` oder `/` machen die Adresse
+      unbrauchbar.
+   3. Beide neuen Werte in die `installer.env` eintragen, Eigentümer und Modus prüfen (mancher Editor legt die Datei neu an). Der
+      laufende Installer liest sie erst beim nächsten Start.
+   4. Das Passwort in der Datenbank ändern: `docker exec -it <postgres-container> psql -U postgres -d <datenbank>`, dort
+      `\password cockpit_installer` (bei eigenem Rollennamen dieser), beenden mit `\q`.
+   5. Sofort `docker restart <installer-container>` und im Log wieder `Installer arbeitet` suchen.
+   6. Erst dann den alten Lizenzzugang beim Herausgeber löschen lassen.
+
+   Ohne private Quelle entfallen die Punkte 1 und 6.
 
 ### 2. Das SQL für die Rollen erzeugen
 
