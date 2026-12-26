@@ -5,6 +5,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { NUTZUNG } from '../src/cli/befehle.js';
 import { handbuchVerstoesse, TEILE, type Teil } from '../scripts/handbuch/regeln.js';
 
 const WURZEL = 'docs/handbuch';
@@ -161,5 +162,11 @@ describe('Handbuch-Sprache: Regeln', () => {
 describe('Handbuch-Sprache: Seiten', () => {
   it.each(GEPRUEFT)('$seite', ({ seite, teil }) => {
     expect(handbuchVerstoesse(teil, readFileSync(seite, 'utf8'))).toEqual([]);
+  });
+});
+
+describe('Hilfe des Server-Kommandos', () => {
+  it('nennt keine Personen', () => {
+    expect(handbuchVerstoesse('entwickler', NUTZUNG).filter((verstoss) => verstoss.includes('Personenname'))).toEqual([]);
   });
 });
