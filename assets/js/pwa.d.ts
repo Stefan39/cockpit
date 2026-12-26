@@ -44,7 +44,7 @@ export function neuLadenFaellig(lage: NeuLadenLage): boolean;
 
 /** Das Neuladen erst nach einer gelungenen Abfrage (COPI-261). */
 export type Holen = (ziel: string, angaben: RequestInit) => Promise<{ readonly ok: boolean }>;
-export function erreichbar(ziel: string, holen: Holen): Promise<boolean>;
+export function erreichbar(holen: Holen): Promise<boolean>;
 export function neuLadenLesen(inhalt: string, adresse: string): { sekunden: number; ziel: string } | undefined;
 export function neuLadenPause(sekunden: number, fehlversuche: number): number;
 export function wartenUndLaden(auftrag: {
@@ -56,7 +56,6 @@ export function wartenUndLaden(auftrag: {
 }): void;
 export function aktualisierenVersuchen(auftrag: {
   readonly faellig: () => boolean;
-  readonly ziel: string;
   readonly holen: Holen;
   readonly laden: () => void;
 }): Promise<void>;

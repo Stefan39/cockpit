@@ -518,16 +518,15 @@ describe('Neu laden übersteht den Neustart (COPI-261)', () => {
     ['404 eines Proxys ohne Ziel', () => antwort(404), false],
     ['Netzfehler', () => Promise.reject(new TypeError('fetch failed')), false],
   ])('erreichbar bei %s: %#', async (_fall, holen, erwartet) => {
-    expect(await erreichbar('/seite', holen)).toBe(erwartet);
+    expect(await erreichbar(holen)).toBe(erwartet);
   });
 
-  it('fragt ohne Zwischenspeicher mit der Sitzung an und folgt Umleitungen (Anmeldung)', async () => {
+  it('fragt /gesund ohne Zwischenspeicher an, nie die Seite selbst', async () => {
     const holen = vi.fn((_url: string, _angaben: RequestInit) => antwort(200));
 
-    await erreichbar('/seite', holen);
+    await erreichbar(holen);
 
-    expect(holen).toHaveBeenCalledWith('/seite', expect.objectContaining({ cache: 'no-store', credentials: 'same-origin' }));
-    expect(holen.mock.calls[0]?.[1].redirect).toBeUndefined();
+    expect(holen).toHaveBeenCalledWith('/gesund', expect.objectContaining({ cache: 'no-store' }));
   });
 
   it('lädt erst, wenn die Seite wieder antwortet, und versucht es vorher seltener', async () => {
@@ -554,7 +553,7 @@ describe('Neu laden übersteht den Neustart (COPI-261)', () => {
     const holen = vi.fn(() => antwort(status));
     const laden = vi.fn();
 
-    await aktualisierenVersuchen({ faellig: () => lagen.shift() ?? false, ziel: '/', holen, laden });
+    await aktualisierenVersuchen({ faellig: () => lagen.shift() ?? false, holen, laden });
 
     expect(holen).toHaveBeenCalledTimes(faellig[0] ? 1 : 0);
     expect(laden).toHaveBeenCalledTimes(geladen);

@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <title><%= it.titel %> · Cockpit</title>
     <% if (it.neuLaden) { %>
-    <%/* Eine Seite, die auf den Installer wartet (COPI-261): `pwa.js` lädt sie erst neu, wenn sie antwortet; ohne Skript der Meta-Weg. */%>
+    <%/* Eine Seite, die auf den Installer wartet (COPI-261): `pwa.js` lädt sie erst neu, wenn `/gesund` antwortet; ohne Skript der Meta-Weg. */%>
     <meta name="neu-laden" content="<%= it.neuLaden %>" />
     <noscript><meta http-equiv="refresh" content="<%= it.neuLaden %>" /></noscript>
     <% } %>

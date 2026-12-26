@@ -16,10 +16,11 @@
  * 4. Lädt Seiten mit `data-aktualisieren="<Sekunden>"` neu, sobald ihr Stand älter ist (COPI-105): in der installierten
  *    App gibt es keine Neuladen-Geste, man sähe sonst unbemerkt einen alten Stand. Geprüft wird alle 15 Sekunden und
  *    sofort beim Zurückkehren in die App. Nie, solange die Seite verborgen ist, das Gerät offline ist (sonst stünde eine
- *    Fehlerseite statt des alten Stands da) oder ein Formular bearbeitet wird. Vor dem Neuladen fragt das Skript die Seite
- *    ab: antwortet der Server nicht oder nicht mit Erfolg (Neustart beim Update, Proxy mit 502), bleibt der alte Stand.
+ *    Fehlerseite statt des alten Stands da) oder ein Formular bearbeitet wird. Vor dem Neuladen fragt das Skript
+ *    `/gesund` ab: antwortet der Server nicht oder nicht mit Erfolg (Neustart beim Update, Proxy mit 502), bleibt der alte
+ *    Stand. Gelingt die Abfrage, lädt die Seite normal neu, auch wenn sie dann 404, 403 oder die Anmeldung zeigt.
  *    Dasselbe gilt für Seiten, die auf den Installer warten (`<meta name="neu-laden" content="<Sekunden>; url=<Ziel>">`,
- *    COPI-261): Sie fragen nach, bis die Seite wieder antwortet, mit wachsendem Abstand, und laden dann. Ohne Skript gilt
+ *    COPI-261): Sie fragen nach, bis `/gesund` wieder antwortet, mit wachsendem Abstand, und laden dann ihr Ziel. Ohne Skript gilt
  *    stattdessen der Meta-Weg im `noscript`.
  *
  * 5. Der Posteingang im Kopf (COPI-112): blendet die Filter ein (Alle, Chat, Mails, Meldungen), schließt das Panel mit
@@ -64,14 +65,16 @@ export function neuLadenFaellig({ jetzt, geladenUm, taktSekunden, sichtbar, onli
 const PAUSE_HOECHSTENS = 30;
 /** Eine hängende Anfrage zählt nach dieser Zeit als Fehlversuch. */
 const ANFRAGE_HOECHSTENS_MS = 20_000;
+const GESUND_ADRESSE = '/gesund';
 
 /**
- * Antwortet die Seite gerade mit Erfolg? Umleitungen folgt der Browser: Ist die Sitzung abgelaufen, gelingt die Anfrage
- * über die Anmeldung, und das Neuladen führt dorthin. Netzfehler, 5xx und die 404 eines Proxys ohne Ziel zählen nicht.
+ * Läuft das Cockpit gerade? Gefragt wird `/gesund` (ohne Sitzung, schreibt nichts), nicht die Seite selbst: sie würde sonst
+ * zweimal gerechnet, setzte womöglich Gelesen-Markierungen und bliebe bei entzogenem Recht für immer stehen. Netzfehler,
+ * 5xx und die 404 eines Proxys ohne Ziel zählen nicht.
  */
-export async function erreichbar(ziel, holen) {
+export async function erreichbar(holen) {
   try {
-    const antwort = await holen(ziel, { credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal.timeout(ANFRAGE_HOECHSTENS_MS) });
+    const antwort = await holen(GESUND_ADRESSE, { cache: 'no-store', signal: globalThis.AbortSignal.timeout(ANFRAGE_HOECHSTENS_MS) });
     return antwort.ok;
   } catch {
     return false;
@@ -89,11 +92,11 @@ export function neuLadenPause(sekunden, fehlversuche) {
   return Math.min(sekunden * 2 ** fehlversuche, Math.max(PAUSE_HOECHSTENS, sekunden)) * 1000;
 }
 
-/** Fragt nach Ablauf des Takts, ob die Seite antwortet, und lädt sie erst dann. */
+/** Fragt nach Ablauf des Takts, ob das Cockpit antwortet, und lädt das Ziel erst dann. */
 export function wartenUndLaden({ sekunden, ziel, holen, warten, laden }) {
   let fehlversuche = 0;
   const versuchen = async () => {
-    if (await erreichbar(ziel, holen)) {
+    if (await erreichbar(holen)) {
       laden(ziel);
       return;
     }
@@ -103,9 +106,9 @@ export function wartenUndLaden({ sekunden, ziel, holen, warten, laden }) {
   warten(versuchen, neuLadenPause(sekunden, 0));
 }
 
-/** Das fällige Neuladen einer selbst aktualisierenden Seite: nur, wenn sie antwortet und danach noch fällig ist. */
-export async function aktualisierenVersuchen({ faellig, ziel, holen, laden }) {
-  if (faellig() && (await erreichbar(ziel, holen)) && faellig()) {
+/** Das fällige Neuladen einer selbst aktualisierenden Seite: nur, wenn das Cockpit antwortet und es danach noch fällig ist. */
+export async function aktualisierenVersuchen({ faellig, holen, laden }) {
+  if (faellig() && (await erreichbar(holen)) && faellig()) {
     laden();
   }
 }
@@ -173,7 +176,6 @@ function aktualisierenEinrichten() {
     fragt = true;
     await aktualisierenVersuchen({
       faellig,
-      ziel: window.location.href,
       holen: (ziel, angaben) => window.fetch(ziel, angaben),
       laden: () => window.location.reload(),
     });
