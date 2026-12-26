@@ -2,8 +2,8 @@
  * Das Browser-Skript der installierbaren App (`assets/js/pwa.js`, COPI-58): ob Benachrichtigungen auf diesem Gerät
  * gehen, und ob es ein iPhone oder iPad ist — auch eines, das sich als Mac ausgibt.
  */
-import { describe, expect, it } from 'vitest';
-import { bereichOffen, formularBeschaeftigt, glockeEscape, glockeReiterWaehlen, gelesenNachladen, istIos, naechsterReiter, neuLadenFaellig, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
+import { describe, expect, it, vi } from 'vitest';
+import { bereichOffen, formularBeschaeftigt, glockeEscape, glockeReiterWaehlen, gelesenNachladen, istIos, naechsterReiter, neuLadenFaellig, neuLadenLesen, neuLadenPause, pushZugang, schluesselBytes, schubladeVerdrahten, symbolZahl, aktualisierenVersuchen, erreichbar, wartenUndLaden, type FormularDokument, type PushUmgebung, type SchubladeDokument } from '../assets/js/pwa.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 
 const DESKTOP: PushUmgebung = { ios: false, standalone: false, serviceWorker: true, pushManager: true, notification: true, erlaubnis: 'default' };
@@ -490,5 +490,73 @@ describe('gelesenNachladen (Punkt 30)', () => {
 
     expect(await gelesenNachladen(l.posteingang, l.holen, l.parsen, l.verdrahten)).toBe(false);
     expect(l.ersetzt).toEqual([]);
+  });
+});
+
+describe('Neu laden übersteht den Neustart (COPI-261)', () => {
+  const antwort = (status: number) => Promise.resolve({ ok: status >= 200 && status < 300, status });
+
+  it.each<[string, { sekunden: number; ziel: string } | undefined]>([
+    ['5; url=/verwaltung/system/module/pruefung/8', { sekunden: 5, ziel: '/verwaltung/system/module/pruefung/8' }],
+    ['3', { sekunden: 3, ziel: 'https://cockpit.example.com/seite' }],
+    ['', undefined],
+    ['0; url=/x', undefined],
+    ['bald; url=/x', undefined],
+  ])('liest die Angabe „%s“', (inhalt, erwartet) => {
+    expect(neuLadenLesen(inhalt, 'https://cockpit.example.com/seite')).toEqual(erwartet);
+  });
+
+  it('wartet nach Fehlversuchen länger, höchstens 30 Sekunden', () => {
+    expect([0, 1, 2, 3, 20].map((fehlversuche) => neuLadenPause(5, fehlversuche))).toEqual([5_000, 10_000, 20_000, 30_000, 30_000]);
+    expect(neuLadenPause(60, 3)).toBe(60_000);
+  });
+
+  it.each([
+    ['200', () => antwort(200), true],
+    ['502 vom Proxy', () => antwort(502), false],
+    ['503', () => antwort(503), false],
+    ['404 eines Proxys ohne Ziel', () => antwort(404), false],
+    ['Netzfehler', () => Promise.reject(new TypeError('fetch failed')), false],
+  ])('erreichbar bei %s: %#', async (_fall, holen, erwartet) => {
+    expect(await erreichbar('/seite', holen)).toBe(erwartet);
+  });
+
+  it('fragt ohne Zwischenspeicher mit der Sitzung an und folgt Umleitungen (Anmeldung)', async () => {
+    const holen = vi.fn((_url: string, _angaben: RequestInit) => antwort(200));
+
+    await erreichbar('/seite', holen);
+
+    expect(holen).toHaveBeenCalledWith('/seite', expect.objectContaining({ cache: 'no-store', credentials: 'same-origin' }));
+    expect(holen.mock.calls[0]?.[1].redirect).toBeUndefined();
+  });
+
+  it('lädt erst, wenn die Seite wieder antwortet, und versucht es vorher seltener', async () => {
+    const antworten = [() => Promise.reject(new TypeError('weg')), () => antwort(502), () => antwort(200)];
+    const geplant: { weiter: () => Promise<void>; ms: number }[] = [];
+    const laden = vi.fn();
+
+    wartenUndLaden({ sekunden: 5, ziel: '/seite', holen: () => (antworten.shift() ?? (() => antwort(500)))(), warten: (weiter, ms) => void geplant.push({ weiter, ms }), laden });
+    for (let i = 0; i < geplant.length; i += 1) {
+      await geplant[i]?.weiter();
+    }
+
+    expect(geplant.map((schritt) => schritt.ms)).toEqual([5_000, 10_000, 20_000]);
+    expect(laden.mock.calls).toEqual([['/seite']]);
+  });
+
+  it.each([
+    ['der Server antwortet 502: der alte Stand bleibt stehen', 502, [true, true], 0],
+    ['der Server antwortet wieder', 200, [true, true], 1],
+    ['inzwischen wird etwas eingegeben', 200, [true, false], 0],
+    ['noch nicht fällig: es wird nicht einmal gefragt', 200, [false], 0],
+  ])('selbst aktualisierende Seiten (COPI-105), %s', async (_fall, status, faellig, geladen) => {
+    const lagen = [...faellig];
+    const holen = vi.fn(() => antwort(status));
+    const laden = vi.fn();
+
+    await aktualisierenVersuchen({ faellig: () => lagen.shift() ?? false, ziel: '/', holen, laden });
+
+    expect(holen).toHaveBeenCalledTimes(faellig[0] ? 1 : 0);
+    expect(laden).toHaveBeenCalledTimes(geladen);
   });
 });

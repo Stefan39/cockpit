@@ -230,7 +230,10 @@ describe.skipIf(!testDatenbankUrl)('Module in der Verwaltung (echte Datenbank)',
 
       const seite = (await get(pruefseite(id))).body;
 
-      expect(seite).toContain('<meta http-equiv="refresh"');
+      const inhalt = `3; url=${pruefseite(id)}`;
+      // Mit JavaScript fragt `pwa.js` erst nach, ohne bleibt der Meta-Weg.
+      expect(seite).toContain(`<meta name="neu-laden" content="${inhalt}"`);
+      expect(seite).toContain(`<noscript><meta http-equiv="refresh" content="${inhalt}" /></noscript>`);
       expect(seite).toContain('wird geprüft');
     });
 

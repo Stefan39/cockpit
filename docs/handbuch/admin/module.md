@@ -73,7 +73,7 @@ Steht auf der Prüfseite „Dieses Modul liest die Daten der Entwicklungs-Pipeli
 Verlauf, Freigaben, Anbieter, Verbrauch und Kalkulation zum Lesen. Seiten, die davon etwas zeigen, sieht nur, wer die Technik sehen
 darf (Betreuung und Betreiber); alle anderen bekommen „Seite nicht gefunden“.
 
-Bei Installation und Update startet das Cockpit kurz neu und ist für einige Sekunden nicht erreichbar. Bleibt die Seite stehen, laden Sie sie nach einer Minute neu.
+Bei Installation und Update startet das Cockpit kurz neu und ist für einige Sekunden nicht erreichbar. Die Prüfseite wartet so lange und lädt sich danach selbst neu. Ohne JavaScript kann dabei eine Fehlerseite stehen bleiben; laden Sie die Seite dann nach einer Minute neu.
 Fertig ist die Installation erst, wenn es mit dem neuen Code läuft. Klappt das nicht, gilt nach wenigen Minuten wieder die vorige
 Version, und die Seite nennt den Grund. Steht dort, dass die Views schon die neuen sind, installieren Sie die vorige Version noch
 einmal: Das stellt ihre Views wieder her.

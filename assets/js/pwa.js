@@ -16,7 +16,11 @@
  * 4. Lädt Seiten mit `data-aktualisieren="<Sekunden>"` neu, sobald ihr Stand älter ist (COPI-105): in der installierten
  *    App gibt es keine Neuladen-Geste, man sähe sonst unbemerkt einen alten Stand. Geprüft wird alle 15 Sekunden und
  *    sofort beim Zurückkehren in die App. Nie, solange die Seite verborgen ist, das Gerät offline ist (sonst stünde eine
- *    Fehlerseite statt des alten Stands da) oder ein Formular bearbeitet wird.
+ *    Fehlerseite statt des alten Stands da) oder ein Formular bearbeitet wird. Vor dem Neuladen fragt das Skript die Seite
+ *    ab: antwortet der Server nicht oder nicht mit Erfolg (Neustart beim Update, Proxy mit 502), bleibt der alte Stand.
+ *    Dasselbe gilt für Seiten, die auf den Installer warten (`<meta name="neu-laden" content="<Sekunden>; url=<Ziel>">`,
+ *    COPI-261): Sie fragen nach, bis die Seite wieder antwortet, mit wachsendem Abstand, und laden dann. Ohne Skript gilt
+ *    stattdessen der Meta-Weg im `noscript`.
  *
  * 5. Der Posteingang im Kopf (COPI-112): blendet die Filter ein (Alle, Chat, Mails, Meldungen), schließt das Panel mit
  *    Escape (nur sie, nicht zugleich die Schublade), einem Klick daneben oder dem Schließen-Knopf, lädt die gelesenen
@@ -40,7 +44,7 @@
  *    auf den Hintergrund oder den Schließen-Knopf (`data-schublade-schliessen`) schließen sie, und der Fokus kehrt zum
  *    Menüknopf zurück; ohne Skript öffnet der Link `#schublade` sie per CSS `:target`, ein Wechsel über `lg` schließt sie. Steht `#schublade` beim Laden in der Adresse, startet sie offen; jedes Schließen entfernt den Anker. Am Desktop ist die Navigation immer da, der Knopf ausgeblendet.
  *
- * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `formularBeschaeftigt`, `symbolZahl`, `bereichOffen` und `schubladeVerdrahten` stehen einzeln bereit, damit
+ * `pushZugang`, `istIos`, `schluesselBytes`, `neuLadenFaellig`, `neuLadenLesen`, `neuLadenPause`, `erreichbar`, `wartenUndLaden`, `aktualisierenVersuchen`, `formularBeschaeftigt`, `symbolZahl`, `bereichOffen` und `schubladeVerdrahten` stehen einzeln bereit, damit
  * `test/pwa-skript.test.ts` sie ohne Browser prüfen kann.
  */
 
@@ -54,6 +58,68 @@ export function neuLadenFaellig({ jetzt, geladenUm, taktSekunden, sichtbar, onli
     return false;
   }
   return sichtbar && online && !beschaeftigt && jetzt - geladenUm >= taktSekunden * 1000;
+}
+
+/** Nach Fehlversuchen nie seltener als so (außer der Takt der Seite ist noch länger). */
+const PAUSE_HOECHSTENS = 30;
+/** Eine hängende Anfrage zählt nach dieser Zeit als Fehlversuch. */
+const ANFRAGE_HOECHSTENS_MS = 20_000;
+
+/**
+ * Antwortet die Seite gerade mit Erfolg? Umleitungen folgt der Browser: Ist die Sitzung abgelaufen, gelingt die Anfrage
+ * über die Anmeldung, und das Neuladen führt dorthin. Netzfehler, 5xx und die 404 eines Proxys ohne Ziel zählen nicht.
+ */
+export async function erreichbar(ziel, holen) {
+  try {
+    const antwort = await holen(ziel, { credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal.timeout(ANFRAGE_HOECHSTENS_MS) });
+    return antwort.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Die Angabe `"<Sekunden>; url=<Ziel>"` (Ziel wahlweise, sonst die eigene Adresse); `undefined` bei allem anderen. */
+export function neuLadenLesen(inhalt, adresse) {
+  const treffer = /^([1-9][0-9]{0,3})(?:; url=(.+))?$/.exec(inhalt);
+  return treffer ? { sekunden: Number(treffer[1]), ziel: treffer[2] ?? adresse } : undefined;
+}
+
+/** Millisekunden bis zum nächsten Versuch: der Takt der Seite, nach jedem Fehlversuch doppelt so lang. */
+export function neuLadenPause(sekunden, fehlversuche) {
+  return Math.min(sekunden * 2 ** fehlversuche, Math.max(PAUSE_HOECHSTENS, sekunden)) * 1000;
+}
+
+/** Fragt nach Ablauf des Takts, ob die Seite antwortet, und lädt sie erst dann. */
+export function wartenUndLaden({ sekunden, ziel, holen, warten, laden }) {
+  let fehlversuche = 0;
+  const versuchen = async () => {
+    if (await erreichbar(ziel, holen)) {
+      laden(ziel);
+      return;
+    }
+    fehlversuche += 1;
+    warten(versuchen, neuLadenPause(sekunden, fehlversuche));
+  };
+  warten(versuchen, neuLadenPause(sekunden, 0));
+}
+
+/** Das fällige Neuladen einer selbst aktualisierenden Seite: nur, wenn sie antwortet und danach noch fällig ist. */
+export async function aktualisierenVersuchen({ faellig, ziel, holen, laden }) {
+  if (faellig() && (await erreichbar(ziel, holen)) && faellig()) {
+    laden();
+  }
+}
+
+function neuLadenEinrichten() {
+  const angabe = neuLadenLesen(document.querySelector('meta[name="neu-laden"]')?.content ?? '', window.location.href);
+  if (angabe) {
+    wartenUndLaden({
+      ...angabe,
+      holen: (ziel, angaben) => window.fetch(ziel, angaben),
+      warten: (weiter, ms) => window.setTimeout(weiter, ms),
+      laden: (ziel) => window.location.replace(ziel),
+    });
+  }
 }
 
 const EINGABE = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -90,19 +156,28 @@ function aktualisierenEinrichten() {
   }
   const taktSekunden = Number(markierung.dataset.aktualisieren);
   const geladenUm = Date.now();
-  const pruefen = () => {
-    if (
-      neuLadenFaellig({
-        jetzt: Date.now(),
-        geladenUm,
-        taktSekunden,
-        sichtbar: document.visibilityState === 'visible',
-        online: navigator.onLine !== false,
-        beschaeftigt: formularBeschaeftigt(document) || document.querySelector('[data-posteingang][open]') !== null,
-      })
-    ) {
-      window.location.reload();
+  const faellig = () =>
+    neuLadenFaellig({
+      jetzt: Date.now(),
+      geladenUm,
+      taktSekunden,
+      sichtbar: document.visibilityState === 'visible',
+      online: navigator.onLine !== false,
+      beschaeftigt: formularBeschaeftigt(document) || document.querySelector('[data-posteingang][open]') !== null,
+    });
+  let fragt = false;
+  const pruefen = async () => {
+    if (fragt) {
+      return;
     }
+    fragt = true;
+    await aktualisierenVersuchen({
+      faellig,
+      ziel: window.location.href,
+      holen: (ziel, angaben) => window.fetch(ziel, angaben),
+      laden: () => window.location.reload(),
+    });
+    fragt = false;
   };
   window.setInterval(pruefen, PRUEFEN_ALLE_MS);
   document.addEventListener('visibilitychange', pruefen);
@@ -567,6 +642,7 @@ if (typeof document !== 'undefined') {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
   }
   aktualisierenEinrichten();
+  neuLadenEinrichten();
   const zustand = hinweisZeigen();
   if (zustand && 'serviceWorker' in navigator) {
     steuerungEinrichten(zustand).catch(() => undefined);
