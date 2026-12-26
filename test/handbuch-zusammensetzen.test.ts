@@ -199,7 +199,7 @@ describe('Handbuch zusammensetzen: Umbruch von Code', () => {
 
   it('bricht Zeichnungen nie um und verkleinert zu breite', () => {
     expect(codeBlockHtml('a ──▶ b')).toBe('<pre class="zeichnung kurz" style="font-size: 8.0pt"><code>a ──▶ b</code></pre>\n');
-    expect(codeBlockHtml('─'.repeat(110))).toContain('style="font-size: 7.1pt"');
+    expect(codeBlockHtml('─'.repeat(110))).toContain('style="font-size: 6.9pt"');
   });
 
   it('verliert kein Zeichen', () => {

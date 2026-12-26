@@ -30,10 +30,11 @@ export function codeHtml(text: string, eng = false): string {
 const ZEILE = 85;
 /** Bis zu dieser Länge bleibt ein Block auf einer Seite. */
 const KURZER_BLOCK = 18;
-/** Schriftgröße eines Blocks und der Platz darin, in Punkt; ein Zeichen der IBM Plex Mono ist 0,6 Geviert breit. */
+/** Schriftgröße eines Blocks und der Platz darin, in Punkt. Ein Zeichen der IBM Plex Mono ist 0,6 Geviert breit, dazu etwas Reserve:
+ * Linien kommen aus einer Ersatzschrift des Rechners. */
 const SCHRIFT = 8;
 const BLOCKBREITE = 470;
-const ZEICHENBREITE = 0.6;
+const ZEICHENBREITE = 0.615;
 
 /** Eine Zeichnung aus Linien und Pfeilen darf nie umbrechen; ist sie zu breit, wird ihre Schrift kleiner. */
 function zeichnungStil(zeilen: readonly string[]): string {

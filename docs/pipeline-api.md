@@ -5,10 +5,10 @@ bauen, ohne in den Code des Cockpits zu sehen. `test/pipeline-api-datenbank.test
 `test/pipeline-queue-datenbank.test.ts` halten Code und Vertrag zusammen.
 
 ```text
-Koordinator (n8n) ──POST /intern/pipeline/jobs──────▶ Cockpit ◀──POST /pipeline/claim──── Runner (Mini-PC)
-          ──POST /intern/pipeline/aufraeumen─▶  Queue  ◀──POST /pipeline/heartbeat──
-          ──GET  /intern/pipeline/jobs/:id───▶ (Postgres)◀─POST /pipeline/event────
-                Bearer-Token                             ◀──POST /pipeline/complete─  HMAC-Signatur
+Koordinator (n8n) ──POST /intern/pipeline/jobs──────> Cockpit <──POST /pipeline/claim──── Runner (Mini-PC)
+          ──POST /intern/pipeline/aufraeumen─>  Queue  <──POST /pipeline/heartbeat──
+          ──GET  /intern/pipeline/jobs/:id───> (Postgres)<─POST /pipeline/event────
+                Bearer-Token                             <──POST /pipeline/complete─  HMAC-Signatur
 ```
 
 ## Datenmodell
@@ -127,7 +127,7 @@ nicht mehr diesem Runner (abgelaufen und neu vergeben, oder abgeschlossen) — d
 | `job.rework_pushed` | Die Nacharbeit nach einem Review ist gepusht. | — |
 | `review.round_done` | Eine Review-Runde ist abgeschlossen. | `reviewer`, `round`, `pr`, `head_sha` |
 | `review.clean` | Das Review hat keine Befunde mehr. | `reviewer`, `round`, `pr`, `head_sha` |
-| `merge.approval_requested` | In Phase 0 die Freigabe-Anfrage an den Betreuer. | `pr`, `pr_url`, `head_sha` |
+| `merge.approval_requested` | Die Freigabe-Anfrage an den Betreuer. | `pr`, `pr_url`, `head_sha` |
 | `ticket.escalated` | Nach der dritten Review-Runde ohne `review.clean`. | — |
 
 Das Cockpit speichert die Ereignisse im Audit (`pipeline_job_event`) und wertet sie bisher nicht aus (Anzeige der

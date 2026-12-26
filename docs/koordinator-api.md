@@ -11,11 +11,11 @@ ganze Weg einer Frage, und was davon der Koordinator tun muss.
 ## Der Weg einer Frage
 
 ```text
-Browser ──POST /chat──▶ Cockpit ──(1) Webhook, signiert──▶ n8n: Koordinator-Workflow
-   ▲                       │  speichert die Frage,          │  quittiert sofort (2xx),
+Browser ──POST /chat──> Cockpit ──(1) Webhook, signiert──> n8n: Koordinator-Workflow
+   ^                       │  speichert die Frage,          │  quittiert sofort (2xx),
    │                       │  antwortet dem Browser sofort  │  dann läuft der Agent
-   │                       │                                ▼
-   │   (4) SSE + Push      ◀──(3) POST /intern/chat/antwort── Agentenlauf (liest ggf. (2) GET /intern/zustand)
+   │                       │                                v
+   │   (4) SSE + Push      <──(3) POST /intern/chat/antwort── Agentenlauf (liest ggf. (2) GET /intern/zustand)
    └───────────────────────┘
 ```
 
@@ -184,9 +184,9 @@ Abschnitt sammelt, was man in n8n sonst nur durch Ausprobieren findet.
 **Aufbau des Workflows:**
 
 ```text
-Webhook ──▶ Code: Signatur prüfen ──▶ IF gültig ──ja──▶ Respond 200 ──▶ AI Agent ──▶ Code: Rumpf bauen ──▶ HTTP: POST /intern/chat/antwort
-                                               └─nein─▶ Respond 401
-                                                          AI Agent ◀── Werkzeug zustand_lesen (HTTP Request Tool)
+Webhook ──> Code: Signatur prüfen ──> IF gültig ──ja──> Respond 200 ──> AI Agent ──> Code: Rumpf bauen ──> HTTP: POST /intern/chat/antwort
+                                               └─nein─> Respond 401
+                                                          AI Agent <── Werkzeug zustand_lesen (HTTP Request Tool)
 ```
 
 - **Webhook:** `POST`, Antwortmodus „Using 'Respond to Webhook' Node" (`responseMode: responseNode`), nicht „Immediately"
