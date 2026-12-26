@@ -11,6 +11,8 @@
  *
  * `VORSCHAU_JETZT` (ISO-Zeitpunkt) hält die Uhr der Vorschau an (`feste-zeit.ts`); so sind die Handbuch-Bilder wiederholbar.
  *
+ * `COCKPIT_KOORDINATOR_URL`/`_SECRET` gelten wie beim echten Start: mit ihnen zeigt der Chat den Assistenten als angebunden.
+ *
  * Standard-Port 3100 (nie 3000 — dort läuft ggf. der normale Dev-Server, `npm run dev`).
  *
  * **Ein Konto je Vorschau-Rolle (COPI-85).** Die Übernahme-Sperre schreibt, wer übernommen hat, per Fremdschlüssel auf
@@ -23,6 +25,7 @@ import pg from 'pg';
 import { ALLE_ROLLEN, rechteBerechnen, type Rolle, type Zugang, type ZugangLesen } from '../../src/auth/berechtigung.js';
 import { assetsBauen } from '../../src/assets/bauen.js';
 import { zugangLesenMitVorschau } from '../../src/auth/vorschau.js';
+import { koordinatorAusUmgebung } from '../../src/chat/koordinator.js';
 import { zugangLesenMitPosteingang } from '../../src/posteingang/lesen.js';
 import { buildApp } from '../../src/server/app.js';
 import { zugangLesenMitNavigation } from '../../src/server/navigation-lesen.js';
@@ -116,11 +119,18 @@ async function main(): Promise<void> {
   };
   const basisZugangLesen: ZugangLesen = () => Promise.resolve(zugang);
 
+  const koordinator = koordinatorAusUmgebung({
+    koordinatorUrl: process.env.COCKPIT_KOORDINATOR_URL,
+    koordinatorGeheimnis: process.env.COCKPIT_KOORDINATOR_SECRET,
+    koordinatorFristSekunden: undefined,
+  });
+
   const app = buildApp(
     // Die Versionszeile (COPI-84) zeigt sonst nur eine im Image gebackene Version; hier die aus `package.json`.
     { nodeEnv: 'development', imageVersion: process.env.COCKPIT_VERSION ?? paketVersionLesen(), authSecret: VORSCHAU_GEHEIMNIS, ...(process.env.COCKPIT_DOMAIN ? { cockpitDomain: process.env.COCKPIT_DOMAIN } : {}) },
     {
       pool,
+      ...(koordinator ? { koordinator } : {}),
       sitzungLesen: MIT_ZWEITEM_FAKTOR,
       // Wie `server/app.ts` es für den selbst gebauten Zugangsleser tut: `updateVerfuegbar` (COPI-84) kommt aus dem
       // echten Befund der Versions-Wache.

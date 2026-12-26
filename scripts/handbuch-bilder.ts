@@ -8,6 +8,9 @@
  * (ISO-Zeitpunkt) wird an die Vorschauen weitergereicht und macht die Uhrzeiten der Bilder wiederholbar (Punkt 86). Es läuft nur lokal:
  * `lokal-schutz` verlangt eine lokale Datenbank, und unter `CI` bricht es ab. Es gehört nicht in `npm test`.
  *
+ * Für Seiten ohne Anmeldung (`rolle: 'abgemeldet'`) läuft statt der Vorschau das Cockpit selbst, gegen dieselbe Datenbank. Der
+ * Chat zeigt ein erfundenes Gespräch (`dev/demo-chat.ts`); der Koordinator dazu ist nur eingetragen, niemand hört dort zu.
+ *
  * Auf den Bildern steht nur, was die Demodaten enthalten (Präfix `demo-`, Adressen unter `.invalid`).
  */
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -16,6 +19,7 @@ import path from 'node:path';
 import pg from 'pg';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Rolle } from '../src/auth/berechtigung.js';
+import { demoChatEinspielen } from './dev/demo-chat.js';
 import { DEMO_MODUL_QUELLE } from './dev/demo-module-pakete.js';
 import { direktStarten } from './dev/direkt-starten.js';
 import { sicherstellenLokaleDatenbankUrl } from './dev/lokal-schutz.js';
@@ -28,8 +32,11 @@ export const GERAETE = {
   mobil: { width: 390, height: 844 },
 } as const;
 
+/** Wer die Seite sieht: eine Rolle, oder niemand (die Anmeldeseite). */
+type Sicht = Rolle | 'abgemeldet';
+
 export interface Aufnahme {
-  readonly rolle: Rolle;
+  readonly rolle: Sicht;
   /** Eine Route aus `ROUTEN`, ggf. mit Abfrage; `:id` löst das Skript über `dashboardTitel` auf, `:kennung` über `modul`, `:zeile` über `zeile`. */
   readonly pfad: string;
   /** `<bereich>-<seite>-<zustand>.png` */
@@ -87,6 +94,11 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/module/:kennung?f_objekt=Ferienhaus+A', datei: 'modul-filter-desktop.png', geraet: 'desktop', modul: 'demo-anfragen' },
   { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-desktop.png', geraet: 'desktop', modul: 'demo-anfragen', zeile: 'demo-vogt' },
   { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'modul-auftrag-erledigt-mobil.png', geraet: 'mobil', modul: 'demo-anfragen', zeile: 'demo-nguyen' },
+  // COPI-262: Anmeldung, Chat, Antwortentwurf und Auswahl fürs Benutzerhandbuch.
+  { rolle: 'abgemeldet', pfad: '/anmelden', datei: 'anmelden-start-desktop.png', geraet: 'desktop' },
+  { rolle: 'betrieb_mitarbeiter', pfad: '/chat', datei: 'chat-assistent-desktop.png', geraet: 'desktop' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-antwortentwurf-desktop.png', geraet: 'desktop', modul: 'eingang', zeile: '1' },
+  { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-auswahl-desktop.png', geraet: 'desktop', modul: 'auswahl', zeile: '3' },
   // COPI-261: Module in der Verwaltung und die Prüfseite eines Pakets.
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module', datei: 'admin-module-desktop.png', geraet: 'desktop' },
   { rolle: 'betreuer', pfad: '/verwaltung/system/updates/module', datei: 'admin-updates-module-desktop.png', geraet: 'desktop-hoch' },
@@ -103,8 +115,14 @@ const ERSTER_PORT = 3100;
 const BILDER_ORDNER = path.resolve('docs/handbuch/bilder');
 const START_TIMEOUT_MS = 120_000;
 
+/** Nur für die Prozesse dieses Skripts: signiert die Cookies des abgemeldeten Cockpits und die Anfragen an niemanden. */
+const LOKALES_GEHEIMNIS = 'nur-fuer-die-handbuch-bilder-ohne-schutzwirkung';
+const CHAT_ROLLE: Rolle = 'betrieb_mitarbeiter';
+/** Der Chat gilt damit als angebunden; auf Port 9 antwortet niemand, und die Aufnahmen senden nichts. */
+const KOORDINATOR = { COCKPIT_KOORDINATOR_URL: 'http://127.0.0.1:9/', COCKPIT_KOORDINATOR_SECRET: LOKALES_GEHEIMNIS };
+
 interface Vorschau {
-  readonly rolle: Rolle;
+  readonly rolle: Sicht;
   readonly basis: string;
   readonly prozess: ChildProcess;
 }
@@ -127,11 +145,21 @@ async function aufGesundWarten(basis: string, prozess: ChildProcess): Promise<vo
   throw new Error(`Die Vorschau für ${basis} wurde nicht rechtzeitig bereit.`);
 }
 
+function prozessStarten(rolle: Sicht, port: number): ChildProcess {
+  if (rolle === 'abgemeldet') {
+    const umgebung = { ...process.env, HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_SECRET: LOKALES_GEHEIMNIS };
+    return spawn('npx', ['tsx', 'src/server/index.ts'], { stdio: 'ignore', env: umgebung });
+  }
+  // Nur die Rolle mit dem Chat-Bild: beim Betreuer stünde sonst in der Einrichtung ein Koordinator, den es nicht gibt.
+  const umgebung = rolle === CHAT_ROLLE ? { ...process.env, ...KOORDINATOR } : process.env;
+  return spawn('npx', ['tsx', 'scripts/dev/vorschau.ts', '--rolle', rolle, '--port', String(port)], { stdio: 'ignore', env: umgebung });
+}
+
 /** Nacheinander, nicht parallel: jede Vorschau baut beim Start die Assets in dasselbe Verzeichnis. */
-async function vorschauenStarten(rollen: readonly Rolle[], gestartet: Vorschau[]): Promise<void> {
+async function vorschauenStarten(rollen: readonly Sicht[], gestartet: Vorschau[]): Promise<void> {
   for (const [index, rolle] of rollen.entries()) {
     const port = ERSTER_PORT + index;
-    const prozess = spawn('npx', ['tsx', 'scripts/dev/vorschau.ts', '--rolle', rolle, '--port', String(port)], { stdio: 'ignore', env: process.env });
+    const prozess = prozessStarten(rolle, port);
     const vorschau: Vorschau = { rolle, basis: `http://127.0.0.1:${String(port)}`, prozess };
     gestartet.push(vorschau);
     await aufGesundWarten(vorschau.basis, prozess);
@@ -246,7 +274,10 @@ async function aufnehmen(browser: Browser, vorschau: Vorschau, aufnahme: Aufnahm
     reducedMotion: 'reduce',
   });
   try {
-    await darstellungSetzen(kontext, vorschau.basis, aufnahme.vorher === 'dunkel' ? 'dunkel' : 'hell');
+    // Ohne Anmeldung folgt die Seite dem Browser, und der steht auf Hell.
+    if (vorschau.rolle !== 'abgemeldet') {
+      await darstellungSetzen(kontext, vorschau.basis, aufnahme.vorher === 'dunkel' ? 'dunkel' : 'hell');
+    }
     if (aufnahme.vorher === 'vorschau-mitarbeiter') {
       await vorschauBeginnen(kontext, vorschau.basis);
     }
@@ -274,6 +305,7 @@ async function main(): Promise<void> {
   process.once('SIGTERM', beenden);
   try {
     await vorschauenStarten(rollen, gestartet);
+    await demoChatEinspielen(pool, `vorschau-${CHAT_ROLLE}`);
     browser = await browserStarten();
     for (const aufnahme of AUFNAHMEN) {
       const vorschau = gestartet.find((eintrag) => eintrag.rolle === aufnahme.rolle);
@@ -286,7 +318,7 @@ async function main(): Promise<void> {
     }
     // Die Konten der Vorschau behalten keine feste Darstellung zurück.
     const aufraeumen = await browser.newContext();
-    for (const vorschau of gestartet) {
+    for (const vorschau of gestartet.filter((eintrag) => eintrag.rolle !== 'abgemeldet')) {
       await darstellungSetzen(aufraeumen, vorschau.basis, 'auto');
     }
     await aufraeumen.close();
