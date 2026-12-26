@@ -5,7 +5,7 @@
  * selbst, in echten Git-Repos, so wie der Workflow es aufruft. Die GitHub-Aufrufe (`anwenden`) laufen nur dort.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -90,6 +90,56 @@ describe('Release-PR: Entscheidung', () => {
     commit(wo, 'Merge pull request #266 from Stefan39/feature/COPI-1', 'COPI-1: Titel');
 
     expect(plan(wo)).toEqual({ aktion: 'anlegen', version: '0.41.0', letzter: '0.40.0' });
+  });
+
+  it.each([
+    ['nur eine Korrektur', ['fix(COPI-1): Titel'], '2.13.2'],
+    ['Korrektur, Doku und Abhängigkeiten', ['fix(COPI-1): Titel', 'docs: Handbuch', 'chore(deps): update x'], '2.13.2'],
+    ['eine Neuerung dabei', ['fix(COPI-1): Titel', 'feat(COPI-2, COPI-3): Neu'], '2.14.0'],
+    ['ein Titel ohne bekannte Art', ['fix(COPI-1): Titel', 'COPI-4: Titel'], '2.14.0'],
+    ['ein Bruch', ['fix(COPI-1)!: Titel'], '2.14.0'],
+    ['eine Art nur am Wortanfang', ['fixe Idee: Titel'], '2.14.0'],
+  ])('wählt die Stelle nach den Titeln der PRs: %s', (_was, titel, version) => {
+    const wo = repoMitRelease('2.13.1');
+    titel.forEach((text, i) => commit(wo, `Merge pull request #${String(i + 1)} from Stefan39/feature/COPI-${String(i + 1)}`, text));
+
+    expect(plan(wo)).toEqual({ aktion: 'anlegen', version, letzter: '2.13.1' });
+  });
+
+  it('zählt eine Korrektur mit Migration als Neuerung', () => {
+    const wo = repoMitRelease('2.13.0');
+    mkdirSync(join(wo, 'db/migrations'), { recursive: true });
+    writeFileSync(join(wo, 'db/migrations/0092_x.up.sql'), 'SELECT 1;\n');
+    git(wo, 'add', '.');
+    commit(wo, 'Merge pull request #1 from Stefan39/feature/COPI-1', 'fix(COPI-1): Titel');
+
+    expect(plan(wo)).toMatchObject({ aktion: 'anlegen', version: '2.14.0' });
+  });
+
+  it('wertet auch einen Squash-Commit nach seinem Betreff', () => {
+    const wo = repoMitRelease('2.13.0');
+    commit(wo, 'fix(COPI-1): Titel (#7)');
+
+    expect(plan(wo)).toMatchObject({ aktion: 'anlegen', version: '2.13.1' });
+  });
+
+  it('ersetzt einen offenen Korrektur-Release, sobald eine Neuerung dazukommt', () => {
+    const wo = repoMitRelease('2.13.0');
+    commit(wo, 'Merge pull request #1 from Stefan39/feature/COPI-1', 'fix(COPI-1): Titel');
+    git(wo, 'update-ref', 'refs/remotes/origin/release/2.13.1', 'HEAD');
+    expect(plan(wo)).toEqual({ aktion: 'aktualisieren', version: '2.13.1', letzter: '2.13.0' });
+
+    commit(wo, 'Merge pull request #2 from Stefan39/feature/COPI-2', 'feat(COPI-2): Neu');
+
+    expect(plan(wo)).toEqual({ aktion: 'ersetzen', version: '2.14.0', alt: '2.13.1', letzter: '2.13.0' });
+  });
+
+  it('lässt einen offenen Release-PR mit höherer Version stehen', () => {
+    const wo = repoMitRelease('2.13.0');
+    commit(wo, 'Merge pull request #1 from Stefan39/feature/COPI-1', 'fix(COPI-1): Titel');
+    git(wo, 'update-ref', 'refs/remotes/origin/release/3.0.0', 'HEAD');
+
+    expect(plan(wo)).toEqual({ aktion: 'aktualisieren', version: '3.0.0', letzter: '2.13.0' });
   });
 
   it('springt über zweistellige Minor-Versionen als Zahl, nicht als Text', () => {

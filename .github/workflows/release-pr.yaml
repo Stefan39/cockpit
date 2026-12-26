@@ -1,7 +1,7 @@
 name: Release-PR
 
 # Der Release-PR entsteht von selbst (COPI-236, ADR COPI-211 Teil A). Nach jedem Merge auf main legt dieser Workflow
-# den PR `release: X.Y.Z` an (Minor-Sprung gegenüber dem letzten Tag), oder er aktualisiert dessen Text, wenn schon
+# den PR `release: X.Y.Z` an (dritte Stelle bei reinen Korrekturen, sonst die zweite), oder er aktualisiert dessen Text, wenn schon
 # einer offen ist. Stefan gibt ihn frei und merged ihn; erst der Merge veröffentlicht (release.yaml). Tags setzt auch
 # dieser Workflow nie.
 #
