@@ -1,7 +1,7 @@
 <% layout('layout', { nav: it.nav }) %>
 <%/*
   Bestätigung vor „Direkt installieren" (COPI-141) und „Automatisch installieren" (COPI-142): ein Schritt gegen
-  Fehlklicks, denn danach gibt es für diesen Bereich keine Rückfrage in Slack mehr. Angaben: `bereich` (`cockpit`,
+  Fehlklicks, denn danach gibt es für diesen Bereich keine Rückfrage mehr. Angaben: `bereich` (`cockpit`,
   `module`), `name`, `modus` (`direkt`, `automatisch`), `zurueck` (der Reiter) und bei Modulen im Modus `automatisch`
   `pakete` (G1). Zurück auf die Rückfrage geht ohne diese Seite.
 */%>
@@ -11,14 +11,14 @@
   <h2 id="bestaetigen-titel" class="bereich-name">Freigabe: <%= it.name %></h2>
   <% if (it.modus === 'automatisch') { %>
   <p class="bereich-satz">Updates für „<%= it.name %>“ künftig automatisch installieren?</p>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Dann stellt das Cockpit den Antrag selbst, sobald die Versions-Wache ein Update meldet, und gibt ihn sofort frei – ohne Klick und ohne Rückfrage in Slack. Der Admin-Agent spielt es ein und meldet nur das Ergebnis.' }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Dann stellt das Cockpit den Antrag selbst, sobald die Versions-Wache ein Update meldet, und gibt ihn sofort frei – ohne Klick und ohne Rückfrage. Der Update-Dienst des Servers spielt es ein; das Ergebnis steht unter Verwaltung → Updates.' }) %>
   <%~ include('partials/hinweis', { art: 'info', text: it.bereich === 'cockpit' ? 'Das Cockpit wird nur dienstags zwischen 7 und 9 Uhr aktualisiert, höchstens einmal am Tag. Ist ein Update gescheitert oder wurde ein automatischer Antrag zurückgezogen, versucht das Cockpit dasselbe Ziel nicht noch einmal.' : 'Module werden jederzeit aktualisiert, je Modul höchstens einmal am Tag. Ist ein Update gescheitert oder wurde ein automatischer Antrag zurückgezogen, versucht das Cockpit dasselbe Ziel nicht noch einmal.' }) %>
   <% if (it.pakete) { %>
   <%~ include('partials/hinweis', { art: 'info', text: it.pakete }) %>
   <% } %>
   <% } else { %>
   <p class="bereich-satz">Updates für „<%= it.name %>“ künftig direkt installieren?</p>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Dann ist die Bestätigung eines Antrags hier im Cockpit zugleich die Freigabe. Es gibt keine Rückfrage in Slack mehr; der Admin-Agent spielt das Update ein und meldet nur das Ergebnis. Ein von Hand gewählter Stand wird weiter in Slack bestätigt. Laufende Anträge behalten ihren Weg, und ein direkt freigegebener lässt sich zurückziehen, bis der Agent beginnt.' }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Dann ist die Bestätigung eines Antrags hier im Cockpit zugleich die Freigabe. Eine Rückfrage gibt es nicht mehr; der Update-Dienst des Servers spielt das Update ein, das Ergebnis steht unter Verwaltung → Updates. Ein von Hand gewählter Stand wird weiter außerhalb des Cockpits bestätigt. Laufende Anträge behalten ihren Weg, und ein direkt freigegebener lässt sich zurückziehen, bis der Update-Dienst beginnt.' }) %>
   <% if (it.bereich === 'module') { %>
   <%~ include('partials/hinweis', { art: 'info', text: 'Das gilt auch für neue Module unter Verwaltung → Module: die Bestätigung dort gibt die Installation frei, und der Installer beginnt sofort.' }) %>
   <% } %>

@@ -18,7 +18,7 @@
     <div><dt>Läuft jetzt (Version <%= it.modul.version %>)</dt><dd><code class="digest-voll"><%= it.vorher %></code></dd></div>
     <div><dt>Ziel</dt><dd><code class="digest-voll"><%= it.ziel %></code></dd></div>
   </dl>
-  <%~ include('partials/freigabe-ankuendigung', { ort: 'Verwaltung → Updates, Reiter „Module“,', modus: it.modus, notweg: it.notweg, rueckfrage: 'Das Cockpit spielt nichts ein. Der Antrag wird außerhalb des Cockpits freigegeben, danach holt der Admin-Agent Block und View dieses Commits und spielt erst die View, dann den Block ein. Verlangt der Block eine Fachmigration, die fehlt, bricht er vorher ab. Bis zur Freigabe lässt sich der Antrag unter Verwaltung → Updates, Reiter „Module“, zurückziehen.' }) %>
+  <%~ include('partials/freigabe-ankuendigung', { ort: 'Verwaltung → Updates, Reiter „Module“,', modus: it.modus, notweg: it.notweg, rueckfrage: 'Das Cockpit spielt nichts ein. Der Antrag wird außerhalb des Cockpits freigegeben, danach holt der Update-Dienst des Servers Block und View dieses Commits und spielt erst die View, dann den Block ein. Verlangt der Block eine Fachmigration, die fehlt, bricht er vorher ab. Bis zur Freigabe lässt sich der Antrag unter Verwaltung → Updates, Reiter „Module“, zurückziehen.' }) %>
   <form method="post" action="/einstellungen/modul-update/bestaetigen" class="knopf-reihe">
     <input type="hidden" name="modul" value="<%= it.modul.kennung %>" />
     <input type="hidden" name="ziel" value="<%= it.ziel %>" />

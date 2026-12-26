@@ -19,7 +19,7 @@
     <div><dt>Läuft jetzt</dt><dd><code class="digest-voll"><%= it.vorher %></code></dd></div>
     <div><dt>Ziel<% if (it.version) { %> (Version <%= it.version %>)<% } %></dt><dd><code class="digest-voll"><%= it.ziel %></code></dd></div>
   </dl>
-  <%~ include('partials/freigabe-ankuendigung', { modus: it.modus, notweg: it.notweg, rueckfrage: 'Das Cockpit aktualisiert sich nicht selbst. Der Antrag wird außerhalb des Cockpits freigegeben, erst danach spielt der Admin-Agent das Update ein. Bis zur Freigabe lässt er sich unter Verwaltung → Updates zurückziehen.' }) %>
+  <%~ include('partials/freigabe-ankuendigung', { modus: it.modus, notweg: it.notweg, rueckfrage: 'Das Cockpit aktualisiert sich nicht selbst. Der Antrag wird außerhalb des Cockpits freigegeben, erst danach spielt der Update-Dienst des Servers das Update ein. Bis zur Freigabe lässt er sich unter Verwaltung → Updates zurückziehen.' }) %>
   <form method="post" action="/einstellungen/update/bestaetigen" class="knopf-reihe">
     <input type="hidden" name="ziel" value="<%= it.ziel %>" />
     <% if (it.quelle) { %>

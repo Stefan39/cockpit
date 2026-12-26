@@ -4,7 +4,7 @@
  * Getrennt für das Cockpit-Image und für die Module (nicht je Modul):
  *
  *   * `rueckfrage` — Standard und bisheriger Ablauf: der Antrag steht auf `beantragt`, Stefan gibt ihn außerhalb des
- *     Cockpits frei (Slack-Rückfrage des Admin-Agenten).
+ *     Cockpits frei (über die Agenten-API; auf welchem Weg gefragt wird, ist Sache der Instanz).
  *   * `direkt` — die signierte Bestätigung des Betreuers im Cockpit ist die Freigabe: der Antrag steht sofort auf
  *     `freigegeben`, der Agent spielt ihn ohne Rückfrage ein. Bis er startet, lässt er sich zurückziehen.
  *   * `automatisch` (COPI-142, `docs/adr/0003-update-automatisch.md`) — wie `direkt`, dazu stellt das Cockpit den Antrag
@@ -41,7 +41,7 @@ export type FreigabeBereich = (typeof FREIGABE_BEREICHE)[number];
 
 /** So heißen die Modi in der Oberfläche. */
 export const FREIGABE_TEXT: Readonly<Record<FreigabeModus, string>> = {
-  rueckfrage: 'Rückfrage in Slack',
+  rueckfrage: 'Mit Rückfrage',
   direkt: 'Direkt installieren',
   automatisch: 'Automatisch installieren',
 };

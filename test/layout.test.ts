@@ -537,12 +537,12 @@ const UPDATES_BETREUER = {
   freigabe: {
     hinweis: { art: 'ok', text: 'Gespeichert.' },
     modi: [
-      { wert: 'rueckfrage', text: 'Rückfrage in Slack' },
+      { wert: 'rueckfrage', text: 'Mit Rückfrage' },
       { wert: 'direkt', text: 'Direkt installieren' },
     ],
     bereiche: [
       { bereich: 'cockpit', name: 'Cockpit', modus: 'direkt', text: 'Direkt installieren', herkunft: 'von Stefan, heute 10:15' },
-      { bereich: 'module', name: 'Module', modus: 'rueckfrage', text: 'Rückfrage in Slack', herkunft: undefined },
+      { bereich: 'module', name: 'Module', modus: 'rueckfrage', text: 'Mit Rückfrage', herkunft: undefined },
     ],
   },
 };
@@ -842,7 +842,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     },
     module: UPDATES_BETREUER.versionen.module,
     antrag: { moeglich: true },
-    freigabe: { modi: [{ wert: 'rueckfrage', text: 'Rückfrage in Slack' }], bereiche: [{ bereich: 'module', name: 'Module', modus: 'rueckfrage' }] },
+    freigabe: { modi: [{ wert: 'rueckfrage', text: 'Mit Rückfrage' }], bereiche: [{ bereich: 'module', name: 'Module', modus: 'rueckfrage' }] },
   },
   'verwaltung-system-updates-agenten.eta': {
     titel: 'Updates',

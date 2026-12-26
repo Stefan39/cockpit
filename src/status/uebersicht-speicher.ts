@@ -11,8 +11,11 @@
  * trägt der jüngste Befund einen früheren Zeitpunkt.
  */
 import type pg from 'pg';
+import { instanzLesen } from './instanz-speicher.js';
 import { messwertAus } from './messwert.js';
 import type { BetreuerZeile, KundenZeile } from './uebersicht.js';
+import { updateZielAus } from './versionen-speicher.js';
+import { cockpitZielUeberholt, UEBERHOLT_TEXT, VERSIONS_WACHE } from './versionen.js';
 import { befundStatusAus as status } from './zustand.js';
 
 interface KundenSpalten {
@@ -62,25 +65,31 @@ interface BetreuerSpalten {
   readonly l_text_kunde: string | null;
   readonly l_kundensichtbar: boolean | null;
   readonly l_gemeldet_am: Date | null;
+  readonly l_update_ziel: unknown;
 }
 
-/** Jede Wache, mit dem jüngsten Befund gleich welcher Sichtbarkeit. */
+/**
+ * Jede Wache, mit dem jüngsten Befund gleich welcher Sichtbarkeit. Meldet die Versions-Wache noch ein Ziel, das schon läuft, zählt
+ * ihr Befund als grün, wie auf der Seite Updates.
+ */
 export async function betreuerWachenLesen(pool: pg.Pool): Promise<BetreuerZeile[]> {
-  const ergebnis = await pool.query<BetreuerSpalten>(
+  const abfrage = pool.query<BetreuerSpalten>(
     `SELECT w.kennung, w.anzeigename, w.takt_sekunden, w.letzter_lauf,
             l.status AS l_status, l.text_intern AS l_text_intern, l.text_kunde AS l_text_kunde,
-            l.kundensichtbar AS l_kundensichtbar, l.gemeldet_am AS l_gemeldet_am
+            l.kundensichtbar AS l_kundensichtbar, l.gemeldet_am AS l_gemeldet_am, l.update_ziel AS l_update_ziel
        FROM cockpit.wache w
        LEFT JOIN LATERAL (
-              SELECT b.status, b.text_intern, b.text_kunde, b.kundensichtbar, b.gemeldet_am
+              SELECT b.status, b.text_intern, b.text_kunde, b.kundensichtbar, b.gemeldet_am, b.update_ziel
                 FROM cockpit.befund b
                WHERE b.wache = w.kennung
                ORDER BY b.id DESC
                LIMIT 1
             ) l ON true`,
   );
+  const [ergebnis, instanz] = await Promise.all([abfrage, instanzLesen(pool)]);
   return ergebnis.rows.map((zeile): BetreuerZeile => {
     const hatBefund = zeile.l_status !== null && zeile.l_text_intern !== null && zeile.l_kundensichtbar !== null && zeile.l_gemeldet_am !== null;
+    const ueberholt = zeile.kennung === VERSIONS_WACHE && zeile.l_status === 'gelb' && cockpitZielUeberholt(updateZielAus(zeile.l_update_ziel), instanz);
     return {
       kennung: zeile.kennung,
       anzeigename: zeile.anzeigename ?? undefined,
@@ -88,8 +97,8 @@ export async function betreuerWachenLesen(pool: pg.Pool): Promise<BetreuerZeile[
       letzterLauf: zeile.letzter_lauf ?? undefined,
       letzter: hatBefund
         ? {
-            status: status(zeile.l_status),
-            textIntern: zeile.l_text_intern,
+            status: ueberholt ? 'gruen' : status(zeile.l_status),
+            textIntern: ueberholt ? UEBERHOLT_TEXT : zeile.l_text_intern,
             textKunde: zeile.l_text_kunde ?? undefined,
             kundensichtbar: zeile.l_kundensichtbar,
             gemeldetAm: zeile.l_gemeldet_am,

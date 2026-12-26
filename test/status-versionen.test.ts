@@ -12,6 +12,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  cockpitZielUeberholt,
+  UEBERHOLT_TEXT,
   betreuerVersionen,
   commitPasst,
   herkunftCommit,
@@ -223,7 +225,7 @@ describe('betreuerVersionen — der Antrag', () => {
   });
 
   it.each<[AntragStatus, string]>([
-    ['freigegeben', 'Antrag Nr. 7 ist freigegeben: der Admin-Agent spielt das Update ein.'],
+    ['freigegeben', 'Antrag Nr. 7 ist freigegeben: der Update-Dienst des Servers spielt das Update ein.'],
     ['laeuft', 'Antrag Nr. 7 läuft: das Update wird gerade eingespielt.'],
   ])('lässt einen Antrag im Status %s stehen: zurückziehen geht nur vor der Freigabe', (status, satz) => {
     expect(betreuerVersionen(daten({ antrag: antrag(status) }), JETZT).bereiche[0]?.antrag).toEqual({ art: 'unterwegs', satz });
@@ -235,7 +237,7 @@ describe('betreuerVersionen — der Antrag', () => {
     expect(direkt('freigegeben')?.antrag).toEqual({
       art: 'zurueckziehen',
       id: 7,
-      satz: 'Antrag Nr. 7 ist direkt freigegeben: der Admin-Agent spielt das Update ohne Rückfrage ein. Bis er beginnt, lässt er sich zurückziehen.',
+      satz: 'Antrag Nr. 7 ist direkt freigegeben: der Update-Dienst des Servers spielt das Update ohne Rückfrage ein. Bis er beginnt, lässt er sich zurückziehen.',
     });
     expect(direkt('freigegeben')?.letzterAntrag?.freigabe).toBe('direkt im Cockpit');
     expect(direkt('laeuft')?.antrag.art).toBe('unterwegs');
@@ -291,7 +293,7 @@ describe('betreuerVersionen — der letzte Antrag', () => {
       nummer: 7,
       stand: 'erledigt',
       haengt: false,
-      freigabe: 'Rückfrage in Slack',
+      freigabe: 'mit Rückfrage',
       zielDigest: ZIEL,
       zielVersion: '1.5.0',
       digestVorher: LAUFEND,
@@ -526,7 +528,28 @@ describe('Update mit einem Klick (COPI-140)', () => {
     const [cockpit] = betreuerVersionen(daten({ wache: gelb({ ...COCKPIT_UPDATE, ziel: LAUFEND }) }), JETZT).bereiche;
 
     expect(cockpit?.update).toBeUndefined();
-    expect(modulBereich({ herkunft: `agent-blueprints@${MODUL_ZIEL}:module/blog.cockpit.yaml` }).update).toBeUndefined();
+    expect(cockpit?.marke).toEqual({ text: 'Aktuell', farbe: 'gruen' });
+    expect(cockpit?.verfuegbar).toBe(UEBERHOLT_TEXT);
+    const modul = modulBereich({ herkunft: `agent-blueprints@${MODUL_ZIEL}:module/blog.cockpit.yaml` });
+    expect(modul.update).toBeUndefined();
+    expect(modul.marke).toEqual({ text: 'Aktuell', farbe: 'gruen' });
+  });
+
+  it.each([
+    ['das laufende Image', { ziel: LAUFEND, version: undefined }, '1.4.0+0123456', true],
+    ['eine ältere Version', { ziel: ZIEL, version: '1.3.9' }, '1.4.0+0123456', true],
+    ['dieselbe Version als neu gebautes Image', { ziel: ZIEL, version: '1.4.0' }, '1.4.0+0123456', false],
+    ['eine neuere Version', { ziel: ZIEL, version: '1.5.0' }, '1.4.0+0123456', false],
+    ['ein anderes Image ohne Version', { ziel: ZIEL, version: undefined }, '1.4.0+0123456', false],
+    ['eine unlesbare laufende Version', { ziel: ZIEL, version: '1.3.9' }, 'lokal', false],
+  ])('überholt oder nicht: %s', (_was, update, version, erwartet) => {
+    expect(cockpitZielUeberholt(update, { version, digest: LAUFEND })).toBe(erwartet);
+  });
+
+  it('gilt ohne Meldung oder ohne gemeldete Instanz nicht als überholt', () => {
+    expect(cockpitZielUeberholt(undefined, { version: '1.4.0', digest: LAUFEND })).toBe(false);
+    expect(cockpitZielUeberholt({ ziel: ZIEL, version: '1.3.9' }, undefined)).toBe(false);
+    expect(cockpitZielUeberholt({ ziel: ZIEL, version: undefined }, { version: '1.4.0', digest: undefined })).toBe(false);
   });
 
   it('ohne gemeldetes Ziel keinen Knopf, auch bei gelber Wache', () => {
