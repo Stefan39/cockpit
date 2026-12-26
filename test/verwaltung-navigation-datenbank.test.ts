@@ -8,7 +8,7 @@ import { Writable } from 'node:stream';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
-import { navGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
+import { navGruppeSetzen, navModulGruppeSetzen } from '../src/module/manifest/navigation-speicher.js';
 import { buildApp } from '../src/server/app.js';
 import { betreuerZugriffeAbraeumen, FORMULAR_KOPF, formular, navModulEinfuegen } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -66,6 +66,22 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung der Navigation (echte Datenbank)'
 
   afterEach(async () => {
     await app.close();
+  });
+
+  it('Altzeilen der früheren Erweiterungen bleiben stehen, erscheinen nicht und sperren das Speichern nicht (COPI-261)', async () => {
+    await navGruppeSetzen(pool, { kennung: 'pipeline', name: 'Pipeline', reihenfolge: 1, standardOffen: true, von: KONTO });
+    await navModulGruppeSetzen(pool, { modul: 'erweiterung.pipeline-ansicht', gruppe: 'pipeline', von: KONTO });
+
+    const vorher = await seite();
+    expect(vorher.statusCode).toBe(200);
+    expect(vorher.body).not.toContain('erweiterung.pipeline-ansicht');
+    expect(reihenfolge(vorher.body)).not.toContain('pipeline');
+
+    expect((await post('gruppe', { kennung: 'fachlich', name: 'Logistik', richtung: 'hoch' })).statusCode).toBe(303);
+    expect((await post('modul', { modul: 'buero', gruppe: 'fachlich' })).statusCode).toBe(303);
+    expect((await seite()).body).toContain('<span>Logistik</span>');
+    const altzeilen = await pool.query(`SELECT 1 FROM cockpit.nav_modul_gruppe WHERE modul = 'erweiterung.pipeline-ansicht'`);
+    expect(altzeilen.rowCount).toBe(1);
   });
 
   it('ohne das Recht: neutrale 404 für Seite und beide POST-Routen', async () => {

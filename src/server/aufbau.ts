@@ -7,7 +7,6 @@ import path from 'node:path';
 import pg from 'pg';
 import { buildApp } from './app.js';
 import { bereitMelden, ladenMelden, standMelden, vomAufseherAbgeschaltet } from './aufseher.js';
-import type { Erweiterung } from './erweiterungen.js';
 import { basisUrl, type CockpitEnv } from './env.js';
 import { jsonLog } from './json-log.js';
 import { erzeugeAuth, geheimnisBesorgen } from '../auth/konfiguration.js';
@@ -110,16 +109,16 @@ async function codeLaden(env: CockpitEnv, databaseUrl: string, modulverzeichnis:
 /**
  * Das Cockpit als Kind des Aufsehers: Modulcode wird geladen, bevor die App entsteht, aber erst, wenn das Schema passt.
  */
-export async function alsKindStarten(env: CockpitEnv, databaseUrl: string, modulverzeichnis: string, erweiterungen: readonly Erweiterung[]): Promise<void> {
+export async function alsKindStarten(env: CockpitEnv, databaseUrl: string, modulverzeichnis: string): Promise<void> {
   const pool = new pg.Pool({ connectionString: databaseUrl });
   const schemaWarnung = await schemaPruefen(pool);
   const code = await codeLaden(env, databaseUrl, modulverzeichnis);
-  cockpitAufbauen(env, databaseUrl, pool, erweiterungen, { ...code, schemaWarnung });
+  cockpitAufbauen(env, databaseUrl, pool, { ...code, schemaWarnung });
 }
 
 /** Das Cockpit ohne Aufseher, also ohne Modulverzeichnis und ohne Modulcode. */
-export function imProzessStarten(env: CockpitEnv, databaseUrl: string, erweiterungen: readonly Erweiterung[]): void {
-  cockpitAufbauen(env, databaseUrl, new pg.Pool({ connectionString: databaseUrl }), erweiterungen);
+export function imProzessStarten(env: CockpitEnv, databaseUrl: string): void {
+  cockpitAufbauen(env, databaseUrl, new pg.Pool({ connectionString: databaseUrl }));
 }
 
 /** Im Kind: Auf das Signal des Aufsehers schließt sich die Anwendung, dann endet der Prozess. Hängt das, beendet ihn der Aufseher. */
@@ -145,7 +144,7 @@ function beiSignalSchliessen(app: ReturnType<typeof buildApp>): void {
   }
 }
 
-function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, erweiterungen: readonly Erweiterung[], code?: KindStart): void {
+function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, code?: KindStart): void {
   const codeModule = code?.ergebnis.geladen ?? [];
   // Der Logger entsteht erst mit der App: Hinweise zum Geheimnis (Datei angelegt, kein Speichern möglich)
   // werden gesammelt und gleich nach dem Aufbau der App geschrieben.
@@ -204,7 +203,6 @@ function cockpitAufbauen(env: CockpitEnv, databaseUrl: string, pool: pg.Pool, er
     basisUrl: basisUrl(env),
     ...(versand ? { versand } : {}),
     ...(env.instanzName ? { instanzName: env.instanzName } : {}),
-    ...(erweiterungen.length > 0 ? { erweiterungen } : {}),
     ...(codeModule.length > 0 ? { codeModule } : {}),
     ...(code === undefined ? {} : { codeLauf: { stand: code.start.stand, ergebnis: code.ergebnis } }),
   });

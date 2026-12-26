@@ -71,7 +71,6 @@ import { registrierePasskeyRoutes } from './routes/passkey.js';
 import { registriereAnmeldenRouten } from './routes/anmelden.js';
 import { registriereSicherheitRouten } from './routes/sicherheit.js';
 import { zugangLesenMitNavigation } from './navigation-lesen.js';
-import { registriereErweiterungen, zugangLesenMitErweiterungen, type Erweiterung } from './erweiterungen.js';
 import { registriereClientIp } from '../auth/client-ip.js';
 import { registriereInternApi, type InterneRoutenErgaenzer } from '../intern/zugang.js';
 import { registrierePipelineApi } from '../pipeline/api.js';
@@ -179,11 +178,6 @@ export interface AppAbhaengigkeiten {
    * echten, also mit Token- und Rechteprüfung. Die Agenten-API selbst braucht die Datenbank (`pool`).
    */
   readonly interneRoutenErgaenzen?: InterneRoutenErgaenzer;
-  /**
-   * Erweiterungen (COPI-193): je Plugin mit Routen (nur `GET`/`HEAD`) und höchstens einem Navigationseintrag, siehe
-   * `erweiterungen.ts`. Ohne Angabe (das Kundenimage) gibt es keine zusätzliche Route und keinen zusätzlichen Eintrag.
-   */
-  readonly erweiterungen?: readonly Erweiterung[];
   /**
    * Die geladenen und geprüften Module mit Code (COPI-261, `module/code/routen.ts`). Ohne Angabe gibt es keine zusätzliche
    * Route. Braucht die Datenbank.
@@ -352,18 +346,13 @@ export function buildApp(
     zugangLesenVorschau && !abhaengigkeiten.zugangLesen && pool && views
       ? zugangLesenMitPosteingang(zugangLesenMitUpdateHinweis(zugangLesenVorschau, pool, jetzt), pool, jetzt, views)
       : zugangLesenVorschau;
-  // Die Einträge der Erweiterungen (COPI-193) kommen an jeden Zugangsleser, auch an einen von außen gereichten.
-  const erweiterungen = abhaengigkeiten.erweiterungen ?? [];
-  const zugangLesenErweitert =
-    zugangLesenKern && erweiterungen.length > 0 ? zugangLesenMitErweiterungen(zugangLesenKern, erweiterungen) : zugangLesenKern;
   // Die Freigabe-Inbox (COPI-139): Zahl der offenen Entwürfe in der Navigation, nur bei konfigurierter Repo-Wache.
   const repowacheAbruf = abhaengigkeiten.repowache
     ? abrufMitZwischenspeicher(abhaengigkeiten.repowache, jetzt, abhaengigkeiten.holen ? { holen: abhaengigkeiten.holen } : {})
     : undefined;
-  const zugangLesenFreigaben =
-    zugangLesenErweitert && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenErweitert, repowacheAbruf) : zugangLesenErweitert;
+  const zugangLesenFreigaben = zugangLesenKern && repowacheAbruf ? zugangLesenMitFreigaben(zugangLesenKern, repowacheAbruf) : zugangLesenKern;
   const geladenerCode = new Set((abhaengigkeiten.codeModule ?? []).map((modul) => modul.summe));
-  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `erweiterungen` und `freigaben`; auch ein gereichter Leser bekommt sie.
+  // Die Navigationsgruppen (COPI-259) zuletzt: sie brauchen `freigaben`; auch ein gereichter Leser bekommt sie.
   const zugangLesenNavigation = zugangLesenFreigaben && pool ? zugangLesenMitNavigation(zugangLesenFreigaben, pool, geladenerCode) : zugangLesenFreigaben;
   // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
   const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
@@ -489,8 +478,6 @@ export function buildApp(
     });
   }
   registerMehrRoute(app, zugangLesen);
-  // Die Erweiterungen (COPI-193): gekapselt, nach dem Tor; ohne Liste geschieht nichts.
-  registriereErweiterungen(app, erweiterungen, zugangLesen);
   registerMeldungenRoute(app, seiten);
   if (zugangLesen && repowacheAbruf) {
     registriereFreigabenRouten(app, {

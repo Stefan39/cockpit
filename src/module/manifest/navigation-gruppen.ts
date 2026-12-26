@@ -1,12 +1,11 @@
 /**
  * Die Navigationsgruppen der Seitennavigation (COPI-259, E3/E8): aus den Menüeinträgen der Registry
- * (`menueEintraege`, sichtbarkeitsgeprüft), den Einträgen der Erweiterungen und den Einstellungen der Instanz
+ * (`menueEintraege`, sichtbarkeitsgeprüft) und den Einstellungen der Instanz
  * (`navigation-speicher.ts`) wird die Liste der Gruppen. Reine Funktion, keine Datenbank.
  *
  * Eine Einstellung zu einer Gruppe, die keinen sichtbaren Eintrag hat, oder zu einem Modul, das nicht (mehr) sichtbar ist,
  * wirkt nicht: leere Gruppen entfallen, nichts bricht.
  */
-import type { ErweiterungEintrag } from '../../auth/berechtigung.js';
 import type { MenueEintrag } from './registry.js';
 
 export interface NavGruppeEinstellung {
@@ -32,27 +31,6 @@ export interface NavGruppe {
 }
 
 export const NAV_EINSTELLUNGEN_LEER: NavEinstellungen = { gruppen: [], zuordnung: new Map() };
-
-/** Die Gruppe der Einträge privater Erweiterungen (E8). */
-export const GRUPPE_ERWEITERUNGEN = 'erweiterungen';
-const NAME_ERWEITERUNGEN = 'Erweiterungen';
-const MODUL_ERWEITERUNG = 'erweiterung';
-
-/** Die Modulkennung einer Erweiterung: je Erweiterung eine, damit `nav_modul_gruppe` einzeln greift. */
-export function erweiterungModul(kennung: string): string {
-  return `${MODUL_ERWEITERUNG}.${kennung}`;
-}
-
-function erweiterungAlsEintrag(erweiterung: ErweiterungEintrag): MenueEintrag {
-  return {
-    schluessel: erweiterungModul(erweiterung.kennung),
-    modul: erweiterungModul(erweiterung.kennung),
-    gruppe: erweiterung.gruppe ?? { kennung: GRUPPE_ERWEITERUNGEN, name: NAME_ERWEITERUNGEN },
-    text: erweiterung.text,
-    pfad: erweiterung.href,
-    badge: false,
-  };
-}
 
 interface Sammlung {
   readonly name: string;
@@ -83,12 +61,8 @@ function sammeln(eintraege: readonly MenueEintrag[], zuordnung: ReadonlyMap<stri
   return gruppen;
 }
 
-export function navGruppenBilden(
-  eintraege: readonly MenueEintrag[],
-  erweiterungen: readonly ErweiterungEintrag[],
-  einstellungen: NavEinstellungen,
-): NavGruppe[] {
-  const gesammelt = sammeln([...eintraege, ...erweiterungen.map(erweiterungAlsEintrag)], einstellungen.zuordnung);
+export function navGruppenBilden(eintraege: readonly MenueEintrag[], einstellungen: NavEinstellungen): NavGruppe[] {
+  const gesammelt = sammeln(eintraege, einstellungen.zuordnung);
   const einstellung = new Map(einstellungen.gruppen.map((g) => [g.kennung, g]));
   const gruppen = [...gesammelt].map(([kennung, sammlung]): NavGruppe & { reihenfolge: number | undefined } => {
     const eigene = einstellung.get(kennung);

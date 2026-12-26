@@ -2,7 +2,7 @@
  * Die Navigation der angemeldeten Seiten (COPI-259): eine reine Funktion, damit die Regel an einer Stelle steht und ohne
  * Server testbar ist.
  *
- *   * Reihenfolge: „Dashboard", dann die Gruppen aus `zugang.navigation` (Registry, Erweiterungen und Einstellungen der
+ *   * Reihenfolge: „Dashboard", dann die Gruppen aus `zugang.navigation` (Registry und Einstellungen der
  *     Instanz, schon nach Sichtbarkeit und Recht gefiltert, siehe `navigation-lesen.ts`), unten „Verwaltung" (nur mit
  *     mindestens einem Verwaltungsrecht) und „Mein Konto". Keine Einträge „Nachrichten", „Meldungen", „Mehr", „Einladen":
  *     Chat und Meldungen sind Seiten, aber nur noch aus der Glocke erreichbar.

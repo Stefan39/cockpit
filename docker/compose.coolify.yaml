@@ -6,6 +6,10 @@
 # Coolify-Service der Agenten = Name seines Docker-Netzes), <INSTANZNAME>, <ABSENDER>, <SMTP_HOST>. Die Werte in
 # ${…} legt man in Coolify als Umgebungsvariablen des Service an, nie hier.
 #
+# Achtung: Coolify gibt jede Variable des Service an ALLE Container, auch ohne Zeile in dieser Datei. Was nur der Installer
+# wissen darf (COCKPIT_INSTALLER_URL, COCKPIT_LIZENZSCHLUESSEL), steht deshalb nie in einer Variable des Service, sondern in
+# der Datei /opt/cockpit-installer/installer.env auf dem Server, die nur der Installer einbindet (COPI-261).
+#
 # Warum ein eigener Service und nicht ein Dienst im Agenten-Stack: Ein Deploy des Stacks startet alle seine Dienste
 # neu (n8n, LiteLLM, Postgres …). Cockpit-Updates sollen die Agenten nie anhalten.
 
@@ -69,10 +73,11 @@ services:
 
   # Der Installer für Module (COPI-261), freiwillig: zum Einschalten die Zeilen des Blocks entkommentieren. Er steht auskommentiert
   # hier, damit eine Instanz ohne ihn keinen Container bekommt, gleich wie Coolify Compose-Profile behandelt. Einrichten:
-  # docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“. Kein Port, kein Docker-Socket, als einziges Volume das der Module.
+  # docs/handbuch/betreuer/ersteinrichtung.md, „Installer einrichten“. Kein Port, kein Docker-Socket. Eingebunden sind nur das
+  # Volume der Module und, nur lesend, der Ordner mit seiner installer.env; die Datei muss vor dem Ausrollen da sein, sonst startet er nicht.
   # cockpit-installer:
   #   image: ghcr.io/stefan39/cockpit@<DIGEST>
-  #   command: ["node", "dist/installer/index.js"]
+  #   command: ["node", "--env-file=/run/geheim/installer.env", "dist/installer/index.js"]
   #   restart: unless-stopped
   #   stop_grace_period: 60s
   #   # Kein Port, also kein Healthcheck; sein Zustand darf den des Service nicht bestimmen.
@@ -85,15 +90,16 @@ services:
   #   environment:
   #     NODE_ENV: production
   #     DATABASE_URL: ${COCKPIT_DATABASE_URL}
-  #     COCKPIT_INSTALLER_URL: ${COCKPIT_INSTALLER_URL}
+  #     # Ohne COCKPIT_INSTALLER_URL und COCKPIT_LIZENZSCHLUESSEL: beide liest er aus installer.env. Keine Zeile und keine
+  #     # Variable des Service dafür anlegen, auch keine leere (sie ginge der Datei vor).
   #     COCKPIT_LESER_URL: ${COCKPIT_LESER_URL}
   #     COCKPIT_FREMDER_CODE: ${COCKPIT_FREMDER_CODE:-}
   #     COCKPIT_PRIVATE_QUELLE: ${COCKPIT_PRIVATE_QUELLE:-}
-  #     # Lizenzschlüssel `<kunde>:<zugang>`: nur der Installer bekommt ihn.
-  #     COCKPIT_LIZENZSCHLUESSEL: ${COCKPIT_LIZENZSCHLUESSEL:-}
   #     COCKPIT_MODULVERZEICHNIS: /module
   #   volumes:
   #     - cockpit-module:/module
+  #     # Der Ordner, nicht die Datei: so wirkt eine ersetzte Datei beim nächsten Neustart. Eigentümer uid 100.
+  #     - /opt/cockpit-installer:/run/geheim:ro
   #   networks:
   #     - agenten
 

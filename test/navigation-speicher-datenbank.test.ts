@@ -137,14 +137,11 @@ describe.skipIf(!testDatenbankUrl)('Navigation (echte Datenbank)', () => {
       expect(module).toContain('kern');
     });
 
-    it('Einstellungen und Erweiterungen fließen ein; Freigaben nur mit Repo-Wache', async () => {
-      await navGruppeSetzen(pool, { kennung: 'erweiterungen', name: 'Pipeline', reihenfolge: 1, standardOffen: false, von: KONTO });
-      const mit = await lesen(zugang('betreuer', { erweiterungen: [{ kennung: 'p', text: 'Pipeline', href: '/pipeline' }], freigaben: { offen: 1 } }));
-      expect(mit.navigation?.gruppen.map((g) => [g.kennung, g.name, g.offen])).toEqual([
-        ['erweiterungen', 'Pipeline', false],
-        ['betrieb', 'Betrieb', true],
-      ]);
-      expect(mit.navigation?.gruppen[1]?.eintraege.map((e) => e.text)).toEqual(['Agenten', 'Zeitplan', 'Freigaben']);
+    it('Einstellungen fließen ein; Freigaben nur mit Repo-Wache', async () => {
+      await navGruppeSetzen(pool, { kennung: 'betrieb', name: 'Werkbank', reihenfolge: 1, standardOffen: false, von: KONTO });
+      const mit = await lesen(zugang('betreuer', { freigaben: { offen: 1 } }));
+      expect(mit.navigation?.gruppen.map((g) => [g.kennung, g.name, g.offen])).toEqual([['betrieb', 'Werkbank', false]]);
+      expect(mit.navigation?.gruppen[0]?.eintraege.map((e) => e.text)).toEqual(['Agenten', 'Zeitplan', 'Freigaben']);
       const ohne = await lesen(zugang('betreuer'));
       expect(ohne.navigation?.gruppen[0]?.eintraege.map((e) => e.text)).toEqual(['Agenten', 'Zeitplan']);
     });

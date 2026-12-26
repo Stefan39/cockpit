@@ -45,7 +45,7 @@
   <% } else if ((it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') && it.installer !== 'verbunden') { %>
   <%~ include('partials/hinweis', { art: 'info', text: it.installerText }) %>
   <% } else if (it.antrag.status === 'freigegeben' || it.antrag.status === 'laeuft') { %>
-  <p class="bereich-satz">Die Seite lädt sich von selbst neu.<% if (it.code) { %> Das Cockpit startet dabei kurz neu. Bleibt die Seite stehen oder zeigt sie einen Fehler, laden Sie sie nach einer Minute noch einmal.<% } %></p>
+  <p class="bereich-satz">Die Seite lädt sich von selbst neu.<% if (it.code) { %> Das Cockpit startet dabei kurz neu. Zeigt der Browser trotzdem einen Fehler, laden Sie die Seite nach einer Minute selbst neu.<% } %></p>
   <% } %>
   <% if (it.antrag.modul) { %>
   <p><a href="<%= it.antrag.modul %>" class="knopf knopf-primaer">Modul öffnen</a></p>

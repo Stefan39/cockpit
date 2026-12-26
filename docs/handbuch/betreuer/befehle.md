@@ -76,6 +76,14 @@ weitere Aufruf ersetzt es. Offene Verbindungen des Agenten bleiben dabei bestehe
 docker compose exec cockpit-installer node dist/cli/index.js agent-zugang <kennung>
 ```
 
+**Unter Coolify** steht `COCKPIT_INSTALLER_URL` nicht in der Umgebung des Containers, sondern in der
+[Datei des Installers](ersteinrichtung.md#coolify-die-datei-des-installers). Befehle, die sie brauchen (`agent-zugang`, bei eigenen
+Rollennamen auch `installer-sql`), starten dort mit derselben Angabe wie der Dienst, auf dem Server:
+
+```bash
+docker exec <installer-container> node --env-file=/run/geheim/installer.env dist/cli/index.js agent-zugang <kennung>
+```
+
 **Ausgabe und Exit-Codes.** Ergebnis und Token stehen **nur auf stdout**, Fehler
 und Hinweise auf stderr, nichts davon in einem Log: die Ausgabe von
 `docker compose exec` landet nicht in `docker logs`. Der Link mit dem Token steht

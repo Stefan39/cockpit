@@ -41,6 +41,24 @@ export interface FormularDokument {
 }
 
 export function neuLadenFaellig(lage: NeuLadenLage): boolean;
+
+/** Das Neuladen erst nach einer gelungenen Abfrage (COPI-261). */
+export type Holen = (ziel: string, angaben: RequestInit) => Promise<{ readonly ok: boolean }>;
+export function erreichbar(holen: Holen): Promise<boolean>;
+export function neuLadenLesen(inhalt: string, adresse: string): { sekunden: number; ziel: string } | undefined;
+export function neuLadenPause(sekunden: number, fehlversuche: number): number;
+export function wartenUndLaden(auftrag: {
+  readonly sekunden: number;
+  readonly ziel: string;
+  readonly holen: Holen;
+  readonly warten: (weiter: () => Promise<void>, ms: number) => void;
+  readonly laden: (ziel: string) => void;
+}): void;
+export function aktualisierenVersuchen(auftrag: {
+  readonly faellig: () => boolean;
+  readonly holen: Holen;
+  readonly laden: () => void;
+}): Promise<void>;
 export function formularBeschaeftigt(dokument: FormularDokument): boolean;
 /** Die Zahl für das App-Symbol aus `data-posteingang-gesamt` (COPI-116). */
 export function symbolZahl(wert: unknown): number | undefined;

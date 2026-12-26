@@ -98,13 +98,13 @@ function wunschLesen(formular: Formular, gruppen: readonly VerwaltungGruppe[]): 
 export function registriereVerwaltungNavigationRouten(app: FastifyInstance, abhaengigkeiten: VerwaltungNavigationAbhaengigkeiten): void {
   const { pool, zugangLesen } = abhaengigkeiten;
 
-  async function lesen(zugang: Zugang) {
+  async function lesen() {
     const [stand, einstellungen] = await Promise.all([registryLesen(pool), navEinstellungenLesen(pool)]);
-    return { stand, einstellungen, gruppen: verwaltungGruppen(stand, zugang.erweiterungen ?? [], einstellungen) };
+    return { stand, einstellungen, gruppen: verwaltungGruppen(stand, einstellungen) };
   }
 
   async function seiteSenden(reply: FastifyReply, zugang: Zugang, status: number, meldung?: string): Promise<FastifyReply> {
-    const { gruppen } = await lesen(zugang);
+    const { gruppen } = await lesen();
     const html = await app.render('verwaltung-navigation.eta', {
       titel: 'Navigation',
       nav: navigationFuerZugang('verwaltung', zugang, NAVIGATION_VERWALTUNG_PFAD),
@@ -131,7 +131,7 @@ export function registriereVerwaltungNavigationRouten(app: FastifyInstance, abha
       return reply;
     }
     const zugang = await zugangLesen(request);
-    const { einstellungen, gruppen } = await lesen(zugang);
+    const { einstellungen, gruppen } = await lesen();
     const wunsch = wunschLesen(request.body, gruppen);
     if (!wunsch.ok) {
       return seiteSenden(reply, zugang, 422, wunsch.meldung);
@@ -153,7 +153,7 @@ export function registriereVerwaltungNavigationRouten(app: FastifyInstance, abha
       return reply;
     }
     const zugang = await zugangLesen(request);
-    const { gruppen, einstellungen } = await lesen(zugang);
+    const { gruppen, einstellungen } = await lesen();
     const modul = textLesen(request.body, 'modul') ?? '';
     if (!gruppen.some((g) => g.module.some((m) => m.kennung === modul))) {
       return seiteSenden(reply, zugang, 422, 'Dieses Modul gibt es nicht.');
