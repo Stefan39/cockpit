@@ -10,7 +10,7 @@ Was der Kern heute kann, nach Bereichen. Wie die Teile umgesetzt sind, steht unt
 - Better Auth mit Argon2id, Datenbank-Sitzungen, Erststart-Bootstrap und TOTP-Pflicht.
 - Rollenmodell, E-Mail-Einladung und Mailversand.
 - Anmeldung mit zweitem Faktor, Sitzungspflicht und eigene Ratenbegrenzung.
-- Betreuer-Rolle: höchstens einer, dauerhaft, übergebbar.
+- Betreuer-Rolle: höchstens ein Hauptbetreuer, dauerhaft, übergebbar; dazu weitere Betreuer-Personen mit Ablauf und Sperre.
 - Protokoll der Sicherheitsereignisse, nur anhängen.
 - „Zweiter Faktor aktiv“ kommt aus einer Quelle. Ein Passkey (WebAuthn) lässt sich als zweiter Faktor einrichten und im
   zweiten Schritt der Anmeldung benutzen.
@@ -68,4 +68,6 @@ Was der Kern heute kann, nach Bereichen. Wie die Teile umgesetzt sind, steht unt
   fünf Ansichtstypen, umgesetzt `liste-detail` und `kennzahlen`), die Katalogprüfung gegen die Datenbank (View, Pflichtspalten,
   `text_intern` nur für den Betreuer) und das Server-Kommando `modul-einspielen`.
 - Die Modulseiten mit dem Ansichtstyp Liste+Detail und der Vertrag für Fachmodule
-  [`docs/modul-vertrag.md`](../../modul-vertrag.md). Die übrigen drei Ansichtstypen und Eingriffe aus Modulseiten sind offen.
+  [`docs/modul-vertrag.md`](../../modul-vertrag.md). Die übrigen drei Ansichtstypen
+  (`verlauf`, `belegung`, `aufgaben`) sind offen.
+- Eingriffe aus Modulseiten: übernehmen, Antwort freigeben, entscheiden, erfassen und beauftragen.

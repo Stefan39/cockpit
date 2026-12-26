@@ -16,7 +16,7 @@ was Menschen beantragen. Der Agent hat dafür drei Aufgaben:
 | --- | --- | --- |
 | Befunde seiner Wachen melden — und damit den Herzschlag jeder Wache | `POST /intern/befund` | `befund_schreiben` |
 | Das Inventar der Agenten liefern (Rolle, Version, Grenzen, Zeitplan) | `PUT /intern/agenten` | `agenten_schreiben` |
-| Update-Anträge abholen, nach Stefans Freigabe ausführen, den Stand melden | `GET /intern/eingriffe`, `GET /intern/eingriffe/:id`, `POST /intern/eingriffe/:id/status` | `eingriff_verwalten` |
+| Update-Anträge abholen, nach Freigabe durch den Betreuer ausführen, den Stand melden | `GET /intern/eingriffe`, `GET /intern/eingriffe/:id`, `POST /intern/eingriffe/:id/status` | `eingriff_verwalten` |
 
 Dazu `GET /intern/ping`: prüft Adresse, Token und Rechte, ohne etwas zu schreiben.
 
@@ -147,7 +147,7 @@ Jede Antwort trägt `Cache-Control: no-store`. Fehler sind JSON der Form `{"fehl
 
 | Status | `fehler` | Wann | Was der Agent tut |
 | --- | --- | --- | --- |
-| `401` | `nicht_angemeldet` | Token fehlt, ist kaputt, unbekannt oder widerrufen (immer dieselbe Antwort, mit `WWW-Authenticate: Bearer`) | nicht wiederholen; Stefan melden (Token prüfen) |
+| `401` | `nicht_angemeldet` | Token fehlt, ist kaputt, unbekannt oder widerrufen (immer dieselbe Antwort, mit `WWW-Authenticate: Bearer`) | nicht wiederholen; dem Betreuer melden (Token prüfen) |
 | `403` | `nicht_erlaubt` | Token gültig, das Recht der Route fehlt | nicht wiederholen; Zugang mit dem richtigen Recht anlegen |
 | `403` | `falsches_modul` | das Token ist an ein Modul gebunden, und die Anfrage nennt ein anderes, keines oder eine Route ohne Modul | nicht wiederholen; Modul in der Anfrage prüfen |
 | `403` | `nur_gebunden` | die Route verlangt ein gebundenes Token (`GET /intern/modul/einstellungen`) | nicht wiederholen; Token unter Verwaltung → Module → Einrichten erzeugen |
@@ -328,7 +328,7 @@ curl -X PUT -H "Authorization: Bearer <token>" -H "Content-Type: application/jso
 ## Update-Anträge: `/intern/eingriffe`
 
 Recht `eingriff_verwalten`. „Das Cockpit aktualisiert nichts. Es beantragt." Der Betreuer stellt unter
-Verwaltung → Updates einen Antrag; der Agent holt ihn ab, lässt ihn von Stefan freigeben, führt ihn aus und meldet den Stand.
+Verwaltung → Updates einen Antrag; der Agent holt ihn ab, lässt ihn vom Betreuer freigeben, führt ihn aus und meldet den Stand.
 **Den Erfolg stellt das Cockpit selbst fest.**
 
 ### Ein Eingriff
@@ -383,7 +383,7 @@ Beim Image und beim Modul-Update kennt der Agent **genau drei Übergänge**:
 
 | Rumpf | von | wann |
 | --- | --- | --- |
-| `{"status":"freigegeben","ziel_digest":"sha256:…","ziel_version":"1.5.0"}` | `beantragt` | Stefan hat freigegeben — auf **diese** Vorgangs-ID und **diesen** Ziel-Digest |
+| `{"status":"freigegeben","ziel_digest":"sha256:…","ziel_version":"1.5.0"}` | `beantragt` | Der Betreuer hat freigegeben — auf **diese** Vorgangs-ID und **diesen** Ziel-Digest |
 | `{"status":"freigegeben","ziel_commit":"8d41e07"}` | `beantragt` | dasselbe beim Modul: auf **diese** Vorgangs-ID und **diesen** Ziel-Commit, Zeichen für Zeichen wie beantragt |
 | `{"status":"laeuft"}` | `freigegeben` | unmittelbar **bevor** das Image gezogen bzw. die View eingespielt wird |
 | `{"status":"fehlgeschlagen","grund":"…"}` | `laeuft` | das Update ist gescheitert (oder hängt, und der Agent hat es geprüft); `grund` freiwillig, Klartext, 1–300 Zeichen, steht unter Verwaltung → Updates |
@@ -429,7 +429,7 @@ nicht ausführt; `GET /intern/eingriffe/:id` liefert sie wie jeden Eingriff, daz
 }
 ```
 
-Der Agent setzt hier **nur `freigegeben`** (bei `freigabe_modus: rueckfrage`, nach Stefans Freigabe), auf Vorgangs-ID
+Der Agent setzt hier **nur `freigegeben`** (bei `freigabe_modus: rueckfrage`, nach der Freigabe des Betreuers), auf Vorgangs-ID
 und Inhaltssumme: `{"status":"freigegeben","inhalt_summe":"<64 hex>"}`. `laeuft` und `fehlgeschlagen` meldet der
 Installer selbst (`409 nur_installer`). Auch `erledigt` setzt der Installer, in derselben Transaktion, in der er die neue
 Version des Moduls aktiviert; die Datenbank lässt das nur zu, wenn die aktive Version diese Inhaltssumme trägt. Je Modul ist höchstens ein Antrag offen, über Update und Installation hinweg.
@@ -437,12 +437,12 @@ Version des Moduls aktiviert; die Datenbank lässt das nur zu, wenn die aktive V
 ### Freigabemodus
 
 Der Betreuer stellt unter Verwaltung › Updates getrennt für **Cockpit** und **Module** ein, wie freigegeben wird
-(Entscheidung Stefan, 13.10.2026, [ADR 0002](adr/0002-freigabe-direkt.md)). Jeder Eingriff trägt den Modus, der beim
+(Entscheidung vom 13.10.2026, [ADR 0002](adr/0002-freigabe-direkt.md)). Jeder Eingriff trägt den Modus, der beim
 Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 
 | `freigabe_modus` | Status nach dem Antrag | was der Agent tut |
 | --- | --- | --- |
-| `rueckfrage` (Standard) | `beantragt` | wie bisher: Stefan fragen, `freigegeben` melden, ausführen (Schritte 1–7 unten) |
+| `rueckfrage` (Standard) | `beantragt` | wie bisher: den Betreuer fragen, `freigegeben` melden, ausführen (Schritte 1–7 unten) |
 | `direkt` | `freigegeben` (Ziel-Version beim Image schon gesetzt) | **keine Rückfrage**, kein eigenes `freigegeben`: direkt mit `laeuft` weiter (Schritt 4) und nur das Ergebnis melden |
 
 - Abholen: `GET /intern/eingriffe?status=freigegeben` und nur Zeilen mit `freigabe_modus: direkt` ausführen, ohne zu
@@ -462,11 +462,11 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 
 ### Der Ablauf eines Updates (`cockpit-update`)
 
-1. **Abholen:** `GET /intern/eingriffe?status=beantragt`. Für jeden neuen Eingriff Stefan melden: Kürzel der Instanz,
+1. **Abholen:** `GET /intern/eingriffe?status=beantragt`. Für jeden neuen Eingriff dem Betreuer melden: Kürzel der Instanz,
    Vorgangs-ID, `ziel_digest`, `digest_vorher`, Version und Änderungsnotiz des Ziel-Images (aus der Registry; das
    Cockpit fragt sie nie selbst).
 2. **Freigabe prüfen — außerhalb des Cockpits.** Sie muss auf **Vorgangs-ID und Ziel-Digest** lauten, nicht auf „ja".
-   Das Cockpit kann nicht wissen, ob Stefan freigegeben hat; es prüft nur, dass der Digest zum Eingriff passt.
+   Das Cockpit kann nicht wissen, ob der Betreuer freigegeben hat; es prüft nur, dass der Digest zum Eingriff passt.
 3. **`freigegeben`** melden, mit `ziel_digest` und `ziel_version` (SemVer ohne Build-Metadaten, wie das Tag des Release,
    z. B. `1.5.0`). Die Version gehört zum Erfolgsbeleg: das neue Cockpit meldet sie beim Start.
 4. **Im Wartungsfenster** (Vorgabe: Di 07:00–09:00): **zuerst `laeuft` melden**, dann, falls eingerichtet, `cockpit-installer`
@@ -478,10 +478,10 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 5. **Erfolg** stellt das Cockpit selbst fest: meldet sich beim Start ein Cockpit mit genau diesem Digest **und** dieser
    Version und nimmt es Anfragen an, setzt es den laufenden Eingriff auf `erledigt` — erst nach dem Lauschen,
    also möglicherweise kurz nach der ersten Antwort auf `/gesund`. Der Agent liest das nach (`GET /intern/eingriffe/:id`,
-   mit etwas Geduld) und meldet Stefan den Ausgang.
+   mit etwas Geduld) und meldet dem Betreuer den Ausgang.
 6. **Fehlschlag:** startet das neue Cockpit nicht oder meldet es sich mit anderem Digest oder anderer Version, bleibt der
    Eingriff in `laeuft` und **hängt** nach 15 Minuten (`haengt: true`). Der Agent prüft, meldet `fehlgeschlagen`, stellt
-   auf `digest_vorher` zurück (derselbe Befehl, anderer Digest, wieder für beide Dienste) und meldet Stefan — **über seinen eigenen Meldekanal**, denn
+   auf `digest_vorher` zurück (derselbe Befehl, anderer Digest, wieder für beide Dienste) und meldet es dem Betreuer — **über seinen eigenen Meldekanal**, denn
    ein misslungenes Update kann genau die Oberfläche zerstören, die es anzeigen würde.
 7. **Wache:** eine Wache des Agenten fragt regelmäßig `?status=haengt` und `?status=fehlgeschlagen` ab und meldet, was sie
    findet (z. B. als Befund der Wache `version-cockpit` mit `rot`).
@@ -514,13 +514,13 @@ Pfad unter `module/` läuft einmal von Hand auf dem Host (`einspielen <kennung> 
 ```
 
 `herkunft_vorher` ist zugleich der **Weg zurück** und der **Pfad** des Blocks im Repo. Der Ablauf (Entscheidungen
-Stefan/Alex, 01.–02.10.2026):
+vom 01. und 02.10.2026):
 
 1. **Abholen und freigeben lassen** wie beim Image; die Freigabe lautet auf Vorgangs-ID und Ziel-Commit.
    **`freigegeben`** mit `ziel_commit`, genau wie im Eingriff. Ein Wartungsfenster gilt für Modul-Updates nicht.
 2. **Vorbedingung prüfen, bevor `laeuft`:** Block und SQL des Ziel-Commits holen. Nennt der Block im Feld `fach` eine
    Mindestversion der Fachmigrationen, lesend `max(version)` in `<schema>._migration` prüfen. Reicht sie nicht: nichts
-   einspielen, `laeuft` und dann `fehlgeschlagen` mit `grund` „Fachmigration NNNN fehlt" melden und Stefan Bescheid
+   einspielen, `laeuft` und dann `fehlgeschlagen` mit `grund` „Fachmigration NNNN fehlt" melden und dem Betreuer Bescheid
    geben. Fachmigrationen spielt der Einrichter von Hand ein (nur hinzufügend, `docs/modul-vertrag.md`).
 3. **`laeuft`** melden, dann **erst die View** einspielen (`CREATE OR REPLACE VIEW`, neue Spalten nur am Ende) — als
    Login-Rolle `cockpit_modul` mit `SET ROLE cockpit`, damit `cockpit` Eigentümer bleibt (kein Superuser, kein
@@ -646,7 +646,7 @@ Recht `vorgang_lesen`. Abfrage `?modul=<kennung>&id=<id>` — `modul` die Kennun
 ```bash
 curl -H "Authorization: Bearer <token>" \
   "https://<kuerzel>.example.com/intern/vorgaenge/sperre?modul=anfragen&id=anfrage-4711"
-# 200 {"gesperrt": true, "von": "Stefan Jacomeit", "seit": "2026-09-28T12:02:00.000Z"}
+# 200 {"gesperrt": true, "von": "Erika Muster", "seit": "2026-09-28T12:02:00.000Z"}
 # 200 {"gesperrt": false}
 ```
 
@@ -661,7 +661,7 @@ curl -H "Authorization: Bearer <token>" \
 | Status | `fehler` | Wann | Was der Agent tut |
 | --- | --- | --- | --- |
 | `400` | `ungueltige_anfrage` | `modul` oder `id` fehlt, hat die falsche Form, oder ein unbekannter Parameter; `felder` nennt die Namen | nicht senden; Aufruf korrigieren |
-| `404` | `nicht_gefunden` | kein aktives Modul mit dieser Kennung | nicht senden; Kennung prüfen, Stefan melden |
+| `404` | `nicht_gefunden` | kein aktives Modul mit dieser Kennung | nicht senden; Kennung prüfen, dem Betreuer melden |
 
 **Das Restfenster.** Zwischen der Abfrage und dem Senden liegt eine kurze Zeit, in der ein Mensch übernehmen kann, ohne
 dass der Agent es noch merkt. Das Cockpit kann dieses Fenster nicht schließen (es sendet nicht selbst). Deshalb:
@@ -701,7 +701,7 @@ nicht jeden Schritt. Ereignisse sind Nachweise: unveränderlich, nie gelöscht.
 
 In Modulen mit `eingriffe: [antwort_freigeben]` (`modul-vertrag.md`) schreibt der Agent einen **Entwurf** (als neue
 Fassung in seine Fachtabelle, nie überschreiben) und **sendet erst, wenn ein Mensch genau diese Fassung im Cockpit
-freigegeben hat.** Die Freigabe im Cockpit ersetzt jede andere (Entscheidung Stefan 29.09.2026).
+freigegeben hat.** Die Freigabe im Cockpit ersetzt jede andere (Entscheidung vom 29.09.2026).
 
 > **Pflichtregel:** Unmittelbar vor dem Senden diesen Endpunkt mit der Fassung und dem SHA-256 (Hex, UTF-8) **des Texts,
 > der rausgeht**, abfragen. Gesendet wird nur nach `200` mit `"freigegeben": true` — bei allem anderen (auch jedem
@@ -714,7 +714,7 @@ Recht `vorgang_lesen` (derselbe Zugang wie für die Sperre). Abfrage `?modul=<ke
 HASH=$(printf '%s' "$TEXT" | sha256sum | cut -d' ' -f1)
 curl -H "Authorization: Bearer <token>" \
   "https://<kuerzel>.example.com/intern/vorgaenge/freigabe?modul=kommunikation&id=17&fassung=2&hash=$HASH"
-# 200 {"freigegeben": true, "fassung": 2, "von": "Stefan Jacomeit", "am": "2026-10-02T10:42:00.000Z"}
+# 200 {"freigegeben": true, "fassung": 2, "von": "Erika Muster", "am": "2026-10-02T10:42:00.000Z"}
 # 200 {"freigegeben": false}                        noch nicht freigegeben
 # 200 {"freigegeben": false, "grund": "nicht_aktuell"}  Fassung oder Text ist nicht die jüngste Fassung der View
 # 200 {"freigegeben": false, "grund": "gesendet"}       diese Fassung ist schon gesendet
@@ -736,7 +736,7 @@ Recht `vorgang_lesen`. Abfrage `?modul=<kennung>`.
 
 ```bash
 curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vorgaenge/entscheidungen?modul=akquise"
-# 200 {"entscheidungen": [{"id": "17", "wert": "interessant", "von": "Stefan Jacomeit", "am": "2026-10-07T08:12:00.000Z", "begruendung": null}]}
+# 200 {"entscheidungen": [{"id": "17", "wert": "interessant", "von": "Erika Muster", "am": "2026-10-07T08:12:00.000Z", "begruendung": null}]}
 ```
 
 - `begruendung` (ab Cockpit 2.1): der Text, den der Mensch zur Entscheidung geschrieben hat (1–2000 Zeichen,
@@ -962,7 +962,7 @@ kommt als neue Zeile per Migration, die alte bekommt ihr Enddatum. Die Kosten si
 (`verbrauch-kosten-neu`, siehe Handbuch „Server-Kommandos").
 
 **Ein Eintrag ohne Preis wird trotzdem gespeichert** — mit Kosten `NULL`, und die Antwort zählt ihn in `ohne_preis`.
-Das ist eine Warnung, kein Fehler: das Werkzeug wiederholt nicht, sondern meldet Stefan das Modell; nach dem
+Das ist eine Warnung, kein Fehler: das Werkzeug wiederholt nicht, sondern meldet dem Betreuer das Modell; nach dem
 Nachtragen des Preises rechnet `verbrauch-kosten-neu` den Eintrag nach. Die Antwort nennt das Modell nicht (nie Werte);
 es steht im Log des Cockpits.
 
@@ -1060,7 +1060,7 @@ Im Protokoll stehen nur Nummern und Kennungen — nie ein Digest, ein Text, ein 
 ## Kurz: was der Agent nie tun soll
 
 - Das Token in eine Adresse, einen Log oder ein Repo schreiben.
-- `erledigt` melden oder einen Eingriff ohne Stefans Freigabe auf Vorgangs-ID und Digest ausführen.
+- `erledigt` melden oder einen Eingriff ohne Freigabe des Betreuers auf Vorgangs-ID und Digest ausführen.
 - Ein Image per Tag ziehen oder anderes als den Dienst `cockpit` neu starten.
 - Etwas Internes in `text_kunde`, `rolle`, `grenzen`, `zeitplan` oder den `messwert` eines kundensichtbaren Befunds
   schreiben — das liest der Kunde.

@@ -52,7 +52,7 @@ Einrichtungsseite schickt es weiter, der Trigger setzt `aktiviert_am`.
 ### Passkey einrichten
 
 Die Einrichtungsseite `/zwei-faktor` bietet neben der Authenticator-App (TOTP) einen
-**Passkey** an: gleichwertig, empfohlen (ADR Abschnitt 7). Ablauf:
+**Passkey** an: gleichwertig, empfohlen. Ablauf:
 
 1. Das Passwort bestätigen. Ein kleines Skript holt die Optionen
    (`POST /zwei-faktor/passkey/optionen`).
@@ -68,7 +68,7 @@ Was dabei gilt:
   `@better-auth/passkey`. Das Plugin zielt auf die Anmeldung *ohne* Passwort und öffnet rohe
   Endpunkte; die Registrierung läuft stattdessen über eigene Routen im Prozess. Die Freigabeliste
   unter `/api/auth` bleibt unverändert.
-- **rpID und Herkunft** kommen ausschließlich aus der festen Basis-URL (ADR 13.3): die Domain ohne
+- **rpID und Herkunft** kommen ausschließlich aus der festen Basis-URL: die Domain ohne
   Port, die Herkunft mit Port. **Ein Domainwechsel macht jeden Passkey ungültig** — er ist eine
   Migration, keine Einstellung; die Konten müssen ihre Passkeys danach neu einrichten. Eine
   Basis-URL mit IP-Adresse oder mit `http` außerhalb von `localhost` weist das Cockpit beim Start

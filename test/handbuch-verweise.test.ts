@@ -1,6 +1,6 @@
 /**
  * Verweise im Handbuch (COPI-262): jeder relative Link und jedes Bild zeigt auf eine vorhandene Datei, mit `#` auf
- * eine vorhandene Überschrift, und jede Seite steht in der `README.md` ihres Teils. Die Dokumente direkt unter
+ * eine vorhandene Überschrift, und jede Seite steht genau einmal in der `README.md` ihres Teils. Die Dokumente direkt unter
  * `docs/` werden ebenso geprüft.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -130,10 +130,10 @@ describe('Handbuch-Verweise: Seiten', () => {
     expect(toteVerweise(datei, readFileSync(datei, 'utf8')), `docs/${name}`).toEqual([]);
   });
 
-  it.each(TEILE)('%s: jede Seite ist aus der README.md verlinkt', (teil) => {
+  it.each(TEILE)('%s: jede Seite ist genau einmal aus der README.md verlinkt', (teil) => {
     const readme = resolve(WURZEL, teil, 'README.md');
-    const verlinkt = new Set(ziele(readFileSync(readme, 'utf8')).map(({ ziel }) => relative(resolve(WURZEL), resolve(dirname(readme), ziel.split('#')[0] ?? ''))));
-    const fehlend = SEITEN.filter((seite) => seite.startsWith(`${teil}/`) && !seite.endsWith('README.md') && !verlinkt.has(seite));
-    expect(fehlend).toEqual([]);
+    const verlinkt = ziele(readFileSync(readme, 'utf8')).map(({ ziel }) => relative(resolve(WURZEL), resolve(dirname(readme), ziel.split('#')[0] ?? '')));
+    const abweichend = SEITEN.filter((seite) => seite.startsWith(`${teil}/`) && !seite.endsWith('README.md') && verlinkt.filter((ziel) => ziel === seite).length !== 1);
+    expect(abweichend).toEqual([]);
   });
 });

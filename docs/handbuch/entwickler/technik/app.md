@@ -2,7 +2,7 @@
 
 [Zurück zum Handbuch](../../README.md)
 
-Das Cockpit ist eine installierbare Web-App (ADR 6): Web Push geht auf iPhone und iPad erst ab iOS 16.4 und **nur**
+Das Cockpit ist eine installierbare Web-App: Web Push geht auf iPhone und iPad erst ab iOS 16.4 und **nur**
 nach „Zum Home-Bildschirm".
 
 - **Manifest** `GET /manifest.webmanifest`: Name der Instanz, `display: standalone`, Start und Geltungsbereich `/`,

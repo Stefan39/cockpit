@@ -48,8 +48,9 @@ startet das Cockpit mit einer Warnung im Log: ein Rückbau auf ein älteres Imag
 scheitern, additive Migrationen tragen das.
 
 **Warum nicht automatisch beim Start?** Ein Image-Update würde die Datenbank sonst ohne Freigabe
-verändern. Das widerspricht „Updates sind Anträge" ([ADR 0002](../../adr/0002-freigabe-direkt.md)): die Freigabe liegt außerhalb, die
-Ausführung beim Werkzeug `cockpit-update` bzw. beim Betreuer, und der Schritt `migrieren` ist dabei
+verändern. Das widerspricht „Updates sind Anträge" ([ADR 0002](../../adr/0002-freigabe-direkt.md)). Freigegeben wird
+im Modus `rueckfrage` außerhalb des Cockpits, in `direkt` und `automatisch` ([ADR 0003](../../adr/0003-update-automatisch.md)) im
+Cockpit selbst. Die Ausführung liegt immer außerhalb, beim Werkzeug `cockpit-update` bzw. beim Betreuer, und der Schritt `migrieren` ist dabei
 sichtbar und protokollierbar. Auch ein getrennter Init-Container wurde verworfen: er brauchte einen
 zweiten Dienst je Kunde („ein Prozess, ein Container").
 
@@ -79,8 +80,8 @@ zweiten Dienst je Kunde („ein Prozess, ein Container").
 - **Von wem:** Vom Betreuer am Server (später vom Admin-Agenten über `cockpit-update`), **nie**
   automatisch und nie über die Oberfläche. Ohne `--bestaetigt` läuft der Befehl nicht (Exit 2), damit
   ihn kein Tippfehler auslöst.
-- **Womit, in dieser Reihenfolge:** (1) Cockpit anhalten (`docker compose stop cockpit`), (2) eine
-  [Sicherung der Datenbank](sicherung.md#sichern) ziehen, solange es die automatische Sicherung noch nicht gibt, (3) `docker compose run --rm cockpit node dist/cli/index.js migrieren
+- **Womit, in dieser Reihenfolge:** (1) Cockpit anhalten (`docker compose stop cockpit`), (2) von Hand eine
+  [Sicherung der Datenbank](sicherung.md#sichern) ziehen, (3) `docker compose run --rm cockpit node dist/cli/index.js migrieren
   --zurueck --bestaetigt`, so oft wie nötig, (4) das **ältere** Image eintragen und starten. Ein Image, das
   weniger Migrationen kennt, startet auf der zurückgenommenen Datenbank; eines, das mehr kennt, verweigert
   den Start mit der Meldung oben.

@@ -43,9 +43,9 @@ Sitzungen.
 | `betriebs_admin` | `betrieb_mitarbeiter` und `betriebs_admin` (Entscheidung vom 16.12.2026; die Vertretung nur `betrieb_mitarbeiter`) |
 | `betrieb_mitarbeiter` | niemanden |
 
-Die Rolle `betreuer` ist **nie einladbar** und in der Oberfläche nicht vergebbar
-(Architektur-Vorschlag 13.1) — sonst könnte sich der Betriebs-Admin selbst
-befördern. Das Einladungsformular bietet nur an, was der Einladende vergeben
+Die Rolle `betreuer` ist über das allgemeine Einladungsformular **nie einladbar** und bei keinem Konto
+vergebbar — sonst könnte sich der Betriebs-Admin selbst befördern. Weitere Betreuer-Personen lädt nur der
+Hauptbetreuer auf einer eigenen Seite ein ([Weitere Betreuer-Personen](../../betreuer/betreuung.md)). Das Einladungsformular bietet nur an, was der Einladende vergeben
 darf; ein anderer Wert, auch ein von Hand manipulierter, wird wie fehlende
 Berechtigung mit der neutralen 404 beantwortet.
 

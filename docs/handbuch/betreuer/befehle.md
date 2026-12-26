@@ -23,11 +23,19 @@ npm run cli -- <befehl> [optionen]        # lokal, mit geladener .env
 | `api-token-erzeugen --name <name> --scope <recht> [--scope …]` | Zugang der **Agenten-API** anlegen (siehe [Agenten-API](../../agenten-api.md)); das Token kommt einmalig auf stdout |
 | `api-token-auflisten` | alle Zugänge mit Nummer, Name, Rechten und Stand, bei einem [gebundenen Token](sicherheit.md#agenten-token-aus-der-verwaltung) auch sein Modul — nie ein Token |
 | `api-token-widerrufen --id <nummer>` | einen Zugang sofort und endgültig widerrufen |
+| `vapid-erzeugen` | das Schlüsselpaar für Web Push erzeugen und einmal ausgeben (`COCKPIT_VAPID_PUBLIC_KEY`, `COCKPIT_VAPID_PRIVATE_KEY`). Braucht keine Datenbank; ein neues Paar entwertet alle Abos |
 | `modul-einspielen [--herkunft <text>]` | Modul-Block (YAML) von stdin einspielen (siehe unten) |
 | `module-auflisten` | die aktiven Module mit Kennung, Version, Zeitpunkt des Einspielens und Betreuer-Zugriff |
 | `installer-sql [--schema <name> …]` | das SQL für die Datenbankrollen des Installers **ausgeben**; ausgeführt wird nichts (siehe unten) |
 | `agent-zugang <kennung>` | neues Passwort für die Datenbankrolle `<schema>_agent` eines installierten Moduls, einmalig auf stdout; nur im Container des Installers (siehe unten) |
 | `umstellen-2-0 [--ausfuehren]` | bestehende Instanz auf 2.0 umstellen: Gruppen „Module“ und „Weitere Module“, je Grundrolle ein Rollen-Dashboard. Ohne `--ausfuehren` ein Probelauf, der nichts schreibt; Handelnder ist der Hauptbetreuer (ohne ihn Exit 1); ein zweiter Lauf ändert nichts. Ablauf: [Umstieg auf 2.0](umstieg-2-0.md) |
+| `modul-signieren schluessel <datei>` | das Schlüsselpaar eines Herausgebers erzeugen: `<datei>` (privat, mit Passphrase) und `<datei>.pub`. Überschreibt nichts, braucht keine Datenbank |
+| `modul-signieren <ordner> --schluessel <datei>` | den Stand von `HEAD` eines Modul-Repos unterschreiben (siehe [Signatur](../../modul-manifest.md#signatur)) |
+| `pipeline-repo` | die Einstellungen eines Repos der [Entwicklungspipeline](pipeline.md) (YAML) von stdin anlegen oder ersetzen |
+| `pipeline-repos` | die Repos der Pipeline mit Quelle, Basis-Branch, Phase und Auto-Merge |
+| `pipeline-anbieter` | den Zustand der KI-Anbieter der Pipeline zeigen |
+| `pipeline-anbieter-setzen --anbieter <claude\|codex\|gemini\|copilot> --zustand <ok\|aus>` | einen KI-Anbieter von Hand zurücksetzen oder abschalten |
+| `pipeline-freigaben` | die PRs der Pipeline, die auf eine Freigabe warten, älteste zuerst; nur lesend |
 | `verbrauch-kosten-neu` | die Kosten im KI-Verbrauchsprotokoll neu aus der Preistabelle rechnen (nach einem nachgetragenen oder berichtigten Preis). Seit Migration 0058 rechnet ein Trigger auf cockpit.preis automatisch nach; das Kommando ist nur noch für den Notfall. |
 
 `--hilfe` zeigt die Nutzung und braucht keine Datenbank. Die Befehle brauchen
@@ -123,7 +131,8 @@ Neustart aus. `module-auflisten` zeigt, was gerade aktiv ist.
   erzeugt nichts: das Token wäre wertlos.
 - Einladung ohne Mail: `einladung`, der Link gilt 3 Stunden und ist einmal
   einlösbar; eine frühere offene Einladung an dieselbe Adresse wird entwertet. Die
-  Rolle `betreuer` ist nie einladbar.
+  Rolle `betreuer` vergibt dieser Befehl nicht: Weitere Betreuer-Personen lädt der Hauptbetreuer in der
+  Oberfläche ein ([Weitere Betreuer-Personen](betreuung.md#eine-person-einladen)).
 
 ## Betreuer wechseln
 

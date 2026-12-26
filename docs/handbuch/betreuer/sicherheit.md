@@ -156,8 +156,10 @@ Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Cod
 | `<schema>_code` | der Code eines Moduls im laufenden Cockpit (nur bei `code` im Manifest) | erst, wenn sein Zugang eingerichtet ist; er bleibt über Updates gültig |
 | `cockpit_leser` | das Cockpit, für die Views installierter Module | immer |
 
-- **Der Installer ist ein eigener Dienst** ohne Port, Docker-Socket oder Volume. Er startet keine fremden Programme und holt
-  Pakete nur von `api.github.com` und `codeload.github.com`. Er hat den Zugang des Cockpits (Anträge, Registry) und den der
+- **Der Installer ist ein eigener Dienst** ohne Port und Docker-Socket. Eingebunden ist nur das Volume `cockpit-module` mit dem
+  Code der Module und den Datenbankzugängen dieses Codes (das Cockpit liest es nur), in Coolify dazu lesend der Ordner mit seiner `installer.env`. Er startet keine fremden
+  Programme und holt Pakete nur von `api.github.com`, `codeload.github.com` und, falls eingerichtet, von der
+  [privaten Quelle](../../modul-manifest.md#private-quelle). Er hat den Zugang des Cockpits (Anträge, Registry) und den der
   Rolle `cockpit_installer`, aber weder Sitzungsgeheimnis noch Mailzugang noch Schlüssel. Eine Sperre in der Datenbank sorgt
   dafür, dass nur einer arbeitet; verliert er sie, trennt er alle Verbindungen, bevor er weitermacht.
 - **SQL aus einem Paket läuft angemeldet als `<schema>_modul`.** Die Rolle besitzt ihr Schema, ist in keiner anderen Rolle

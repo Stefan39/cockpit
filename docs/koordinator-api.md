@@ -144,7 +144,7 @@ Unbekannte Felder sind ein Fehler (`400`, `felder` nennt nur Feldnamen). Den Kan
 | --- | --- | --- | --- |
 | `201` | `{"id": 18, "nachricht_id": 17, "erstellt_am": "…"}` | gespeichert und zugestellt | fertig |
 | `400` | `{"fehler": "ungueltige_anfrage", "felder": [...]}` | Rumpf passt nicht | nicht wiederholen; Workflow korrigieren |
-| `401` | `{"fehler": "nicht_angemeldet"}` | Token fehlt, ist falsch oder widerrufen | nicht wiederholen; Stefan melden |
+| `401` | `{"fehler": "nicht_angemeldet"}` | Token fehlt, ist falsch oder widerrufen | nicht wiederholen; dem Betreuer melden |
 | `403` | `{"fehler": "nicht_erlaubt"}` | Token ohne `chat_antworten` | nicht wiederholen; Zugang prüfen |
 | `404` | `{"fehler": "nicht_gefunden"}` | keine Frage eines Menschen im Assistenten-Kanal zu dieser ID | nicht wiederholen |
 | `409` | `{"fehler": "schon_beantwortet"}` | auf diese Frage gibt es schon eine Antwort | nicht wiederholen; ein früherer Lauf war erfolgreich |
@@ -226,8 +226,6 @@ keinem Repo und keinem Workflow-Export. Zwei Fallen dabei:
 
 - Nach jedem Import oder Bearbeiten in der Oberfläche steht wieder der Platzhalter drin, wenn der Workflow aus dem
   Export stammt. Also immer über den Ausroll-Schritt einspielen, nicht von Hand.
-
-Ein vollständiges Muster besteht aus Workflow und Ausroll-Skript; es ist die Vorlage für `agent-koordinator.yaml` in `agent-blueprints`.
 
 ## Was der Koordinator nie tun soll
 

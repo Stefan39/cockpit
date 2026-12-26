@@ -4,7 +4,7 @@
 
 Der Vertrag für den Koordinator-Agenten steht in [`docs/koordinator-api.md`](../../../koordinator-api.md).
 
-Der Chat (ADR 6) hat zwei Kanäle: je Benutzer den eigenen **Assistenten**-Kanal mit dem Koordinator-Agenten und einen
+Der Chat hat zwei Kanäle: je Benutzer den eigenen **Assistenten**-Kanal mit dem Koordinator-Agenten und einen
 gemeinsamen **Team**-Kanal der Instanz.
 
 - **Seiten:** `GET /chat` (Assistent) und `GET /chat/team`; am Desktop die
@@ -37,12 +37,12 @@ gemeinsamen **Team**-Kanal der Instanz.
   Doppelte; mehr als eine Seite verpasst heißt „neu laden". Heartbeat alle 25 s, höchstens fünf Streams je Konto
   (`429`). `/chat/skript.js` hängt die Nachrichten an; ohne Skript bleibt die Seite, wie sie ist. Caddy reicht
   `text/event-stream` von selbst sofort durch (geprüft mit `caddy reverse-proxy`, Ereignis nach 0,06 s).
-- **Tageslimit (ADR 1):** Nachrichten an den Assistenten zählen je Konto und Berliner Kalendertag
+- **Tageslimit:** Nachrichten an den Assistenten zählen je Konto und Berliner Kalendertag
   (`COCKPIT_CHAT_TAGESLIMIT`, Standard 50), atomar in `cockpit.chat_verbrauch` — auch parallele Anfragen kommen nicht
   darüber. Am Limit wird nichts gespeichert und nichts weitergeleitet (`429`, die Eingabe bleibt im Feld), die Seite
   nennt den Zeitpunkt, ab dem es wieder geht (Mitternacht, sommerzeitfest); ab 80 % zeigt sie den Rest. Der Team-Kanal
   zählt nicht. Die Budget-Wache liest den Verbrauch über `GET /intern/chat/verbrauch` — Summen je Tag, keine Kennungen.
-- **E-Mail-Zweitkanal (ADR 6):** Eine dringende Nachricht im Assistenten-Kanal, die sein Besitzer nach der
+- **E-Mail-Zweitkanal:** Eine dringende Nachricht im Assistenten-Kanal, die sein Besitzer nach der
   Frist (`COCKPIT_CHAT_MAIL_NACH_MINUTEN`, Standard 15) nicht gelesen hat, meldet das Cockpit per E-Mail — Pflicht,
   nicht Fallback, auch neben Push. Die Mail nennt nur Anzahl und Link auf `/chat`, **nie den Inhalt**; höchstens eine
   je Konto und Stunde, sie fasst alles Fällige zusammen. Vermerk (`cockpit.chat_mail`), Protokoll
@@ -52,7 +52,7 @@ gemeinsamen **Team**-Kanal der Instanz.
   `src/chat/zweitkanal.ts`).
 - **Wer:** Recht `chat_nutzen` (jede Rolle; der Betreuer sieht damit auch den Team-Kanal). Ohne das Recht die neutrale
   404. Den Assistenten-Kanal sieht nur sein Besitzer.
-- **Inhalte bleiben Text:** escaped, nie verlinkt, kein Markdown (ADR 10). Antworten des Koordinators
+- **Inhalte bleiben Text:** escaped, nie verlinkt, kein Markdown. Antworten des Koordinators
   tragen „KI", der Assistenten-Kanal die Marke „KI-gestützt" (Art. 50 KI-VO). Als gelöscht markierte Nachrichten
   erscheinen als „Nachricht gelöscht", ohne Inhalt.
 - **Lesestand:** wer die jüngste Seite eines Kanals ansieht, hat ihn gelesen; Blättern ändert daran nichts.

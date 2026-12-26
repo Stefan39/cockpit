@@ -106,7 +106,7 @@ Für lange Fremdtexte, etwa den Text einer Mail, damit ein Kunde ohne Zugang zum
 ## Link: `format: link`
 
 Eine Spalte mit einer URL (etwa die Ausschreibung eines Projekts oder ein Lead im Admin-Bereich eines Lead-Systems) wird auf der
-Detailseite zum Link nach außen — **die einzige Ausnahme** von „Moduldaten nie verlinken" (Entscheidung Stefan,
+Detailseite zum Link nach außen — **die einzige Ausnahme** von „Moduldaten nie verlinken" (Entscheidung vom
 06.10.2026). Deshalb ist die Liste der erlaubten Domains Pflicht — fest in `domains` oder, nur mit Modul-Manifest, aus einer
 Einstellung mit `domains_aus` (ab Cockpit 2.10, `modul-manifest.md`):
 
@@ -280,7 +280,7 @@ und [`docs/beispiele/server-zustand.cockpit.yaml`](beispiele/server-zustand.cock
 
 Mit `eingriffe: [uebernehmen]` kann ein Mensch einen **Vorgang** übernehmen — eine Zeile der Modul-View, also
 (`kennung`, `id`). Solange er übernommen ist, antworten die Agenten dort nicht (sie fragen vor jedem Senden
-`GET /intern/vorgaenge/sperre` ab, Pflichtregel in [`agenten-api.md`](agenten-api.md)). Entscheidungen Stefan, 28.09.2026:
+`GET /intern/vorgaenge/sperre` ab, Pflichtregel in [`agenten-api.md`](agenten-api.md)). Entscheidungen vom 28.09.2026:
 
 - **Wer übernimmt:** jede Rolle, die das Modul sieht (`rollen`, der Betreuer immer). **Zurückgeben:** wer übernommen
   hat, dazu Betriebs-Admin und Betreuer immer; ein anderer Mitarbeiter nicht.
@@ -327,7 +327,7 @@ Block nennt dafür die Spalten der View, die die **jüngste Fassung** des Entwur
 
 Liefert ein Modul Dateien mit (etwa die Anhänge eingegangener Mails), nennt der Block dafür eine zweite View. Die
 Detailseite zeigt die Anhänge der Zeile unter den Langtexten; heruntergeladen wird nur über eine Warnseite mit
-Bestätigung (Entscheidungen Stefan, 01.10. und 06.10.2026).
+Bestätigung (Entscheidungen vom 01.10. und 06.10.2026).
 
 ```yaml
   anhaenge: v_modul_kommunikation_anhaenge
@@ -550,7 +550,7 @@ Textspalte.
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)
 
-Seit dem 28.09.2026 (Entscheidung Stefan) meldet ein Modul seine Karten für das Dashboard der Übersicht (`/`)
+Seit dem 28.09.2026 meldet ein Modul seine Karten für das Dashboard der Übersicht (`/`)
 selbst an — mit einem zusätzlichen Abschnitt im Block. Ohne ihn erscheint das Modul nur unter „Module".
 
 ```yaml
@@ -790,7 +790,7 @@ immer: **erst die Views, dann der Block**.
 ## Fachmigrationen: `fach` (optional)
 
 Hat ein Modul eigene **Fachtabellen** (z. B. `kommunikation.vorgang`), ändert sie der Einrichter — nie das Cockpit, und
-im Pilot auch kein Agent (Empfehlung Alex: dafür bräuchte er DDL- und Rollenrechte weit über
+im Pilot auch kein Agent (dafür bräuchte er DDL- und Rollenrechte weit über
 `cockpit-update` hinaus). Damit das nachvollziehbar und prüfbar bleibt:
 
 - **Ablage:** je Fachschema ein Ordner, **der Ordnername ist das Schema**: `sql/<schema>/NNNN_<beschreibung>.sql` in

@@ -15,6 +15,13 @@ const KUERZEL: readonly Regel[] = [
   // Auch mit geschütztem oder typografischem Bindestrich.
   { art: 'Ticketnummer', muster: /\b(?:COPI|JAC)[-\u2010\u2011]\d+/g },
   { art: 'Epic', muster: /\bEpic\s+E\d+/g },
+  // Allein stehend; nicht in Farben (`#E5`), Kennungen (`X-E1`) oder `E2E`.
+  { art: 'Epic', muster: /(?<![\p{L}\p{N}_#/.-])E\d{1,2}(?![\p{L}\p{N}_-])/gu },
+  // Nummern der internen ADR. Als Linktext zeigt die Nummer auf eine Datei in `docs/adr` und ist erlaubt.
+  { art: 'ADR ohne Link', muster: /\bADR[\s-]+(?:Abschnitt\s+)?\d+(?:\.\d+)?(?!\d|[^[\]]*\]\()/g },
+  { art: 'Internes Dokument', muster: /\bArchitektur-Vorschlag/g },
+  // Handelnde heißen nach ihrer Rolle. `Stefan39/…` und `@stefan39/…` sind Repo- und Paketnamen.
+  { art: 'Personenname', muster: /\b(?:Stefans?(?:\s+Jacomeit)?|Alex|Tims?)\b/g },
   { art: 'Punktnummer', muster: /\bPunkt\s+\d+/g },
   // Klein geschrieben nur vor „Cockpit“: „danach folgt mit Abstand …“ ist ein normaler Satz.
   { art: 'Vertröstung', muster: /\bFolgt\s+mit\b|\bfolgt\s+mit\s+Cockpit\b/g },

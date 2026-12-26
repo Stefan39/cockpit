@@ -11,7 +11,9 @@ Den vollständigen Vertrag samt Beispielcode für n8n beschreibt die [Koordinato
 ## Eintragen
 
 1. **Geheimnis erzeugen**, je Instanz ein eigenes: `openssl rand -hex 32`.
-2. **Werte in die `.env`** neben der Compose-Datei eintragen und das Cockpit neu starten (`docker compose up -d cockpit`):
+2. **Werte eintragen.** Mit Docker Compose in die `.env` neben der Compose-Datei, danach das Cockpit neu starten
+   (`docker compose up -d cockpit`). In **Coolify** legen Sie dieselben Namen als Umgebungsvariablen des Service an und rollen ihn
+   neu aus: Coolify gibt sie an die Container weiter, auch ohne Zeile in der Compose-Datei.
 
    ```bash
    COCKPIT_KOORDINATOR_URL=https://n8n.example.com/webhook/koordinator
@@ -56,7 +58,7 @@ Beide gehören in keinen Workflow-Export, kein Repo und kein Log.
 | Was Sie sehen | Ursache und Abhilfe |
 | --- | --- |
 | Das Cockpit startet nicht, das Log nennt `COCKPIT_KOORDINATOR_…` | Ein Wert fehlt, die Adresse ist ungültig oder das Geheimnis ist kürzer als 32 Zeichen. Die Meldung nennt die Variable |
-| Der Chat sagt, dass kein Assistent angebunden ist | Beide Werte fehlen im Container: `.env` prüfen, das Cockpit neu starten |
+| Der Chat sagt, dass kein Assistent angebunden ist | Beide Werte fehlen im Container: `.env` bzw. die Variablen in Coolify prüfen, das Cockpit neu starten |
 | „Der Assistent ist gerade nicht erreichbar. …“ | Binnen 5 Sekunden kam kein `2xx`: Adresse prüfen, ob der Workflow aktiv ist und ob er die Signatur annimmt. Das Cockpit wiederholt nicht, die Frage bitte neu stellen |
 | Der Chat meldet nach der Frist, dass die Antwort ausbleibt | Der Workflow hat quittiert, aber nicht geantwortet: seinen Lauf in n8n ansehen. Eine spätere Antwort wird noch angenommen |
 | In n8n steht `Module 'crypto' is disallowed` | `NODE_FUNCTION_ALLOW_BUILTIN=crypto` fehlt in n8n |

@@ -5,7 +5,7 @@
 ## Benutzer
 
 Die Seite **Benutzer** (`/benutzer`, erreichbar über „Verwaltung") zeigt jedes Konto — echte Menschen, keine Agenten
-(ADR Abschnitt 5) — und die offenen Einladungen. Bearbeiten (Name, E-Mail-Adresse, Rolle, entfernen, zweiten Faktor
+— und die offenen Einladungen. Bearbeiten (Name, E-Mail-Adresse, Rolle, entfernen, zweiten Faktor
 zurücksetzen) steht unten unter „Konten bearbeiten".
 
 | Wer | Was |
@@ -50,8 +50,8 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
 
 - **Grundregel** (`src/auth/benutzer-bearbeiten.ts`, Recht `benutzer_bearbeiten`): man bearbeitet nur Konten mit
   **niedrigerer** Rolle als der eigenen. Den Betreuer bearbeitet in der Oberfläche niemand (seine Übergabe bleibt beim
-  Server-Kommando, ADR 13.1), das eigene Konto auch nicht, und Betreuer wird niemand. Passwörter setzt niemand für andere
-  (ADR 7). Die Datenbank schützt den Betreuer zusätzlich (0008).
+  Server-Kommando), das eigene Konto auch nicht, und Betreuer wird niemand. Passwörter setzt niemand für andere.
+  Die Datenbank schützt den Betreuer zusätzlich (0008).
 - **Zwei Schritte:** `POST /benutzer/:id/aendern` zeigt nur die Bestätigungsseite; erst `POST /benutzer/:id/bestaetigen`
   ändert. Beide verlangen **Herkunft** (`Origin`/`Referer` ist die eigene Adresse) und **frische Anmeldung** (Sitzung
   höchstens 15 Minuten alt; sonst zeigt die Seite keine Formulare, nur „Abmelden und neu anmelden"). Die Ausführung
@@ -62,7 +62,7 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
   das Konto dazwischen befördert oder der Handelnde herabgestuft, ändert sich nichts.
 - **Nichts verraten:** ohne Recht, zu einem unbekannten Konto oder einem, an dem der Zugang nichts darf, antwortet jede
   der drei Routen mit derselben neutralen 404.
-- **Zurücksetzen** ist das Entsperren des Server-Kommandos (ADR 7, auch in der Oberfläche; Nachtrag in der ADR):
+- **Zurücksetzen** ist das Entsperren des Server-Kommandos (auch in der Oberfläche):
   alle Faktoren, das Passwort und die Sitzungen entwertet, und der Link zur Wiederherstellung (3 Stunden) erscheint
   **genau einmal** auf der Ergebnisseite (`no-store`), zur persönlichen Übergabe.
 - **Entfernen** löscht nie physisch, es markiert (siehe [Nie löschen](nie-loeschen.md)): der Zugang wird

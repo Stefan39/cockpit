@@ -1,6 +1,6 @@
 # Pipeline-API: Job-Queue der Entwicklungspipeline — der Vertrag
 
-Stand: 16.10.2026. Dieses Dokument soll genügen, um den Runner und Tims Intake zu
+Stand: 16.10.2026. Dieses Dokument soll genügen, um den Runner und die Auftragsannahme zu
 bauen, ohne in den Code des Cockpits zu sehen. `test/pipeline-api-datenbank.test.ts` und
 `test/pipeline-queue-datenbank.test.ts` halten Code und Vertrag zusammen.
 
@@ -14,7 +14,7 @@ Koordinator (n8n) ──POST /intern/pipeline/jobs──────▶ Cockpit 
 ## Datenmodell
 
 Tabellen im Schema `cockpit` mit Präfix `pipeline_` (Migration 0051). Ein eigenes Schema `pipeline`, wie das Konzept es
-skizziert, gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und die ADR sieht genau eines vor.
+skizziert, gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und vorgesehen ist genau eines.
 
 | Tabelle | Inhalt |
 | --- | --- |

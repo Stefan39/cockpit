@@ -136,7 +136,7 @@ npm run dupes        # Gate 4 — jscpd, Schwelle ≤ 1 %
 ```
 
 **Gate 3 nur mit Testdatenbank aussagekräftig:** Ohne `TEST_DATABASE_URL`
-überspringt Vitest die Datenbank-Tests (1049 von 2213, darunter Erststart,
+überspringt Vitest die Datenbank-Tests (darunter Erststart,
 Einladung, Anmeldung, Konto-Verfall, Betreuer-Regeln, Protokoll, Server-Kommando,
 zweiter Faktor, Passkey, Entsperrung, die Abnahme der Anmeldung, der Routen-Test, die Migrationen, das Schema des Zustandsbilds, die Agenten-API,
 die Übersicht, Agenten und Zeitplan, die Einstellungen, die Selbstmeldung, die Meldungen und die Messreihe der rohen Auth-Endpunkte)
@@ -161,7 +161,7 @@ Deshalb gilt:
   falls sie fehlt (über die Wartungsdatenbank `postgres` desselben Servers; der
   Dev-Postgres erlaubt das). Ein `./dev reset` nimmt sie mit, der nächste Lauf
   legt sie neu an. `npm run migrate` ist dafür nicht nötig.
-- Die Testdateien laufen **parallel** (`./dev test` ca. 70 s statt 215 s). Dazu legt das `globalSetup`
+- Die Testdateien laufen **parallel** (`./dev test`). Dazu legt das `globalSetup`
   nach dem Migrieren je Vitest-Worker eine Kopie an (`cockpit_w1_test` bis `cockpit_w6_test`, in der CI zwei;
   `CREATE DATABASE … TEMPLATE cockpit_test`, mit gesetztem `cockpit.testdaten_loeschen`). Jeder Worker arbeitet nur
   in seiner Kopie (`VITEST_POOL_ID`, gelesen in `test/testdatenbank.ts`); `cockpit_test` selbst ist nur die Vorlage.

@@ -23,14 +23,14 @@ Seite auch davor: Beide Images brauchen dieselbe Version.
 
 | Sicht | Wer | Was sie zeigt |
 | --- | --- | --- |
-| Kunde | Betriebs-Admin | ein Satz je Bereich: „Aktuell.", „Update angefragt." oder „Update fehlgeschlagen, Betreuer ist informiert." — **keine Digests, keine Versionsnummern** (ADR 13.1) |
+| Kunde | Betriebs-Admin | ein Satz je Bereich: „Aktuell.", „Update angefragt." oder „Update fehlgeschlagen, Betreuer ist informiert." — **keine Digests, keine Versionsnummern** |
 | Betreuer | Recht `technik_sehen` | Marke „Nur Betreuer"; je Bereich Version, laufender Digest, gestartet, Soll-Digest, verfügbare Version, Stand der Versions-Wache, eine Plakette und der letzte Antrag |
 
 | Angabe | Quelle |
 | --- | --- |
 | Version, laufender Digest, gestartet | die **Selbstmeldung** in `cockpit.instanz` (siehe unten) |
 | Soll-Digest | das Ziel eines **offenen** Antrags (`beantragt`, `freigegeben`, `laeuft`) in `cockpit.eingriff`; sonst „kein Update beantragt" |
-| Verfügbar | der Text des jüngsten Befunds der Wache `version-cockpit`, **unverändert** — das Cockpit wertet ihn nicht aus und fragt GHCR nie selbst (ADR 4) |
+| Verfügbar | der Text des jüngsten Befunds der Wache `version-cockpit`, **unverändert** — das Cockpit wertet ihn nicht aus und fragt GHCR nie selbst |
 | Versions-Wache | „zuletzt geprüft vor …" dieser Wache; bleibt sie aus (Takt eine Woche), in Warnfarbe |
 | Plakette | hängender Antrag (länger als 15 Minuten in `laeuft`): Rot „Update hängt", das geht allem vor; offener Antrag: „Update angefragt"; gescheiterter: „Update fehlgeschlagen"; sonst (auch nach einem zurückgezogenen) der Status der Wache: Grün „Aktuell", Gelb „Update verfügbar", Rot „Prüfung gestört" |
 | Letzter Antrag | der jüngste Antrag, gleich in welchem Stand: Stand („wartet auf Freigabe", „freigegeben", „läuft", „hängt", „erledigt", „fehlgeschlagen", „zurückgezogen"), Ziel, Ziel-Version, **Weg zurück** (`digest_vorher`) und wann jede erreichte Stufe war — auch nach dem Abschluss, denn dann braucht man den Weg zurück |
@@ -46,7 +46,7 @@ Seite auch davor: Beide Images brauchen dieselbe Version.
 
 ## Update beantragen
 
-„Das Cockpit aktualisiert nichts. Es beantragt." (ADR 13.1) Nur wer das Recht `update_beantragen` hat — der
+„Das Cockpit aktualisiert nichts. Es beantragt." Nur wer das Recht `update_beantragen` hat — der
 Betreuer —, sieht in der Karte „Cockpit" das Feld **Ziel-Digest** und den Knopf **Update beantragen**. Betriebs-Admin
 und Mitarbeiter sehen weder Feld noch Knopf, und ein „Jetzt aktualisieren" gibt es für niemanden.
 

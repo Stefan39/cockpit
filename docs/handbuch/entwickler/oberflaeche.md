@@ -71,7 +71,7 @@ danach in `test/layout.test.ts` Beispieldaten eintragen (sonst schlägt der Test
 durchsetzen: keine Seite am Layout vorbei, **kein `style=`, kein `<style>`, kein Inline-Skript, kein
 `on…=`-Attribut** (das verlangt die Content-Security-Policy, siehe [unten](#sicherheits-header-und-csp)),
 jedes Formularfeld hat ein `<label for>`. Der QR-Code ist ein Inline-SVG ohne `style`; seine Größe setzt `.qr svg`.
-Interaktive Teile kommen später mit Stimulus, nicht mit Alpine oder React.
+Interaktive Teile sind eigene Browser-Skripte ohne Build in `assets/js/`, kein Alpine, kein React.
 
 ## App-Rahmen und Navigation
 

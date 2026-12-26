@@ -6,7 +6,7 @@
 
 Jede sicherheitsrelevante Änderung im Zugang hinterlässt einen Eintrag in
 `cockpit.protokoll` (Migration `0009_protokoll`). Das ist die Grundlage für das
-„revisionssichere Protokoll" der ADR (Seite „Meldungen", E3) und für
+geplante „revisionssichere Protokoll" und für
 nachvollziehbare Wechsel und Entsperrungen. Angezeigt wird es hier noch nicht.
 
 **Nur anhängen.** Trigger in der Datenbank lassen `UPDATE`, `DELETE` und
@@ -104,7 +104,7 @@ wächst also von Lauf zu Lauf; die Tests zählen deshalb nie „alle Einträge",
 sondern die seit einer Marke (`protokollMarke`, `protokollSeit` in `test/hilfen.ts`).
 Zurücksetzen: `DROP DATABASE cockpit_test`, der nächste Lauf legt sie neu an.
 
-**Aufbewahrung** und ein Löschkonzept sind offen (ADR Abschnitt 10). Dass sich
+**Aufbewahrung** und ein Löschkonzept sind offen. Dass sich
 Einträge nicht entfernen lassen, ist der Grund für die Datensparsamkeit oben.
 
 Schema-Änderungen an den Better-Auth-Tabellen nicht von Hand pflegen, sondern

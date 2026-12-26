@@ -120,6 +120,39 @@ describe('Handbuch-Sprache: Regeln', () => {
     }
   });
 
+  it.each([
+    'Offen (E7): Aufbewahrung.',
+    'So steht es in E12.',
+    'fragt nie selbst (ADR 4)',
+    'laut ADR 13.1 und',
+    'empfohlen (ADR Abschnitt 7)',
+    'ADR\n0002 gilt hier.',
+    'ADR 4, siehe [Chat](chat.md)',
+    'laut Architektur-Vorschlag',
+    'nach Stefans Freigabe',
+    'Entscheidung Stefan, 13.10.2026',
+    '"von": "Stefan Jacomeit"',
+    'Empfehlung Alex:',
+    'Tims Intake',
+  ])('meldet in allen Teilen genau einen Verstoß: %s', (text) => {
+    for (const teil of TEILE) {
+      expect(handbuchVerstoesse(teil, text)).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    'siehe [ADR 0002](../../adr/0002-freigabe-direkt.md)',
+    'siehe [die Begründung in ADR 0001, Digest](../../adr/0001-digest-aus-der-umgebung.md)',
+    'Alle [ADRs](../adr/README.md) im Überblick',
+    'der E2E-Test und `e2-abnahme`',
+    'Farbe `#E5`, Code E404, AE5 und `X-E1`',
+    'das Paket `github:Stefan39/cockpit#v1.2.0` und `@stefan39/cockpit`',
+    'das Secret `JACOMEIT_DEV_CLIENT_ID` der App `jacomeit-dev`',
+    'Alexandra und das Timing',
+  ])('lässt Links auf ADRs, Repo-Namen und ähnliche Wörter durch: %s', (text) => {
+    expect(handbuchVerstoesse('entwickler', text)).toEqual([]);
+  });
+
   it('nennt Zeile und Fundstelle', () => {
     expect(handbuchVerstoesse('admin', 'Erste Zeile.\nSeit COPI-45 in `src/a.ts`.')).toEqual(['Zeile 2: Ticketnummer „COPI-45“', 'Zeile 2: Quelltext-Pfad „src/a.ts“']);
   });

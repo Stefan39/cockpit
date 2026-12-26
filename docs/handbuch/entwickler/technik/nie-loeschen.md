@@ -36,5 +36,5 @@ sondern als gelöscht markiert** — auch wenn ein Konto entfernt wird.
   `cockpit.testdaten_loeschen` greift dort nicht. Das Skript setzt statt dessen innerhalb einer Transaktion
   `session_replication_role = replica`, was **jeden** Trigger abschaltet und nur einer Superuser-Verbindung gelingt
   (`postgres` im lokalen Dev-Stack; eine Kundeninstanz verbindet sich nie so). Siehe „Lokal entwickeln und testen".
-- **Offen (E7):** markierte Konten behalten Name und Adresse. Löschpflicht (DSGVO Art. 17) gegen Aufbewahrungspflicht
+- **Offen:** markierte Konten behalten Name und Adresse. Löschpflicht (DSGVO Art. 17) gegen Aufbewahrungspflicht
   regelt die Aufbewahrungsfrist — dort ggf. Anonymisieren nach Fristablauf statt Löschen.

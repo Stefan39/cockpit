@@ -22,7 +22,7 @@ assets/gebaut/                                  Ergebnis von `npm run assets` (g
 assets/js/                                       Browser-Skripte ohne Build: Passkey, Chat, App und Service Worker
 db/migrations/                                  Numerierte .up.sql/.down.sql-Paare
 config/cockpit.default.yaml                     Default-Konfiguration, ENV überschreibt
-dev                                              `./dev up|down|status|test|coverage|reset` — Dev-Stack lokal steuern
+dev                                              `./dev up|down|status|test|coverage|reset|demo|vorschau` — Dev-Stack lokal steuern
 docker/                                          Dockerfile, compose.dev.yaml, compose.fragment.yaml, Caddyfile.fragment, cockpit-aktualisieren.sh (Updates auf Servern mit Docker Compose)
 docs/agenten-api.md                              Der Vertrag der Agenten-API für agent-blueprints (Werkzeuge cockpit-api, cockpit-update)
 docs/koordinator-api.md                          Der Vertrag für agent-koordinator: Webhook, Signatur, Antwort, Zustand, Verbrauch
