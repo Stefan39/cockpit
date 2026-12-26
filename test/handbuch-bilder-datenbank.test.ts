@@ -58,8 +58,8 @@ describe.skipIf(!testDatenbankUrl)('Handbuch-Bilder (echte Datenbank)', () => {
 
   it('findet eine Demo-Zeile über ihren Titel, nicht über eine feste Nummer', async () => {
     await pool.query('CREATE SCHEMA IF NOT EXISTS auswahl');
-    await pool.query('CREATE TABLE auswahl.treffer (id bigserial PRIMARY KEY, titel text NOT NULL)');
     try {
+      await pool.query('CREATE TABLE auswahl.treffer (id bigserial PRIMARY KEY, titel text NOT NULL)');
       await pool.query(`INSERT INTO auswahl.treffer (id, titel) VALUES (41, 'Gesucht'), (42, 'Anders')`);
       expect(await zeileIdLesen(pool, 'auswahl', 'Gesucht')).toBe('41');
       await expect(zeileIdLesen(pool, 'auswahl', 'Fehlt')).rejects.toThrow('Fehlt');

@@ -85,6 +85,10 @@ describe('Handbuch-Bilder', () => {
       },
     );
 
+    it('erbt nur bekannte Variablen, keine unbekannten Zugangsdaten', () => {
+      expect(prozessUmgebung({ ...BETRIEB, NEUER_DIENST_TOKEN: 'geheim' }, { rolle: 'betreuer' }, 3104)).not.toHaveProperty('NEUER_DIENST_TOKEN');
+    });
+
     it('nennt auf den Bildern einen neutralen Betrieb statt der Vorschau-Rolle', () => {
       const eigene = { ...BETRIEB, COCKPIT_INSTANZ_NAME: 'Echter Betrieb' };
       for (const aufnahme of AUFNAHMEN) {

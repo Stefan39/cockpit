@@ -144,15 +144,14 @@ const DEMO_BENUTZER = 'vorschau-betrieb_mitarbeiter';
 /** Der Chat gilt damit als angebunden; auf Port 9 antwortet niemand, und die Aufnahmen senden nichts. */
 const KOORDINATOR = { COCKPIT_KOORDINATOR_URL: 'http://127.0.0.1:9/', COCKPIT_KOORDINATOR_SECRET: LOKALES_GEHEIMNIS };
 
-/** Betriebswerte einer Instanz: Mailversand, Push, Webhooks, Schlüssel, Domain. Kein Prozess dieses Skripts bekommt sie. */
-const BETRIEBSWERT = /^(COCKPIT_|SMTP_|REPOWACHE_|BETTER_AUTH_|VORSCHAU_KONTO$)/;
 /** So heißt der Betrieb auf allen Bildern. */
 const INSTANZ_NAME = 'Musterbetrieb';
-const ERLAUBT: ReadonlySet<string> = new Set(['COCKPIT_VERSION']);
+/** Nur das erben die Prozesse dieses Skripts; Zugangsdaten und Betriebswerte einer Instanz bleiben damit draußen, auch künftige. */
+const GEERBT: ReadonlySet<string> = new Set(['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'DATABASE_URL', 'VORSCHAU_JETZT', 'COCKPIT_VERSION']);
 
-/** Die Umgebung eines Prozesses: die eigene ohne Betriebswerte, dazu nur, was genau diese Aufnahmen brauchen. */
+/** Die Umgebung eines Prozesses: das Geerbte, dazu nur, was genau diese Aufnahmen brauchen. */
 export function prozessUmgebung(eigene: NodeJS.ProcessEnv, art: ProzessArt, port: number): NodeJS.ProcessEnv {
-  const geerbt = Object.fromEntries(Object.entries(eigene).filter(([name]) => ERLAUBT.has(name) || !BETRIEBSWERT.test(name)));
+  const geerbt = Object.fromEntries(Object.entries(eigene).filter(([name]) => GEERBT.has(name)));
   const umgebung = { ...geerbt, COCKPIT_INSTANZ_NAME: INSTANZ_NAME };
   if (art.rolle === 'abgemeldet') {
     return { ...umgebung, HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_SECRET: LOKALES_GEHEIMNIS };
