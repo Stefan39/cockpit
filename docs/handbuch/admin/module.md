@@ -7,7 +7,8 @@ Menü. In der Verwaltung und in diesem Teil des Handbuchs heißt es überall „
 
 ## Was unter „Module“ steht
 
-Unter **Verwaltung → Module** sehen Sie alle installierten Module mit Version und Herkunft. Oben steht, ob Sie weitere hinzufügen
+Unter **Verwaltung → Module** sehen Sie alle installierten Module mit Version und Herkunft. Hat Ihr Betreuer ein Modul von Hand
+eingespielt, steht als Version „Stand 1“, „Stand 2“ und so weiter. Oben steht, ob Sie weitere hinzufügen
 können:
 
 | Anzeige | Bedeutung |
@@ -20,7 +21,9 @@ können:
 
 ## Ein Modul hinzufügen
 
-Sie brauchen die Internetadresse des Moduls und seine Version. Beides nennt Ihnen der Anbieter.
+Sie brauchen die Adresse des Moduls und seine Version. Beides nennt Ihnen der Anbieter. Die Adresse führt zu einem öffentlichen
+Verzeichnis auf github.com, einer Plattform für Programme, und sieht so aus: `https://github.com/anbieter/modul`. Hat Ihr Betreuer eine
+**private Modulquelle** eingerichtet, etwa für gekaufte Module, gehen auch Adressen von dort. Andere Adressen nimmt das Cockpit nicht an.
 
 1. Bitten Sie Ihren Betreuer um eine frische **Sicherung** der Datenbank.
 2. Öffnen Sie **Verwaltung → Module** und wählen Sie **Modul hinzufügen**.
@@ -40,6 +43,7 @@ einige Sekunden nicht erreichbar. Zeigt der Browser einen Fehler, laden Sie die 
 | **freigegeben** oder **wird installiert** | Der Installer arbeitet. Sie müssen nichts tun. |
 | **installiert** | Fertig. **Modul öffnen** führt dorthin. |
 | **fehlgeschlagen** | Der Grund steht darunter. **Neu prüfen** beginnt von vorn. |
+| **zurückgezogen** | Der Antrag wurde abgebrochen. Installiert wurde nichts. **Neu prüfen** beginnt von vorn. |
 
 Danach fehlt oft noch etwas: [Einstellungen](#ein-modul-einrichten) und [Agenten](#agenten-anbinden). Soll Ihr Betreuer das Modul
 sehen, geben Sie es ihm unter [Betreuung](betreuer-zugriff.md) frei.
@@ -50,7 +54,10 @@ sehen, geben Sie es ihm unter [Betreuung](betreuer-zugriff.md) frei.
 
 - **Herkunft:** „eigene Quelle“ heißt, das Modul stammt vom Hersteller des Cockpits oder aus Ihrer privaten Modulquelle. Bei
   „fremde Quelle“ kommt es von jemand anderem. Name, Herausgeber und Lizenz hat das Cockpit dann nicht geprüft.
-- **Rechte:** Hier steht, wer das Modul sieht („Sichtbar für“) und was es darf. Bei einem Update sind neue Rechte mit „neu“ markiert.
+  **Auch ohne eigenen Code ist das ein Risiko:** Das Modul führt beim Installieren Befehle in Ihrer Datenbank aus und könnte
+  mitlesen, was andere Module anzeigen. Installieren Sie es nur, wenn Sie dem Anbieter vertrauen.
+- **Rechte:** Hier steht, wer das Modul sieht („Sichtbar für“) und was es darf. Bei einem Update sind neue Rechte mit „neu“
+  markiert.
 - **Eigener Code:** Steht dort, dass die Signatur gültig ist, kommt der Code unverändert vom Hersteller. Bei einer fremden Quelle
   kann der Code alles lesen, was das Cockpit lesen kann, auch Zugangsdaten. Installieren Sie so etwas nur, wenn Sie dem Anbieter
   wirklich vertrauen.
@@ -60,7 +67,8 @@ mit auf diese Seite zu sehen.
 
 ## Ein Modul einrichten
 
-Steht in der Liste **Einstellungen fehlen**, braucht das Modul noch Angaben von Ihnen.
+Steht in der Liste **Einstellungen fehlen**, braucht das Modul noch Angaben von Ihnen. Es läuft trotzdem schon, manches geht aber
+vielleicht noch nicht.
 
 1. Wählen Sie beim Modul **Einrichten**.
 2. Füllen Sie die Felder unter **Einstellungen** aus. Pflichtfelder sind mit „(Pflicht)“ gekennzeichnet.
@@ -68,6 +76,8 @@ Steht in der Liste **Einstellungen fehlen**, braucht das Modul noch Angaben von 
 
 - **Geheime Werte,** etwa ein Schlüssel für einen anderen Dienst, zeigt das Cockpit nach dem Speichern nie wieder an. „Gesetzt.“
   heißt, dass einer hinterlegt ist. Lassen Sie das Feld leer, bleibt er bestehen. Mit **Gespeicherten Wert entfernen** löschen Sie ihn.
+- **Zurück zur Vorgabe:** Bringt das Modul für ein Feld einen Standard mit, leeren Sie das Feld und speichern Sie. Bei einem Kästchen
+  setzen Sie dafür den Haken **Auf den Standard zurücksetzen**.
 - **Erlaubte Domains:** Manche Module fragen, wohin ihre Links führen dürfen. Tragen Sie nur den Namen ein, etwa `example.com`,
   mehrere durch Komma getrennt.
 
@@ -82,7 +92,8 @@ besten Ihr Betreuer oder wer Ihre Agenten betreibt. Was zu tun ist, steht unter 
    ein falscher eingetragen.
 2. **Token erzeugen** und sofort beim Agenten eintragen. **Das Cockpit zeigt es nur dieses eine Mal.** Geben Sie es nicht per E-Mail
    weiter: Wer es hat, kann auf dieses Modul zugreifen.
-3. Den Agenten einmal laufen lassen und den Stand ansehen:
+3. Steht dort ein **Befehl für den Server,** schreibt der Agent in die Datenbank und braucht dafür ein Passwort. Das setzt Ihr Betreuer.
+4. Den Agenten einmal laufen lassen und den Stand ansehen:
 
 | Stand | Bedeutung |
 | --- | --- |
@@ -94,8 +105,13 @@ besten Ihr Betreuer oder wer Ihre Agenten betreibt. Was zu tun ist, steht unter 
 Soll Ihr Betreuer das Token selbst erzeugen, braucht er für das Modul die Freigabe [Lesen und entscheiden](betreuer-zugriff.md).
 Über jedes neue Token bekommen die Betriebs-Admins eine E-Mail.
 
-**Token verloren oder in falsche Hände geraten?** Wählen Sie **Weiteres Token erzeugen**, tragen Sie das neue beim Agenten ein und
-wählen Sie beim alten **Widerrufen**. Das gilt sofort und lässt sich nicht zurücknehmen.
+**Token verloren?** Wählen Sie **Weiteres Token erzeugen**, tragen Sie das neue beim Agenten ein und wählen Sie danach beim alten
+**Widerrufen**.
+
+**Token in falsche Hände geraten?** Wählen Sie **sofort Widerrufen**. Der Agent steht dann still, bis Sie ein neues Token erzeugt und bei
+ihm eingetragen haben.
+
+Widerrufen gilt sofort und lässt sich nicht zurücknehmen.
 
 ## Gekaufte und gemietete Module
 
@@ -126,7 +142,8 @@ Entweder hat Ihr Betreuer das getan, oder das Cockpit hat sich nach mehreren Abs
 was zutrifft und was zu tun ist.
 
 **„Das Manifest dieses Moduls ist ungültig.“**
-Das Cockpit kann die Beschreibung des Moduls nicht lesen. Fügen Sie das Modul in der neuesten Version noch einmal hinzu.
+Das Manifest ist die Beschreibung, die jedes Modul mitbringt. Das Cockpit kann sie nicht lesen. Fügen Sie das Modul in der neuesten
+Version noch einmal hinzu.
 
 **„Für dieses Modul ist schon eine Installation oder ein Update offen.“**
 Warten Sie, bis der laufende Antrag fertig ist, oder ziehen Sie ihn zurück.

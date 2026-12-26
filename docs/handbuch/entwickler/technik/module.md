@@ -62,7 +62,7 @@ Absender, Betreff und Triage sind Fremdtext bzw. KI-Text über Fremdtext: die Se
 
 ## Fachmigrationen
 
-Fachtabellen ändert der Einrichter, nie das Cockpit und (vorerst) nie ein Agent . Damit
+Fachtabellen ändert der Einrichter, nie das Cockpit und (vorerst) nie ein Agent. Damit
 das nachvollziehbar bleibt: je Fachschema ein Ordner `fach/<schema>/` mit Dateien `NNNN_<beschreibung>.sql`. Jede ist
 eine Transaktion, bucht sich in `<schema>._migration` (Version, Herkunft aus `fach.herkunft`, Zeit, Rolle) und bricht ab,
 wenn sie schon gebucht ist. Eingespielt wird in Nummernfolge, Gebuchtes übersprungen: lokal von
@@ -241,7 +241,7 @@ Der Stand kommt aus der Lizenzdatei der privaten Modulquelle, gelesen alle 6 Stu
 - Solange ein Modul ruht, sind eigene Seiten, Formulare, Knöpfe und Widgets aus und Updates abgelehnt. Liste und Detailseiten bleiben
   lesbar, Menü und Rechte ändern sich nicht, die Agenten liefern weiter, gelöscht wird nichts.
 - Das Ereignis „Miete eines Moduls“ entsteht, wenn ein Ende eingetragen ist, sieben Tage vor dem Ruhen und beim Ruhen, für alle mit
-  dem Recht `module_installieren`. Nach einer Verlängerung läuft das Modul ohne Neustart wieder.
+  dem Recht `module_installieren`. Schon vor dem Ruhen steht auf der Modulseite, wann die Miete endet. Nach einer Verlängerung läuft das Modul ohne Neustart wieder.
 
 ## Zustand des Codes
 

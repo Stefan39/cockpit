@@ -40,8 +40,9 @@ Manche Module zeigen statt einer Liste Zahlen, zum Beispiel Kosten oder neue Kun
 
 ## Einen Vorgang selbst übernehmen
 
-Wollen Sie, dass die Agenten sich aus einem Vorgang heraushalten, öffnen Sie ihn und wählen Sie **Übernehmen**. Alle sehen dann, wer
-ihn hat. Mit **Zurückgeben** sind die Agenten wieder zuständig.
+Wollen Sie, dass die Agenten sich aus einem Vorgang heraushalten, öffnen Sie ihn und wählen Sie **Übernehmen**. Liegt ein Entwurf
+oder eine Entscheidung vor, heißt der Knopf **Selbst übernehmen**. Alle sehen dann, wer ihn hat. Mit **Zurückgeben** sind die
+Agenten wieder zuständig.
 
 **Als Betriebs-Admin** können Sie auch Vorgänge zurückgeben, die jemand anderes übernommen hat, etwa wenn die Person krank ist.
 
@@ -62,8 +63,8 @@ Meist läuft der zuständige Agent nicht, oder das Programm, in dem er arbeitet,
 Der Auftrag bleibt so lange bestehen.
 
 **„Nicht möglich, solange …“**
-Beim Modul fehlt eine Einstellung. Der Satz nennt das Modul. Öffnen Sie **Verwaltung → Module → Einrichten** und tragen Sie die
-[erlaubten Domains](module.md#ein-modul-einrichten) ein.
+Bei dem Modul, in dem Sie gerade sind, fehlen die [erlaubten Domains](module.md#ein-modul-einrichten). Öffnen Sie
+**Verwaltung → Module**, wählen Sie bei diesem Modul **Einrichten** und tragen Sie sie ein.
 
 ## Wenn etwas nicht klappt
 

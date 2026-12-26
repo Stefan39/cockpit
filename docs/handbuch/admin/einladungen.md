@@ -13,9 +13,14 @@ Ein Konto im Cockpit entsteht nur durch eine Einladung. Sie geben die E-Mail-Adr
 
 **Die Einladung gilt nur 3 Stunden.** Sagen Sie der Person am besten vorher Bescheid.
 
-**Vorsicht bei der Rolle „Betriebs-Admin“:** Die Person darf danach alles, was Sie auch dürfen. Sie können ihr Konto später weder
-ändern noch entfernen. Alle Betriebs-Admins bekommen deshalb eine E-Mail, wenn jemand als Betriebs-Admin eingeladen wird und wenn er
-die Einladung annimmt.
+**Prüfen Sie die Adresse vor dem Absenden.** Zurückziehen lässt sich eine Einladung nicht.
+
+## Einen Betriebs-Admin einladen
+
+Mit der Rolle **Betriebs-Admin** darf die Person alles, was Sie auch dürfen. Überlegen Sie sich das gut, denn das Cockpit kann das
+Konto eines Betriebs-Admins bisher [weder ändern noch entfernen](benutzer.md#wenn-ein-betriebs-admin-den-betrieb-verlässt).
+
+Alle Betriebs-Admins bekommen eine E-Mail, wenn jemand als Betriebs-Admin eingeladen wird und wenn die Person die Einladung annimmt.
 
 ## Was die eingeladene Person tut
 
@@ -35,6 +40,11 @@ nicht mehr.
 
 ## Wenn etwas nicht klappt
 
+**Die Einladung ging an die falsche Adresse.**
+Nach 3 Stunden gilt der Link nicht mehr. Sehen Sie bis dahin unter **Benutzer** nach, ob jemand ihn benutzt hat. Ein Konto als
+Mitarbeiter [entfernen Sie](benutzer.md#ein-konto-entfernen) dann. Bei einer Einladung als Betriebs-Admin geht das nicht: Sagen Sie
+sofort Ihrem Betreuer Bescheid.
+
 **„Für diese Adresse gibt es bereits einen Zugang.“**
 Die Person hat schon ein Konto. Kommt sie nicht hinein, hilft [Zweiten Faktor zurücksetzen](benutzer.md#zugang-wiederherstellen).
 
@@ -47,5 +57,5 @@ Der E-Mail-Versand ist gestört. Versuchen Sie es später noch einmal und geben 
 **Die E-Mail kommt nicht an.**
 Bitten Sie die Person, im Spam-Ordner nachzusehen. Prüfen Sie unter **Benutzer**, ob die Adresse stimmt.
 
-**Hinter „Einladen“ steht nur „Diese Seite gibt es nicht.“**
+**Hinter „Einladen“ erscheint nur eine Zeile englischer Text mit „Not Found“.**
 Für Ihr Cockpit ist noch kein E-Mail-Versand eingerichtet. Wenden Sie sich an Ihren Betreuer.

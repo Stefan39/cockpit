@@ -15,15 +15,18 @@ entscheiden Sie für jedes Modul selbst, ob er hineinsehen darf. **Am Anfang ist
 
 | Stufe | Bedeutung |
 | --- | --- |
-| **Kein Zugriff** | Der Betreuer sieht das Modul nirgends. |
+| **Kein Zugriff** | Der Betreuer sieht keine Inhalte, und das Modul steht nicht in seinem Menü. Den Namen und technische Angaben wie die Version sieht er in der Verwaltung trotzdem. |
 | **Lesen** | Er sieht die Inhalte, kann aber nichts tun. |
 | **Lesen und entscheiden** | Er kann auch Vorgänge übernehmen, Antworten freigeben und Entscheidungen treffen, wie Sie. |
 
 Die Änderung gilt sofort. Braucht der Betreuer für eine Fehlersuche kurz Einblick, stellen Sie danach einfach wieder auf **Kein
 Zugriff**.
 
-**Technische Module** wie „Server & Dienste“ stehen nicht in der Liste. Die sieht der Betreuer immer, sonst könnte er Störungen
-nicht erkennen.
+**In der Liste stehen nur Fachmodule,** also Module mit Inhalten Ihres Betriebs. Technische Module, etwa der Zustand des Servers
+(„Server & Dienste“) und der KI-Verbrauch, sieht der Betreuer immer. Sonst könnte er Störungen nicht erkennen.
+
+**Der Chat „Team“ gehört nicht dazu.** Der Betreuer kann ihn mitlesen und mitschreiben, egal was Sie hier einstellen. Schreiben Sie
+dort nichts, was er nicht wissen soll.
 
 **Agenten arbeiten weiter,** auch wenn Sie eine Stufe senken. Steht beim Modul ein Hinweis auf Zugänge von Agenten, führt er zu
 „Einrichten“. Dort [widerrufen Sie](module.md#agenten-anbinden), was nicht mehr gelten soll.
@@ -41,6 +44,9 @@ Der Wechsel geschieht direkt am Server.
 
 **Der Betreuer sagt, er sehe ein Modul nicht.**
 Prüfen Sie die Stufe. Nach dem Speichern steht über der Liste „Gespeichert. Der Betreuer sieht das Modul ab sofort so.“
+
+**„Es ist noch kein Fachmodul eingespielt.“**
+Es gibt noch nichts freizugeben. Kommen Sie wieder, wenn das erste Modul installiert ist.
 
 **„Betreuung“ fehlt in der Verwaltung.**
 Diese Seite sehen nur Betriebs-Admins.

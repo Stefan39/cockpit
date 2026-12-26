@@ -25,14 +25,18 @@ Konto“. Ihre Mitarbeiter sehen ihn nicht, solange Sie ihnen keine Rechte dafü
 | **Einladen** | [neue Personen einladen](einladungen.md) |
 | **Betreuung** | [bestimmen, was der Betreuer sieht](betreuer-zugriff.md), und eine [Vertretung](vertretung.md) einsetzen |
 
+Auf manchen Seiten steht oben rechts **Ansicht: Betriebs-Admin**. Das nennt nur Ihre Rolle.
+
 ## Womit Sie anfangen
 
 Ist Ihr Cockpit neu, empfiehlt sich diese Reihenfolge:
 
-1. Prüfen Sie unter **Betreuung**, welche Module Ihr Betreuer sehen darf. Am Anfang ist alles gesperrt.
+1. Laden Sie eine zweite Person als **Betriebs-Admin** ein, der Sie voll vertrauen. Dann ist immer jemand da, der verwalten kann.
+   Lesen Sie vorher, [was dabei zu beachten ist](einladungen.md#einen-betriebs-admin-einladen).
 2. Laden Sie Ihre Mitarbeiter ein.
 3. Sehen Sie sich das Cockpit unter **Rollen** mit **Ansehen als** aus Sicht eines Mitarbeiters an. So merken Sie, ob etwas fehlt.
 4. Laden Sie unter **Erscheinungsbild** Ihr Logo hoch.
+5. Sobald Module installiert sind, legen Sie unter **Betreuung** fest, was Ihr Betreuer davon sehen darf. Bis dahin ist alles gesperrt.
 
 ## Wenn etwas nicht klappt
 

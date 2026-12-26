@@ -19,10 +19,13 @@ Moduls sieht, legt der Betriebs-Admin fest** — je Modul, Standard „kein Zugr
   eine Kundenrolle nennen, sonst lehnt das Einspielen es ab — `betreuer` in `rollen` gilt für Fachmodule nicht mehr.
 - **Token der Agenten bleiben gültig.** Eine niedrigere Stufe widerruft keine Token, auch nicht die, die der Betreuer mit
   `entscheiden` erzeugt hat: Laufende Agenten blieben sonst stehen. Die Seite nennt je Modul die Zahl der gültigen Zugänge und führt zu
-  „Einrichten“, wo Sie sie widerrufen ([Agenten einrichten](module.md#agenten-einrichten)).
-- **Wer setzt:** der Betriebs-Admin unter Verwaltung → Betrieb und Daten → Betreuung (`/verwaltung/betrieb/betreuung`, `POST /einstellungen/betreuer-zugriff`,
-  Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer eines Kunden sieht die Seite nicht; auf der Betreiber-Instanz sieht und setzt sie der Hauptbetreuer (eine weitere Betreuer-Person auch dort nicht). Das Recht gehört
-  zu denen, die er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`, mit der Benutzerverwaltung und `rollen_verwalten`). Auf der
+  „Einrichten“, wo der Betriebs-Admin sie widerruft ([Agenten einrichten](module.md#agenten-einrichten)).
+- **Wer setzt:** der Betriebs-Admin unter Verwaltung → Betrieb und Daten → Betreuung (`/verwaltung/betrieb/betreuung`, `POST
+  /einstellungen/betreuer-zugriff`,
+  Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Der Betreuer eines Kunden sieht die Seite nicht; auf der Betreiber-Instanz
+sieht und setzt sie der Hauptbetreuer (eine weitere Betreuer-Person auch dort nicht). Das Recht gehört
+  zu denen, die er nicht per Konstruktion hat (`NIE_FUER_BETREUER` in `src/auth/berechtigung.ts`, mit der Benutzerverwaltung und
+`rollen_verwalten`). Auf der
   Betreiber-Instanz (`COCKPIT_BETREIBER_INSTANZ=ja`) hat der Hauptbetreuer das Recht und setzt die Stufe selbst;
   das Server-Kommando `modul-freigabe` ist entfallen (frühere Einträge stehen weiter als `konsole` im Protokoll).
 - **Nachweis:** `cockpit.modul_betreuer_zugriff` (Migration 0048), nur anhängen — die jüngste Zeile je Modul gilt —,
@@ -35,19 +38,57 @@ Getestet in `test/modul-sichtbarkeit.test.ts` (alle Rollen und Stufen), `test/be
 
 ## Personen der Betreuung sperren
 
-Unter derselben Seite (**Verwaltung → Betrieb und Daten → Betreuung**) steht oberhalb der Modulfreigaben der Abschnitt „Personen der Betreuung“: der Hauptbetreuer und weitere Personen, die er eingeladen hat, mit Zugang und Stand. Bei einer weiteren Person bieten Sie **Sperren** an (`POST /verwaltung/betrieb/betreuung/personen/:id/sperren`, Recht `betreuer_zugriff_freigeben`, Herkunft Pflicht). Die Person hat dann mit der nächsten Anfrage keinen Zugang mehr, auch nicht mit offener Sitzung; die Sperre gilt dauerhaft und steht im Protokoll (`betreuer_gesperrt`). Der Hauptbetreuer lässt sich hier nicht sperren; er wechselt nur über die Übergabe am Server. Sperrt der Hauptbetreuer eine weitere Person, erfahren Sie es per Sicherheitsmail „Betreuer-Person gesperrt“. Kommt eine neue Person dazu, erfahren Sie es per Sicherheitsmail „Neue Person in der Betreuung“ ([Weitere Betreuer-Personen](../../betreuer/betreuung.md)).
+Auf derselben Seite (**Verwaltung → Betrieb und Daten → Betreuung**) steht oberhalb der Modulfreigaben der Abschnitt „Personen der
+Betreuung“: der Hauptbetreuer und weitere Personen, die er eingeladen hat, mit Zugang und Stand.
 
-Ist eine Person der Betreuung Ihre Vertretung, sehen Sie sie in diesem Abschnitt; siehe [Vertretung auf Zeit](#vertretung-auf-zeit).
+- **Sperren** gibt es nur bei einer weiteren Person (`POST /verwaltung/betrieb/betreuung/personen/:id/sperren`, Recht
+  `betreuer_zugriff_freigeben`, Herkunft Pflicht). Sie hat mit der nächsten Anfrage keinen Zugang mehr, auch nicht mit offener Sitzung.
+  Die Sperre gilt dauerhaft und steht im Protokoll (`betreuer_gesperrt`).
+- **Der Hauptbetreuer** lässt sich hier nicht sperren; er wechselt nur über die Übergabe am Server.
+- **Mails an alle Betriebs-Admins:** „Betreuer-Person gesperrt“ und „Neue Person in der Betreuung“
+  ([Weitere Betreuer-Personen](../../betreuer/betreuung.md)).
 
 ## Vertretung auf Zeit
 
-**Wichtig:** Während einer Vertretung kann die Person Mitarbeiter einladen, und Mitarbeiter sehen die Fachmodule, die für ihre Rolle freigegeben sind. Damit gibt es einen Weg zu Fachdaten, den die Vertretung nicht selbst hat. Deshalb wird **jede** Einladung, jedes Zurücksetzen eines zweiten Faktors und jede beantragte neue E-Mail-Adresse durch die vertretende Person per Sicherheitsmail an alle Betriebs-Admins gemeldet („Aktion der Vertretung des Betriebs-Admins“: wer, was, welches Konto; ohne Link). Die vertretende Person selbst bekommt zu ihren eigenen Aktionen weder Mail noch Push. Eine eigene Rolle, die sie anlegt oder vergibt, enthält höchstens Ihre Rechte als Betriebs-Admin, nie Rechte der Betreuung wie `technik_sehen`. Den Link zur Wiederherstellung sieht die vertretende Person nie: er geht nur per Mail an das Konto selbst, und ohne Mailversand lässt sich der zweite Faktor dort nicht zurücksetzen.
+Ein Betriebs-Admin kann einer Person der Betreuung für höchstens 30 Tage die Rechte des Betriebs-Admins erteilen (`VERTRETUNG_RECHTE`),
+etwa Benutzerverwaltung, eigene Rollen und Einladungen. Je Person gibt es höchstens eine laufende Vertretung.
 
-- **Von selbst:** Mit Ablauf des Tages. Es gibt keinen Takt; geprüft wird bei jeder Anfrage.
-- **Vorzeitig:** Beim Abschnitt auf **Beenden** klicken. Wieder bekommen die Person und alle Betriebs-Admins eine Mail („Vertretung des Betriebs-Admins beendet“).
-- **Sperre, Übergabe oder Ablauf der Person:** Sperre und Übergabe der Betreuung beenden die Vertretung (Protokoll `admin_vertretung_beendet`); die Person und alle Betriebs-Admins bekommen dieselbe Mail wie beim Beenden von Hand. Wird die Betreuer-Person gesperrt oder läuft ihr Zugang ab ([Weitere Betreuer-Personen](../../betreuer/betreuung.md)), hat sie auch keine Vertretung mehr.
+### Was die Vertretung nicht gibt
 
-- Protokollarten `admin_vertretung_erteilt` (mit dem Ende als Zahl `bis`, Sekunden seit 1970) und `admin_vertretung_beendet`, jeweils mit der vertretenden Person als Ziel.
-- Tabelle `cockpit.admin_vertretung` (Migration 0067), nie gelöscht. Die Datenbank hält die Grenze von 30 Tagen ein und lässt nach dem Erteilen nur noch das Ende einmal setzen.
-- Routen: `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` und `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden`, beide mit Herkunftsprüfung und dem Recht `betreuer_zugriff_freigeben`.
+- **Freigabe der Fachdaten** (`betreuer_zugriff_freigeben`): bleibt beim Betriebs-Admin. Die vertretende Person sieht Fachmodule nur nach
+  dessen Freigabe und erreicht die Seite nicht, auf der Vertretungen erteilt und beendet werden. Sie kann ihre Vertretung also weder
+  verlängern noch weitergeben.
+- **Reichweite bei Konten:** wie beim Betriebs-Admin. Die Person bearbeitet Mitarbeiter und lädt Mitarbeiter ein, keine Betriebs-Admins.
+- **Eigene Rollen,** die sie anlegt oder vergibt, enthalten höchstens die Rechte des Betriebs-Admins, nie Rechte der Betreuung wie
+  `technik_sehen`.
+- **Link zur Wiederherstellung:** Sie sieht ihn nie. Er geht nur per Mail an das Konto selbst; ohne Mailversand lässt sich der zweite
+  Faktor dort nicht zurücksetzen.
+
+**Umweg über Einladungen:** Die Person kann Mitarbeiter einladen, und Mitarbeiter sehen die Fachmodule ihrer Rolle. Das ist ein Weg zu
+Fachdaten, den die Vertretung selbst nicht hat. Deshalb meldet die Sicherheitsmail „Aktion der Vertretung des Betriebs-Admins“ jede
+Einladung, jedes Zurücksetzen eines zweiten Faktors und jede beantragte neue E-Mail-Adresse an alle Betriebs-Admins (wer, was, welches
+Konto; ohne Link). Die vertretende Person bekommt zu ihren eigenen Aktionen weder Mail noch Push.
+
+### Erteilen
+
+Zur Wahl stehen nur Betreuer-Personen mit Zugang, die nicht schon vertreten. Der genannte Tag gilt noch ganz; das Feld nennt den
+spätesten möglichen. Die Rechte gelten mit der nächsten Anfrage, und die Kopfzeile der Person zeigt „Vertretung bis …“. Sie und alle
+Betriebs-Admins bekommen die Mail „Vertretung des Betriebs-Admins erteilt“.
+
+### Ende
+
+- **Von selbst:** mit Ablauf des Tages. Es gibt keinen Takt; geprüft wird bei jeder Anfrage.
+- **Vorzeitig:** über **Beenden**. Die Person und alle Betriebs-Admins bekommen die Mail „Vertretung des Betriebs-Admins beendet“.
+- **Sperre oder Übergabe** der Betreuung beenden die Vertretung (`admin_vertretung_beendet`) mit derselben Mail.
+- **Ablauf des Zugangs:** Läuft der Zugang der Betreuer-Person ab ([Weitere Betreuer-Personen](../../betreuer/betreuung.md)), hat sie auch
+  keine Vertretung mehr.
+
+### Protokoll und Speicherung
+
+- Protokollarten `admin_vertretung_erteilt` (mit dem Ende als Zahl `bis`, Sekunden seit 1970) und `admin_vertretung_beendet`,
+  jeweils mit der vertretenden Person als Ziel.
+- Tabelle `cockpit.admin_vertretung` (Migration 0067), nie gelöscht. Die Datenbank hält die Grenze von 30 Tagen ein und lässt nach
+  dem Erteilen nur noch das Ende einmal setzen.
+- Routen: `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` und `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden`,
+  beide mit Herkunftsprüfung und dem Recht `betreuer_zugriff_freigeben`.
 - Getestet in `test/admin-vertretung.test.ts` und `test/admin-vertretung-datenbank.test.ts`.

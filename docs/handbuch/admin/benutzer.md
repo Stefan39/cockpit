@@ -65,6 +65,20 @@ Die Person wird sofort abgemeldet und kann sich nicht mehr anmelden. Rückgängi
 Adresse aber neu einladen, dann entsteht ein neues Konto. Was die Person früher getan hat, bleibt
 [nachvollziehbar](nie-loeschen.md).
 
+## Wenn ein Betriebs-Admin den Betrieb verlässt
+
+Das Konto eines Betriebs-Admins kann das Cockpit bisher nicht entfernen, weder für Sie noch für den Betreuer. Der Betreuer kann aber
+den Zugang zurücksetzen. Danach gelten Passwort und zweiter Faktor nicht mehr, und die Person ist überall abgemeldet.
+
+1. Ist die Person der einzige Betriebs-Admin, muss sie vorher noch ihre Nachfolge [einladen](einladungen.md#einen-betriebs-admin-einladen).
+2. Sorgen Sie dafür, dass die Person ihr E-Mail-Postfach nicht mehr lesen kann. Dorthin schickt das Cockpit gleich einen Link, mit dem
+   sich der Zugang neu einrichten lässt.
+3. Bitten Sie dann Ihren Betreuer, den **Zugang wiederherzustellen**. So heißt der Knopf bei ihm.
+4. Lassen Sie den Link ungenutzt. Er verfällt nach 3 Stunden.
+
+Hat die Person eine private Adresse benutzt, sprechen Sie zuerst mit Ihrem Betreuer. Sie könnte sich mit dem Link sonst selbst wieder
+Zugang verschaffen. Das Konto bleibt in jedem Fall in der Liste stehen.
+
 ## Wenn etwas nicht klappt
 
 **„Bitte neu anmelden“**

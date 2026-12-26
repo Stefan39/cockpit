@@ -6,10 +6,17 @@ Als **Betriebs-Admin** verwalten Sie das Cockpit für Ihren Betrieb: Sie laden M
 und bestimmen, was Ihr Betreuer sehen darf. Technisches Vorwissen brauchen Sie dafür nicht.
 
 Um die Technik kümmert sich Ihr **Betreuer**: Er richtet den Server ein, sichert die Daten und spielt neue Versionen des Cockpits ein.
-Ihre Mitarbeiter sieht er nicht, und die Inhalte Ihrer Module nur, wenn Sie es erlauben.
+Die Liste Ihrer Mitarbeiter sieht er nicht, und die Inhalte Ihrer Module nur, wenn Sie es erlauben. **Den Chat „Team“ kann er aber
+mitlesen.**
 
 Wie Sie im Alltag mit dem Cockpit arbeiten, steht im [Handbuch für Benutzer](../benutzer/README.md). Hier geht es nur um das
 Verwalten.
+
+## So kommen Sie hinein
+
+Den ersten Betriebs-Admin lädt der Betreuer ein. Sie bekommen eine E-Mail mit einem Link, der 3 Stunden gilt. Wie Sie ihn einlösen
+und den zweiten Faktor einrichten, steht unter [Anmelden](../benutzer/anmelden.md#zum-ersten-mal-anmelden). Danach hilft die
+[Reihenfolge für den Anfang](verwaltung.md#womit-sie-anfangen).
 
 ## Begriffe für das Verwalten
 
@@ -19,6 +26,8 @@ Dazu kommen:
 | Begriff | Bedeutung |
 | --- | --- |
 | **Modul** | Eine Erweiterung für ein Thema, zum Beispiel „Anfragen“. Ihre Mitarbeiter sehen sie als Bereich im Menü. |
+| **Fachmodul** | Ein Modul mit Inhalten Ihres Betriebs, etwa Anfragen. Technische Module zeigen nur, wie es Server und Agenten geht. |
+| **Widget** | Ein Kasten auf einem Dashboard. |
 | **Instanz** | Das Cockpit Ihres Betriebs mit seinen eigenen Daten. |
 | **Rolle** | Legt fest, was ein Konto darf. Jedes Konto ist Mitarbeiter oder Betriebs-Admin, dazu kommen eigene Rollen. |
 | **Recht** | Eine einzelne Erlaubnis, etwa „Benutzer sehen“. Rollen bündeln Rechte. |

@@ -13,7 +13,7 @@ Jedes Konto hat genau eine davon. Sie wird mit der [Einladung](einladungen.md) f
 | **Mitarbeiter** | mit den Modulen arbeiten, die für Mitarbeiter gedacht sind, und den Chat nutzen |
 | **Betriebs-Admin** | dazu alles, was in diesem Handbuch steht |
 
-Der **Betreuer** hat eine eigene Rolle. Sie lässt sich nicht per Einladung aus der Verwaltung vergeben.
+Der **Betreuer** hat eine eigene Rolle. Die können Sie nicht vergeben. Weitere Personen der Betreuung lädt nur der Hauptbetreuer ein.
 
 ## Eine eigene Rolle anlegen
 
@@ -37,12 +37,13 @@ das sofort für alle, die sie haben.
 | Recht | Was es erlaubt |
 | --- | --- |
 | **Benutzer sehen** | die Seite „Benutzer“ ansehen |
-| **Erscheinungsbild, Navigation und Dashboards ändern** | diese Seiten und die Kanäle in der Verwaltung |
+| **Erscheinungsbild, Navigation und Dashboards ändern** | diese Seiten und die Kanäle in der Verwaltung. Dazu erscheinen **Module** (nur die Liste) und **Updates** (nur, ob alles aktuell ist). |
 | **Eigene Rollen verwalten** | eigene Rollen anlegen und ändern, aber nur mit Rechten, die die Person selbst hat |
 | **Modul sehen** und die Modulrechte | mit dem Modul arbeiten, auch wenn es sonst nicht für Mitarbeiter gedacht ist |
 
-„Chat nutzen“ hat jeder Mitarbeiter ohnehin. „Mitarbeiter einladen“ und „Benutzer bearbeiten“ bewirken bei Mitarbeitern nichts:
-Beides kann nur ein Betriebs-Admin. Ebenfalls den Betriebs-Admins vorbehalten sind Module installieren und die Freigabe für den
+„Chat nutzen“ hat jeder Mitarbeiter ohnehin. „Mitarbeiter einladen“ und „Benutzer bearbeiten“ kreuzen Sie besser
+nicht an: Beides kann nur ein Betriebs-Admin. Beim Mitarbeiter erscheint sonst womöglich ein Eintrag **Einladen**, der nicht
+funktioniert. Ebenfalls den Betriebs-Admins vorbehalten sind Module installieren und die Freigabe für den
 Betreuer.
 
 ## Das Cockpit mit den Augen anderer sehen
@@ -55,12 +56,13 @@ So prüfen Sie, was eine Rolle wirklich sieht:
 
 ![Die Startseite in der Ansicht als Mitarbeiter, oben das Band mit dem Knopf „Beenden“](../bilder/admin-vorschau-desktop.png)
 
-Ändern können Sie in dieser Ansicht nichts. Nach spätestens einer Stunde endet sie von selbst.
+Ändern können Sie in dieser Ansicht nichts, auch nicht mit **Dark Mode** oder **Wie System** links unten. Nach spätestens einer
+Stunde endet sie von selbst.
 
 ## Eine eigene Rolle löschen
 
-Öffnen Sie die Rolle und wählen Sie **Rolle löschen**. Das Cockpit fragt nicht nach. Alle, die diese Rolle hatten, verlieren die
-Rechte daraus sofort.
+Wählen Sie bei der Rolle **Bearbeiten** und dann **Rolle löschen**. Das Cockpit fragt nicht nach. Alle, die diese Rolle hatten,
+verlieren die Rechte daraus sofort.
 
 ## Wenn etwas nicht klappt
 

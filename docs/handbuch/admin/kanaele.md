@@ -8,9 +8,12 @@ Handy bekommt, wählt sie unter [Mein Konto](../benutzer/mein-konto.md).
 
 In den Nachrichten steht nur, was geschehen ist, und ein Link ins Cockpit. Inhalte, etwa aus einer Anfrage, stehen nie darin.
 
+Oben auf der Seite steht **Mail (SMTP)**. So heißt der Zugang, über den das Cockpit E-Mails verschickt. Mit **Testmail an mich
+senden** prüfen Sie, ob das klappt.
+
 ## Einen Kanal anlegen
 
-![Die Seite Kanäle: oben der Stand des E-Mail-Versands, darunter das Formular „Kanal anlegen“](../bilder/admin-kanaele-desktop.png)
+![Die Seite Kanäle: oben die Testmail, darunter der Kanal „Team-Postfach“, das Formular „Kanal anlegen“ und die Tabelle „Regeln“](../bilder/admin-kanaele-desktop.png)
 
 1. Öffnen Sie **Verwaltung → Kanäle** und gehen Sie zu **Kanal anlegen**.
 2. Wählen Sie die **Art** und geben Sie dem Kanal einen **Namen**, etwa „Team-Postfach“.
@@ -34,7 +37,8 @@ Ein neuer Kanal bekommt noch nichts. Unter **Regeln** stehen alle Ereignisse mit
 1. Setzen Sie einen Haken, wo ein Ereignis an den Kanal gehen soll, zum Beispiel „Modul-Update verfügbar“ an das Team-Postfach.
 2. Wählen Sie **Regeln speichern**.
 
-Bringt ein Modul eigene Ereignisse mit, stehen sie ebenfalls in der Tabelle.
+Bringt ein Modul eigene Ereignisse mit, stehen sie unten in der Tabelle. Der Name des Moduls steht nicht dabei. Heißen zwei Zeilen
+gleich, etwa „Neuer Eintrag“, gehören sie zu verschiedenen Modulen. Setzen Sie im Zweifel bei beiden den Haken.
 
 ## Einen Kanal entfernen
 

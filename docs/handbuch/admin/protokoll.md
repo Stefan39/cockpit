@@ -15,6 +15,25 @@ unerwartet Zugriff hatte. Niemand kann Einträge ändern oder löschen, auch Sie
 Zu jedem Eintrag gehören der Zeitpunkt und das Konto. **Nicht im Protokoll** stehen Passwörter, E-Mail-Adressen und der Inhalt
 von geheimen Einstellungen.
 
+## Welche Sicherheitsmails Sie bekommen
+
+Bei wichtigen Vorgängen schickt das Cockpit von selbst eine E-Mail, sofern der Versand eingerichtet ist. Abschalten lässt sich das
+nicht. **Haben Sie den Vorgang nicht erwartet, melden Sie sich sofort beim Betreuer.**
+
+| Betreff | Wann sie kommt |
+| --- | --- |
+| **Neue Anmeldung in Ihrem Cockpit-Zugang** | nach jeder Anmeldung mit Ihrem Konto |
+| **Neuer Passkey …**, **Neue Ersatzcodes …**, **Passwort … geändert** und ähnliche | wenn sich an Ihrer eigenen Anmeldung etwas ändert |
+| **Änderung Ihrer E-Mail-Adresse im Cockpit** | wenn für Ihr Konto eine neue Adresse eingetragen wurde |
+| **Weiterer Betriebs-Admin eingeladen**, **Neuer Betriebs-Admin** | wenn ein Betriebs-Admin eingeladen wird und wenn die Person annimmt |
+| **Zugang eines Betriebs-Admins wurde wiederhergestellt** | wenn der Betreuer den Zugang eines Betriebs-Admins zurücksetzt |
+| **Neue Person in der Betreuung**, **Betreuer-Person gesperrt** | wenn jemand zur Betreuung dazukommt oder gesperrt wird |
+| **Vertretung des Betriebs-Admins erteilt** oder **beendet** | wenn eine [Vertretung](vertretung.md) beginnt oder vorzeitig endet |
+| **Aktion der Vertretung des Betriebs-Admins** | wenn die Vertretung jemanden einlädt, einen zweiten Faktor zurücksetzt oder eine Adresse ändern will |
+| **Neues Agenten-Token in Ihrem Cockpit** | wenn ein neues [Token](module.md#agenten-anbinden) erzeugt wurde |
+
+Die ersten drei Zeilen betreffen Ihr eigenes Konto, Ihre Mitarbeiter bekommen sie für ihres. Alles andere geht an alle Betriebs-Admins.
+
 ## Wo Sie nachsehen
 
 Eine Seite, auf der Sie im ganzen Protokoll blättern, gibt es nicht. Einzelne Angaben sehen Sie hier:

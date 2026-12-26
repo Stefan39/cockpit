@@ -7,6 +7,8 @@ eine andere Gruppe stellen. Das gilt für alle im Betrieb.
 
 ![Die Seite Navigation: je Gruppe Name, Standard und Reihenfolge, darunter die Module der Gruppe](../bilder/verwaltung-navigation-desktop.png)
 
+Neben den Modulen steht dort **Kern**. Das sind die fest eingebauten Einträge **Agenten** und **Zeitplan**.
+
 Alles Folgende finden Sie unter **Verwaltung → Navigation**.
 
 ## Eine Gruppe umbenennen
@@ -30,8 +32,8 @@ selbst auf- oder zuklappt.
 1. Suchen Sie das Modul und wählen Sie unter **Gruppe** das Ziel.
 2. Wählen Sie **Verschieben**.
 
-**In eine neue Gruppe:** Tragen Sie stattdessen unter **Oder neue Gruppe** ein Kurzwort ein, nur Kleinbuchstaben, Ziffern und
-Bindestriche, etwa „werkstatt“. Nach dem Verschieben geben Sie der Gruppe einen richtigen Namen.
+**In eine neue Gruppe:** Tragen Sie stattdessen unter **Oder neue Gruppe** ein Kurzwort ein (auf der Seite „Kennung“), nur
+Kleinbuchstaben, Ziffern und Bindestriche, etwa „werkstatt“. Nach dem Verschieben geben Sie der Gruppe einen richtigen Namen.
 
 Eine Gruppe ohne Modul verschwindet von selbst.
 

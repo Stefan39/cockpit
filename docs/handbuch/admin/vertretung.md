@@ -14,7 +14,8 @@ Benutzerverwaltung. Eine Vertretung gilt für eine Person und höchstens 30 Tage
 3. Tragen Sie unter **Vertretung bis** den letzten Tag ein. Er zählt noch ganz mit.
 4. Wählen Sie **Erteilen**.
 
-Die Person und alle Betriebs-Admins bekommen eine E-Mail.
+Die Person und alle Betriebs-Admins bekommen eine E-Mail. Solange die Vertretung läuft, sieht die Person oben auf jeder Seite
+„Vertretung bis …“ mit dem letzten Tag.
 
 ## Was die Vertretung darf
 
@@ -30,6 +31,8 @@ Faktor zurücksetzt oder eine E-Mail-Adresse ändern will. Kommt Ihnen eine solc
 
 Mit Ablauf des letzten Tages endet sie von selbst. Früher geht es mit **Beenden** im selben Abschnitt. Dann bekommen wieder die Person
 und alle Betriebs-Admins eine E-Mail.
+
+Die Vertretung endet auch, wenn die Person [gesperrt wird](betreuer-zugriff.md#wer-sie-betreut) oder ihr Zugang zur Betreuung abläuft.
 
 ## Wenn etwas nicht klappt
 
