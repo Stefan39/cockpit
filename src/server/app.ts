@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import fastifyEtag from '@fastify/etag';
@@ -515,11 +516,14 @@ export function buildApp(
       }
       // Anmeldung nur mit Passkey (COPI-268): Standard an, ausdrücklich `false` schaltet sie ab.
       registriereAnmeldenRouten(app, { auth, pool, jetzt, passkeyDirekt: env.passkeyDirekt !== false, ...(basisUrl !== undefined ? { basisUrl } : {}), ...(versand ? { versand } : {}) });
+      // Nur im Speicher des Prozesses: nach einem Neustart bestätigt man eben neu.
+      const bestaetigungsSchluessel = randomBytes(32);
       // Anmeldung & Sicherheit (COPI-94): weitere Faktoren, nur nach frischer Bestätigung. Passkeys nur mit Basis-URL.
       registriereSicherheitRouten(app, {
         auth,
         pool,
         jetzt,
+        bestaetigungsSchluessel,
         zugangLesen: zugangLesen ?? zugangLeserBauen(auth, pool, betreiberInstanz),
         ...(basisUrl !== undefined ? { basisUrl } : {}),
         ...(versand ? { versand } : {}),
