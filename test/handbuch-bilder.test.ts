@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AUFNAHMEN, browserPfadAus, dateinameGueltig, dashboardBlaetternSkript, GERAETE, prozessSchluessel, prozessUmgebung } from '../scripts/handbuch-bilder.js';
+import { AUFNAHMEN, dateinameGueltig, dashboardBlaetternSkript, GERAETE, prozessSchluessel, prozessUmgebung } from '../scripts/handbuch-bilder.js';
+import { browserPfadAus } from '../scripts/handbuch/browser.js';
 import { ROUTEN } from './routen-kategorien.js';
 
 /** `/dashboard/1/bearbeiten` und `/dashboard/1` stehen in `ROUTEN` als `/dashboard/:id/bearbeiten` bzw. `/dashboard/:id`. */

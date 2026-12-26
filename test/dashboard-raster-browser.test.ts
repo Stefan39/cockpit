@@ -16,7 +16,7 @@ import { Writable } from 'node:stream';
 import pg from 'pg';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { browserPfadAus } from '../scripts/handbuch-bilder.js';
+import { browserPfadAus } from '../scripts/handbuch/browser.js';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { buildApp } from '../src/server/app.js';
 import { dashboardsAbraeumen } from './hilfen.js';

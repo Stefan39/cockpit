@@ -14,7 +14,7 @@ import { Writable } from 'node:stream';
 import pg from 'pg';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { browserPfadAus } from '../scripts/handbuch-bilder.js';
+import { browserPfadAus } from '../scripts/handbuch/browser.js';
 import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
 import { installerMelden } from '../src/installer/installer-speicher.js';
 import { apiTokenAnlegen } from '../src/intern/token-speicher.js';
