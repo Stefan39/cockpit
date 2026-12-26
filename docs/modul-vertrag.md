@@ -1,12 +1,15 @@
 # Modul-Vertrag des Cockpits — der `cockpit:`-Block
 
-Stand: COPI-260 (Beauftragen, Abschnitt `auftraege`; Filter in Modullisten, Feld `filter`), 24.12.2026; davor COPI-272 (Vergleichstabelle bei Kennzahlen), 22.12.2026; davor COPI-271 (Trichter bei Kennzahlen), 22.12.2026; davor COPI-265 (Quoten und verborgene Spalten bei Kennzahlen), 22.12.2026; davor COPI-137 (`euro` in Liste+Detail), 09.10.2026; davor COPI-134 (`art`, Betreuer-Zugriff), 09.10.2026; davor COPI-131 (`formatierung: einfach`, Liste neueste zuerst), 09.10.2026; davor COPI-103 (Format `langtext`), 01.10.2026; davor COPI-107 (Fachmigrationen, Feld `fach`); davor COPI-98 (Ansichtstyp Kennzahlen), 30.09.2026; davor COPI-85 (Übernahme-Sperre), 28.09.2026; davor COPI-83 (Messwerte und Kurven); davor COPI-82 (Kacheln der Modulseite), Grundlage COPI-81 (Karten auf der Übersicht) und COPI-79. Grundlage für den optionalen `cockpit:`-Block in den
+Stand: 24.12.2026 (Beauftragen, Abschnitt `auftraege`; Filter in Modullisten, Feld `filter`); davor 22.12.2026
+(Vergleichstabelle, Trichter, Quoten und verborgene Spalten bei Kennzahlen), 09.10.2026 (`euro` in Liste+Detail; `art` und
+Betreuer-Zugriff; `formatierung: einfach`, Liste neueste zuerst), 01.10.2026 (Format `langtext`), Fachmigrationen (Feld `fach`),
+30.09.2026 (Ansichtstyp Kennzahlen), 28.09.2026 (Übernahme-Sperre), Messwerte und Kurven, Kacheln der Modulseite, Karten auf der
+Übersicht. Grundlage für den optionalen `cockpit:`-Block in den
 Agent-Blueprints im Repo `agent-blueprints` (dort eigene PRs, Schema `schema/agent.schema.json`). Dieses Dokument
 soll genügen, um ein Fachmodul als Modulseite anzubinden, ohne in den Code des Cockpits zu sehen. Weicht der Code
 davon ab, ist das ein Fehler — im Code oder hier.
 
-Architektur: Betriebs-Cockpit (Architektur-Vorschlag),
-Abschnitte 5 und 13.1 — „Modulseiten sind deklariert, nicht programmiert".
+Grundsatz: „Modulseiten sind deklariert, nicht programmiert".
 
 ## Worum es geht
 
@@ -49,18 +52,18 @@ ignoriert werden).
 | `ansicht` | einer von `liste-detail`, `verlauf`, `belegung`, `aufgaben`, `kennzahlen` | Ansichtstyp. **Umgesetzt sind `liste-detail` und `kennzahlen`** (siehe „Ansichtstyp Kennzahlen" unten — dort gelten eigene Regeln für `spalten` und die View); die anderen drei sind gültiges YAML, werden aber mit „noch nicht umgesetzt" abgelehnt. |
 | `view` | `^v_modul_[a-z0-9_]{1,55}$`, **ohne** Schema-Präfix | Name der View im Schema `cockpit`. Das Präfix `v_modul_` ist Pflicht: es trennt Modul-Views sichtbar von den Tabellen des Cockpits. |
 | `spalten` | mindestens eine; je Spalte `name` (`^[a-z_][a-z0-9_]{0,62}$`), `label` (1–80 Zeichen), `format` optional | Die Felder der Detailseite, in dieser Reihenfolge, mit diesem Label. |
-| `spalten[].format` | `text` (Standard), `zeitpunkt`, `zahl`, `euro`, `langtext`, `link` | `zeitpunkt`: Uhrzeit Europe/Berlin, bei einem anderen Tag mit Datum davor; `zahl`: deutsche Schreibweise (`5.000`, `0,5`); `euro` (seit COPI-137 auch in Liste+Detail, ab Cockpit v0.23.0): Betrag „12.345,60 €“; `langtext` (COPI-103): langer Fremdtext, siehe „Langtext“ unten; `link` (COPI-91): URL als Link, siehe „Link“ unten; `NULL` zeigt sich immer als „—“. |
+| `spalten[].format` | `text` (Standard), `zeitpunkt`, `zahl`, `euro`, `langtext`, `link` | `zeitpunkt`: Uhrzeit Europe/Berlin, bei einem anderen Tag mit Datum davor; `zahl`: deutsche Schreibweise (`5.000`, `0,5`); `euro` (ab Cockpit v0.23.0 auch in Liste+Detail): Betrag „12.345,60 €“; `langtext`: langer Fremdtext, siehe „Langtext“ unten; `link`: URL als Link, siehe „Link“ unten; `NULL` zeigt sich immer als „—“. |
 | `spalten[].domains` | Bei `link` Pflicht (oder `domains_aus`), sonst verboten; 1–20 Hosts | Wohin ein Link führen darf (siehe „Link" unten). Ab Cockpit v0.17.0. |
 | `spalten[].domains_aus` | nur bei `link`, statt `domains`; nur mit Modul-Manifest | Kennung einer Text-Einstellung, aus der die Hosts kommen (`modul-manifest.md`, „`domains_aus`“). Ab Cockpit 2.10. |
 | `spalten[].gekuerzt` | nur bei `langtext`; `{ spalte, hinweis }` | Eine Spalte der View, die „gekürzt“ meldet (`true`), und der Satz (1–160 Zeichen), den die Seite dann unter dem Text zeigt. |
-| `spalten[].formatierung` | nur bei `langtext`; nur `einfach` (COPI-131) | Den Langtext mit einfacher Formatierung zeigen, siehe „Langtext“ unten. Ab Cockpit v0.22.0. |
-| `art` | optional; `fach` (Standard) oder `betrieb` (COPI-134) | `fach`: Fachdaten des Kunden — der Betreuer sieht das Modul nur, wenn der Betriebs-Admin es freigibt (Handbuch „Betreuer-Zugriff auf Fachmodule"). `betrieb`: technisches Modul ohne Fachdaten (Server-Zustand, KI-Verbrauch), das der Betreuer immer sieht. Ab Cockpit v0.23.0. |
+| `spalten[].formatierung` | nur bei `langtext`; nur `einfach` | Den Langtext mit einfacher Formatierung zeigen, siehe „Langtext“ unten. Ab Cockpit v0.22.0. |
+| `art` | optional; `fach` (Standard) oder `betrieb` | `fach`: Fachdaten des Kunden — der Betreuer sieht das Modul nur, wenn der Betriebs-Admin es freigibt (Handbuch „Betreuer-Zugriff auf Fachmodule"). `betrieb`: technisches Modul ohne Fachdaten (Server-Zustand, KI-Verbrauch), das der Betreuer immer sieht. Ab Cockpit v0.23.0. |
 | `rollen` | mindestens eine von `betreuer`, `betriebs_admin`, `betrieb_mitarbeiter` | Welche Kundenrollen das Modul sehen. Ein Fachmodul braucht mindestens `betriebs_admin` oder `betrieb_mitarbeiter`, sonst lehnt das Einspielen es ab (ab v0.23.0); `betreuer` gilt nur bei `art: betrieb`. |
 | `eingriffe` | Liste von Namen aus `uebernehmen`, `antwort_freigeben`, `entscheiden`, `erfassen`, `beauftragen` | Was ein Mensch tun kann (siehe „Übernahme", „Antwort freigeben", „Entscheiden", „Erfassen" und „Beauftragen" unten); jeder andere Name wird mit „noch nicht umgesetzt" abgelehnt. `antwort_freigeben` braucht den Abschnitt `freigabe:`, `entscheiden` den Abschnitt `entscheidung:`, `erfassen` den Abschnitt `erfassen:` (ab Cockpit 2.1), `beauftragen` den Abschnitt `auftraege:` (ab Cockpit 2.6). |
 | `darstellung` | optional; `liste` (Standard) oder `kacheln`; nur bei `ansicht: liste-detail` | Wie `GET /module/<kennung>` die Zeilen zeigt (siehe unten). Ohne Angabe genau das bisherige Verhalten. |
 | `filter` | optional; 1–4 verschiedene Namen aus `spalten` mit Format `text` oder ohne; nur bei `ansicht: liste-detail` | Spalten, nach denen die Liste gefiltert werden kann (siehe „Filter“ unten); ab Cockpit 2.6, im Manifest `kern: ">=2.6.0"` angeben. |
 | `fach` | optional; `{ schema, mindestens }` | Die Fachmigrationen, die der Block mindestens braucht (siehe „Fachmigrationen" unten). Ohne Angabe keine Prüfung. |
-| `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (COPI-113, Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
+| `agent` | optional; Kennung wie im Inventar (`^[a-z0-9][a-z0-9_.-]{0,62}$`) | Wem das Modul gehört (Cockpit ab v0.12.0): seine Detailseite zeigt die Zeilen (Reiter „Mails", bei `posteingang:`) und die Übernahmen darin (Protokoll). |
 | `posteingang` | optional; `{ anriss, zeit }`; nur bei `ansicht: liste-detail` | Meldet die Zeilen für den Posteingang im Kopf und als Postfach unter „Nachrichten" an (siehe „Posteingang" unten). Ab Cockpit v0.12.0. |
 | `navigation` | optional; nur `haupt` | Führt Einträge des Posteingangs auf die Detailseite des Moduls statt ins Postfach (siehe „Hauptnavigation" unten); in der Seitennavigation steht jedes Modul ohnehin in seiner Gruppe. Ab Cockpit v0.19.0. |
 | `statuswoerter` | optional; `{ rot, gelb, gruen }`, je 1–30 Zeichen | Eigene Wörter für die Statusfarben (siehe „Statuswörter" unten). Ab Cockpit v0.17.0. |
@@ -71,7 +74,7 @@ ignoriert werden).
 alles daneben wird ignoriert — so lässt sich eine ganze Agent-Blueprint-YAML einspielen. Fehlt der Schlüssel, gilt
 das ganze Dokument als Block.
 
-## Langtext: `format: langtext` (COPI-103)
+## Langtext: `format: langtext`
 
 Für lange Fremdtexte, etwa den Text einer Mail, damit ein Kunde ohne Zugang zum Postfach das Original lesen kann:
 
@@ -86,7 +89,7 @@ Für lange Fremdtexte, etwa den Text einer Mail, damit ein Kunde ohne Zugang zum
 - **Gekürzt an der Quelle:** Mit `gekuerzt: { spalte, hinweis }` nennt die Spalte eine weitere Spalte der View
   (`true` = gekürzt) und den Satz, der dann unter dem Text steht. Auch diese Spalte muss es in der View geben.
 - Ein leerer Text (`NULL` oder nur Leerraum) ergibt keinen Abschnitt.
-- **Einfache Formatierung** (COPI-131, für Agenten-Texte wie Ritas Berichte): Mit `formatierung: einfach` zeigt der
+- **Einfache Formatierung** (für Agenten-Texte wie Ritas Berichte): Mit `formatierung: einfach` zeigt der
   Abschnitt Absätze (Leerzeile), Überschriften (`## `, `### `), Listen (Zeilen mit `* ` oder `- `), **fett** (`**x**`,
   `__x__`) und *kursiv* (`*x*`, `_x_`), beides nie über eine Zeile hinaus; ein Unterstrich zählt nur an Wortgrenzen
   (`snake_case` bleibt), ein offener Marker bleibt Text. Sonst nichts: kein HTML, keine Links, keine Bilder, jeder Text
@@ -100,7 +103,7 @@ Für lange Fremdtexte, etwa den Text einer Mail, damit ein Kunde ohne Zugang zum
       gekuerzt: { spalte: text_gekuerzt, hinweis: "Gekürzt auf 10.000 Zeichen. Der vollständige Text liegt im Postfach." }
 ```
 
-## Link: `format: link` (COPI-91)
+## Link: `format: link`
 
 Eine Spalte mit einer URL (etwa die Ausschreibung eines Projekts oder ein Lead im Admin-Bereich eines Lead-Systems) wird auf der
 Detailseite zum Link nach außen — **die einzige Ausnahme** von „Moduldaten nie verlinken" (Entscheidung Stefan,
@@ -117,7 +120,7 @@ Einstellung mit `domains_aus` (ab Cockpit 2.10, `modul-manifest.md`):
 - Alles andere bleibt Text. In Kacheln steht nur der Host. Als `kurztext` einer Übersichtskarte und als `anriss` im
   Posteingang ist ein Link nicht erlaubt.
 
-## Statuswörter: `statuswoerter` (optional, COPI-91)
+## Statuswörter: `statuswoerter` (optional)
 
 Die drei Farben der Pflichtspalte `status` heißen überall „Störung", „Achtung" und „Läuft". Ein Modul, für das das nicht
 passt, nennt eigene Wörter — die Farbe bleibt:
@@ -129,7 +132,7 @@ passt, nennt eigene Wörter — die Farbe bleibt:
 Je Farbe 1–30 Zeichen, nicht genannte Farben behalten ihr Wort. Gilt in Liste, Detailseite, Kacheln, Übersicht und
 Postfach. Ein Wert außerhalb der drei Farben (etwa `Passt nicht`) zeigt weiterhin sich selbst mit neutralem Punkt.
 
-## Darstellung der Modulseite: `darstellung` (optional, COPI-82)
+## Darstellung der Modulseite: `darstellung` (optional)
 
 `GET /module/<kennung>` zeigt die Zeilen der Modul-View standardmäßig als Liste (`darstellung: liste` oder ganz
 ohne das Feld — beides ist gleich). Mit `darstellung: kacheln` zeigt dieselbe Adresse stattdessen ein Kartenraster,
@@ -150,7 +153,7 @@ sortiert wie die Liste (rot → gelb → grün, darin das zuletzt Geänderte zue
 Die Detailseite (`GET /module/<kennung>/<id>`) ändert `darstellung` nicht: sie zeigt unverändert alle deklarierten
 Spalten mit Label (siehe unten), am Desktop weiterhin mit der kompakten Liste links.
 
-## Filter: `filter` (optional, COPI-260)
+## Filter: `filter` (optional)
 
 ```yaml
   filter: [kanal, status]
@@ -193,13 +196,13 @@ der View casten (`kennung::text AS id`, `gemeldet_am::timestamptz AS aktualisier
 Ein `status` außerhalb von `gruen`/`gelb`/`rot` bringt die Seite nicht zum Scheitern — die Zeile zeigt dann einen
 neutralen Punkt und den Wert selbst. Das ist ein Fehler in der View, kein erlaubter vierter Zustand.
 
-### Optionale Spalte: Marke (COPI-91)
+### Optionale Spalte: Marke
 
 | Spalte | Postgres-Typ (genau dieser) | Bedeutung |
 | --- | --- | --- |
 | `marke` | `text` | Eine kurze Marke neben der Zeit in der Liste, etwa „Grenzfall" (höchstens 40 Zeichen, maskiert). `NULL` oder leer: keine. |
 
-### Optionale Spalten: Messwert (COPI-83)
+### Optionale Spalten: Messwert
 
 | Spalte | Postgres-Typ (genau dieser) | Bedeutung |
 | --- | --- | --- |
@@ -222,14 +225,14 @@ stehen — `status` erscheint auf der Detailseite immer (fehlt er in `spalten`, 
 - **Im Schema `cockpit`** (bei einem installierten Modul im Schema des Moduls, siehe unten), und es muss wirklich eine View sein
   (keine Tabelle, keine Materialized View).
 - **Kein `text_intern` für Kundenrollen.** Ist irgendeine andere Rolle als `betreuer` freigegeben, darf die View die
-  Spalte `text_intern` nicht verwenden — Rohbefunde des Admin-Agenten gehen nie an den Kunden (ADR). Kundensichtbar
+  Spalte `text_intern` nicht verwenden — Rohbefunde des Admin-Agenten gehen nie an den Kunden. Kundensichtbar
   ist nur `text_kunde` bei `kundensichtbar = true`.
 - **Für Kundenrollen direkt auf Tabellen**, nicht auf einer anderen View: sonst ließe sich `text_intern` hinter einer
   Zwischen-View (`SELECT text_intern AS harmlos …`) verstecken. Eine View nur für `betreuer` darf auf Views aufbauen.
 - **Schnell genug.** Das Cockpit liest in einer eigenen, lesenden Transaktion mit **2 Sekunden** Timeout; eine
   langsamere View zeigt „Dieses Modul ist gerade nicht verfügbar."
 - **Nie mehr als 200 Zeilen sichtbar.** Die Liste zeigt höchstens 200 Zeilen, sortiert nach Status (rot, gelb,
-  grün, unbekannt), darin nach `aktualisiert_am` absteigend (COPI-131), bei Gleichstand nach `titel`. Blättern gibt es noch nicht; eine View, die mehr liefert, sollte selbst
+  grün, unbekannt), darin nach `aktualisiert_am` absteigend, bei Gleichstand nach `titel`. Blättern gibt es noch nicht; eine View, die mehr liefert, sollte selbst
   filtern (z. B. nur offene Vorgänge).
 - **Eigentümer ist die Rolle `cockpit`** (die aus `DATABASE_URL`, `docs/installation.md` Abschnitt 2). Postgres prüft
   die Rechte einer View mit den Rechten ihres Eigentümers: die Rolle `cockpit` braucht deshalb `SELECT` auf jede
@@ -241,7 +244,7 @@ Die View wird **nicht nur beim Einspielen** geprüft, sondern **vor jedem Lesen 
 `CREATE OR REPLACE VIEW` gegen den Vertrag verändert wurde, zeigt keine Daten mehr, sondern den neutralen Hinweis. Der
 Grund steht im Log des Cockpits (`docker compose logs cockpit`), nie auf der Seite.
 
-### Welche Rolle die View liest (COPI-261)
+### Welche Rolle die View liest
 
 Eine Funktion in einer View läuft mit den Rechten der Rolle, die die View **liest**, nicht mit denen ihres Eigentümers.
 Deshalb liest das Cockpit nicht jede View mit derselben Rolle:
@@ -273,7 +276,7 @@ Log, und die Zahl der ungelesenen Zeilen endet dort.
 Ein durchgespieltes Beispiel: [`docs/beispiele/v_modul_server_zustand.sql`](beispiele/v_modul_server_zustand.sql)
 und [`docs/beispiele/server-zustand.cockpit.yaml`](beispiele/server-zustand.cockpit.yaml).
 
-## Übernahme: `eingriffe: [uebernehmen]` (COPI-85)
+## Übernahme: `eingriffe: [uebernehmen]`
 
 Mit `eingriffe: [uebernehmen]` kann ein Mensch einen **Vorgang** übernehmen — eine Zeile der Modul-View, also
 (`kennung`, `id`). Solange er übernommen ist, antworten die Agenten dort nicht (sie fragen vor jedem Senden
@@ -295,7 +298,7 @@ ist die Übernahme nur eine Anzeige.
   eingriffe: [uebernehmen]
 ```
 
-## Antwort freigeben: `eingriffe: [antwort_freigeben]` und `freigabe:` (COPI-90)
+## Antwort freigeben: `eingriffe: [antwort_freigeben]` und `freigabe:`
 
 Schreibt der Agent eines Moduls Antworten nach außen (etwa Mails), sendet er erst nach einer Freigabe im Cockpit. Der
 Block nennt dafür die Spalten der View, die die **jüngste Fassung** des Entwurfs tragen — sie stehen **nicht** in
@@ -320,7 +323,7 @@ Block nennt dafür die Spalten der View, die die **jüngste Fassung** des Entwur
 - **Was der Agent tun muss:** Pflichtregel in [`agenten-api.md`](agenten-api.md) („Antwort freigeben").
 - Eine Zeile ohne Entwurf (`entwurf` NULL) zeigt keine Karte.
 
-## Anhänge: `anhaenge:` (optional, COPI-110)
+## Anhänge: `anhaenge:` (optional)
 
 Liefert ein Modul Dateien mit (etwa die Anhänge eingegangener Mails), nennt der Block dafür eine zweite View. Die
 Detailseite zeigt die Anhänge der Zeile unter den Langtexten; heruntergeladen wird nur über eine Warnseite mit
@@ -353,9 +356,9 @@ Bestätigung (Entscheidungen Stefan, 01.10. und 06.10.2026).
   die das Modul sieht.
 - Für Kundenrollen gilt dieselbe Regel wie für die Modul-View: direkt auf Tabellen, kein `text_intern`. Die Rolle
   `cockpit` braucht `SELECT` auf die Tabellen, aus denen die View liest.
-- Fristen (Inhalt nach Ablauf entfernen) gehören zum Fachmodul, nicht ins Cockpit (Kommunikation: COPI-102).
+- Fristen (Inhalt nach Ablauf entfernen) gehören zum Fachmodul, nicht ins Cockpit.
 
-### Bildvorschau: `bildvorschau: true` (optional, COPI-124)
+### Bildvorschau: `bildvorschau: true` (optional)
 
 Für Module, deren Anhänge Bilder sind, die man ansehen muss (Beispiel: Bilder für Beiträge), zeigt die
 Detailseite Bild-Anhänge direkt unter der Entscheidungskarte. Vorschau gibt es nur, wenn **Endung und Inhalt** PNG, JPEG
@@ -365,7 +368,7 @@ Download, als `inline` mit dem erkannten Typ (nie dem aus der View), `nosniff`, 
 Vorschau ist kein Download und wird nicht als Download nachgewiesen; das Original lädt man weiter über die Liste mit
 Warnseite.
 
-## Entscheiden: `eingriffe: [entscheiden]` und `entscheidung:` (COPI-91)
+## Entscheiden: `eingriffe: [entscheiden]` und `entscheidung:`
 
 Ein Mensch entscheidet über einen Vorgang, der Agent des Moduls handelt danach (Beispiel „Akquise": Interessant →
 Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
@@ -384,21 +387,21 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
 
 | Feld | Regel | Bedeutung |
 | --- | --- | --- |
-| `optionen` | 1–10 Optionen (bis Cockpit v0.25.0: 1–6) | Die Knöpfe; welche gerade gehen, bestimmen `wenn` und `entwurf`. Zehn ab COPI-146 („Social": vier zur Themenwahl, vier zum Post) |
+| `optionen` | 1–10 Optionen (bis Cockpit v0.25.0: 1–6) | Die Knöpfe; welche gerade gehen, bestimmen `wenn` und `entwurf`. Zehn braucht etwa „Social" (vier zur Themenwahl, vier zum Post) |
 | `optionen[].wert` | `^[a-z][a-z_]{0,29}$`, nicht `offen`, je Wert einmal | Was gespeichert und dem Agenten gemeldet wird |
 | `optionen[].label` / `kurz` | 1–60 / 1–30 Zeichen | Beschriftung des Knopfs / Wort für Marke und Band |
 | `optionen[].wenn` | optional, Standard `[offen]` | In welchem Stand die Option angeboten wird: `offen` (keine Entscheidung) oder Werte anderer Optionen |
-| `optionen[].entwurf` | optional, `mit` oder `ohne`; nur mit `entwurf:` | Nur anbieten, wenn die Zeile gerade einen Entwurf hat (`mit`) bzw. keinen (`ohne`) — etwa „Thema wählen" vor dem Artikel, „Freigeben" erst danach. Der Server prüft es beim Absenden erneut. Ab Cockpit v0.21.0 (COPI-125). |
+| `optionen[].entwurf` | optional, `mit` oder `ohne`; nur mit `entwurf:` | Nur anbieten, wenn die Zeile gerade einen Entwurf hat (`mit`) bzw. keinen (`ohne`) — etwa „Thema wählen" vor dem Artikel, „Freigeben" erst danach. Der Server prüft es beim Absenden erneut. Ab Cockpit v0.21.0. |
 | `entwurf.spalte` / `fassung` | `text` / `integer` in der View | Ein Text des Agenten zur Zeile, in der Karte mit „Text kopieren" (nicht in `spalten`) |
 | `entwurf.format` | optional, nur `einfach` | Den Entwurf mit einfacher Formatierung zeigen: Absätze (Leerzeile), Überschriften (`## `, `### `), Listen (Zeilen mit `* ` oder `- `). Sonst nichts — keine Links, kein HTML, alles maskiert. „Text kopieren" nimmt den Originaltext. Ab Cockpit v0.21.0. |
-| `optionen[].begruendung` | optional, `pflicht` oder `moeglich` | Die Karte zeigt ein Textfeld für die Begründung. `pflicht`: ohne Text (leer oder nur Leerzeichen) wird nichts gespeichert; `moeglich`: darf leer bleiben. Höchstens 2000 Zeichen. Ohne Angabe gibt es für die Option kein Feld, ein mitgeschickter Text wird verworfen. Ab Cockpit 2.1 (COPI-260). |
-| `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist; bei einem als Paket installierten Modul auch, bis sie entschieden ist (siehe unten). Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0 (COPI-124). |
-| `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix, das in `rechte[]` des Manifests steht | Entscheiden (und Zurücknehmen) darf nur, wer dieses Modulrecht hat; Aufgaben (`aufgabe: true`) erreichen nur Konten mit dem Recht, auch die Spalte „Freigaben“ in „Zu tun“ und den Push. Ein Block ohne Manifest mit `recht` wird beim Einspielen abgelehnt. Ab Cockpit 2.1 (COPI-260). |
+| `optionen[].begruendung` | optional, `pflicht` oder `moeglich` | Die Karte zeigt ein Textfeld für die Begründung. `pflicht`: ohne Text (leer oder nur Leerzeichen) wird nichts gespeichert; `moeglich`: darf leer bleiben. Höchstens 2000 Zeichen. Ohne Angabe gibt es für die Option kein Feld, ein mitgeschickter Text wird verworfen. Ab Cockpit 2.1. |
+| `aufgabe` | optional, `true`/`false` (Standard) | Jede offene Zeile (Status `rot` oder `gelb`) ist eine Aufgabe: sie steht unter „Freigaben" im Posteingang (mit Push) und in „Zu tun", bis sie nicht mehr offen ist; bei einem als Paket installierten Modul auch, bis sie entschieden ist (siehe unten). Anriss ist `uebersicht.kurztext`. Ab Cockpit v0.20.0. |
+| `recht` | optional, nur mit Modul-Manifest; ein Modulrecht ohne Präfix, das in `rechte[]` des Manifests steht | Entscheiden (und Zurücknehmen) darf nur, wer dieses Modulrecht hat; Aufgaben (`aufgabe: true`) erreichen nur Konten mit dem Recht, auch die Spalte „Freigaben“ in „Zu tun“ und den Push. Ein Block ohne Manifest mit `recht` wird beim Einspielen abgelehnt. Ab Cockpit 2.1. |
 
 - Gespeichert wird im Cockpit (`cockpit.entscheidung`, Migration 0045), nie in der Fachtabelle; jede Entscheidung und
   jeder Rückzug steht im Protokoll (`entscheidung_getroffen`, `entscheidung_zurueckgenommen`). Es gilt die jüngste nicht
   zurückgenommene; „Zurücknehmen" macht die davor wieder geltend.
-- **Begründung (COPI-260):** Gespeichert in `cockpit.entscheidung_begruendung` (Migration 0073, 1:1 zur Entscheidung,
+- **Begründung:** Gespeichert in `cockpit.entscheidung_begruendung` (Migration 0073, 1:1 zur Entscheidung,
   unveränderlich, nie löschen), in derselben Transaktion wie die Entscheidung. Der Text steht **nicht** im Protokoll
   (`einzelheiten` kennt nur Kennungen). Die Karte hat ein gemeinsames Feld für alle Optionen mit `begruendung`; der Server
   prüft Pflicht, Länge und Zeichen gegen die tatsächlich gewählte Option aus dem Block, nicht gegen das Formular. Fehlt der
@@ -406,12 +409,12 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
   U+2066–U+2069) oder unsichtbare Zeichen (U+200B–U+200D, U+FEFF), antwortet er mit `422` und derselben Seite samt Hinweis
   und erhaltener Eingabe; gespeichert wird nichts.
   Hat sich der Stand inzwischen geändert, wird auch die Begründung nicht gespeichert.
-- **Verlauf (COPI-260):** Unter der Karte listet die Detailseite die Entscheidungen der Zeile, neueste zuerst, auch
+- **Verlauf:** Unter der Karte listet die Detailseite die Entscheidungen der Zeile, neueste zuerst, auch
   zurückgenommene (mit „Zurückgenommen von …, wann"), je mit `kurz` der Option (gibt es sie im Block nicht mehr, mit dem
   gespeicherten Wert), Person, Zeit und Begründung. Alles maskiert. Gezeigt werden höchstens die jüngsten 100; ältere bleiben
   gespeichert. Verlauf und Begründungen sieht jeder, der die Detailseite sieht, auch ohne `recht` und auch der Betreuer mit
   Freigabe „Lesen".
-- **Aufgaben installierter Module (COPI-261):** Die View eines Pakets sieht `cockpit.entscheidung` nicht. Deshalb lässt das Cockpit
+- **Aufgaben installierter Module:** Die View eines Pakets sieht `cockpit.entscheidung` nicht. Deshalb lässt das Cockpit
   selbst eine Zeile unter „Freigaben", in der Zahl und im Push weg, sobald ihre geltende Entscheidung mindestens so jung ist wie
   `aktualisiert_am`. Ändert der Agent die Zeile danach und bleibt sie rot oder gelb, ist sie wieder eine Aufgabe; nach dem
   Zurücknehmen ebenso. Bei von Hand eingespielten Modulen entscheidet weiter nur der Status in der View.
@@ -424,7 +427,7 @@ Bewerbungsentwurf, Beworben → Lead). Die Karte steht oben auf der Detailseite:
   die Karte den Stand ohne Knöpfe; ein von Hand abgeschicktes Formular bekommt `403`, gespeichert wird nichts.
   **Was der Agent tun muss:** `agenten-api.md`, „Entscheidungen".
 
-## Erfassen: `eingriffe: [erfassen]` und `erfassen:` (COPI-260)
+## Erfassen: `eingriffe: [erfassen]` und `erfassen:`
 
 Ein Mensch legt im Cockpit einen neuen Eintrag an (Beispiel „Wissen": eine Idee), der Agent des Moduls holt ihn ab,
 schreibt ihn in sein eigenes Schema und quittiert. Die Modulseite zeigt über der Liste den Knopf zum Formular
@@ -476,7 +479,7 @@ Agent noch nicht übernommen hat. Ab Cockpit 2.1.
   nicht (seine Abfrage bekommt `404` wie für ein unbekanntes Modul), der Kasten ist nicht zu sehen, nichts wird verworfen. Nach dem Aktivieren holt der Agent sie wie gewohnt ab.
 - Die Zeilen-`id` `erfassen` ist reserviert (siehe „Pflichtspalten").
 
-## Beauftragen: `eingriffe: [beauftragen]` und `auftraege:` (COPI-260)
+## Beauftragen: `eingriffe: [beauftragen]` und `auftraege:`
 
 Ein Mensch beauftragt an einer Zeile die Fähigkeit eines **anderen** Moduls (Beispiel: an einer geplanten Idee des Moduls
 „Wissen" den Knopf „Ticket erzeugen", das Modul „Tickets" legt es an). Der Agent des Zielmoduls holt den Auftrag ab, nimmt ihn
@@ -547,7 +550,7 @@ Textspalte.
 
 ## Karten auf der Übersicht: `uebersicht:` (optional)
 
-Seit COPI-81 (Entscheidung Stefan, 28.09.2026) meldet ein Modul seine Karten für das Dashboard der Übersicht (`/`)
+Seit dem 28.09.2026 (Entscheidung Stefan) meldet ein Modul seine Karten für das Dashboard der Übersicht (`/`)
 selbst an — mit einem zusätzlichen Abschnitt im Block. Ohne ihn erscheint das Modul nur unter „Module".
 
 ```yaml
@@ -565,7 +568,7 @@ selbst an — mit einem zusätzlichen Abschnitt im Block. Ohne ihn erscheint das
 | `kurztext` | Pflicht; Name einer in `spalten` **deklarierten** Spalte | Der Text der Karte (und der Satz im Zustandsband). Eine nicht deklarierte Spalte wird abgelehnt. |
 | `verlauf` | optional; wie `view`: `^v_modul_[a-z0-9_]{1,55}$` | Die Verlaufs-View für die 24-Stunden-Bänder und das Wochendiagramm. Ohne sie bleiben die Bänder neutral. |
 | `reihenfolge` | optional, ganze Zahl 0–1000, Standard 100 | Reihenfolge der Abschnitte (kleiner zuerst), bei Gleichstand nach `menuename`. |
-| `art` | optional; `karten` (Standard) oder `liste`; `liste` ohne `verlauf` | Wie das Modul erscheint (COPI-122, ab Cockpit v0.19.0): als aufklappbarer Bereich mit Karten, der in Statuszeile, Kennzahlen und Woche zählt, oder als kompakte Liste in der Team-Reihe (siehe unten). |
+| `art` | optional; `karten` (Standard) oder `liste`; `liste` ohne `verlauf` | Wie das Modul erscheint (ab Cockpit v0.19.0): als aufklappbarer Bereich mit Karten, der in Statuszeile, Kennzahlen und Woche zählt, oder als kompakte Liste in der Team-Reihe (siehe unten). |
 
 Auch hier gilt: **unbekannte Felder werden abgelehnt**, und `uebersicht:` ist nur beim Ansichtstyp `liste-detail`
 erlaubt. Sichtbar ist der Abschnitt nach derselben Regel wie die Modulseite (`rollen`, der Betreuer nach `art` und Freigabe).
@@ -575,11 +578,11 @@ die ganze Karte verlinkt auf `/module/<kennung>/<id>`. Sortiert rot → gelb →
 höchstens **24 Karten** (die schlimmsten), dazu „+ n weitere" mit Link aufs Modul. Ein unbekannter `status` zeigt
 sich neutral mit seinem eigenen Wort und zählt für Zustandsband und Kennzahlen als gelb („im Zweifel gelb").
 
-**Bereich (COPI-122).** Je Modul mit Karten ein aufklappbarer Bereich: der Kopf fasst zusammen („1 Störung · 3 Achtung
+**Bereich.** Je Modul mit Karten ein aufklappbarer Bereich: der Kopf fasst zusammen („1 Störung · 3 Achtung
 · 4 laufen" bzw. „Alle 8 laufen · zuletzt geprüft vor 4 Min."); offen, sobald etwas nicht grün ist. Volle Karten gibt
 es nur für Gelb und Rot, grüne Zeilen stehen als kleine Chips darunter. Ist alles grün, merkt sich der Browser auf/zu.
 
-**Team-Liste (`art: liste`, COPI-122).** Für die Arbeit eines Agenten statt eines Dienstes (etwa Maras Posts der
+**Team-Liste (`art: liste`).** Für die Arbeit eines Agenten statt eines Dienstes (etwa Maras Posts der
 Woche): eine kompakte Karte in der Team-Reihe (je ½ Breite) mit höchstens vier Zeilen — offene (nicht grüne) zuerst,
 dann die jüngsten nach `aktualisiert_am` —, je Zeile Titel, Status als Wort, `kurztext` und Zeit, im Kopf die Zahl der
 offenen Zeilen (Rot und Gelb; ein eigenes Wort ohne Farbe wie „Nicht gewählt" zählt nicht, ab v0.21.0). Eine Liste zählt
@@ -592,8 +595,8 @@ offenen Zeilen (Rot und Gelb; ein eigenes Wort ohne Farbe wie „Nicht gewählt"
 | `id` | `text` | Dieselben ids wie in der Modul-View — so findet ein Verlaufspunkt seine Karte. |
 | `zeitpunkt` | `timestamp with time zone` | Wann dieser Zustand galt (bzw. gemeldet wurde). |
 | `status` | `text` | `gruen`, `gelb` oder `rot`; ein anderer Wert wird übergangen. |
-| `wert` | `numeric`, **optional** (COPI-83) | Der Messwert zu diesem Zeitpunkt — die Punkte der Kurven. `NULL` unterbricht die Kurve. |
-| `einheit` | `text`, **optional** (COPI-83) | Wird geprüft, aber nicht gezeigt: die Einheit der Kurve ist die der Zeile in der Modul-View. |
+| `wert` | `numeric`, **optional** | Der Messwert zu diesem Zeitpunkt — die Punkte der Kurven. `NULL` unterbricht die Kurve. |
+| `einheit` | `text`, **optional** | Wird geprüft, aber nicht gezeigt: die Einheit der Kurve ist die der Zeile in der Modul-View. |
 
 Es gelten **dieselben Regeln wie für die Modul-View**: im Schema `cockpit`, wirklich eine View, Typen genau, für
 Kundenrollen kein `text_intern` und nur Tabellen als Quelle, Eigentümer die Rolle `cockpit`. Geprüft wird beim
@@ -613,7 +616,7 @@ und Stunde den schlimmsten Status über alle Karten.
 Ein durchgespieltes Beispiel: [`docs/beispiele/v_modul_server_zustand_verlauf.sql`](beispiele/v_modul_server_zustand_verlauf.sql).
 Reihenfolge beim Einspielen: **erst beide Views, dann der Block**.
 
-### Messwert und Kurven (COPI-83)
+### Messwert und Kurven
 
 Trägt eine Zeile einen `wert`, zeigt sie ihn — alles serverseitiges Inline-SVG ohne Skript, mit Textalternative
 („Plattenplatz, letzte 24 Stunden: 80 – 86 %, aktuell 86 %"):
@@ -630,7 +633,7 @@ Trägt eine Zeile einen `wert`, zeigt sie ihn — alles serverseitiges Inline-SV
   ohne jeden Wert im Zeitfenster gibt es keine Kurve (der Wert selbst erscheint trotzdem). Zahlen deutsch: `86`,
   `0,5`, `1.234`.
 
-## Ansichtstyp Kennzahlen: `ansicht: kennzahlen` (COPI-98)
+## Ansichtstyp Kennzahlen: `ansicht: kennzahlen`
 
 Für Module, die **Summen über einen Zeitraum** zeigen statt Zeilen mit Zustand — Kosten, Mengen, Anzahlen. Die Seite
 `/module/<kennung>` zeigt dann: den Zeitraum als Chips (Heute, 7 Tage, 30 Tage, Monat, Vormonat — Links, ohne Skript),
@@ -662,14 +665,14 @@ cockpit:
 | Feld | Regel | Bedeutung |
 | --- | --- | --- |
 | `spalten` | 1–8, davon höchstens 6 sichtbar; die **erste heißt `wert`**; `format` `zahl` (Standard) oder `euro` | Die Kennzahlen: je Spalte die Summe über den Zeitraum. `wert` ist der Hauptwert — ihn zeigen Diagramm, Aufteilungen, Anteile und die Karte der Übersicht. Dazu kommt von selbst „Je Tag" (Tagesschnitt und höchster Tag des Hauptwerts). |
-| `spalten[].verborgen` | optional; nur `true` (COPI-265) | Die Spalte wird gelesen, summiert und wie jede andere auf `numeric` geprüft, erscheint aber **nicht als Kachel** — sie dient nur als Rechengröße (etwa als Nenner einer Quote). Nicht an `wert`, nicht zusammen mit `davon`. |
-| `quoten` | optional, höchstens 6; je `name`, `label` (1–80 Zeichen), `zaehler`, `nenner`, `format` | Quoten (COPI-265), siehe „Quoten" unten. |
-| `trichter` | optional; 2–6 Spaltennamen in Stufenfolge (COPI-271) | Der Abschnitt „Trichter", siehe „Trichter" unten. |
+| `spalten[].verborgen` | optional; nur `true` | Die Spalte wird gelesen, summiert und wie jede andere auf `numeric` geprüft, erscheint aber **nicht als Kachel** — sie dient nur als Rechengröße (etwa als Nenner einer Quote). Nicht an `wert`, nicht zusammen mit `davon`. |
+| `quoten` | optional, höchstens 6; je `name`, `label` (1–80 Zeichen), `zaehler`, `nenner`, `format` | Quoten, siehe „Quoten" unten. |
+| `trichter` | optional; 2–6 Spaltennamen in Stufenfolge | Der Abschnitt „Trichter", siehe „Trichter" unten. |
 | `spalten[].davon` | optional; `name` (Spalte) und `text` (1–60 Zeichen) | Ein Teil dieser Kennzahl, gezeigt als „davon 95 % aus dem Cache gelesen". |
 | `aufteilungen` | optional, höchstens 4; je `name` (Textspalte), `label` | Der Hauptwert je Wert der Spalte, größte zuerst, fünf Zeilen und „+ n weitere". Zeilen ohne Wert (`NULL`) heißen „nicht zugeordnet". |
 | `aufteilungen[].filter` | optional, bei **höchstens einer** Aufteilung | Jede Zeile verlinkt auf die Seite, gefiltert auf ihren Wert (`?filter=<wert>`, `-` für „ohne Wert"). Der Filter gilt für alle Flächen der Seite. |
 | `aufteilungen[].darunter` | optional, nur mit `filter: true`; `name`, `label` | Die Spalte, die gefiltert an die Stelle der Aufteilung tritt („Je Ticket" statt „Je Projekt"). |
-| `aufteilungen[].tabelle` | optional, nur mit `filter: true` (COPI-272) | Statt der Balkenliste eine Vergleichstabelle, siehe „Vergleichstabelle" unten. Ohne `filter: true` wird der Block beim Einspielen abgelehnt (`aufteilungen[n].tabelle`). |
+| `aufteilungen[].tabelle` | optional, nur mit `filter: true` | Statt der Balkenliste eine Vergleichstabelle, siehe „Vergleichstabelle" unten. Ohne `filter: true` wird der Block beim Einspielen abgelehnt (`aufteilungen[n].tabelle`). |
 | `anteile` | optional, höchstens 4; je `name` (numerische Spalte), `label`, optional `text` (bis 120 Zeichen) und `format` | Teilbeträge des Hauptwerts im Block „Wie belastbar sind die Zahlen?". `format: anteil` (Standard) zeigt Prozent des Hauptwerts, `format: anzahl` die Summe als Zahl — ab 1 als Warnung („Achtung:"). |
 | `hinweise` | optional; Viewname wie `view` | Eine View mit Warnzeilen (siehe unten). |
 | `uebersicht` | optional; nur `titel` und `reihenfolge` | Eine Karte auf der Übersicht: der Hauptwert des laufenden Monats, der Vormonat, die letzten 30 Tage. `kurztext` und `verlauf` gibt es hier nicht. Hat die Hinweis-View Zeilen, ist die Karte gelb und nennt die erste. |
@@ -678,7 +681,7 @@ cockpit:
 `darstellung` gibt es bei Kennzahlen nicht. Jede Spalte der View darf im Block nur einmal vorkommen. Die Grenze von
 4 Einträgen gilt weiter für `aufteilungen` und `anteile`.
 
-### Vergleichstabelle je Aufteilung (COPI-272)
+### Vergleichstabelle je Aufteilung
 
 ```yaml
 aufteilungen:
@@ -695,7 +698,7 @@ Eine Aufteilung mit `filter: true` kann `tabelle: true` tragen. Sie zeigt dann s
 - **Gelesen** wird mit einer zusätzlichen Abfrage (`GROUP BY` über alle Spalten aus `spalten`, auch die verborgenen).
 - **Gefiltert** entfällt die Tabelle: es gilt `darunter` als Balkenliste, ohne `darunter` entfällt die Fläche.
 
-### Quoten und verborgene Spalten (COPI-265)
+### Quoten und verborgene Spalten
 
 Eine Quote teilt zwei Kennzahlen, etwa Kosten pro Lead. Das Beispiel
 [`docs/beispiele/kundengewinnung.cockpit.yaml`](beispiele/kundengewinnung.cockpit.yaml) (View:
@@ -729,7 +732,7 @@ Eine Quote teilt zwei Kennzahlen, etwa Kosten pro Lead. Das Beispiel
 - **Verborgene Spalten** (`verborgen: true`) zählen zu den höchstens 8 Spalten, aber nicht zu den höchstens 6
   sichtbaren. Bei anderen Ansichtstypen gibt es weder `quoten` noch `verborgen`.
 
-### Trichter (COPI-271)
+### Trichter
 
 `trichter` zeigt Stufen eines Ablaufs nebeneinander mit der Übergangsquote zwischen je zwei Stufen. Das Beispiel
 [`docs/beispiele/kundengewinnung.cockpit.yaml`](beispiele/kundengewinnung.cockpit.yaml) hat:
@@ -784,10 +787,10 @@ Ein durchgespieltes Beispiel: [`docs/beispiele/v_modul_ki_verbrauch.sql`](beispi
 [`docs/beispiele/ki-verbrauch.cockpit.yaml`](beispiele/ki-verbrauch.cockpit.yaml). Reihenfolge beim Einspielen wie
 immer: **erst die Views, dann der Block**.
 
-## Fachmigrationen: `fach` (optional, COPI-107)
+## Fachmigrationen: `fach` (optional)
 
 Hat ein Modul eigene **Fachtabellen** (z. B. `kommunikation.vorgang`), ändert sie der Einrichter — nie das Cockpit, und
-im Pilot auch kein Agent (Empfehlung Alex zu COPI-106: dafür bräuchte er DDL- und Rollenrechte weit über
+im Pilot auch kein Agent (Empfehlung Alex: dafür bräuchte er DDL- und Rollenrechte weit über
 `cockpit-update` hinaus). Damit das nachvollziehbar und prüfbar bleibt:
 
 - **Ablage:** je Fachschema ein Ordner, **der Ordnername ist das Schema**: `sql/<schema>/NNNN_<beschreibung>.sql` in
@@ -848,18 +851,18 @@ docker compose exec cockpit node dist/cli/index.js module-auflisten
 `-T` ist nötig, damit `docker compose exec` die Standardeingabe durchreicht. Läuft das über `ssh host 'bash -s'`,
 `</dev/null` an jedes andere `exec` hängen, sonst liest es das restliche Skript mit. `--herkunft` ist frei, aber empfohlen:
 es steht in der Registry und beantwortet später „woher kam diese Version?". In der Form
-`agent-blueprints@<commit>:<pfad>` lässt sich das Modul außerdem unter Verwaltung → Updates per Antrag aktualisieren (COPI-106),
+`agent-blueprints@<commit>:<pfad>` lässt sich das Modul außerdem unter Verwaltung → Updates per Antrag aktualisieren,
 und ein laufender Modul-Antrag auf diesen Commit ist mit dem Einspielen erledigt. Der Admin-Agent spielt per Antrag nur
 Module ein, deren **aktive** Herkunft unter `module/<kennung>.cockpit.yaml` liegt, denn `einspielen` in agent-blueprints
-(COPI-127) kennt nur diesen Pfad. Zieht ein Block dorthin um, läuft der erste Wechsel einmal von Hand auf dem Host
-(`einspielen <kennung> <commit>`); so geschehen bei „Server & Dienste“, der bis COPI-143 in `agents/agent-admin.yaml` stand.
+kennt nur diesen Pfad. Zieht ein Block dorthin um, läuft der erste Wechsel einmal von Hand auf dem Host
+(`einspielen <kennung> <commit>`); so geschehen bei „Server & Dienste“, der vorher in `agents/agent-admin.yaml` stand.
 
 Was `modul-einspielen` tut, in **einer** Transaktion:
 
 1. YAML lesen und den Block gegen die Regeln oben prüfen (ohne Datenbank).
 2. Ist der Text unverändert zur aktiven Version derselben Kennung (gleiche Prüfsumme) **und** die Herkunft dieselbe
    (oder nicht angegeben): Meldung **„unverändert"**, nichts wird angelegt. Gleicher Text mit neuer Herkunft ist eine
-   neue Version (COPI-106): die View kann sich geändert haben, die Katalogprüfung läuft erneut. Die Prüfsumme geht über den **ganzen** eingespielten Text: wer die ganze Blueprint-YAML
+   neue Version: die View kann sich geändert haben, die Katalogprüfung läuft erneut. Die Prüfsumme geht über den **ganzen** eingespielten Text: wer die ganze Blueprint-YAML
    einspielt, bekommt auch nach einer Änderung außerhalb des Blocks (etwa `version`) eine neue Modul-Version mit
    gleichem Block — harmlos, und die Registry zeigt so, aus welcher Fassung der Blueprint sie stammt.
 3. Die View (und eine Verlaufs-View aus `uebersicht.verlauf`) gegen den Katalog prüfen (existiert, Pflichtspalten mit Typ, deklarierte Spalten, `text_intern`).
@@ -877,7 +880,7 @@ in `cockpit.modul.manifest`, der ganze Text als `block_roh` (Prüfsumme über da
 View und die Versionszählung je Kennung sind unverändert. `module-auflisten` nennt je Modul das Format (`Block` oder
 `Manifest <version>`).
 
-## Posteingang: `posteingang:` (optional, COPI-112)
+## Posteingang: `posteingang:` (optional)
 
 Ein Modul, dessen Zeilen Nachrichten sind (etwa die Mails des Moduls Kommunikation), meldet sie für den **Posteingang**
 an: das Badge rechts oben auf jeder Seite zählt ungelesene Zeilen mit, das Panel zeigt sie mit Titel, Anriss und Link,
@@ -903,10 +906,10 @@ sobald ihre Detailseite offen war oder jemand „Alle als gelesen" gewählt hat.
 schon in der View steht, gilt als gelesen — ein neues Konto beginnt nicht mit dem ganzen Bestand. Wer das Modul nicht
 sehen darf (`rollen`), sieht seine Zeilen weder im Badge noch in der Zahl, und das Postfach ist für ihn die neutrale 404.
 
-## Hauptnavigation: `navigation: haupt` (optional, COPI-121)
+## Hauptnavigation: `navigation: haupt` (optional)
 
 Ein Modul, das man täglich braucht (etwa die Akquise), steht mit `navigation: haupt` als **eigener Eintrag** in der
-Hauptnavigation: seit der Seitennavigation (COPI-259) steht jedes Modul mit seinen Menüeinträgen in seiner Gruppe; das Feld
+Hauptnavigation: seit der Seitennavigation steht jedes Modul mit seinen Menüeinträgen in seiner Gruppe; das Feld
 beeinflusst dort nichts mehr und bestimmt nur noch den Zielpfad der Posteingang-Einträge (Detailseite statt Postfach).
 Sichtbar ist der Eintrag nur für Rollen, die das Modul sehen dürfen (`rollen`).
 
@@ -923,7 +926,7 @@ Befehl „Version zurücksetzen" gibt es deshalb nicht — zurück geht es nach 
 - **Auf eine frühere Fassung zurück:** den früheren Block (z. B. aus dem vorherigen Commit von `agent-blueprints`)
   erneut einspielen. Das wird eine neue Version mit dem alten Inhalt; die fehlerhafte bleibt als Nachweis stehen.
 - **Modul vor dem Betreuer verbergen:** Das entscheidet der Betriebs-Admin unter Verwaltung → Betreuung („Betreuer-Zugriff"),
-  ohne neue Version. Ein Fachmodul nur für den Betreuer gibt es seit COPI-134 nicht mehr.
+  ohne neue Version. Ein Fachmodul nur für den Betreuer gibt es seit Cockpit v0.23.0 nicht mehr.
 - **View kaputt oder falsch:** View korrigieren (`CREATE OR REPLACE VIEW`). Bis dahin zeigt die Seite den neutralen
   Hinweis, nie falsche Daten.
 
@@ -940,11 +943,11 @@ Ein Modul ganz abzuschalten ist noch nicht vorgesehen; ein Ticket, wenn es gebra
    Verlaufs-View (`id`, `zeitpunkt`, `status`, dieselben Regeln) — vor dem Block anlegen.
 7. Optional Kacheln statt Liste auf der Modulseite: `darstellung: kacheln`. Ohne eigene Verlaufs-View (Schritt 6)
    entfällt dort nur der Block „Letzte 7 Tage", die Kacheln erscheinen trotzdem.
-8. Optional Messwerte (COPI-83): `wert numeric` (+ `einheit text`, `wert_max numeric`, `wert_warnung numeric`) in
+8. Optional Messwerte: `wert numeric` (+ `einheit text`, `wert_max numeric`, `wert_warnung numeric`) in
    der Modul-View, `wert numeric` in der Verlaufs-View — Typen genau, für Kundenrollen nur sichtbare Daten.
-9. Statt Zeilen mit Zustand Summen über einen Zeitraum: `ansicht: kennzahlen` (COPI-98) — eigene View mit `tag date`
+9. Statt Zeilen mit Zustand Summen über einen Zeitraum: `ansicht: kennzahlen` — eigene View mit `tag date`
    und `wert numeric`, siehe „Ansichtstyp Kennzahlen". Die Schritte 1, 6, 7 und 8 gelten dann nicht.
-10. Optional Posteingang (COPI-112): `posteingang:` mit `anriss` (deklarierte Spalte) und `zeit` (deklarierte Spalte,
+10. Optional Posteingang: `posteingang:` mit `anriss` (deklarierte Spalte) und `zeit` (deklarierte Spalte,
     `format: zeitpunkt`, in der View `timestamptz`), siehe „Posteingang". Braucht Cockpit ab v0.12.0.
-11. Optional Anhänge (COPI-110): eigene View mit `id`, `vorgang_id`, `dateiname`, `groesse`, `inhalt` (siehe „Anhänge"),
+11. Optional Anhänge: eigene View mit `id`, `vorgang_id`, `dateiname`, `groesse`, `inhalt` (siehe „Anhänge"),
     vor dem Block anlegen, dann `anhaenge:` im Block. Braucht Cockpit ab v0.16.0.

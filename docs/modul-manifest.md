@@ -159,7 +159,7 @@ Wo ein Manifest ein Recht nennt (`menue[].recht`, `widgets[].recht`, `ereignisse
 oder hier deklariert werden. Ein Recht an einem Eingriff der `ansicht` (`entscheidung.recht`, `erfassen.recht`, `auftraege[].recht`) muss hier deklariert sein; ein
 Kernrecht gilt dort nicht.
 
-**Wer ein Modulrecht hat** (ab Cockpit 2.1, COPI-260; vorher galt jedes Modulrecht mit dem sichtbaren Modul): nur für Module,
+**Wer ein Modulrecht hat** (ab Cockpit 2.1; vorher galt jedes Modulrecht mit dem sichtbaren Modul): nur für Module,
 die das Konto sieht, und zwar
 
 - der Betriebs-Admin jedes Modulrecht, ohne eigene Rolle;
@@ -198,7 +198,7 @@ Der Agent eines Moduls löst diese Ereignisse über die Agenten-API aus (`POST /
 
 ### `bietet[]`
 
-Optional, ab Cockpit 2.6 (COPI-260). Ein anderes Modul beauftragt eine Fähigkeit mit `an: <modulkennung>.<kennung>` in seinem
+Optional, ab Cockpit 2.6. Ein anderes Modul beauftragt eine Fähigkeit mit `an: <modulkennung>.<kennung>` in seinem
 Abschnitt `auftraege:` ([Modul-Vertrag](modul-vertrag.md), „Beauftragen"). Der Knopf dort erscheint nur, solange dieses Modul aktiv
 ist und die Fähigkeit nennt; abgeholt und erledigt werden die Aufträge vom Agenten dieses Moduls ([Agenten-API](agenten-api.md),
 „Aufträge").
@@ -215,7 +215,7 @@ wird `https://github.com/<besitzer>/<repo>` (oder `git+https://github.com/<besit
 Port, Zugangsdaten, Abfrage, Fragment oder Unterpfad. Die Version ist der Tag `v<version>`. Als eigen gelten Repos von
 `Stefan39`, alle anderen als fremd. Repos der [privaten Quelle](#private-quelle) sind nie fremd.
 
-**Neue Versionen** findet der Installer an den Tags des Repos, aus dem das installierte Paket kam (Cockpit 2.10, COPI-261): Es zählt
+**Neue Versionen** findet der Installer an den Tags des Repos, aus dem das installierte Paket kam (Cockpit 2.10): Es zählt
 nur `v<version>` mit einer SemVer-Version wie im Manifest (höchstens 100 Zeichen), die echt neuer ist als die installierte;
 `v1`, `vorlage-1` oder eine Build-Angabe (`+…`) zählen nicht. Vorabversionen (`v2.0.0-rc.1`) zählen nur, wenn selbst eine
 Vorabversion installiert ist. Gemeldet wird `kern.modul-update`; installiert wird nichts von selbst.
@@ -348,7 +348,7 @@ Schema und darf sonst nichts. Für die Dateien heißt das:
 
 Die SQL-Dateien und Views eines Pakets können **nichts im Schema `cockpit` lesen**, auch nicht `cockpit.entscheidung` und
 `cockpit.auftrag`: Eine solche View scheitert schon beim Installieren. Was Menschen im Cockpit entscheiden und beauftragen, holt der
-Agent des Moduls über die [Agenten-API](agenten-api.md#entscheidungen-get-internvorgaengeentscheidungen-copi-91) und schreibt es als
+Agent des Moduls über die [Agenten-API](agenten-api.md#entscheidungen-get-internvorgaengeentscheidungen) und schreibt es als
 `<schema>_agent` in das eigene Schema. Die View liest dann nur dort. Beispiel für ein Modul `lager` (Ausschnitte):
 
 ```sql

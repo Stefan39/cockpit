@@ -2,7 +2,7 @@
 
 [Zurück zum Handbuch](../README.md)
 
-### Rohe Better-Auth-Endpunkte (`/api/auth/*`)
+## Rohe Better-Auth-Endpunkte (`/api/auth/*`)
 
 Das serverseitig gerenderte Cockpit braucht sie im Browser nicht; die Seiten
 arbeiten mit `auth.api.*` im Serverprozess. Erreichbar wären sie eine zweite
@@ -25,7 +25,7 @@ Prozent-Kodierung bleiben zu.
 **Einen weiteren Endpunkt freigeben** (etwa für die PWA; die Passkey-Einrichtung braucht keinen, sie läuft über eigene Routen) ist
 eine bewusste, einzelne Entscheidung:
 
-1. Im Ticket begründen und beantworten, was der Endpunkt mit einer gestohlenen
+1. Begründen und beantworten, was der Endpunkt mit einer gestohlenen
    Sitzung anrichten kann.
 2. Den Pfad in `AUTH_ERLAUBT` (`src/auth/zwei-faktor-tor.ts`) eintragen.
 3. Die Erwartung in den Tests nachziehen: `AUTH_FREIGEGEBEN` in
@@ -40,6 +40,8 @@ better-auth-Version: die Kandidaten stammen aus `auth.api`, ein Versionssprung
 mit neuen Endpunkten wird also mitgemessen. Nach einem Update dieses Pakets
 lohnt der Blick, ob ein neuer Endpunkt dazugekommen ist, der Zustand ändert.
 
+## Anmeldung in zwei Schritten
+
 Angemeldet wird in **zwei Schritten**:
 
 1. `/anmelden` — E-Mail-Adresse und Passwort. Hat das Konto einen zweiten
@@ -53,7 +55,7 @@ Es gibt keinen Rücksprung-Parameter: nach der Anmeldung geht es immer auf `/`
 Passwort, unbekannte Adresse und laufende Sperre liefern denselben Text mit
 demselben Status — die Antwort verrät nicht, ob es ein Konto gibt.
 
-### Ratenbegrenzung
+## Ratenbegrenzung
 
 Die Anmeldung zählt Fehlversuche **selbst**, in der Tabelle
 `cockpit.anmeldeversuch` (Migration `0005_anmeldeversuch`):
@@ -84,10 +86,9 @@ Warum nicht die Ratenbegrenzung von Better Auth: sie hängt im Router-Haken und
 greift damit nur für Anfragen über `auth.handler`, nicht für die direkten
 `auth.api.*`-Aufrufe der Anmeldeseite; sie ist von sich aus nur in Produktion
 aktiv; sie hält ihre Zähler im Arbeitsspeicher und verliert sie bei jedem
-Neustart; und sie kennt nur Burst-Regeln über wenige Sekunden. Gemessen in
-`test/better-auth-ratenbegrenzung.test.ts`.
+Neustart; und sie kennt nur Burst-Regeln über wenige Sekunden.
 
-### Client-IP hinter dem Proxy
+## Client-IP hinter dem Proxy
 
 Der Cockpit-Dienst hat in `docker/compose.fragment.yaml` **keinen**
 `ports`-Eintrag und ist nur über Caddy erreichbar. Caddy setzt
@@ -111,20 +112,18 @@ gegen `Host`). `SameSite=Lax` schützt nur Anfragen, die einen vorhandenen
 Cookie brauchen — die Anmeldung braucht keinen, eine fremde Seite könnte sonst
 jemanden unbemerkt in ein fremdes Konto setzen.
 
-### Token stehen nicht im Log
+## Token stehen nicht im Log
 
 `/erststart/<token>`, `/einladung/<token>` und `/zugang-wiederherstellen/<token>` tragen ein
 Einmal-Token im Pfad, und Fastify schreibt die Adresse jeder Anfrage in den Log. Wer ihn liest —
 auf dem Server, in einem Log-Sammler, in einem Support-Ausschnitt —, hätte sonst ein gültiges
 Token (Erststart 24 Stunden, sonst 3). Deshalb geht die Adresse nur maskiert hinein
 (`src/server/logging.ts`): nach dem Präfix steht `<token>`, auch bei anderer Schreibweise (Groß-/
-Kleinschreibung, Prozent-Kodierung, doppelte Schrägstriche, `..`) und samt Abfrage. Das galt bis
-COPI-28 für Erststart und Einladung **nicht**; es wurde beim Bau der Wiederherstellung gefunden und
-für alle drei behoben. Passwörter stehen nie im Log: Fastify loggt keine Rümpfe, die Routen loggen nur
-Meldungen. Tests prüfen den aufgefangenen Log der echten Anwendung (`test/logging.test.ts`,
-`test/entsperrung-datenbank.test.ts`).
+Kleinschreibung, Prozent-Kodierung, doppelte Schrägstriche, `..`) und samt Abfrage. Das gilt für
+alle drei Adressen. Passwörter stehen nie im Log: Fastify loggt keine Rümpfe, die Routen loggen nur
+Meldungen.
 
-### Agenten-Token aus der Verwaltung (COPI-261)
+## Agenten-Token aus der Verwaltung
 
 Auf der Seite „Modul einrichten“ entstehen Token für die Agenten eines Moduls. So sind sie abgesichert:
 
@@ -145,7 +144,7 @@ Auf der Seite „Modul einrichten“ entstehen Token für die Agenten eines Modu
 - **Vor einem Rückweg auf eine Version vor 2.10** gebundene Token widerrufen: Das ältere Image kennt die Bindung nicht, und sie gälten
   dort für alle Module.
 
-### Installierte Module: wem das Cockpit vertraut (COPI-261)
+## Installierte Module: wem das Cockpit vertraut
 
 Ein Modul-Paket bringt eigenes SQL mit. Das Cockpit behandelt es als fremden Code und trennt es über Datenbankrollen:
 

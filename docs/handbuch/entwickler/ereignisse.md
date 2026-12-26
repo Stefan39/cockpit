@@ -64,7 +64,7 @@ const id = await ereignisAusloesen(pool, { schluessel: 'kern.faktor-geaendert', 
   Mail eines Sicherheitsereignisses sofort versuchen; alles andere stellt der Takt zu. Wiederherstellungslinks und Token-Mails der
   Adressänderung bleiben direkte Mails und tauchen in keiner dieser Tabellen auf.
 
-## Modul-Ereignisse (`POST /intern/ereignis`, COPI-260)
+## Modul-Ereignisse (`POST /intern/ereignis`)
 
 Der Agent eines Moduls löst eine Ereignisart aus, die das Manifest seines **aktiven** Moduls unter `ereignisse[]` deklariert
 (Route `src/intern/ereignis.ts`, Recht `modul_schreiben`; Beschreibung für Agenten in [Agenten-API](../../agenten-api.md)).
@@ -79,7 +79,7 @@ Push) bekommen eine Zustellung, und nur, wenn es den Weg eingeschaltet hat und d
 noch einmal bei der Zustellung). Andere Konten bekommen es nicht, auch wenn sie denselben Weg gewählt haben. Die Regeln der
 Instanz (Kanäle) gelten unverändert. Für die Ereignisse des Kerns ändert sich nichts.
 
-**Glocke (E6):** Modul-Ereignisse der Schwere `achtung` und `stoerung` erscheinen 7 Tage lang in der Glocke (unter den
+**Glocke:** Modul-Ereignisse der Schwere `achtung` und `stoerung` erscheinen 7 Tage lang in der Glocke (unter den
 Meldungen, Herkunft der Name des Moduls, Link auf die Modulseite) und auf der Übersicht „Benachrichtigungen" (Quelle `modul`,
 Art „Meldung"), beide über `modulGlockeLesen` (`src/ereignisse/glocke.ts`). `info` erscheint nie in der Glocke, nur in Kanälen
 und auf persönlichen Wegen. Wer was sieht, prüft der Code mit dem Zugang des Kontos, nicht die Abfrage — mit
@@ -94,7 +94,7 @@ sie je Anfrage einmal), im Push-Lauf aus dem einen Stand des Laufs. Die Abfrage 
 `ereignis_glocke_modul` (Migration 0083). Ungelesen heißt wie bei den Sicherheitsereignissen: neuer als der Lesestand der
 Meldungen. Der Text ist `name` der Ereignisart, mit `daten.titel` als „Neue Idee: Dark Mode"; die Vorlagen maskieren ihn.
 **Kanäle, Mails der Wege und Push nennen den Titel nie** — sie tragen wie bisher nur Name, eine feste Zeile und einen Link
-(keine Fachdaten nach außen, E8).
+(keine Fachdaten nach außen).
 
 ## Zustellung (`src/ereignisse/zustellung.ts`)
 

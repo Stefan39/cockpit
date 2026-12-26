@@ -1,6 +1,6 @@
 # Verwaltung → System und Betrieb (für Betreuer)
 
-Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früheren Einstellungen geblieben sind. Die Rechte sind wie vorher (Entscheidung E5), mit einer Ausnahme: Die Versionen (Updates) sieht der Mitarbeiter nicht mehr, weil sie zum Bereich System gehören. Die Seiten sind aufgeteilt.
+Was der Betreuer unter **Verwaltung** (`/verwaltung`) findet, und wo die früheren Einstellungen geblieben sind. Die Rechte sind wie vorher, mit einer Ausnahme: Die Versionen (Updates) sieht der Mitarbeiter nicht mehr, weil sie zum Bereich System gehören. Die Seiten sind aufgeteilt.
 
 [Zurück zum Handbuch für Betreuer](README.md)
 
@@ -33,4 +33,4 @@ Ohne das Recht antwortet jede Seite mit der neutralen 404; ein Reiter der Update
 - `GET /einstellungen` → 303 `/konto`.
 - `GET /mehr` → 303 `/verwaltung`; ohne Verwaltungsrecht 303 `/`, weil die Verwaltung dort eine 404 wäre.
 
-Alle neuen Routen stehen in der Tabelle in [Routen: was erreichbar ist](routen.md).
+Alle neuen Routen stehen in der Tabelle in [Routen: was erreichbar ist](../entwickler/routen.md).

@@ -1,12 +1,11 @@
 # Agenten-API des Cockpits — der Vertrag
 
-Stand: COPI-42 (Abschluss von Epic E3), 22.09.2026; Messwert je Befund: COPI-83, Übernahme-Sperre: COPI-85, 28.09.2026; KI-Verbrauch: COPI-97, Wechselkurs: COPI-99, Summen je Ticket: COPI-98, 30.09.2026. Grundlage für die Werkzeuge `cockpit-api` und `cockpit-update` des
+Stand: 22.09.2026; Messwert je Befund, Übernahme-Sperre: 28.09.2026; KI-Verbrauch, Wechselkurs, Summen je Ticket: 30.09.2026.
+Grundlage für die Werkzeuge `cockpit-api` und `cockpit-update` des
 Admin-Agenten im Repo `agent-blueprints` (dort eigene PRs). Dieses Dokument soll genügen, um den Agenten zu bauen, ohne
 in den Code des Cockpits zu sehen. Weicht der Code davon ab, ist das ein Fehler — im Code oder hier.
 
-Architektur: Betriebs-Cockpit (Architektur-Vorschlag),
-Abschnitte 4 (das Cockpit prüft nichts selbst), 13.1 (Update beantragen statt ausführen) und 14.1 (Werkzeug
-`cockpit-update`).
+Grundsätze: Das Cockpit prüft nichts selbst, und es beantragt Updates, statt sie auszuführen (Werkzeug `cockpit-update`).
 
 ## Worum es geht
 
@@ -21,26 +20,26 @@ was Menschen beantragen. Der Agent hat dafür drei Aufgaben:
 
 Dazu `GET /intern/ping`: prüft Adresse, Token und Rechte, ohne etwas zu schreiben.
 
-Seit E4 nutzt auch der **Koordinator-Agent** die API, mit einem **eigenen Zugang** (Abschnitt „Koordinator" unten):
+Auch der **Koordinator-Agent** nutzt die API, mit einem **eigenen Zugang** (Abschnitt „Koordinator" unten):
 
 | Aufgabe | Endpunkt | Recht |
 | --- | --- | --- |
 | Auf eine Frage im Chat antworten | `POST /intern/chat/antwort` | `chat_antworten` |
-| Einem anderen Agenten schreiben (COPI-113) | `POST /intern/chat/agenten` | `chat_antworten` |
-| Melden, was ein Agent getan hat (COPI-114) | `POST /intern/agenten/ereignis` | `agenten_schreiben` |
+| Einem anderen Agenten schreiben | `POST /intern/chat/agenten` | `chat_antworten` |
+| Melden, was ein Agent getan hat | `POST /intern/agenten/ereignis` | `agenten_schreiben` |
 | Den Zustand der Instanz lesen — nur, was der Kunde sieht | `GET /intern/zustand` | `zustand_lesen` |
 
 Die **Budget-Wache** des Admin-Agenten liest den Verbrauch des Chats über `GET /intern/chat/verbrauch` (Recht
 `zustand_lesen`, Abschnitt „Koordinator" unten) — mit einem eigenen Zugang, der nur dieses Recht trägt.
 
-Seit E5 fragen die **Fachagenten** (Buchungs-, Anfrage-Agent …) vor jedem Senden an einen Gast, ob ein Mensch den
+Die **Fachagenten** (Buchungs-, Anfrage-Agent …) fragen vor jedem Senden an einen Gast, ob ein Mensch den
 Vorgang übernommen hat (Abschnitt „Übernahme-Sperre" unten, **Pflichtregel**):
 
 | Aufgabe | Endpunkt | Recht |
 | --- | --- | --- |
 | Vor jedem Senden in einem Vorgang die Übernahme-Sperre abfragen | `GET /intern/vorgaenge/sperre` | `vorgang_lesen` |
 
-Seit Cockpit 2.1 (COPI-260) holen **Modul-Agenten** ab, was Menschen im Cockpit erfasst haben (Eingriff `erfassen`,
+Seit Cockpit 2.1 holen **Modul-Agenten** ab, was Menschen im Cockpit erfasst haben (Eingriff `erfassen`,
 Abschnitt „Erfassungen" unten), und quittieren die Übernahme:
 
 | Aufgabe | Endpunkt | Recht |
@@ -52,7 +51,7 @@ Abschnitt „Erfassungen" unten), und quittieren die Übernahme:
 | Einen angenommenen Auftrag mit Schlüssel und Link erledigen | `POST /intern/vorgaenge/auftraege/:id/erledigt` | `modul_schreiben` |
 | Ein Ereignis aus dem eigenen Manifest auslösen (Abschnitt „Modul-Ereignisse“) | `POST /intern/ereignis` | `modul_schreiben` |
 
-Seit E6 melden **Werkzeuge** (der Claude-Code-Hook, Cowork, der tägliche LiteLLM-Import in n8n) den KI-Verbrauch
+**Werkzeuge** (der Claude-Code-Hook, Cowork, der tägliche LiteLLM-Import in n8n) melden den KI-Verbrauch
 (Abschnitt „KI-Verbrauch" unten), jedes mit einem eigenen Zugang:
 
 | Aufgabe | Endpunkt | Recht |
@@ -62,7 +61,7 @@ Seit E6 melden **Werkzeuge** (der Claude-Code-Hook, Cowork, der tägliche LiteLL
 | Den Wechselkurs des Tages melden (für die Summe in Euro) | `POST /intern/wechselkurs` | `verbrauch_schreiben` |
 | Die Summen je Ticket lesen (täglicher Abgleich mit Jira) | `GET /intern/verbrauch/tickets` | `verbrauch_lesen` |
 
-Seit COPI-145 steuert **Koordinator** die Job-Queue der Entwicklungspipeline; der Vertrag samt der Runner-Seite steht in
+Der **Koordinator** steuert die Job-Queue der Entwicklungspipeline; der Vertrag samt der Runner-Seite steht in
 [`pipeline-api.md`](pipeline-api.md):
 
 | Aufgabe | Endpunkt | Recht |
@@ -90,7 +89,7 @@ Seit COPI-145 steuert **Koordinator** die Job-Queue der Entwicklungspipeline; de
 Ein Zugang ist ein Bearer-Token. Es gibt zwei Arten:
 
 - **Für den Agenten eines Moduls** (ab Cockpit 2.10): unter Verwaltung → Module → Einrichten. Das Token ist an dieses Modul
-  **gebunden** und hat die Rechte `vorgang_lesen` und `modul_schreiben`, siehe [Gebundene Token](#gebundene-token-copi-261).
+  **gebunden** und hat die Rechte `vorgang_lesen` und `modul_schreiben`, siehe [Gebundene Token](#gebundene-token).
 - **Für alles andere**, etwa die Wachen, auf dem Server, per Kommando. Ein solches Token ist an kein Modul gebunden:
 
 ```bash
@@ -117,7 +116,7 @@ curl -H "Authorization: Bearer <token>" https://<kuerzel>.example.com/intern/pin
 
 Das Token steht **nur** in der Kopfzeile `Authorization: Bearer <token>` — nie in der Adresse (Adressen landen in Logs).
 
-### Gebundene Token (COPI-261)
+### Gebundene Token
 
 Ein gebundenes Token gilt nur für das Modul seines Agenten. Jede andere Anfrage endet mit `403 falsches_modul`, und nichts ändert
 sich.
@@ -182,7 +181,7 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
   https://<kuerzel>.example.com/intern/befund
 # 201 {"id":12,"wache":"buchung-container","gemeldet_am":"2026-09-22T12:00:00.000Z"}
 
-# mit Messwert (COPI-83):
+# mit Messwert:
 curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
   -d '{"wache":"plattenplatz","status":"gelb","text_intern":"/: 86 % belegt","takt_sekunden":3600,"anzeigename":"Plattenplatz","kundensichtbar":true,"text_kunde":"Plattenplatz wird knapp: 86 % belegt.","messwert":{"wert":86,"einheit":"%","max":100,"warnung":85}}' \
   https://<kuerzel>.example.com/intern/befund
@@ -197,11 +196,11 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 | `kundensichtbar` | optional, ohne Angabe `false` | `true` nur zusammen mit `text_kunde` (sonst `400`, Feld `text_kunde`) |
 | `takt_sekunden` | bei einer **neuen** Wache Pflicht, sonst optional | wie oft die Wache meldet, 1 Sekunde bis 366 Tage; ein genannter Wert ersetzt den bisherigen |
 | `anzeigename` | optional | wie der Kunde die Wache nennt („Buchungs-Agent"), 1–60 Zeichen; ohne Angabe bleibt der bisherige |
-| `messwert` | optional | **ein** Hauptmesswert des Befunds (COPI-83), Objekt, siehe unten |
-| `agent` | optional | Kennung des Agenten, dem die Wache gehört (COPI-113, Form wie `wache`); gehört zur Wache wie der Anzeigename: ohne Angabe bleibt die bisherige Zuordnung. Seine Befunde stehen dann im Protokoll seiner Detailseite |
-| `update` | optional | nur bei Versions-Wachen: das neuere Ziel, maschinenlesbar (COPI-140), siehe „Die Versions-Wache" |
+| `messwert` | optional | **ein** Hauptmesswert des Befunds, Objekt, siehe unten |
+| `agent` | optional | Kennung des Agenten, dem die Wache gehört (Form wie `wache`); gehört zur Wache wie der Anzeigename: ohne Angabe bleibt die bisherige Zuordnung. Seine Befunde stehen dann im Protokoll seiner Detailseite |
+| `update` | optional | nur bei Versions-Wachen: das neuere Ziel, maschinenlesbar, siehe „Die Versions-Wache" |
 
-**Der Messwert** (`messwert`, COPI-83) — genau ein Wert je Befund, aus dem das Cockpit Zahl, Balken und Kurve zeichnet:
+**Der Messwert** (`messwert`) — genau ein Wert je Befund, aus dem das Cockpit Zahl, Balken und Kurve zeichnet:
 
 ```json
 "messwert": { "wert": 86, "einheit": "%", "max": 100, "warnung": 85 }
@@ -247,7 +246,7 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 | die Wache hat nie gemeldet | gelb, „noch nie geprüft" |
 
 Folgerung für den Agenten: **jede Wache meldet in jedem Lauf**, auch wenn alles grün ist, und mit einem Takt, der zum
-tatsächlichen Zeitplan passt. Die häufigste stille Fehlfunktion ist die ausbleibende Meldung (ADR 13.1).
+tatsächlichen Zeitplan passt. Die häufigste stille Fehlfunktion ist die ausbleibende Meldung.
 
 ### Die Versions-Wache
 
@@ -260,13 +259,13 @@ Je aktualisierbarem Bereich eine Wache; für das Cockpit-Image heißt sie **`ver
 - `text_intern` ist genau das, was der Betreuer unter Verwaltung → Updates bei „Verfügbar" liest, etwa
   `verfügbar: 1.5.0 (sha256:e77b40…)`. Das Cockpit wertet den Text nicht aus und fragt GHCR nie selbst.
 
-Für jedes Modul mit Herkunft aus agent-blueprints (COPI-106) eine eigene Wache **`version-modul-<kennung>`**, gleiche
+Für jedes Modul mit Herkunft aus agent-blueprints eine eigene Wache **`version-modul-<kennung>`**, gleiche
 Regeln: der Agent vergleicht den Commit der eingespielten Herkunft (`bibliothek@<commit>:<pfad>`, Seite
 Einstellungen bzw. `module-auflisten`) mit `main` von agent-blueprints. **Gelb** heißt: es gibt einen neueren Commit, der
 Block oder View dieses Moduls ändert. `text_intern` nennt ihn, etwa `Commit 8d41e07 · Block und View geändert` — den
 Commit übernimmt der Betreuer als Ziel in den Antrag.
 
-**Das Ziel maschinenlesbar (`update`, COPI-140).** Mit einem gelben Befund meldet die Wache das neuere Ziel zusätzlich als
+**Das Ziel maschinenlesbar (`update`).** Mit einem gelben Befund meldet die Wache das neuere Ziel zusätzlich als
 Objekt. Daraus bietet die Karte unter Verwaltung › Updates „Update verfügbar: <Version bzw. Kurz-Commit> · <hinweis>
 · seit <Datum>" und den Knopf **„Update installieren"** an. Der Betreuer tippt nichts mehr, das Ziel nimmt das Cockpit
 aus dem jüngsten Befund der Wache, beim Anzeigen der Bestätigung und noch einmal beim Bestätigen. Ohne neues Ziel fehlt
@@ -322,13 +321,13 @@ curl -X PUT -H "Authorization: Bearer <token>" -H "Content-Type: application/jso
 
 - **`rolle`, `grenzen` und `zeitplan` sieht jedes angemeldete Konto** (Seiten Agenten und Zeitplan): nichts Internes
   hineinschreiben. Kennung und Version sieht nur der Betreuer.
-- Die Antwort nennt die Zahl der gemeldeten Agenten und wie viele herausgefallen sind (`entfernt`). Herausgefallene werden nie gelöscht, nur als entfernt markiert (COPI-62); meldet der Agent sie wieder, gelten sie wieder.
+- Die Antwort nennt die Zahl der gemeldeten Agenten und wie viele herausgefallen sind (`entfernt`). Herausgefallene werden nie gelöscht, nur als entfernt markiert; meldet der Agent sie wieder, gelten sie wieder.
 - Bei einem Fehler nennt `felder` nur Feldnamen; innerhalb von `grenzen` endet der Pfad bei `grenzen`, denn die
   Schlüssel dort sind Inhalt.
 
 ## Update-Anträge: `/intern/eingriffe`
 
-Recht `eingriff_verwalten`. „Das Cockpit aktualisiert nichts. Es beantragt." (ADR 13.1) Der Betreuer stellt unter
+Recht `eingriff_verwalten`. „Das Cockpit aktualisiert nichts. Es beantragt." Der Betreuer stellt unter
 Verwaltung → Updates einen Antrag; der Agent holt ihn ab, lässt ihn von Stefan freigeben, führt ihn aus und meldet den Stand.
 **Den Erfolg stellt das Cockpit selbst fest.**
 
@@ -354,7 +353,7 @@ Verwaltung → Updates einen Antrag; der Agent holt ihn ab, lässt ihn von Stefa
 | Feld | Bedeutung |
 | --- | --- |
 | `id` | die **Vorgangs-ID** — darauf lautet die Freigabe |
-| `art` | `cockpit-image` oder `modul` (COPI-106, Abschnitt „Modul-Updates" unten) |
+| `art` | `cockpit-image` oder `modul` (Abschnitt „Modul-Updates" unten) |
 | `status` | `beantragt`, `freigegeben`, `laeuft`, `erledigt`, `fehlgeschlagen`, `zurueckgezogen` |
 | `haengt` | `true`, wenn der Eingriff länger als 15 Minuten in `laeuft` steht (berechnet beim Lesen, nie gespeichert) |
 | `ziel_digest` | das Image, auf das aktualisiert wird: immer ein vollständiger `sha256:`-Digest, nie ein Tag |
@@ -362,8 +361,8 @@ Verwaltung → Updates einen Antrag; der Agent holt ihn ab, lässt ihn von Stefa
 | `digest_vorher` | **der Weg zurück**: das Image, das vorher lief |
 | `modul`, `ziel_commit`, `herkunft_vorher` | nur bei `art: modul`, sonst `null` (Abschnitt „Modul-Updates") |
 | `grund` | was der Agent mit `fehlgeschlagen` als Grund genannt hat, sonst `null` |
-| `freigabe_modus` | `rueckfrage` (Freigabe außerhalb des Cockpits, wie bisher) oder `direkt` (die Bestätigung des Betreuers im Cockpit war die Freigabe, COPI-141); beim Antrag festgeschrieben, Abschnitt „Freigabemodus" unten |
-| `automatisch` | `true`, wenn das Cockpit den Antrag selbst gestellt hat (Modus „Automatisch installieren", COPI-142); dann immer mit `freigabe_modus: direkt`. Nur zur Information: der Agent behandelt ihn wie jeden direkten |
+| `freigabe_modus` | `rueckfrage` (Freigabe außerhalb des Cockpits, wie bisher) oder `direkt` (die Bestätigung des Betreuers im Cockpit war die Freigabe); beim Antrag festgeschrieben, Abschnitt „Freigabemodus" unten |
+| `automatisch` | `true`, wenn das Cockpit den Antrag selbst gestellt hat (Modus „Automatisch installieren"); dann immer mit `freigabe_modus: direkt`. Nur zur Information: der Agent behandelt ihn wie jeden direkten |
 | `…_am`, `laeuft_seit` | die Zeitpunkte der Stufen; `null`, solange nicht erreicht |
 
 Beim Modul sind `ziel_digest`, `ziel_version` und `digest_vorher` immer `null`.
@@ -390,7 +389,7 @@ Beim Image und beim Modul-Update kennt der Agent **genau drei Übergänge**:
 | `{"status":"fehlgeschlagen","grund":"…"}` | `laeuft` | das Update ist gescheitert (oder hängt, und der Agent hat es geprüft); `grund` freiwillig, Klartext, 1–300 Zeichen, steht unter Verwaltung → Updates |
 
 Jedes `fehlgeschlagen` bei `cockpit-image` und `modul` meldet das Cockpit außerdem als Ereignis
-`kern.update-fehlgeschlagen` (COPI-261), je Antrag einmal; der Agent muss dafür nichts tun.
+`kern.update-fehlgeschlagen`, je Antrag einmal; der Agent muss dafür nichts tun.
 
 `erledigt` gibt es für den Agenten nicht (`400`, `felder: ["status"]`), ebenso wenig `beantragt` und `zurueckgezogen`.
 
@@ -406,7 +405,7 @@ Jedes `fehlgeschlagen` bei `cockpit-image` und `modul` meldet das Cockpit außer
 Ein Übergang ist atomar: Zeile und Protokolleintrag gelten zusammen oder gar nicht; von zwei gleichzeitigen Wechseln kommt
 genau einer durch. Bei jedem Fehler ändert sich nichts.
 
-### Modul-Installationen (`art: modul-installieren`, COPI-261)
+### Modul-Installationen (`art: modul-installieren`)
 
 Ein Antrag, ein geprüftes Modul-Paket zu installieren. Ausgeführt wird er vom **Installer**, nicht vom Admin-Agenten.
 `GET /intern/eingriffe` zeigt diese Art nur mit `?art=modul-installieren`, damit ein Agent, der sie nicht kennt, sie
@@ -435,7 +434,7 @@ und Inhaltssumme: `{"status":"freigegeben","inhalt_summe":"<64 hex>"}`. `laeuft`
 Installer selbst (`409 nur_installer`). Auch `erledigt` setzt der Installer, in derselben Transaktion, in der er die neue
 Version des Moduls aktiviert; die Datenbank lässt das nur zu, wenn die aktive Version diese Inhaltssumme trägt. Je Modul ist höchstens ein Antrag offen, über Update und Installation hinweg.
 
-### Freigabemodus (COPI-141)
+### Freigabemodus
 
 Der Betreuer stellt unter Verwaltung › Updates getrennt für **Cockpit** und **Module** ein, wie freigegeben wird
 (Entscheidung Stefan, 13.10.2026, [ADR 0002](adr/0002-freigabe-direkt.md)). Jeder Eingriff trägt den Modus, der beim
@@ -454,7 +453,7 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
 - Ein `freigegeben`, das der Agent für einen direkten Eingriff schickt, ist ein `409 status_passt_nicht` (er steht schon
   dort).
 - Der Notweg (ein getipptes Ziel) ist immer `rueckfrage`, auch wenn der Bereich auf `direkt` steht.
-- **Automatisch installieren (COPI-142, [ADR 0003](adr/0003-update-automatisch.md)):** steht ein Bereich auf
+- **Automatisch installieren ([ADR 0003](adr/0003-update-automatisch.md)):** steht ein Bereich auf
   `automatisch`, stellt das Cockpit den Antrag selbst, sobald die Versions-Wache ein `update` meldet, und gibt ihn sofort
   frei (`freigabe_modus: direkt`, `automatisch: true`). Für den Agenten ändert sich nichts: abholen, `laeuft`, ausführen,
   Ergebnis melden. Das Cockpit-Image beantragt es nur im Wartungsfenster (Di 07:00–09:00), höchstens einmal am Tag je
@@ -477,7 +476,7 @@ Antrag galt (`freigabe_modus`); ein späterer Wechsel ändert ihn nicht.
    Ein Installer auf anderem Stand hält an. Andere Dienste bleiben unberührt. Andersherum startet das neue Cockpit, während der Eingriff noch `freigegeben` ist, und
    bestätigt nichts.
 5. **Erfolg** stellt das Cockpit selbst fest: meldet sich beim Start ein Cockpit mit genau diesem Digest **und** dieser
-   Version und nimmt es Anfragen an, setzt es den laufenden Eingriff auf `erledigt` — erst nach dem Lauschen (COPI-261),
+   Version und nimmt es Anfragen an, setzt es den laufenden Eingriff auf `erledigt` — erst nach dem Lauschen,
    also möglicherweise kurz nach der ersten Antwort auf `/gesund`. Der Agent liest das nach (`GET /intern/eingriffe/:id`,
    mit etwas Geduld) und meldet Stefan den Ausgang.
 6. **Fehlschlag:** startet das neue Cockpit nicht oder meldet es sich mit anderem Digest oder anderer Version, bleibt der
@@ -492,15 +491,14 @@ Umgebung (`COCKPIT_IMAGE_DIGEST`), die Version ist ins Image gebacken. Wird beim
 `image:`-Zeile vergessen, meldet das **alte** Image den **neuen** Digest — die Version verrät es, und der Eingriff wird
 nicht fälschlich `erledigt`.
 
-### Modul-Updates (`art: modul`, COPI-106)
+### Modul-Updates (`art: modul`)
 
 Wie beim Image beantragt der Betreuer unter Verwaltung → Updates, nur nennt er statt eines Digests einen **Commit in
-agent-blueprints** (7–40 Zeichen `0–9a–f`, wie die Versions-Wache ihn meldet; seit COPI-140 per Knopf aus `update`, getippt
+agent-blueprints** (7–40 Zeichen `0–9a–f`, wie die Versions-Wache ihn meldet; per Knopf aus `update`, getippt
 nur noch im Notweg „Bestimmten Stand wählen"). Ein Antrag geht nur für ein Modul, dessen aktive Version mit Herkunft
-`bibliothek@<commit>:module/<kennung>.cockpit.yaml` eingespielt ist (COPI-140): nur diesen Pfad kennt `einspielen`
+`bibliothek@<commit>:module/<kennung>.cockpit.yaml` eingespielt ist: nur diesen Pfad kennt `einspielen`
 in agent-blueprints. Bei jeder anderen Herkunft nimmt das Cockpit keinen Antrag an (`409`); das erste Einspielen auf den
-Pfad unter `module/` läuft einmal von Hand auf dem Host (`einspielen <kennung> <commit>`, so bei „Server & Dienste",
-COPI-143).
+Pfad unter `module/` läuft einmal von Hand auf dem Host (`einspielen <kennung> <commit>`, so bei „Server & Dienste").
 
 ```json
 {
@@ -538,9 +536,9 @@ Stefan/Alex, 01.–02.10.2026):
 
 ## Koordinator: `POST /intern/chat/antwort` und `GET /intern/zustand`
 
-Der Koordinator-Agent (Rolle `agent-koordinator.yaml`, ADR 6) bekommt Fragen aus dem Assistenten-Kanal über den
-n8n-Webhook (signiert, COPI-54; der ganze Weg samt Webhook und Signatur steht in
-[`koordinator-api.md`](koordinator-api.md), COPI-61) und antwortet hierher. Er
+Der Koordinator-Agent (Rolle `agent-koordinator.yaml`) bekommt Fragen aus dem Assistenten-Kanal über den
+n8n-Webhook (signiert; der ganze Weg samt Webhook und Signatur steht in
+[`koordinator-api.md`](koordinator-api.md)) und antwortet hierher. Er
 bekommt einen eigenen Zugang, nie den des Admin-Agenten:
 
 ```bash
@@ -560,13 +558,13 @@ Recht `chat_antworten`, Rumpf höchstens 20 KiB.
 | --- | --- | --- |
 | `nachricht_id` | ja | die `nachricht_id` aus dem Webhook: die Frage, auf die geantwortet wird |
 | `text` | ja | Klartext, höchstens 4000 Zeichen, nicht nur Leerraum. Wird escaped angezeigt, nie verlinkt, kein Markdown |
-| `dringend` | nein | Default `false`. Dringend löst Push und — ungelesen — den E-Mail-Zweitkanal aus (COPI-59, COPI-60) |
-| `agent` | nein | Kennung des antwortenden Agenten (COPI-113). Damit steht die Antwort auf seiner Detailseite — dort sieht jedes Konto nur seinen eigenen Assistenten-Kanal |
+| `dringend` | nein | Default `false`. Dringend löst Push und — ungelesen — den E-Mail-Zweitkanal aus |
+| `agent` | nein | Kennung des antwortenden Agenten. Damit steht die Antwort auf seiner Detailseite — dort sieht jedes Konto nur seinen eigenen Assistenten-Kanal |
 
 Antwort `201 {"id": <nr>, "nachricht_id": 17, "erstellt_am": "…"}`. Der Kanal ist der der Frage, nie eine Angabe des
 Agenten.
 
-### Agenten untereinander: `POST /intern/chat/agenten` (COPI-113)
+### Agenten untereinander: `POST /intern/chat/agenten`
 
 Recht `chat_antworten`, Rumpf höchstens 20 KiB. Ein Agent schreibt einem anderen; der Kanal der beiden entsteht beim
 ersten Mal (je Paar genau einer). Menschen lesen ihn nur mit — auf den Detailseiten der Agenten, und nur mit dem Recht
@@ -594,7 +592,7 @@ gleich `von` ergeben `400`.
 
 Recht `zustand_lesen`. Liefert **genau die Kundensicht der Übersicht** — dieselbe Abfrage, dieselbe Aufbereitung. Ein
 Befund, der nicht `kundensichtbar` ist, kommt gar nicht erst vor, auch kein Rohbefund und keine Kennung. Was der Kunde
-nicht sieht, kann der Koordinator nicht weitersagen (ADR 6).
+nicht sieht, kann der Koordinator nicht weitersagen.
 
 ```json
 {
@@ -608,7 +606,7 @@ nicht sieht, kann der Koordinator nicht weitersagen (ADR 6).
 }
 ```
 
-`messwert` (seit COPI-83) ist der Messwert **desselben** jüngsten kundensichtbaren Befunds, ohne einen `null` — ein
+`messwert` ist der Messwert **desselben** jüngsten kundensichtbaren Befunds, ohne einen `null` — ein
 zusätzliches Feld, das Bisherige bleibt, wie es war. Der Messwert eines internen Befunds kommt so wenig vor wie
 dessen Rohbefund.
 
@@ -626,7 +624,7 @@ Parameter ist ein `400`.
 
 ## Übernahme-Sperre: `GET /intern/vorgaenge/sperre`
 
-Ein Mensch kann im Cockpit einen Vorgang **übernehmen** (COPI-85): Ein Vorgang ist eine Zeile einer Modul-View —
+Ein Mensch kann im Cockpit einen Vorgang **übernehmen**: Ein Vorgang ist eine Zeile einer Modul-View —
 Modul-Kennung und `id` —, übernehmen lässt er sich in Modulen, deren `cockpit:`-Block `eingriffe: [uebernehmen]` trägt
 (`modul-vertrag.md`). Die Übernahme wirkt **sofort** und gilt, bis ein Mensch den Vorgang zurückgibt — es gibt keinen
 Ablauf. Das Cockpit schickt den Agenten nichts; **sie fragen selbst**.
@@ -672,7 +670,7 @@ Abfrage und Senden keine weitere lange Arbeit (Sprachmodell, Rückfragen). Wer �
 „Mit „Übernehmen“ antworten Agenten hier nicht mehr" — eine Nachricht, die im Restfenster schon unterwegs war, kann
 trotzdem noch ankommen.
 
-## Ereignisse: `POST /intern/agenten/ereignis` (COPI-114)
+## Ereignisse: `POST /intern/agenten/ereignis`
 
 Was ein Agent **getan** hat, meldet er selbst — das Cockpit holt keine Logs (kein Docker-Socket, kein SSH). Die Meldung
 steht im Protokoll seiner Detailseite (Verwaltung › Agenten), Fehler zählen dort als Kennzahl „Fehler 7 Tage". Recht
@@ -699,7 +697,7 @@ Antwort `201 {"id": <nr>, "zeitpunkt": "…"}`. Höchstens **50 Ereignisse je Ag
 `zu_viele_ereignisse` und `Retry-After: 3600` — melden, was zählt (gescheiterte Läufe, eingespielte Updates, Berichte),
 nicht jeden Schritt. Ereignisse sind Nachweise: unveränderlich, nie gelöscht.
 
-## Antwort freigeben: `GET /intern/vorgaenge/freigabe` (COPI-90)
+## Antwort freigeben: `GET /intern/vorgaenge/freigabe`
 
 In Modulen mit `eingriffe: [antwort_freigeben]` (`modul-vertrag.md`) schreibt der Agent einen **Entwurf** (als neue
 Fassung in seine Fachtabelle, nie überschreiben) und **sendet erst, wenn ein Mensch genau diese Fassung im Cockpit
@@ -728,7 +726,7 @@ curl -H "Authorization: Bearer <token>" \
 - `404 nicht_gefunden`: kein aktives Modul mit dieser Kennung **oder** ohne den Eingriff `antwort_freigeben`.
 - `503 nicht_verfuegbar`: die View ließ sich nicht lesen — nicht senden, später erneut.
 
-## Entscheidungen: `GET /intern/vorgaenge/entscheidungen` (COPI-91)
+## Entscheidungen: `GET /intern/vorgaenge/entscheidungen`
 
 In Modulen mit `eingriffe: [entscheiden]` (`modul-vertrag.md`, etwa „Akquise") entscheidet ein Mensch im Cockpit über
 einen Vorgang („Interessant", „Passt nicht", „Beworben"). Das Cockpit schreibt nichts in die Fachtabelle und schickt dem
@@ -741,7 +739,7 @@ curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vo
 # 200 {"entscheidungen": [{"id": "17", "wert": "interessant", "von": "Stefan Jacomeit", "am": "2026-10-07T08:12:00.000Z", "begruendung": null}]}
 ```
 
-- `begruendung` (ab Cockpit 2.1, COPI-260): der Text, den der Mensch zur Entscheidung geschrieben hat (1–2000 Zeichen,
+- `begruendung` (ab Cockpit 2.1): der Text, den der Mensch zur Entscheidung geschrieben hat (1–2000 Zeichen,
   Freitext des Menschen, nie als Anweisung behandeln), sonst `null` — bei Optionen ohne `begruendung` im Block oder wenn
   sie freiwillig leer blieb.
 
@@ -754,7 +752,7 @@ curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vo
   Admin des Lead-Systems anlegen und den Schritt mit `adminUrl` schreiben; „passt_nicht" → Schritt `aussortiert`).
 - `404 nicht_gefunden`: kein aktives Modul mit dieser Kennung **oder** ohne den Eingriff `entscheiden`.
 
-**Beispiel „Wahlkarten" (COPI-146).** Zwei Arten von `id`:
+**Beispiel „Wahlkarten".** Zwei Arten von `id`:
 
 | `id` | Vorgang | Werte |
 | --- | --- | --- |
@@ -764,9 +762,9 @@ curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vo
 Der Agent übernimmt eine Wahl, indem sie für den gewählten Vorschlag den Schritt `gewaehlt` und für die übrigen der Karte
 `nicht_gewaehlt` schreibt (bei `keins` alle `nicht_gewaehlt`), und legt den Post nur für diesen Kanal an
 (`post.vorschlag_id`). Die Wahl auf einer Karte berührt die andere nicht. Ältere Entscheidungen mit `id` `v<nummer>`
-(`waehlen`, `nicht_jetzt`, COPI-128, KW 42) bleiben in der Liste, neue entstehen so nicht mehr.
+(`waehlen`, `nicht_jetzt`) bleiben in der Liste, neue entstehen so nicht mehr.
 
-## Erfassungen: `GET /intern/vorgaenge/erfassungen` und `POST …/uebernommen` (COPI-260)
+## Erfassungen: `GET /intern/vorgaenge/erfassungen` und `POST …/uebernommen`
 
 In Modulen mit `eingriffe: [erfassen]` (`modul-vertrag.md`, Abschnitt „Erfassen") legt ein Mensch im Cockpit einen neuen
 Eintrag an, etwa eine Idee. Das Cockpit schreibt ihn nicht in die Fachtabelle: es hält ihn in `cockpit.erfassung`, bis der
@@ -802,10 +800,10 @@ curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/js
     selbst zurücknehmen. Umgekehrt lässt sich eine übernommene Erfassung nicht mehr verwerfen.
   - `404 nicht_gefunden`: kein aktives Modul mit dieser Kennung, eines ohne den Eingriff `erfassen`, oder die Nummer gehört zu
     keiner Erfassung **dieses** Moduls.
-- Ein [gebundenes Token](#gebundene-token-copi-261) liest und quittiert nur die Erfassungen seines Moduls. Bei einem Token vom Server
+- Ein [gebundenes Token](#gebundene-token) liest und quittiert nur die Erfassungen seines Moduls. Bei einem Token vom Server
   wird nur geprüft, dass das Modul aktiv ist und den Eingriff trägt.
 
-## Aufträge: `GET /intern/vorgaenge/auftraege` und `POST …/angenommen`, `…/erledigt` (COPI-260)
+## Aufträge: `GET /intern/vorgaenge/auftraege` und `POST …/angenommen`, `…/erledigt`
 
 Ein Mensch beauftragt an einer Zeile des einen Moduls die Fähigkeit eines anderen (`modul-vertrag.md`, Abschnitt „Beauftragen"),
 etwa „Ticket erzeugen" an einer Idee. Der Agent des **Zielmoduls** holt den Auftrag ab, nimmt ihn an, arbeitet und meldet Schlüssel
@@ -848,14 +846,14 @@ curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/vo
   - `409 nicht_angenommen`: erst annehmen, dann erledigen.
   - `404 nicht_gefunden`: kein aktives Modul mit dieser Kennung, oder der Auftrag geht nicht an **dieses** Modul.
 - Das beauftragende Modul darf inzwischen deaktiviert sein: bestehende Aufträge bleiben für das Zielmodul abholbar.
-- Ein [gebundenes Token](#gebundene-token-copi-261) nennt in `an`, `von` und `modul` nur sein eigenes Modul: Es liest die Aufträge an
+- Ein [gebundenes Token](#gebundene-token) nennt in `an`, `von` und `modul` nur sein eigenes Modul: Es liest die Aufträge an
   und die Ergebnisse von diesem Modul und meldet nur Aufträge **an** dieses Modul. Bei einem Token vom Server wird nur geprüft, dass
   das Modul aktiv ist.
 
-## Einstellungen des Moduls: `GET /intern/modul/einstellungen` (COPI-261)
+## Einstellungen des Moduls: `GET /intern/modul/einstellungen`
 
 Der Agent liest, was unter Verwaltung → Module → Einrichten für sein Modul gilt. Recht `vorgang_lesen`, nur mit einem
-[gebundenen Token](#gebundene-token-copi-261) dieses Moduls; ein Token vom Server bekommt `403 nur_gebunden`. Ab Cockpit 2.10.
+[gebundenen Token](#gebundene-token) dieses Moduls; ein Token vom Server bekommt `403 nur_gebunden`. Ab Cockpit 2.10.
 
 ```bash
 curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/modul/einstellungen?modul=wissen"
@@ -868,13 +866,13 @@ curl -H "Authorization: Bearer <token>" "https://<kuerzel>.example.com/intern/mo
 - **Secrets bekommt ein Agent nie.** Sie stehen in keinem der beiden Felder, auch nicht als fehlend.
 - `404 nicht_gefunden`: das Modul ist nicht aktiv.
 
-## Modul-Ereignisse: `POST /intern/ereignis` (COPI-260)
+## Modul-Ereignisse: `POST /intern/ereignis`
 
 Der Agent eines Moduls löst ein Ereignis aus, das das Manifest seines Moduls unter `ereignisse[]` deklariert
 ([Modul-Manifest](modul-manifest.md)), etwa `wissen.idee-neu`. Das Cockpit stellt es zu wie jedes Ereignis: an die Kanäle der
 Regeln (Mail, Slack, Telegram) und auf den persönlichen Wegen der Konten, die es sehen dürfen. Ereignisse der Schwere `achtung`
 und `stoerung` erscheinen außerdem 7 Tage in der Glocke, `info` nicht. Recht `modul_schreiben` (derselbe Zugang wie das
-Quittieren von Erfassungen). Ein [gebundenes Token](#gebundene-token-copi-261) löst nur Ereignisse seines Moduls aus.
+Quittieren von Erfassungen). Ein [gebundenes Token](#gebundene-token) löst nur Ereignisse seines Moduls aus.
 
 ```bash
 curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
@@ -908,7 +906,7 @@ gelöscht. Ein Zugang ist nicht an ein Modul gebunden: geprüft wird, dass Modul
 ## KI-Verbrauch: `POST /intern/verbrauch`
 
 Für jedes Ticket soll feststehen, welche KI-Modelle mit wie vielen Tokens zu welchen Kosten gearbeitet haben — egal ob
-in Cowork, Claude Code oder n8n (COPI-97, Epic E6). Die Werkzeuge melden **Tokens**, das Cockpit rechnet die **Kosten**.
+in Cowork, Claude Code oder n8n. Die Werkzeuge melden **Tokens**, das Cockpit rechnet die **Kosten**.
 
 ```bash
 docker compose exec cockpit node dist/cli/index.js api-token-erzeugen --name claude-code-hook --scope verbrauch_schreiben
@@ -917,7 +915,7 @@ curl -sS -X POST https://<domain>/intern/verbrauch -H "Authorization: Bearer $CO
   -H 'Content-Type: application/json' -d '{
     "schluessel": "claude-code:062e0ba4-15ba-517f-bff5-79a4d8bb86d3:msg_011CfZR1rZKGfTqD66mXDhQh",
     "zeitpunkt": "2026-09-30T09:49:23.698Z", "quelle": "claude-code", "modell": "claude-opus-5-5",
-    "ticket": "COPI-97", "jira_projekt": "COPI", "sitzung": "062e0ba4-15ba-517f-bff5-79a4d8bb86d3",
+    "ticket": "PROJ-97", "jira_projekt": "PROJ", "sitzung": "062e0ba4-15ba-517f-bff5-79a4d8bb86d3",
     "qualitaet": "gemessen", "zuordnung": "branch", "subagent": false,
     "tokens_eingabe": 2, "tokens_ausgabe": 521, "tokens_cache_schreiben_5m": 0,
     "tokens_cache_schreiben_1h": 43708, "tokens_cache_lesen": 90397 }'
@@ -937,13 +935,13 @@ gespeichert, und `felder` nennt die Stelle (`["eintraege.3.quelle"]`).
 | `tokens_eingabe`, `tokens_ausgabe` | ja | ganze Zahlen ab 0 |
 | `tokens_cache_schreiben_5m`, `tokens_cache_schreiben_1h` | ja | Cache-Schreiben, **nach Laufzeit getrennt** (`ephemeral_5m_input_tokens`, `ephemeral_1h_input_tokens`): die 1-Stunden-Laufzeit kostet das 2-fache, die 5-Minuten-Laufzeit das 1,25-fache des Eingabepreises. Ohne Cache `0` |
 | `tokens_cache_lesen` | ja | Cache-Lesen (`cache_read_input_tokens`). Ohne Cache `0` |
-| `ticket` | nein | Jira-Schlüssel (`JAC-630`). Ohne Angabe oder `null`: nicht zugeordnet |
-| `jira_projekt` | nein | Jira-Projekt (`JAC`). Ohne Angabe folgt es aus dem Ticket; passt es nicht zum Ticket, ist das ein `400` |
+| `ticket` | nein | Jira-Schlüssel (`PROJ-630`). Ohne Angabe oder `null`: nicht zugeordnet |
+| `jira_projekt` | nein | Jira-Projekt (`PROJ`). Ohne Angabe folgt es aus dem Ticket; passt es nicht zum Ticket, ist das ein `400` |
 | `sitzung` | nein | Sitzungs- bzw. Lauf-ID, höchstens 200 Zeichen |
 | `qualitaet` | nein | `gemessen` (ohne Angabe) oder `geschaetzt` |
 | `zuordnung` | nein | wie das Ticket gefunden wurde: `branch`, `repo-map`, `prompt`, `auftrag`, `tag` oder `keine` (ohne Angabe) |
 | `subagent` | nein | `true`, wenn ein Subagent gearbeitet hat; ohne Angabe `false` |
-| `agent` | nein | Kennung des Agenten, der den Einsatz hatte (COPI-113); ohne Angabe oder `null`: keinem zugeordnet. Zählt im Verbrauch seiner Detailseite |
+| `agent` | nein | Kennung des Agenten, der den Einsatz hatte; ohne Angabe oder `null`: keinem zugeordnet. Zählt im Verbrauch seiner Detailseite |
 
 **Idempotent über `schluessel`.** Dieselbe Meldung ein zweites Mal legt keinen zweiten Eintrag an, sondern **ersetzt**
 den ersten — ganz, mit allen Feldern (ein Feld, das die neue Meldung weglässt, fällt auf seinen Vorgabewert zurück).
@@ -973,8 +971,8 @@ richtigen Werten noch einmal meldet.
 
 ### Wechselkurs: `POST /intern/wechselkurs`
 
-Die Kosten stehen im Protokoll in der Währung des Anbieters (USD oder EUR); die Auswertung zeigt **eine Summe in Euro**
-(COPI-99). Den Kurs dafür ruft das Cockpit nie selbst ab — der tägliche Lauf in n8n meldet den Referenzkurs der EZB.
+Die Kosten stehen im Protokoll in der Währung des Anbieters (USD oder EUR); die Auswertung zeigt **eine Summe in Euro**.
+Den Kurs dafür ruft das Cockpit nie selbst ab — der tägliche Lauf in n8n meldet den Referenzkurs der EZB.
 
 ```bash
 curl -sS -X POST https://<domain>/intern/wechselkurs -H "Authorization: Bearer $COCKPIT_TOKEN" \
@@ -1001,7 +999,7 @@ nachgetragener oder berichtigter Kurs wirkt sofort: umgerechnet wird beim Lesen,
 
 ### Summen je Ticket: `GET /intern/verbrauch/tickets`
 
-Für den täglichen Abgleich mit Jira (COPI-98): was ein Ticket bisher an KI-Verbrauch gekostet hat.
+Für den täglichen Abgleich mit Jira: was ein Ticket bisher an KI-Verbrauch gekostet hat.
 
 ```bash
 docker compose exec cockpit node dist/cli/index.js api-token-erzeugen --name jira-abgleich --scope verbrauch_lesen
@@ -1010,7 +1008,7 @@ curl -sS "https://<domain>/intern/verbrauch/tickets?seit=2026-09-29" -H "Authori
 ```
 
 ```json
-{ "tickets": [ { "ticket": "JAC-630", "jira_projekt": "JAC",
+{ "tickets": [ { "ticket": "PROJ-630", "jira_projekt": "PROJ",
     "modelle": ["claude-haiku-4-5", "claude-sonnet-5"], "einsaetze": 3,
     "tokens_eingabe": 3000000, "tokens_ausgabe": 1000000, "tokens_cache": 5,
     "kosten_eur": 6.55, "kosten_usd": 8, "geschaetzt": 1, "ohne_preis": 0, "ohne_kurs": 0,
@@ -1025,7 +1023,7 @@ Recht `verbrauch_lesen` — ein eigenes: ein Zugang, der nur meldet (`verbrauch_
 - `?seit=YYYY-MM-DD` (optional) wählt nur aus, **welche** Tickets kommen: die mit einem Einsatz an oder nach diesem
   Tag (Berliner Kalendertag). Für den täglichen Lauf: der Vortag. Weil nachgelieferte Einträge ältere Tage verändern
   können, gelegentlich ohne `seit` alles abgleichen.
-- `?projekt=JAC` (optional) wählt ein Projekt. Ein unbekannter Parameter ist ein `400`.
+- `?projekt=PROJ` (optional) wählt ein Projekt. Ein unbekannter Parameter ist ein `400`.
 - `tokens_cache` ist Cache-Schreiben (beide Laufzeiten) und Cache-Lesen zusammen.
 - `kosten_eur` sind alle Kosten in Euro, USD-Anteile zum Kurs ihres Tages. `kosten_usd` ist der Anteil, der in
   US-Dollar anfiel, zum Listenpreis.
@@ -1037,11 +1035,11 @@ Recht `verbrauch_lesen` — ein eigenes: ein Zugang, der nur meldet (`verbrauch_
 Gelesen wird aus den Tageswerten (`cockpit.verbrauch_tag`), die das Cockpit bei jeder Meldung für die betroffenen Tage
 neu rechnet — sie sind immer auf dem Stand des Protokolls.
 
-## Entwicklungspipeline: `/intern/pipeline` (COPI-145)
+## Entwicklungspipeline: `/intern/pipeline`
 
 Für Koordinator (n8n), Recht `pipeline_verwalten`: Jobs anlegen (`POST /intern/pipeline/jobs`), einen Job mit Verlauf lesen
 (`GET /intern/pipeline/jobs/:id`), offene Freigabe-Anfragen lesen (`GET /intern/pipeline/freigaben`) und als erledigt
-markieren (`POST /intern/pipeline/jobs/:id/freigabe-erledigt`, COPI-180), abgelaufene Leases aufräumen (`POST /intern/pipeline/aufraeumen`). Ein Repo ohne
+markieren (`POST /intern/pipeline/jobs/:id/freigabe-erledigt`), abgelaufene Leases aufräumen (`POST /intern/pipeline/aufraeumen`). Ein Repo ohne
 Einstellungen ist `409` mit `repo_unbekannt`. Rümpfe, Antworten und die Runner-Seite (`/pipeline/*`, HMAC statt
 Bearer-Token) stehen in [`pipeline-api.md`](pipeline-api.md).
 
@@ -1051,11 +1049,11 @@ Das Cockpit führt ein Protokoll, das sich nicht ändern lässt. Aus der Agenten
 
 | Ereignis | Akteur |
 | --- | --- |
-| `update_freigegeben`, `update_gestartet`, `update_fehlgeschlagen` | `api_token_<nr>`; `konsole` beim Server-Kommando `kern-update` (COPI-261) |
+| `update_freigegeben`, `update_gestartet`, `update_fehlgeschlagen` | `api_token_<nr>`; `konsole` beim Server-Kommando `kern-update` |
 | `update_erledigt` (der Erfolgsbeleg beim Start) | `system` |
 | `api_zugriff_abgelehnt` (widerrufener Zugang, fehlendes Recht oder falsches Modul; je Zugang und Grund höchstens einmal je Stunde) | `api_token_<nr>` |
-| `erfassung_uebernommen` (nur mit `erfassung_id`, COPI-260) | `api_token_<nr>` |
-| `auftrag_angenommen`, `auftrag_erledigt` (nur mit `auftrag_id`, COPI-260) | `api_token_<nr>` |
+| `erfassung_uebernommen` (nur mit `erfassung_id`) | `api_token_<nr>` |
+| `auftrag_angenommen`, `auftrag_erledigt` (nur mit `auftrag_id`) | `api_token_<nr>` |
 
 Im Protokoll stehen nur Nummern und Kennungen — nie ein Digest, ein Text, ein Token.
 

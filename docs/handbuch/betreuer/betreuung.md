@@ -44,5 +44,3 @@ Der Hauptbetreuer wechselt nur am Server ([`betreuer-uebergeben`](befehle.md)). 
 - Die Regel „gilt dieser Betreuer?“ steht einmal in `src/auth/betreuer-gueltig.ts` und wird beim Lesen des Zugangs (`zugangsZustandLesen`, eine Abfrage) und im Update-Planer angewandt.
 - Der Schutz „ein aktivierter Betreuer bleibt bestehen“ gilt weiter für den Hauptbetreuer; eine weitere Person darf herabgestuft werden.
 - Die Rücknahme von `0066` (`migrieren --zurueck`) befördert niemanden: weitere Betreuer werden Mitarbeiter und als gelöscht markiert, ihre Sitzungen enden.
-
-Getestet in `test/betreuer-personen-datenbank.test.ts`, `test/betreuer-datenbank.test.ts` (Übergabe), `test/update-planer-datenbank.test.ts` und `test/betreuer-gueltig.test.ts`.

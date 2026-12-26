@@ -1,6 +1,7 @@
 /**
  * Verweise im Handbuch (COPI-262): jeder relative Link und jedes Bild zeigt auf eine vorhandene Datei, mit `#` auf
- * eine vorhandene Überschrift, und jede Seite steht in der `README.md` ihres Teils.
+ * eine vorhandene Überschrift, und jede Seite steht in der `README.md` ihres Teils. Die Dokumente direkt unter
+ * `docs/` werden ebenso geprüft.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -11,6 +12,8 @@ const WURZEL = 'docs/handbuch';
 const SEITEN = readdirSync(WURZEL, { recursive: true, encoding: 'utf8' })
   .filter((name) => name.endsWith('.md'))
   .sort();
+/** Die Dokumente direkt unter `docs/`. */
+const DOKUMENTE = readdirSync('docs').filter((name) => name.endsWith('.md'));
 
 /** Leert Code-Blöcke, die Zeilennummern bleiben erhalten. */
 function ohneCodeBloecke(text: string): string {
@@ -120,6 +123,11 @@ describe('Handbuch-Verweise: Seiten', () => {
   it.each(SEITEN)('%s verweist nur auf Vorhandenes', (seite) => {
     const datei = resolve(WURZEL, seite);
     expect(toteVerweise(datei, readFileSync(datei, 'utf8')), `${WURZEL}/${seite}`).toEqual([]);
+  });
+
+  it.each(DOKUMENTE)('docs/%s verweist nur auf Vorhandenes', (name) => {
+    const datei = resolve('docs', name);
+    expect(toteVerweise(datei, readFileSync(datei, 'utf8')), `docs/${name}`).toEqual([]);
   });
 
   it.each(TEILE)('%s: jede Seite ist aus der README.md verlinkt', (teil) => {

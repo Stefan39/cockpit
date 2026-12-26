@@ -306,7 +306,7 @@ describe('Der Log verweist auf das Handbuch', () => {
   it('hat den Abschnitt „Auth-Geheimnis", auf den Hinweis und Log zeigen', () => {
     const readme = readFileSync(path.join(wurzel, 'docs/handbuch/betreuer/geheimnisse.md'), 'utf8');
 
-    expect(readme).toMatch(/^### Auth-Geheimnis/m);
+    expect(readme).toMatch(/^## Auth-Geheimnis/m);
     expect(readFileSync(path.join(wurzel, '.env.example'), 'utf8')).toContain('.cockpit-dev-secret');
   });
 });

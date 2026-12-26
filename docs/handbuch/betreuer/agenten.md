@@ -2,11 +2,9 @@
 
 [Zurück zum Handbuch](../README.md)
 
-## Agenten und Zeitplan (Epic E3, COPI-38)
-
 Zwei Seiten, beide **nur lesend**: **Agenten** (`/agenten`) zeigt je Agent Rolle und Grenzen, **Zeitplan** (`/zeitplan`)
 alle Takte, je Agent unter seiner Rolle. Sie zeigen, was der Admin-Agent per `PUT /intern/agenten` gemeldet hat
-(siehe „Inventar melden"); oben steht der Stand („gemeldet vor 5 Minuten"), ohne Inventar ein Leerzustand. Den
+([Agenten-API](../../agenten-api.md)); oben steht der Stand („gemeldet vor 5 Minuten"), ohne Inventar ein Leerzustand. Den
 Zeitplan ändern, Agenten pausieren oder fortsetzen sind Eingriffe über `cockpit.eingriff` und kommen später.
 
 | Sicht | Wer | Was sie zeigt |
@@ -26,10 +24,7 @@ Zeitplan ändern, Agenten pausieren oder fortsetzen sind Eingriffe über `cockpi
 - **Alles wird maskiert, nichts verlinkt** (Text vom Agenten kann Fremdtext enthalten). Die Seiten sind `no-store`; die
   Sicht kommt bei jeder Anfrage aus der **frisch gelesenen** Rolle, ein entzogenes Recht wirkt sofort.
 - **Das Cockpit rechnet nichts aus dem Zeitplan:** `wann` ist Freitext („täglich 07:00"), kein Cron, kein „nächster
-  Lauf" (ADR 4).
-
-Getestet in `test/status-agenten.test.ts` (die reinen Funktionen), `test/agenten-seiten-datenbank.test.ts` (die Seiten
-je Rolle, mit echten Sitzungen), `test/layout.test.ts` und `test/kontrast.test.ts` (Vorlagen und Farbpaare).
+  Lauf".
 
 ## Freigaben der Repo-Wache
 

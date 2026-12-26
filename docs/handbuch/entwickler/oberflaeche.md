@@ -2,14 +2,12 @@
 
 [Zurück zum Handbuch](../README.md)
 
-## Oberfläche und Stylesheet (Epic E1, COPI-30)
-
-Serverseitig gerenderte Seiten (Eta) mit **Tailwind CSS v4**. Gestaltet ist nach Stefans Prototyp
-aus Claude Design (`.cowork/prototyp`, gitignoriert): Karten auf `page`-Grund, schmale Beschriftungen,
+Serverseitig gerenderte Seiten (Eta) mit **Tailwind CSS v4**. Gestaltet ist nach einem Prototyp
+(nicht im Repo): Karten auf `page`-Grund, schmale Beschriftungen,
 IBM Plex, Hell und Dunkel. Der Prototyp zeigt Übersicht, Chat, Buchungen, Meldungen und Einstellungen;
 Anmelde- und Einrichtungsseiten sind aus derselben Sprache abgeleitet.
 
-### Stylesheet bauen
+## Stylesheet bauen
 
 ```bash
 npm run assets          # einmal bauen
@@ -35,7 +33,7 @@ sagt, dass `npm run assets` fehlt; in Tests baut `test/global-setup-assets.ts` s
 **Auslieferung:** `GET /assets/<name>` (`src/server/routes/assets.ts`) mit
 `cache-control: public, max-age=31536000, immutable` und `x-content-type-options: nosniff`. Der Name ist ein
 Schlüssel im Manifest, kein Dateipfad: unbekannte Namen, das Manifest selbst und Pfadtricks ergeben 404. Die Route
-steht **in jedem Zustand** offen (Tor-Kategorie „immer", Tabelle unter „E2: was erreichbar ist"), weil schon die
+steht **in jedem Zustand** offen (Tor-Kategorie „immer", Tabelle unter [Routen](routen.md)), weil schon die
 Anmeldeseite und die Einrichtung ohne zweiten Faktor ihr Stylesheet brauchen. Außerhalb von Produktion liest die
 Anwendung das Manifest bei jeder Anfrage neu (Watch-Betrieb ohne Neustart), in Produktion einmal beim Start.
 
@@ -45,9 +43,9 @@ wenn das Stylesheet auf etwas anderes als eine lokale `.woff2`-Datei zeigt; `tes
 
 **Lizenz der Schriften:** IBM Plex steht unter der SIL Open Font License 1.1 (die Lizenztexte liegen in den
 Paketen `@fontsource-variable/ibm-plex-sans` und `@fontsource/ibm-plex-mono`). Es ist kein Tailwind-Plus-Material
-im Repo; wer Bausteine daraus übernehmen will, klärt vorher die Lizenz (Stefan).
+im Repo; wer Bausteine daraus übernehmen will, klärt vorher die Lizenz.
 
-### Layout und Bausteine
+## Layout und Bausteine
 
 `views/layout.eta` ist das einzige Dokument: `lang="de"`, Viewport, `color-scheme`, Titel (`<Titel> · Cockpit`),
 Stylesheet und `<main>`, in zwei Formen: **angemeldete Seiten** (sie übergeben `nav`) bekommen den App-Rahmen des
@@ -71,11 +69,11 @@ vergessen noch überschreiben.
 der die `<h1>` trägt), genau einer `<h1>`, Feldern über `feld.eta`;
 danach in `test/layout.test.ts` Beispieldaten eintragen (sonst schlägt der Test an). Regeln, die die Tests
 durchsetzen: keine Seite am Layout vorbei, **kein `style=`, kein `<style>`, kein Inline-Skript, kein
-`on…=`-Attribut** (eine strenge Content-Security-Policy bleibt so möglich; sie selbst ist nicht Teil von COPI-30),
+`on…=`-Attribut** (das verlangt die Content-Security-Policy, siehe [unten](#sicherheits-header-und-csp)),
 jedes Formularfeld hat ein `<label for>`. Der QR-Code ist ein Inline-SVG ohne `style`; seine Größe setzt `.qr svg`.
 Interaktive Teile kommen später mit Stimulus, nicht mit Alpine oder React.
 
-### App-Rahmen und Navigation (COPI-38, COPI-43, COPI-259)
+## App-Rahmen und Navigation
 
 Die angemeldeten Seiten laufen in einem Rahmen nach dem Tailwind-Plus-Muster „Sidebar layout with off-canvas mobile menu":
 **ab 1024 px** eine feste Seitenleiste (Wortmarke, Instanzname, Navigation, unten Version, Dark Mode und Abmelden),
@@ -111,19 +109,19 @@ die Adresse einer POST-Route (dorthin kehrt der Dark-Mode-Schalter zurück).
   der Seitenleiste bzw. Schublade. Ohne Sitzung gibt es keins.
 - **Neue Seite in die Navigation:** über das Manifest des Moduls (`menue:` mit Gruppe, siehe `docs/modul-manifest.md`), für
   den Kern in `KERN_MANIFEST` (`src/module/manifest/kern.ts`); ein neues Symbol in `views/partials/symbol.eta`.
-- **Rückweg auf Unterseiten (COPI-100):** Jede Seite unterhalb der Hauptseiten übergibt dem Seitenkopf
+- **Rückweg auf Unterseiten:** Jede Seite unterhalb der Hauptseiten übergibt dem Seitenkopf
   `zurueck: { href, ziel }`. Mobil erscheint dann links neben dem Titel der runde Zurück-Knopf des Prototyps (in der
   installierten App gibt es keine Browserleiste); am Desktop führen Seitenleiste, Brotkrume und Listenspalte zurück. Die
   Karten der Übersicht hängen `?von=uebersicht` an, dann führt der Knopf zur Übersicht statt zur Liste
   (`src/module/rueckweg.ts`, nur dieser eine Wert zählt). Geprüft in `test/rueckweg.test.ts` und den Modultests.
-- **Seiten aktualisieren sich selbst (COPI-105):** Übersicht, Meldungen und alle Modulseiten übergeben dem Seitenkopf
+- **Seiten aktualisieren sich selbst:** Übersicht, Meldungen und alle Modulseiten übergeben dem Seitenkopf
   `aktualisieren: 60` (→ `data-aktualisieren`) und zeigen „Stand: …". `assets/js/pwa.js` lädt sie neu, sobald der
   Stand älter als 60 s ist — geprüft alle 15 s und sofort beim Zurückkehren in die App. Nie, solange die Seite verborgen
   ist, das Gerät offline ist oder ein Formular bearbeitet wird (Fokus in einem Feld oder ein Feld geändert). Gecacht
   wird nichts (`no-store`, der Service Worker hat keinen `fetch`-Handler). Seiten mit Eingaben oder Einstellungen
   bekommen `aktualisieren` nie. Tests: `test/pwa-skript.test.ts`, `test/aktualisieren.test.ts`, die Modultests.
 
-### Dark Mode (COPI-43)
+## Dark Mode
 
 Der Schalter „Dark Mode" ist ein Formular (`POST /darstellung`, `hell` oder `dunkel`), **kein Skript**. Das Cockpit
 merkt sich die Wahl ein Jahr lang im Browser (Cookie `__Host-darstellung`, `HttpOnly`, `SameSite=Lax` — die Wahl hängt
@@ -132,30 +130,30 @@ am Browser, nicht am Konto) und setzt sie beim Ausliefern jeder HTML-Seite als `
 eine eigene Seite, sonst zur Übersicht. Beide Knöpfe („Dark Mode", „Light Mode") stehen im Markup; welcher sichtbar
 ist, entscheidet das CSS über die Variante `dunkel:`.
 
-### Theme-Werte an einer Stelle
+## Theme-Werte an einer Stelle
 
 Alle Farben und Schriften stehen oben in `assets/css/input.css`, im Block `@theme static`: **je Farbe ein Wert**,
-`light-dark(hell, dunkel)` oder einer für beide (seit COPI-43; vorher ein zweiter Block für Dunkel). Welcher gilt,
+`light-dark(hell, dunkel)` oder einer für beide. Welcher gilt,
 entscheidet `color-scheme`: ohne Wahl das Gerät, sonst der Dark-Mode-Schalter. Die Namen erscheinen als Klassen
 (`bg-page`, `text-ink-2`, `border-line`). `light-dark()` verlangt Safari 17.5, Chrome 123 oder Firefox 120.
 
 Abweichungen vom Prototyp sind reine **Kontrast-Korrekturen** (WCAG AA), im Kopf der Datei begründet:
 `ink-3` hell `#9aa1af → #667085` und dunkel `#767c8a → #8a90a0`, `ok` hell `#1c8a4b → #187a41`,
 `warn` hell `#a8620a → #9a5808`. Eingabefelder tragen den dunkleren Rand `field-line` (mindestens 3 : 1 gegen die
-Fläche); die helle Kartenlinie des Prototyps bliebe für ein Formularfeld zu blass. Der Primärknopf ist seit COPI-214 in beiden Modi Orange `#ff6d20` mit Navy-Schrift `#000b20` (Weiß auf Orange erreicht
-nur 2,8 : 1; vorher `#2954e0` mit weißem Text); die Seitenleiste ist in beiden Modi Navy (`--color-side*`). Eingaben haben auf dem Telefon 16 px, damit iOS nicht in das Feld
+Fläche); die helle Kartenlinie des Prototyps bliebe für ein Formularfeld zu blass. Der Primärknopf ist in beiden Modi Orange `#ff6d20` mit Navy-Schrift `#000b20` (Weiß auf Orange erreicht
+nur 2,8 : 1); die Seitenleiste ist in beiden Modi Navy (`--color-side*`). Eingaben haben auf dem Telefon 16 px, damit iOS nicht in das Feld
 hineinzoomt.
 
-### Barrierefreiheit (Grundprüfung)
+## Barrierefreiheit (Grundprüfung)
 
 - **Beschriftung:** jedes Formularfeld hat ein `<label for>` mit passender `id` (Test über alle gerenderten Seiten).
-- **Fokus:** jedes bedienbare Element zeigt einen 2-px-Rahmen in `focus` (hell `#ed651e`, dunkel `#ff8a4c`; vorher `#2954e0` bzw. `#7da0ff`); ein
+- **Fokus:** jedes bedienbare Element zeigt einen 2-px-Rahmen in `focus` (hell `#ed651e`, dunkel `#ff8a4c`); ein
   Sprunglink „Zum Inhalt springen" führt an den Kopf vorbei.
 - **Kontrast:** `test/kontrast.test.ts` liest die Farben aus `input.css` und misst jedes verwendete Paar in beiden
   Modi: Text mindestens 4,5 : 1, Feldrand und Fokus mindestens 3 : 1.
 - **Meldungen:** Fehler sind `role="alert"`, Erfolg `role="status"`; das Symbol ist `aria-hidden`.
 
-### Sicherheits-Header und CSP (COPI-93)
+## Sicherheits-Header und CSP
 
 Das Cockpit setzt die Sicherheits-Header **selbst** (`src/server/sicherheit.ts`, ein `onSend`-Haken), nicht der
 Proxy: so gelten sie hinter Caddy und hinter Traefik gleich. Sie stehen auf jeder Antwort, auch auf Fehlern, 404,

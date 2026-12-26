@@ -1,8 +1,9 @@
 # Handbuch für Entwickler
 
-Für alle, die Module bauen oder den Kern erweitern.
-
 [Zurück zum Handbuch](../README.md)
+
+Für alle, die Module bauen oder den Kern erweitern. Zuerst kommt, was ein Modul braucht: Manifest, Vertrag und eigener Code.
+Danach folgen die Schnittstellen für Agenten, die Arbeit am Kern selbst und die Umsetzung der einzelnen Bereiche.
 
 ## Modul-Manifest
 
@@ -15,7 +16,7 @@ Für alle, die Module bauen oder den Kern erweitern.
 
 ## Code-Module
 
-Folgt mit Cockpit 2.0.
+- [Modulcode: Laufzeit und Kern-API](../../modul-code.md)
 
 ## Agenten-API
 
@@ -35,6 +36,9 @@ Folgt mit Cockpit 2.0.
 - [Lokal entwickeln, testen, Quality Gates](entwicklung.md)
 - [Oberfläche und Stylesheet](oberflaeche.md)
 - [Struktur des Repos](struktur.md)
+- [Routen: was erreichbar ist](routen.md)
+- [Bilder erneuern](bilder.md)
+- [Release](release.md)
 - [Status](status.md)
 
 ## Technik im Einzelnen
@@ -48,6 +52,7 @@ Folgt mit Cockpit 2.0.
 - [App und Push](technik/app.md)
 - [Module](technik/module.md)
 - [Updates](technik/updates.md)
+- [Zustandsbild: Tabellen und Regeln](technik/zustandsbild.md)
 - [Rollen](technik/rollen.md)
 - [Benutzer und Einladungen](technik/benutzer.md)
 - [Freigabe für die Betreuung und Vertretung](technik/betreuung.md)

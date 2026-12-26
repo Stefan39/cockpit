@@ -1,32 +1,32 @@
 # Handbuch für Betreuer
 
-Für die Person, die eine Instanz im Auftrag des Kunden aufsetzt und betreut.
-
 [Zurück zum Handbuch](../README.md)
+
+Für die Person, die eine Instanz im Auftrag des Kunden aufsetzt und betreut. Sie sollten sich mit Linux-Servern, Docker Compose und
+PostgreSQL auskennen. Die Kapitel folgen dem Weg einer Instanz: aufsetzen, einrichten, anbinden, betreiben und im Notfall
+wiederherstellen.
 
 ## Installation
 
-- [Installation](../../installation.md)
+- [Installation, Update und Rückweg](../../installation.md)
 - [Voraussetzungen und Umgebungsvariablen](konfiguration.md)
-- [Schema und Migrationen (auch: Rückwärts)](schema-migrationen.md)
+- [Schema und Migrationen, auch rückwärts](schema-migrationen.md)
+- [Geheimnisse](geheimnisse.md)
 
 ## Ersteinrichtung
 
 - [Erststart](erststart.md)
-- [Ersteinrichtung: der Assistent](ersteinrichtung.md)
-- [Geheimnisse](geheimnisse.md)
+- [Ersteinrichtung: der Assistent und der Installer](ersteinrichtung.md)
 - [Umstieg einer bestehenden Instanz auf 2.0](umstieg-2-0.md)
-- [Sicherheit der Anmeldung](sicherheit.md)
 
-## KI-System anbinden
+## KI-System und Agenten anbinden
 
-Folgt mit Cockpit 2.0.
-
-## Agenten anbinden
-
-- [Agenten-API](../../agenten-api.md)
+- [KI-System anbinden](ki-system.md)
 - [Agenten und Zeitplan](agenten.md)
 - [Entwicklungspipeline](pipeline.md)
+- [Agenten-API](../../agenten-api.md)
+- [Koordinator-API](../../koordinator-api.md)
+- [Pipeline-API](../../pipeline-api.md)
 
 ## Betrieb
 
@@ -35,15 +35,8 @@ Folgt mit Cockpit 2.0.
 - [Betriebs-Admins betreuen](betriebs-admins.md)
 - [Weitere Betreuer-Personen](betreuung.md)
 - [Server-Kommando](befehle.md)
-- [Routen: was erreichbar ist](routen.md)
-- [Release](release.md)
-
-## Installer
-
-- [Installer einrichten, prüfen und entfernen](ersteinrichtung.md#installer-einrichten-freiwillig)
+- [Sicherheit der Anmeldung](sicherheit.md)
 
 ## Wiederherstellung
 
 - [Sicherung und Wiederherstellung der Datenbank](sicherung.md)
-- [Rückwärts: wann, von wem, womit](schema-migrationen.md#rückwärts-wann-von-wem-womit)
-- [Update zurückrollen](../../installation.md)

@@ -2,7 +2,7 @@
 
 [Zurück zum Handbuch](../README.md)
 
-## E2: was erreichbar ist
+## Das Tor und die drei Zustände
 
 Das zentrale Tor (`src/auth/zwei-faktor-tor.ts`) entscheidet vor jedem Handler, und zwar nach
 drei Zuständen: **anonym**, **Sitzung ohne aktiven zweiten Faktor**, **Sitzung mit aktivem zweitem
@@ -10,10 +10,10 @@ Faktor**. Die Tabelle nennt für jede Route der Anwendung, was in jedem Zustand 
 `erreichbar` heißt: die Anfrage erreicht den Handler; `→` ist die Umleitung (`303`) des Tors;
 `404 (neutral)` die eine neutrale Seite („Diese Seite gibt es nicht."), die weder verrät, dass es die
 Route gibt, noch, warum sie abweist; `404` die von Fastify für einen Pfad, den es nicht gibt;
-`401 (Bearer-Token nötig)` die Agenten-API (siehe „Agenten-API"): das Tor lässt `/intern` ohne Sitzung durch,
+`401 (Bearer-Token nötig)` die Agenten-API (siehe [Agenten-API](agenten-api.md)): das Tor lässt `/intern` ohne Sitzung durch,
 die Route verlangt ein Token — in jedem der drei Zustände dieselbe Antwort.
 
-Die Tabelle wird **geprüft, nicht nur behauptet** (COPI-29):
+Die Tabelle wird **geprüft, nicht nur behauptet**:
 
 - `test/routen-tor-datenbank.test.ts` sammelt über Fastifys `onRoute` **jede Route** ein, die die
   fertige Anwendung kennt, und fragt sie in allen drei Zuständen mit echten Sitzungen an. Ein Haken
@@ -30,10 +30,10 @@ Zwei Dinge fallen an der Tabelle auf. Die Freigaben sind Präfixe: ein unbekannt
 `/anmelden/…` (für Anonyme) oder unter `/erststart`, `/gesund/…`, `/abmelden/…` (in jedem Zustand)
 erreicht das Tor als freigegeben und bekommt Fastifys `404`, nicht die Umleitung. Es öffnet sich damit
 nichts, aber die Antwort unterscheidet sich von der für einen Pfad ohne Präfix. Und
-`/einladung` (das Formular) ist für Anonyme neutral `404` statt einer Umleitung (Vertrag aus COPI-11).
+`/einladung` (das Formular) ist für Anonyme neutral `404` statt einer Umleitung (so gewollt).
 HEAD verhält sich wie GET.
 
-<!-- e2-routen:start -->
+<!-- routen:start -->
 | Route | anonym | Sitzung ohne zweiten Faktor | Sitzung mit zweitem Faktor |
 | --- | --- | --- | --- |
 | `GET /gesund` | erreichbar | erreichbar | erreichbar |
@@ -261,11 +261,11 @@ HEAD verhält sich wie GET.
 | jeder Pfad, den es nicht gibt, unter `/erststart`, `/gesund/…`, `/abmelden/…`, `/assets` | 404 | 404 | 404 |
 | jeder Pfad, den es nicht gibt, unter `/intern` | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) | 401 (Bearer-Token nötig) |
 | jeder Pfad, den es nicht gibt, unter `/pipeline` | 401 (Signatur nötig) | 401 (Signatur nötig) | 401 (Signatur nötig) |
-<!-- e2-routen:ende -->
+<!-- routen:ende -->
 
-Hinweis zu den Zeilen `GET /mehr` und `GET /einstellungen`: Die Tabelle wird erzeugt und zeichengenau geprüft, kennt also keine Anmerkungen. `/mehr` ist seit COPI-259 nur noch eine Weiterleitung (`303`) auf `/verwaltung`, für ein Konto ohne Verwaltungsrecht auf `/`; `/einstellungen` leitet auf `/konto`. Die Rechte der Seiten `/verwaltung…` prüft jeweils der Handler (neutrale 404), die POST-Pfade unter `/einstellungen/…` bleiben.
+Hinweis zu den Zeilen `GET /mehr` und `GET /einstellungen`: Die Tabelle wird erzeugt und zeichengenau geprüft, kennt also keine Anmerkungen. `/mehr` ist nur noch eine Weiterleitung (`303`) auf `/verwaltung`, für ein Konto ohne Verwaltungsrecht auf `/`; `/einstellungen` leitet auf `/konto`. Die Rechte der Seiten `/verwaltung…` prüft jeweils der Handler (neutrale 404), die POST-Pfade unter `/einstellungen/…` bleiben.
 
-Hinweis zur Zeile `GET /widget/:schluessel` (COPI-259): Das Tor lässt nur mit zweitem Faktor durch, die Rechte prüft
+Hinweis zur Zeile `GET /widget/:schluessel`: Das Tor lässt nur mit zweitem Faktor durch, die Rechte prüft
 der Handler. Der Schlüssel (`<modul>.<kennung>`, etwa `kern.meldungen-letzte`) muss im Widget-Katalog des Kontos stehen:
 Recht des Widgets, Modul aktiv und sichtbar, ein Fachmodul für den Betreuer nur mit Freigabe des Betriebs-Admins. Mit
 `?w=<id>` muss das gespeicherte Widget zu einem Dashboard gehören, das das Konto sieht, und denselben Schlüssel tragen.
@@ -289,7 +289,7 @@ Wahl, solange es sie noch sieht, sonst mit dem Dashboard seiner Rolle, sonst mit
 Bestandsmodule hängt er erst beim Lesen an (Betriebs-Admin und Mitarbeiter). Welche Widgets eines Dashboards erscheinen,
 entscheidet immer der Widget-Katalog des Kontos: ein Recht steht nie im Dashboard.
 
-Die Seiten dazu (COPI-259, `src/server/routes/dashboard.ts`): `GET /` und `GET /dashboard/:id` zeigen je sichtbarem
+Die Seiten dazu (`src/server/routes/dashboard.ts`): `GET /` und `GET /dashboard/:id` zeigen je sichtbarem
 Widget einen Platzhalter, den `/dashboard.js` einzeln über `GET /widget/:schluessel?w=` füllt (Zeitlimit 10 s, bei 404
 fällt der Platzhalter weg). Bearbeiten (`GET /dashboard/:id/bearbeiten` und die `POST`-Routen darunter) darf bei einem
 eigenen Dashboard nur der Besitzer, bei einem Rollen-Dashboard, wer `erscheinungsbild_aendern` hat; alles andere — fremd,
@@ -298,7 +298,7 @@ gibt 422; ein neues Widget bekommt immer die Standardgröße seines Manifests. `
 ändert nichts, solange kein Widget Einstellungen erklärt. Rollen-Dashboards legt `POST /verwaltung/system/dashboards` als
 Kopie des Kern-Standards an.
 
-Anordnen (COPI-264): Ab 1024 Pixeln Breite verschiebt man Widgets mit der Maus am Kopf und ändert ihre Größe an der
+Anordnen: Ab 1024 Pixeln Breite verschiebt man Widgets mit der Maus am Kopf und ändert ihre Größe an der
 rechten unteren Ecke (Gridstack, `/gridstack.js` und `/gridstack.css` aus `node_modules`, `/dashboard-raster.js`).
 „Fertig“ sendet `POST /dashboard/:id/anordnung` mit `anordnung` = JSON `[{id,x,y,b,h}]` für alle Widgets der Seite; der
 Server prüft Grenzen (12 Spalten, Zeile 1–200, Zeile plus Höhe höchstens 200, Höhe 1–16), Mindestgröße und Überlappung und speichert alles oder nichts

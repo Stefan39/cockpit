@@ -1,7 +1,6 @@
 # Pipeline-API: Job-Queue der Entwicklungspipeline — der Vertrag
 
-Stand: COPI-145 / JAC-757, 16.10.2026. Grundlage: Autonome Entwicklungspipeline – Architekturkonzept,
-Abschnitte 3 und 9 (Story 7). Dieses Dokument soll genügen, um den Runner (JAC-742) und Tims Intake (JAC-741, JAC-758) zu
+Stand: 16.10.2026. Dieses Dokument soll genügen, um den Runner und Tims Intake zu
 bauen, ohne in den Code des Cockpits zu sehen. `test/pipeline-api-datenbank.test.ts` und
 `test/pipeline-queue-datenbank.test.ts` halten Code und Vertrag zusammen.
 
@@ -15,12 +14,12 @@ Koordinator (n8n) ──POST /intern/pipeline/jobs──────▶ Cockpit 
 ## Datenmodell
 
 Tabellen im Schema `cockpit` mit Präfix `pipeline_` (Migration 0051). Ein eigenes Schema `pipeline`, wie das Konzept es
-skizziert, gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen (COPI-66), und die ADR sieht genau eines vor.
+skizziert, gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und die ADR sieht genau eines vor.
 
 | Tabelle | Inhalt |
 | --- | --- |
 | `pipeline_repo_config` | je Repo: `quelle` (`jira`/`github`), `jira_project` (Pflicht bei `jira`), `base_branch`, `auto_merge`, `phase` (0–2), `reviewers`, `protected_paths`. Pflegt nur der Betreuer der Instanz (Server-Kommando `pipeline-repo`). Repos auf der Sperrliste (`COCKPIT_AUTO_MERGE_SPERRLISTE`) nie mit `auto_merge` |
-| `pipeline_job` | `ticket_key` (frei: `COPI-123` oder `owner/repo#12`), `repo`, `kind` (`implement`, `rework`, `review:codex`, `review:gemini`, `review:copilot`), `provider` (abgeleitet: Umsetzung `claude`, sonst der Reviewer), `status` (`queued`, `leased`, `done`, `failed`, `parked`), `priority` (1 dringend … 5), `due_date`, `attempt`, `max_attempts` (Standard 2), Lease, `payload`, `result` |
+| `pipeline_job` | `ticket_key` (frei: `PROJ-123` oder `owner/repo#12`), `repo`, `kind` (`implement`, `rework`, `review:codex`, `review:gemini`, `review:copilot`), `provider` (abgeleitet: Umsetzung `claude`, sonst der Reviewer), `status` (`queued`, `leased`, `done`, `failed`, `parked`), `priority` (1 dringend … 5), `due_date`, `attempt`, `max_attempts` (Standard 2), Lease, `payload`, `result` |
 | `pipeline_job_event` | das Audit: jede Statusänderung (vom Cockpit, ohne `event_id`) und jede Meldung des Runners. Nur anhängen |
 | `pipeline_usage` | ein Lauf eines Werkzeugs: Tokens, rechnerische und reale Kosten. Nur anhängen |
 | `pipeline_provider_state` | je Anbieter `ok`, `exhausted` (bis `until`) oder `disabled` |
@@ -87,13 +86,13 @@ sind ein Fehler.
 ```json
 {
   "job": {
-    "id": "7bfe87d7-3d39-4a1d-b1f2-73529c7566e6", "ticket_key": "COPI-145", "repo": "Stefan39/cockpit",
+    "id": "7bfe87d7-3d39-4a1d-b1f2-73529c7566e6", "ticket_key": "PROJ-145", "repo": "Stefan39/cockpit",
     "kind": "implement", "provider": "claude", "status": "leased", "priority": 3, "due_date": "2026-10-16",
     "attempt": 0, "max_attempts": 2, "lease_owner": "mini-pc", "lease_until": "2026-10-16T08:15:00.000Z",
     "payload": {}, "result": null, "created_at": "…", "updated_at": "…"
   },
   "repo_config": {
-    "quelle": "jira", "jira_project": "COPI", "base_branch": "main", "auto_merge": false, "phase": 0,
+    "quelle": "jira", "jira_project": "PROJ", "base_branch": "main", "auto_merge": false, "phase": 0,
     "reviewers": ["codex"], "protected_paths": [".github/**"]
   }
 }
@@ -132,7 +131,7 @@ nicht mehr diesem Runner (abgelaufen und neu vergeben, oder abgeschlossen) — d
 | `ticket.escalated` | Nach der dritten Review-Runde ohne `review.clean`. | — |
 
 Das Cockpit speichert die Ereignisse im Audit (`pipeline_job_event`) und wertet sie bisher nicht aus (Anzeige der
-Freigabe-Anfragen: COPI-172). `data` ist ein beliebiges Objekt (höchstens 256 KiB Rumpf, keine Logs,
+Freigabe-Anfragen: `GET /intern/pipeline/freigaben`). `data` ist ein beliebiges Objekt (höchstens 256 KiB Rumpf, keine Logs,
 keine Geheimnisse). Antwort: `201 {"gespeichert":true}`, bei einer schon gespeicherten `event_id`
 `200 {"gespeichert":false}`, unbekannter Job `404 {"fehler":"job_unbekannt"}`. Eine Lease ist nicht nötig: auch eine
 späte Meldung gehört ins Audit.
@@ -153,7 +152,7 @@ späte Meldung gehört ins Audit.
 | `done` | Status `done`, `result` gespeichert. Endgültig |
 | `failed` | Status `failed` (Eskalation, Rundenlimit …). Endgültig |
 | `abandoned` | zurück in die Queue, `attempt + 1`, bei mehr als `max_attempts` `parked` (etwa beim Start des Runners für Leases aus seiner lokalen Statusdatei) |
-| `released` | zurück in die Queue **ohne** Versuch (JAC-767): der Runner hat den Job bei einem geordneten Neustart (SIGTERM, Deploy) selbst abgebrochen und aufgeräumt. Ein Absturz meldet dagegen `abandoned` |
+| `released` | zurück in die Queue **ohne** Versuch: der Runner hat den Job bei einem geordneten Neustart (SIGTERM, Deploy) selbst abgebrochen und aufgeräumt. Ein Absturz meldet dagegen `abandoned` |
 | `quota` | zurück in die Queue **ohne** Versuch; der Anbieter des Jobs gilt als erschöpft bis `provider_bis` (ISO-8601 mit Zone, nur bei `quota`), ohne Angabe eine Stunde |
 
 `usage` (optional, höchstens 50 Einträge) wird in jedem Fall gespeichert — auch ein gescheiterter Lauf hat Tokens
@@ -173,7 +172,7 @@ docker compose exec cockpit node dist/cli/index.js api-token-erzeugen --name koo
 ### `POST /intern/pipeline/jobs`
 
 ```json
-{"ticket_key":"COPI-145","repo":"Stefan39/cockpit","kind":"implement","priority":2,"due_date":"2026-10-16","max_attempts":2,"payload":{"titel":"…"}}
+{"ticket_key":"PROJ-145","repo":"Stefan39/cockpit","kind":"implement","priority":2,"due_date":"2026-10-16","max_attempts":2,"payload":{"titel":"…"}}
 ```
 
 Pflicht: `ticket_key` (1–200 Zeichen), `repo`, `kind`. `payload` ist ein Objekt für den Runner (Ticket-Text zum Zeitpunkt
@@ -206,7 +205,7 @@ Ohne Treffer: `200 {"jobs":[]}`.
 Die PRs, die auf die Freigabe des Betreuers warten: je Job die jüngste Meldung `merge.approval_requested`, nach der es kein
 `merge.erledigt` desselben Jobs gibt. Eine erneute Anfrage nach einer Nacharbeit ersetzt die frühere. Älteste Anfrage zuerst.
 
-`200 {"freigaben":[{"job_id":"…","ticket_key":"COPI-180","titel":"…","repo":"Stefan39/cockpit","pr":202,"pr_url":"https://github.com/…","head_sha":"…","runden":2,"angefragt_am":"…"}]}`
+`200 {"freigaben":[{"job_id":"…","ticket_key":"PROJ-180","titel":"…","repo":"Stefan39/cockpit","pr":202,"pr_url":"https://github.com/…","head_sha":"…","runden":2,"angefragt_am":"…"}]}`
 
 `runden` ist die höchste `data.round` aus `review.clean` dieses Jobs, ohne ein solches Ereignis `null`.
 
@@ -228,18 +227,18 @@ das Aufrufen ist also idempotent. Unbekannter Job: `404`, ungültiger Rumpf oder
 
 ### `POST /intern/pipeline/aufraeumen`
 
-Ohne Rumpf oder mit `{}`. Antwort `200 {"aufgeraeumt":[{"id":"…","ticket_key":"COPI-145","status":"parked","attempt":3}]}` —
+Ohne Rumpf oder mit `{}`. Antwort `200 {"aufgeraeumt":[{"id":"…","ticket_key":"PROJ-145","status":"parked","attempt":3}]}` —
 alle Jobs, deren Lease abgelaufen war, mit ihrem neuen Status. Die mit `parked` meldet der Koordinator dem Betreuer und stellt das
 Ticket zurück. Alle 5 Minuten.
 
-### `GET /intern/pipeline/verbrauch?ticket=COPI-123`
+### `GET /intern/pipeline/verbrauch?ticket=PROJ-123`
 
 Der KI-Verbrauch eines Tickets, über alle Jobs summiert (Umsetzung, Nacharbeit, Reviews), damit Koordinator ihn in den
 Jira-Kommentar schreiben kann. `ticket` ist Pflicht (1–200 Zeichen), sonst `400`. Antwort:
 
 ```json
 {
-  "ticket_key": "COPI-123",
+  "ticket_key": "PROJ-123",
   "jobs": 3,
   "gesamt": { "laeufe": 4, "input_tokens": 1200, "output_tokens": 300, "cache_tokens": 50, "cost_eur_notional": 1.25, "cost_eur_real": null, "duration_s": 840 },
   "je_werkzeug": [{ "tool": "claude-code", "model": null, "laeufe": 2, "input_tokens": 900, "output_tokens": 200, "cache_tokens": 50, "cost_eur_notional": 1.0, "cost_eur_real": null, "duration_s": 600 }]
@@ -252,11 +251,11 @@ leere `je_werkzeug`, Summen 0.
 
 ### `POST /intern/pipeline/aufwand`
 
-Meldet erfassten Aufwand (COPI-254), Grundlage der Kalkulation je Ticket. Der Rumpf ist **ein Eintrag** oder `{"eintraege": [ … ]}` mit
+Meldet erfassten Aufwand, Grundlage der Kalkulation je Ticket. Der Rumpf ist **ein Eintrag** oder `{"eintraege": [ … ]}` mit
 1 bis 200 Einträgen; mehrere gelten ganz oder gar nicht.
 
 ```json
-{ "ticket_key": "COPI-123", "quelle": "zeiterfassung", "extern_id": "4711", "tag": "2026-11-17", "minuten": 90 }
+{ "ticket_key": "PROJ-123", "quelle": "zeiterfassung", "extern_id": "4711", "tag": "2026-11-17", "minuten": 90 }
 ```
 
 `quelle`: `zeiterfassung` oder `manuell`; `extern_id`: 1–200 Zeichen, die Kennung des Eintrags in der Quelle; `tag`: ein echter
@@ -267,18 +266,18 @@ Fehler `400 {"fehler":"ungueltige_anfrage","felder":[…]}` nennen nur Feldnamen
 
 ### `POST /intern/pipeline/merkmal`
 
-Meldet die Merkmale eines Tickets (COPI-254): `{"ticket_key": "COPI-123", "aufgabentyp": "feature", "stack": ["php", "c#"], "geaenderte_zeilen": 240}`.
+Meldet die Merkmale eines Tickets: `{"ticket_key": "PROJ-123", "aufgabentyp": "feature", "stack": ["php", "c#"], "geaenderte_zeilen": 240}`.
 Mindestens ein Feld neben `ticket_key`. `aufgabentyp`: `bugfix`, `feature`, `skript`, `wordpress-plugin`, `datenkonvertierung` oder `doku`
 (`null` leert ihn); `stack`: höchstens 10 Marken, je `^[a-z0-9][a-z0-9.+#-]{0,39}$`, ersetzt die bisherige Liste; `geaenderte_zeilen`: ganze Zahl ab 0.
 **Nicht genannte Felder bleiben erhalten.** Antwort `200` mit dem gespeicherten Stand (`ticket_key`, `aufgabentyp`, `stack`, `geaenderte_zeilen`).
 
-### Kalkulation je Ticket (`@stefan39/cockpit/pipeline/kalkulation`, COPI-254)
+### Kalkulation je Ticket (`@stefan39/cockpit/pipeline/kalkulation`)
 
 `ticketKalkulation(pool, pauschalenAus(process.env))` liest je Ticket aus Jobs, Aufwand und Merkmalen: erfasste Minuten, Freigaben (Ereignisse
 `merge.approval_requested`), Eskalationen (Statuswechsel eines Jobs nach `parked`), die Pauschale daraus (je Freigabe `COCKPIT_PIPELINE_PAUSCHALE_FREIGABE_MIN`,
 Standard 5; je Eskalation `COCKPIT_PIPELINE_PAUSCHALE_ESKALATION_MIN`, Standard 15), Review-Runden (höchste `data.round` aus `review.round_done`/`review.clean`
 aller Jobs des Tickets, oder die Zahl der `review:*`-Jobs, wenn höher), Nacharbeitsrunden, getrennt davon die
-Konfliktrunden (Rework-Jobs mit `payload.basis_abgleich = true`, die nur den Basis-Branch einarbeiten; COPI-255), das Ergebnis
+Konfliktrunden (Rework-Jobs mit `payload.basis_abgleich = true`, die nur den Basis-Branch einarbeiten), das Ergebnis
 (`gemergt` und `abgebrochen` nach dem Grund von `merge.erledigt`, sonst `eskaliert` bei einem geparkten Job, sonst `offen`) und die KI-Kosten
 (real nur bei `billing = 'api'`). Rein lesend, sortiert nach `ticket_key`.
 
@@ -288,7 +287,7 @@ Konfliktrunden (Rework-Jobs mit `payload.basis_abgleich = true`, die nur den Bas
 docker compose exec -T cockpit node dist/cli/index.js pipeline-repo <<'YAML'
 repo: Stefan39/cockpit
 quelle: jira
-jira_project: COPI
+jira_project: PROJ
 base_branch: main
 auto_merge: false
 phase: 0

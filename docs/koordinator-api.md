@@ -1,14 +1,12 @@
 # Koordinator-Agent und Cockpit — der Vertrag
 
-Stand: COPI-61 (Abschluss von Epic E4), 23.09.2026. Grundlage für die Rolle `agent-koordinator.yaml` im Repo
+Stand: 23.09.2026. Grundlage für die Rolle `agent-koordinator.yaml` im Repo
 `agent-blueprints` (dort eigene PRs) und den Koordinator-Workflow in n8n. Dieses Dokument soll genügen, um den Agenten
 zu bauen, ohne in den Code des Cockpits zu sehen. Weicht der Code davon ab, ist das ein Fehler — im Code oder hier;
 `test/koordinator-vertrag.test.ts` und `test/chat-ende-zu-ende-datenbank.test.ts` halten beides zusammen.
 
 Die Agenten-API allgemein — Zugang, Fehler, Begrenzung — steht in [`agenten-api.md`](agenten-api.md); hier steht der
-ganze Weg einer Frage, und was davon der Koordinator tun muss. Architektur:
-Betriebs-Cockpit (Architektur-Vorschlag),
-Abschnitt 6 (Chat und Koordinator).
+ganze Weg einer Frage, und was davon der Koordinator tun muss.
 
 ## Der Weg einer Frage
 
@@ -64,7 +62,7 @@ Rumpf (genau diese Felder, in dieser Form):
 | Feld | Bedeutung |
 | --- | --- |
 | `nachricht_id` | die Frage; genau diese Zahl geht mit der Antwort zurück |
-| `kanal` | immer `assistent` (E5 bringt Vorgangs-Threads; dann kommt ein weiterer Wert dazu) |
+| `kanal` | immer `assistent` (kommen Vorgangs-Threads dazu, gibt es einen weiteren Wert) |
 | `benutzer.id` | Konto-ID der Fragenden, fest über die Lebensdauer des Kontos |
 | `benutzer.rolle` | `betrieb_mitarbeiter`, `betriebs_admin` oder `betreuer` — für Ton und Tiefe der Antwort, **nie** als Berechtigung für etwas außerhalb des Cockpits |
 | `benutzer.name` | Anzeigename oder `null` |
@@ -105,7 +103,7 @@ Der Code-Knoten von n8n darf `crypto` nur laden, wenn die n8n-Instanz `NODE_FUNC
 Umgebung hat (bei aktivem Task-Runner in der Umgebung des Runners). Ohne diese Variable scheitert **jeder** Lauf mit
 `Module 'crypto' is disallowed` — erst zur Laufzeit im Webhook, nicht beim Speichern des Workflows. Den Modulnamen
 **ohne** `node:`-Präfix schreiben: n8n vergleicht ihn wörtlich, `require('node:crypto')` bleibt auch mit der Variable
-gesperrt (geprüft auf n8n 2.39.4, FEWOTEST-71).
+gesperrt (geprüft auf n8n 2.39.4).
 
 ### Antwort des Webhooks
 
@@ -122,7 +120,7 @@ gesperrt (geprüft auf n8n 2.39.4, FEWOTEST-71).
 ## 2. Zustand lesen: `GET /intern/zustand`
 
 Recht `zustand_lesen`. Genau die Kundensicht der Übersicht: nur Befunde mit `kundensichtbar`, nur deren Klartext, keine
-Kennungen, keine Rohbefunde. Was der Kunde nicht sieht, kann der Koordinator nicht weitersagen (ADR 6). Form der
+Kennungen, keine Rohbefunde. Was der Kunde nicht sieht, kann der Koordinator nicht weitersagen. Form der
 Antwort in [`agenten-api.md`](agenten-api.md#zustand-get-internzustand).
 
 ## 3. Antworten: `POST /intern/chat/antwort`
@@ -138,7 +136,7 @@ Recht `chat_antworten`, Rumpf höchstens 20 KiB, `content-type: application/json
 | `nachricht_id` | ja | die `nachricht_id` aus dem Webhook |
 | `text` | ja | Klartext, höchstens 4000 Zeichen, nicht nur Leerraum. Das Cockpit zeigt ihn escaped, verlinkt nie, kennt kein Markdown — `**fett**` erscheint als `**fett**` |
 | `dringend` | nein | Default `false`. Nur, wenn die Fragende handeln muss: dringend löst Push mit „Dringende Nachricht im Chat" aus und — nach der Frist ungelesen — den E-Mail-Zweitkanal |
-| `agent` | nein | Kennung des Koordinators im Inventar (etwa `koordinator`, COPI-113). Bitte immer mitschicken: dann steht die Antwort auf seiner Detailseite |
+| `agent` | nein | Kennung des Koordinators im Inventar (etwa `koordinator`). Bitte immer mitschicken: dann steht die Antwort auf seiner Detailseite |
 
 Unbekannte Felder sind ein Fehler (`400`, `felder` nennt nur Feldnamen). Den Kanal bestimmt die Frage, nie der Agent.
 
@@ -180,7 +178,7 @@ Antwort vom Koordinator kommt.
 
 ## Umsetzung in n8n
 
-Erprobt auf n8n 2.39.4 mit dem AI-Agent v3 (FEWOTEST-71, 27.09.2026). Der Vertrag oben gilt unabhängig davon; dieser
+Erprobt auf n8n 2.39.4 mit dem AI-Agent v3 (27.09.2026). Der Vertrag oben gilt unabhängig davon; dieser
 Abschnitt sammelt, was man in n8n sonst nur durch Ausprobieren findet.
 
 **Aufbau des Workflows:**
@@ -229,8 +227,7 @@ keinem Repo und keinem Workflow-Export. Zwei Fallen dabei:
 - Nach jedem Import oder Bearbeiten in der Oberfläche steht wieder der Platzhalter drin, wenn der Workflow aus dem
   Export stammt. Also immer über den Ausroll-Schritt einspielen, nicht von Hand.
 
-Ein vollständiges Muster (Workflow und Ausroll-Skript) liegt bei FEWOTEST-71; es ist die Vorlage für
-`agent-koordinator.yaml` in `agent-blueprints`.
+Ein vollständiges Muster besteht aus Workflow und Ausroll-Skript; es ist die Vorlage für `agent-koordinator.yaml` in `agent-blueprints`.
 
 ## Was der Koordinator nie tun soll
 
@@ -244,5 +241,5 @@ Ein vollständiges Muster (Workflow und Ausroll-Skript) liegt bei FEWOTEST-71; e
 ## Nachweis auf echten Geräten
 
 Der Ende-zu-Ende-Test läuft mit Fakes für n8n und den Push-Dienst. Dass Push auf einem echten Android-Gerät und einem
-iPhone (iOS ≥ 16.4, **nach „Zum Home-Bildschirm"**) ankommt, weist die Integration auf FEWOTEST nach (FEWOTEST-69) —
-dort, nicht in diesem Repo.
+iPhone (iOS ≥ 16.4, **nach „Zum Home-Bildschirm"**) ankommt, weist die Integration auf der Testinstanz nach,
+nicht dieses Repo.

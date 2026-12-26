@@ -104,7 +104,7 @@ Cockpit spielt nichts ein: nach der Freigabe spielt der Admin-Agent erst die Vie
 das Cockpit selbst, wenn `modul-einspielen` eine Version aus dem Ziel-Commit aktiviert. Gleicher Block mit neuer
 Herkunft ergibt dafür eine neue Version (die Katalogprüfung läuft erneut). Fachmigrationen bleiben
 Handarbeit, ein Wartungsfenster gilt nicht (Ablauf im Vertrag,
-[`docs/agenten-api.md`](../../../agenten-api.md#modul-updates-art-modul-copi-106)).
+[`docs/agenten-api.md`](../../../agenten-api.md#modul-updates-art-modul)).
 
 Getestet in `test/modul-update-datenbank.test.ts` (der ganze Weg mit Rollen, Bestätigung, Freigabe per Commit,
 Erledigt-Beleg, Grund, Rückweg, Regeln der Migration) und `test/status-versionen.test.ts` (die Karte).

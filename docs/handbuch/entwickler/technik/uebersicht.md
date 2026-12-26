@@ -80,8 +80,9 @@ Ein Modul mit dem Abschnitt `uebersicht:` im `cockpit:`-Block ([Modul-Vertrag](.
 (`<modul>.uebersicht`): Kartenraster, Bänder und Messwerte.
 
 - **Karten:** sortiert rot → gelb → grün, dann nach Titel, höchstens 24 (die schlimmsten), sonst „+ n weitere“ mit Link aufs Modul.
-  Rote und gelbe stehen als volle Karten im Raster, grüne als kleine Chips darunter. Das Raster hat bis zu 4 Spalten; im Widget
-  entscheidet dessen Breite (mindestens 18 rem je Karte), nicht die des Fensters.
+  Rote und gelbe stehen als volle Karten im Raster, grüne als kleine Chips darunter. Wie viele Spalten das Raster im Widget
+  hat, entscheidet dessen Breite (mindestens 18 rem je Karte, sonst keine Obergrenze), nicht die des Fensters. Die festen Stufen
+  bis 4 Spalten gelten nur außerhalb eines Widgets.
 - **Bänder:** 24 gleitende Stunden je Karte, Status je Stunde der schlimmste Verlaufspunkt, leere Stunden übernehmen
   den zuletzt bekannten Status, der jüngste Eimer zusätzlich den aktuellen Kartenstatus. Ohne lesbaren Verlauf (keine
   Verlaufs-View, Katalog oder Lesen gescheitert) bleiben die Bänder ganz neutral; die Karten erscheinen trotzdem.

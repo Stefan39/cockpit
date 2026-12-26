@@ -69,7 +69,7 @@ wenn sie schon gebucht ist. Eingespielt wird in Nummernfolge, Gebuchtes überspr
 `scripts/dev/fach-migrationen.ts`, auf dem Server von `agent-blueprints/sql/fach-migrieren.sh`. Ein Block nennt mit
 `fach: { schema, mindestens }` die Version, die er braucht; `modul-einspielen` lehnt ihn sonst ab
 (`src/module/fach-migration.ts`). Die Regeln (nur hinzufügen, nie löschen) stehen im Vertrag,
-[`docs/modul-vertrag.md`](../../../modul-vertrag.md#fachmigrationen-fach-optional-copi-107). Tests:
+[`docs/modul-vertrag.md`](../../../modul-vertrag.md#fachmigrationen-fach-optional). Tests:
 `test/fach-migration-datenbank.test.ts`.
 
 ## Kennzahlen statt Zeilen

@@ -39,7 +39,7 @@ Auf einer Instanz mit `COCKPIT_BETREIBER_INSTANZ=ja` verhält sich der Assistent
 
 ## Installer einrichten (freiwillig)
 
-Mit dem Installer kommen Module als Paket aus einem öffentlichen Repo auf github.com auf die Instanz, ohne Server-Kommando je Modul (COPI-261). Er ist ein eigener Dienst `cockpit-installer` aus demselben Image. **Ohne ihn läuft die Instanz unverändert weiter.** Er hat keinen Port und keinen Docker-Socket, startet keine fremden Programme und bekommt weder das Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
+Mit dem Installer kommen Module als Paket aus einem öffentlichen Repo auf github.com auf die Instanz, ohne Server-Kommando je Modul. Er ist ein eigener Dienst `cockpit-installer` aus demselben Image. **Ohne ihn läuft die Instanz unverändert weiter.** Er hat keinen Port und keinen Docker-Socket, startet keine fremden Programme und bekommt weder das Sitzungsgeheimnis noch Mailzugang noch Schlüssel.
 
 Voraussetzungen: PostgreSQL 16 oder neuer, ein Superuser dieser Datenbank (einmalig, für die Rollen), Zugriff vom Server auf `api.github.com` und `codeload.github.com` über HTTPS (für eine [private Modulquelle](#private-modulquelle-mit-lizenzschlüssel) auch auf diese). Das Cockpit ist auf dem Stand des Images (`migrieren`).
 
@@ -81,7 +81,7 @@ erst in Schritt 4.
 
 ### Volume für Module mit Code
 
-Der Installer und das Cockpit teilen sich das Volume `cockpit-module` (COPI-261): Der Installer legt darin geprüften Code ab, das
+Der Installer und das Cockpit teilen sich das Volume `cockpit-module`: Der Installer legt darin geprüften Code ab, das
 Cockpit liest ihn nur. Ohne Volume lehnt der Installer Module mit Code ab, alles andere geht wie bisher. Eine ältere
 Compose-Datei bekommt diese Ergänzungen:
 

@@ -1,9 +1,7 @@
 /**
  * Wächter für die Sprache des Handbuchs (COPI-262): interne Kürzel und Entwickler-Interna bleiben draußen.
- *
- * `NOCH_ZU_UEBERARBEITEN` nennt die Seiten, die heute noch verstoßen. Ein Eintrag, der nicht mehr verstößt, nicht
- * existiert oder außerhalb des Prüfbereichs liegt (`README.md` und die vier Teile), lässt den Test scheitern.
- * Neue Einträge verhindert der Test nicht; das prüft das Review.
+ * Betreuer und Entwickler dürfen Technik nennen, für sie gilt nur die Kürzelregel. Sie gilt auch für die Dokumente neben dem
+ * Handbuch, auf die es verweist.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -11,47 +9,25 @@ import { handbuchVerstoesse, TEILE, type Teil } from '../scripts/handbuch/regeln
 
 const WURZEL = 'docs/handbuch';
 
-const NOCH_ZU_UEBERARBEITEN: readonly string[] = [
-  'README.md',
-  'betreuer/README.md',
-  'betreuer/agenten.md',
-  'betreuer/befehle.md',
-  'betreuer/ersteinrichtung.md',
-  'betreuer/erststart.md',
-  'betreuer/geheimnisse.md',
-  'betreuer/konfiguration.md',
-  'betreuer/pipeline.md',
-  'betreuer/release.md',
-  'betreuer/routen.md',
-  'betreuer/schema-migrationen.md',
-  'betreuer/sicherheit.md',
-  'entwickler/README.md',
-  'entwickler/agenten-api.md',
-  'entwickler/entwicklung.md',
-  'entwickler/ereignisse.md',
-  'entwickler/oberflaeche.md',
-  'entwickler/status.md',
-  'entwickler/struktur.md',
-];
+/** Dokumente außerhalb des Handbuchs, die Betreuer und Entwickler lesen. */
+const DOKUMENTE = ['installation', 'modul-manifest', 'modul-vertrag', 'modul-code', 'agenten-api', 'koordinator-api', 'erweiterungen', 'pipeline-api'].map(
+  (name) => `docs/${name}.md`,
+);
 
-/** Alle Seiten eines Teils, auch in Unterordnern, als Pfad unter `docs/handbuch`. */
+/** Alle Seiten eines Teils, auch in Unterordnern, als Pfad ab der Wurzel des Repos. */
 function seiten(teil: Teil): string[] {
   return readdirSync(`${WURZEL}/${teil}`, { recursive: true, encoding: 'utf8' })
     .filter((name) => name.endsWith('.md'))
-    .map((name) => `${teil}/${name}`)
+    .map((name) => `${WURZEL}/${teil}/${name}`)
     .sort();
 }
 
-/** Geprüfte Seiten mit ihrem Regelsatz; die Übersicht `README.md` gilt wie die Entwickler: nur Kürzel. */
+/** Geprüfte Seiten mit ihrem Regelsatz; Übersicht und Dokumente gelten wie die Entwickler: nur Kürzel. */
 const GEPRUEFT: readonly { seite: string; teil: Teil }[] = [
-  { seite: 'README.md', teil: 'entwickler' },
+  { seite: `${WURZEL}/README.md`, teil: 'entwickler' },
+  ...DOKUMENTE.map((seite) => ({ seite, teil: 'entwickler' as const })),
   ...TEILE.flatMap((teil) => seiten(teil).map((seite) => ({ seite, teil }))),
 ];
-
-/** Einträge der Liste, die kein Test ansieht. */
-function ausserhalb(liste: readonly string[]): string[] {
-  return liste.filter((eintrag) => !GEPRUEFT.some(({ seite }) => seite === eintrag));
-}
 
 describe('Handbuch-Sprache: Regeln', () => {
   it.each(['(COPI-45)', 'Epic E2', 'src/auth/tor.ts', 'cockpit.nutzer', 'Folgt mit Cockpit 2.0'])('meldet bei Benutzern genau einen Verstoß: %s', (text) => {
@@ -150,21 +126,7 @@ describe('Handbuch-Sprache: Regeln', () => {
 });
 
 describe('Handbuch-Sprache: Seiten', () => {
-  it('erkennt Einträge außerhalb des Prüfbereichs', () => {
-    const fremd = ['bilder/dashboard-admin-desktop.png', '../installation.md', 'benutzer/fehlt.md'];
-    expect(ausserhalb([...fremd, 'README.md'])).toEqual(fremd);
-  });
-
-  it('führt auf der Liste nur geprüfte Seiten', () => {
-    expect(ausserhalb(NOCH_ZU_UEBERARBEITEN)).toEqual([]);
-  });
-
   it.each(GEPRUEFT)('$seite', ({ seite, teil }) => {
-    const verstoesse = handbuchVerstoesse(teil, readFileSync(`${WURZEL}/${seite}`, 'utf8'));
-    if (NOCH_ZU_UEBERARBEITEN.includes(seite)) {
-      expect(verstoesse, `${seite} verstößt nicht mehr: aus NOCH_ZU_UEBERARBEITEN streichen`).not.toEqual([]);
-    } else {
-      expect(verstoesse, `${WURZEL}/${seite}`).toEqual([]);
-    }
+    expect(handbuchVerstoesse(teil, readFileSync(seite, 'utf8'))).toEqual([]);
   });
 });
