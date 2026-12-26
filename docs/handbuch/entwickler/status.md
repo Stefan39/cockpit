@@ -40,7 +40,7 @@ Was der Kern heute kann, nach Bereichen. Wie die Teile umgesetzt sind, steht unt
   dazu der optionale Anzeigename einer Wache.
 - Inventar: `PUT /intern/agenten` ersetzt das Inventar der Agenten als Ganzes (alles oder nichts), die Seiten Agenten und Zeitplan
   zeigen es lesend; dazu eine Navigation mit Abmelden auf den angemeldeten Seiten.
-- Der Vertrag für `agent-blueprints` ist [`docs/agenten-api.md`](../../agenten-api.md).
+- Der Vertrag für `agent-blueprints` ist die [Agenten-API](../../agenten-api.md).
 
 ## Versionen und Updates
 
@@ -60,14 +60,14 @@ Was der Kern heute kann, nach Bereichen. Wie die Teile umgesetzt sind, steht unt
 - Chat mit Assistenten- und Team-Kanal, Koordinator per signiertem Webhook und Agenten-API, Server-Sent Events, Tageslimit,
   installierbare App, Web Push und E-Mail-Zweitkanal.
 - „Nie löschen, nur markieren“ für alle Nachweisdaten.
-- Der Vertrag für `agent-koordinator` ist [`docs/koordinator-api.md`](../../koordinator-api.md).
+- Der Vertrag für `agent-koordinator` ist die [Koordinator-API](../../koordinator-api.md).
 
 ## Module
 
 - Modul-Registry: `cockpit.modul` mit Versionierung und Unveränderlichkeit je Zeile, der geprüfte `cockpit:`-Block (Schema für alle
   fünf Ansichtstypen, umgesetzt `liste-detail` und `kennzahlen`), die Katalogprüfung gegen die Datenbank (View, Pflichtspalten,
   `text_intern` nur für den Betreuer) und das Server-Kommando `modul-einspielen`.
-- Die Modulseiten mit dem Ansichtstyp Liste+Detail und der Vertrag für Fachmodule
-  [`docs/modul-vertrag.md`](../../modul-vertrag.md). Die übrigen drei Ansichtstypen
+- Die Modulseiten mit dem Ansichtstyp Liste+Detail und der
+  [Modul-Vertrag](../../modul-vertrag.md) für Fachmodule. Die übrigen drei Ansichtstypen
   (`verlauf`, `belegung`, `aufgaben`) sind offen.
 - Eingriffe aus Modulseiten: übernehmen, Antwort freigeben, entscheiden, erfassen und beauftragen.

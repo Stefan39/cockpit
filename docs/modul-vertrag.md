@@ -280,7 +280,7 @@ und [`docs/beispiele/server-zustand.cockpit.yaml`](beispiele/server-zustand.cock
 
 Mit `eingriffe: [uebernehmen]` kann ein Mensch einen **Vorgang** übernehmen — eine Zeile der Modul-View, also
 (`kennung`, `id`). Solange er übernommen ist, antworten die Agenten dort nicht (sie fragen vor jedem Senden
-`GET /intern/vorgaenge/sperre` ab, Pflichtregel in [`agenten-api.md`](agenten-api.md)). Entscheidungen vom 28.09.2026:
+`GET /intern/vorgaenge/sperre` ab, Pflichtregel in der [Agenten-API](agenten-api.md)). Entscheidungen vom 28.09.2026:
 
 - **Wer übernimmt:** jede Rolle, die das Modul sieht (`rollen`, der Betreuer immer). **Zurückgeben:** wer übernommen
   hat, dazu Betriebs-Admin und Betreuer immer; ein anderer Mitarbeiter nicht.
@@ -320,7 +320,7 @@ Block nennt dafür die Spalten der View, die die **jüngste Fassung** des Entwur
   0038). Bis zum Versand lässt sie sich zurückziehen (wer freigegeben hat, Betriebs-Admin, Betreuer). Ist der Vorgang
   übernommen, gibt es kein Freigeben. Offene Freigaben stehen als Aufgabe oben im Posteingang.
 - **Wer:** jede Rolle, die das Modul sieht. **Protokoll:** `antwort_freigegeben`, `freigabe_zurueckgezogen`.
-- **Was der Agent tun muss:** Pflichtregel in [`agenten-api.md`](agenten-api.md) („Antwort freigeben").
+- **Was der Agent tun muss:** Pflichtregel in der [Agenten-API](agenten-api.md) („Antwort freigeben").
 - Eine Zeile ohne Entwurf (`entwurf` NULL) zeigt keine Karte.
 
 ## Anhänge: `anhaenge:` (optional)

@@ -13,8 +13,8 @@ Koordinator (n8n) ──POST /intern/pipeline/jobs──────▶ Cockpit 
 
 ## Datenmodell
 
-Tabellen im Schema `cockpit` mit Präfix `pipeline_` (Migration 0051). Ein eigenes Schema `pipeline`, wie das Konzept es
-skizziert, gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und vorgesehen ist genau eines.
+Tabellen im Schema `cockpit` mit Präfix `pipeline_` (Migration 0051). Ein eigenes Schema `pipeline`
+gibt es nicht: die Rolle `cockpit` darf keine Schemas anlegen, und vorgesehen ist genau eines.
 
 | Tabelle | Inhalt |
 | --- | --- |
@@ -324,9 +324,9 @@ die Agenten-API änderbar.
 
 | Variable | Bedeutung |
 | --- | --- |
-| `COCKPIT_PIPELINE_SECRET` | das gemeinsame Geheimnis mit dem Runner, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert nimmt `/pipeline` nichts an (401); zu kurz hält den Start an. Rotation alle 90 Tage (Konzept §8): neuen Wert setzen, Cockpit und Runner neu starten |
+| `COCKPIT_PIPELINE_SECRET` | das gemeinsame Geheimnis mit dem Runner, mind. 32 Zeichen (`openssl rand -base64 32`). Ohne Wert nimmt `/pipeline` nichts an (401); zu kurz hält den Start an. Rotation alle 90 Tage: neuen Wert setzen, Cockpit und Runner neu starten |
 
 ## Noch nicht enthalten
 
 Cockpit-Ansicht und
-Freigabe-Buttons (Konzept Story 15), Verbrauchsauswertung je Ticket in der Oberfläche (Story 18).
+Freigabe-Buttons, Verbrauchsauswertung je Ticket in der Oberfläche.

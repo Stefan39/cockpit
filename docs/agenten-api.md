@@ -61,8 +61,8 @@ Abschnitt „Erfassungen" unten), und quittieren die Übernahme:
 | Den Wechselkurs des Tages melden (für die Summe in Euro) | `POST /intern/wechselkurs` | `verbrauch_schreiben` |
 | Die Summen je Ticket lesen (täglicher Abgleich mit Jira) | `GET /intern/verbrauch/tickets` | `verbrauch_lesen` |
 
-Der **Koordinator** steuert die Job-Queue der Entwicklungspipeline; der Vertrag samt der Runner-Seite steht in
-[`pipeline-api.md`](pipeline-api.md):
+Der **Koordinator** steuert die Job-Queue der Entwicklungspipeline; der Vertrag samt der Runner-Seite steht in der
+[Pipeline-API](pipeline-api.md):
 
 | Aufgabe | Endpunkt | Recht |
 | --- | --- | --- |
@@ -289,8 +289,8 @@ das Feld.
 - **Nur an einem gelben Befund**, sonst `400` (Feld `update`). Eine falsche Wache für die Art ist `update.art`.
 - **Streng wie der Rest:** ein ungültiges oder unbekanntes Feld ist ein `400` mit dem Feldnamen (`update.ziel`,
   `update.version`, `update.seit`, …), und **der ganze Befund wird nicht gespeichert**. Dieselbe Form prüft die
-  Datenbank (`befund_update_ziel_form`, Migration 0049). Abweichend vom Ticket (422) bleibt es beim `400` aller anderen
-  Eingabefehler dieser API.
+  Datenbank (`befund_update_ziel_form`, Migration 0049). Die Antwort ist `400` wie bei allen anderen
+  Eingabefehlern dieser API, nicht `422`.
 - **Nur das jüngste Ziel zählt.** Meldet die Wache grün oder ohne `update`, gibt es kein Update mehr; ein schon
   beantragter Antrag bleibt davon unberührt. Meldet sie inzwischen ein anderes Ziel, gilt eine offene Bestätigungsseite
   nicht mehr und kommt mit dem neuen Ziel zurück.
@@ -537,8 +537,8 @@ vom 01. und 02.10.2026):
 ## Koordinator: `POST /intern/chat/antwort` und `GET /intern/zustand`
 
 Der Koordinator-Agent (Rolle `agent-koordinator.yaml`) bekommt Fragen aus dem Assistenten-Kanal über den
-n8n-Webhook (signiert; der ganze Weg samt Webhook und Signatur steht in
-[`koordinator-api.md`](koordinator-api.md)) und antwortet hierher. Er
+n8n-Webhook (signiert; der ganze Weg samt Webhook und Signatur steht in der
+[Koordinator-API](koordinator-api.md)) und antwortet hierher. Er
 bekommt einen eigenen Zugang, nie den des Admin-Agenten:
 
 ```bash
@@ -1041,7 +1041,7 @@ Für Koordinator (n8n), Recht `pipeline_verwalten`: Jobs anlegen (`POST /intern/
 (`GET /intern/pipeline/jobs/:id`), offene Freigabe-Anfragen lesen (`GET /intern/pipeline/freigaben`) und als erledigt
 markieren (`POST /intern/pipeline/jobs/:id/freigabe-erledigt`), abgelaufene Leases aufräumen (`POST /intern/pipeline/aufraeumen`). Ein Repo ohne
 Einstellungen ist `409` mit `repo_unbekannt`. Rümpfe, Antworten und die Runner-Seite (`/pipeline/*`, HMAC statt
-Bearer-Token) stehen in [`pipeline-api.md`](pipeline-api.md).
+Bearer-Token) stehen in der [Pipeline-API](pipeline-api.md).
 
 ## Was der Agent im Protokoll hinterlässt
 

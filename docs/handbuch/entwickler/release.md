@@ -48,7 +48,7 @@ Das Image trägt genau ein Tag, die Version — kein `latest`, kein `X.Y`: Kunde
 ein bewegliches Tag. Version und Commit werden ins Image gebacken
 (`COCKPIT_VERSION`, `COCKPIT_COMMIT`). Den Digest aus dem Release trägt man **einmal** ein, als `COCKPIT_IMAGE_DIGEST` in die `.env` neben der Compose-Datei; beide
 `image:`-Zeilen und die Selbstmeldung lesen ihn von dort. In Coolify steht er an allen Stellen der Compose-Datei
-([`docs/adr/0001-digest-aus-der-umgebung.md`](../../adr/0001-digest-aus-der-umgebung.md)).
+([ADR 0001](../../adr/0001-digest-aus-der-umgebung.md)).
 
 Das Image gibt es für **amd64 und arm64**. Beide bauen nativ auf ihrem eigenen
 Runner (`ubuntu-24.04-arm` für arm64) und werden nur per Digest gepusht. Erst danach fasst der Workflow sie zu
@@ -57,5 +57,5 @@ für beide Architekturen, Docker wählt beim Ziehen die passende. Scheitert eine
 noch Tag.
 
 Das Paket in GHCR ist **öffentlich**; Kundenserver ziehen es ohne Anmeldung. Der ganze Weg
-auf einen Server steht in [`docs/installation.md`](../../installation.md); `docker/compose.fragment.yaml` und
+auf einen Server steht unter [Das Cockpit auf eine Kundeninstanz bringen](../../installation.md); `docker/compose.fragment.yaml` und
 `docker/Caddyfile.fragment` sind die einzige Wahrheit für Dienstblock und Routing.

@@ -62,7 +62,7 @@ entfernen, einen Passkey entfernen, zehn neue Ersatzcodes erzeugen.
   ersetzen, solange man noch irgendwo angemeldet ist. Regeln wie bei Einladung und Wiederherstellung
   (12 bis 1024 Zeichen, zweimal eingeben). Danach sind alle **anderen** Sitzungen beendet, die
   eigene bleibt. Protokoll `passwort_geaendert` (mit `anzahl` der beendeten Sitzungen), Hinweis-Mail
-  an die eigene Adresse. Wer nirgends mehr angemeldet ist, braucht weiterhin den Wiederherstellungs-
-  Link vom Server-Kommando `entsperren`.
+  an die eigene Adresse. Wer nirgends mehr angemeldet ist, braucht weiterhin den
+  Wiederherstellungs-Link vom Server-Kommando `entsperren`.
 - `/zwei-faktor` bleibt die Einrichtung für Konten **ohne** Faktor: mit aktivem Faktor leitet sie auch
   beim Absenden um (vorher ließ sich dort mit Sitzung und Passwort eine App neben einen Passkey hängen).

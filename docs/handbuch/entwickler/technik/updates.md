@@ -40,7 +40,7 @@ Seite auch davor: Beide Images brauchen dieselbe Version.
   jüngsten Antrags. Die Kundenseite ist mit und ohne Selbstmeldung und Befund der Versions-Wache **byteidentisch**
   (getestet).
 - **Versions-Wache:** je Bereich eine; für das Cockpit-Image `version-cockpit`. Wie der Agent sie meldet (Takt, Farben,
-  Text unter „Verfügbar"), steht im Vertrag [`docs/agenten-api.md`](../../../agenten-api.md#die-versions-wache).
+  Text unter „Verfügbar"), steht in der [Agenten-API](../../../agenten-api.md#die-versions-wache).
 - Digests werden gekürzt angezeigt, stehen aber vollständig im Dokument (markieren und kopieren liefert den ganzen
   Wert). Alles wird maskiert, nichts verlinkt; die Seite ist `no-store`.
 
@@ -73,8 +73,8 @@ und Mitarbeiter sehen weder Feld noch Knopf, und ein „Jetzt aktualisieren" gib
 **Die Freigabe geschieht außerhalb des Cockpits** (über den eingerichteten Meldekanal), die Ausführung übernimmt der Admin-Agent mit
 seinem eng gefassten Werkzeug. Das Cockpit bekommt dafür weder Docker-Socket noch SSH noch GHCR-Zugriff und
 benachrichtigt niemanden. Auf Servern mit Docker Compose ohne Agenten führt stattdessen ein Skript die freigegebenen Anträge aus
-([Update](../../../installation.md#8-update)); die Freigabe erteilt es nicht. Der Agent holt offene Anträge über die Agenten-API ab und meldet ihren Stand (Ablauf im
-Vertrag, [`docs/agenten-api.md`](../../../agenten-api.md#der-ablauf-eines-updates-cockpit-update)).
+([Update](../../../installation.md#8-update)); die Freigabe erteilt es nicht. Der Agent holt offene Anträge über die Agenten-API ab und meldet ihren Stand (Ablauf in
+der [Agenten-API](../../../agenten-api.md#der-ablauf-eines-updates-cockpit-update)).
 
 Getestet in `test/update-antrag.test.ts` (Digest-Form und Bestätigung), `test/herkunft.test.ts`,
 `test/update-antrag-datenbank.test.ts` (der ganze Weg, je Rolle mit echten Sitzungen: Betriebs-Admin und Mitarbeiter
@@ -103,8 +103,8 @@ Rückmeldungen stehen an der Karte des betroffenen Moduls (`?antrag=…&modul=<k
 Cockpit spielt nichts ein: nach der Freigabe spielt der Admin-Agent erst die View, dann den Block ein; **erledigt** setzt
 das Cockpit selbst, wenn `modul-einspielen` eine Version aus dem Ziel-Commit aktiviert. Gleicher Block mit neuer
 Herkunft ergibt dafür eine neue Version (die Katalogprüfung läuft erneut). Fachmigrationen bleiben
-Handarbeit, ein Wartungsfenster gilt nicht (Ablauf im Vertrag,
-[`docs/agenten-api.md`](../../../agenten-api.md#modul-updates-art-modul)).
+Handarbeit, ein Wartungsfenster gilt nicht (Ablauf in der
+[Agenten-API](../../../agenten-api.md#modul-updates-art-modul)).
 
 Getestet in `test/modul-update-datenbank.test.ts` (der ganze Weg mit Rollen, Bestätigung, Freigabe per Commit,
 Erledigt-Beleg, Grund, Rückweg, Regeln der Migration) und `test/status-versionen.test.ts` (die Karte).
@@ -245,7 +245,7 @@ belegt, und die Zeile hängt nach 15 Minuten. Beleg und Eintrag gelten zusammen 
   `1.4.0+0123456`. Ohne Build-Argumente `<package.json>+lokal`. Eine kaputte Beschriftung hält den Start nicht auf
   (dann gilt `package.json`, mit Hinweis).
 - **Digest** = `COCKPIT_IMAGE_DIGEST` aus der Compose-Datei. Ein Image kann seinen eigenen Digest nicht enthalten
-  ([`docs/adr/0001-digest-aus-der-umgebung.md`](../../../adr/0001-digest-aus-der-umgebung.md)). **Nie erfunden:** fehlt
+  ([ADR 0001](../../../adr/0001-digest-aus-der-umgebung.md)). **Nie erfunden:** fehlt
   er oder ist er kaputt, bleibt er NULL, mit Hinweis im Log (ohne den Wert).
 - Scheitert das Schreiben, startet das Cockpit nicht (Exit 1).
 

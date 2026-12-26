@@ -8,8 +8,8 @@ Drei Seiten, alle **nur lesend**, für die aktiven Module der Registry (`cockpit
 zeigt die für die Rolle sichtbaren Module als Liste ihrer Menünamen; **`GET /module/:kennung`** die Zeilen der
 Modul-View (Pflichtspalten `titel` als Zeilentext, `status` als Punkt + Wort, `aktualisiert_am` formatiert); **`GET
 /module/:kennung/:id`** eine einzelne Zeile mit allen deklarierten Spalten und ihrem Label. Die vollständige
-Vertragsdoku des `cockpit:`-Blocks — Felder, Pflichtspalten, Regeln für die View, Einspielen und Rückweg — steht in
-[`docs/modul-vertrag.md`](../../../modul-vertrag.md); hier steht nur, was die drei Seiten selbst tun.
+Vertragsdoku des `cockpit:`-Blocks — Felder, Pflichtspalten, Regeln für die View, Einspielen und Rückweg — steht im
+[Modul-Vertrag](../../../modul-vertrag.md); hier steht nur, was die drei Seiten selbst tun.
 
 - **Eine Regel für alles, was nicht verraten werden soll** (`src/module/sichtbarkeit.ts`, `modulZugriffErlaubt`):
   Sitzung und zweiter Faktor wie bei jeder anderen Seite, dazu die Rolle des Kontos in `block.rollen`. Der Betreuer
@@ -68,8 +68,8 @@ eine Transaktion, bucht sich in `<schema>._migration` (Version, Herkunft aus `fa
 wenn sie schon gebucht ist. Eingespielt wird in Nummernfolge, Gebuchtes übersprungen: lokal von
 `scripts/dev/fach-migrationen.ts`, auf dem Server von `agent-blueprints/sql/fach-migrieren.sh`. Ein Block nennt mit
 `fach: { schema, mindestens }` die Version, die er braucht; `modul-einspielen` lehnt ihn sonst ab
-(`src/module/fach-migration.ts`). Die Regeln (nur hinzufügen, nie löschen) stehen im Vertrag,
-[`docs/modul-vertrag.md`](../../../modul-vertrag.md#fachmigrationen-fach-optional). Tests:
+(`src/module/fach-migration.ts`). Die Regeln (nur hinzufügen, nie löschen) stehen im
+[Modul-Vertrag](../../../modul-vertrag.md#fachmigrationen-fach-optional). Tests:
 `test/fach-migration-datenbank.test.ts`.
 
 ## Kennzahlen statt Zeilen
@@ -99,7 +99,7 @@ Drei Felder im Block machen aus Summen eine Auswertung (Kern 2.5.0). Das Bild ze
 - **Vergleichstabelle** (`tabelle: true` an der Aufteilung mit `filter: true`): eine Zeile je Wert mit allen Spalten
   und Quoten, zuletzt „Alle". Ein Klick auf den Namen filtert die ganze Seite, die Tabelle entfällt dann.
 
-Die Regeln und Grenzen stehen im Vertrag, [`docs/modul-vertrag.md`](../../../modul-vertrag.md). `./dev demo` spielt das Modul ein.
+Die Regeln und Grenzen stehen im [Modul-Vertrag](../../../modul-vertrag.md). `./dev demo` spielt das Modul ein.
 
 ## Kacheln statt Liste
 
