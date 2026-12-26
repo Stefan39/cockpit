@@ -12,10 +12,17 @@ Freigabe, nicht ihr Anfang. Steht die Version schon als Tag, tut der Workflow ni
 jüngste Release lehnt er ab (`.github/scripts/release-version.sh`, geprüft in `test/release-version.test.ts`).
 
 **Den Release-PR legt `.github/workflows/release-pr.yaml` von selbst an** (COPI-236, ADR COPI-211). Nach jedem Merge
-auf `main` öffnet er `release: X.Y.Z` (immer ein Minor-Sprung gegenüber dem letzten Tag, die Version per `sed` in
-`package.json` und beiden Stellen von `package-lock.json`) von `jacomeit-dev[bot]`, mit der Liste der gemergten PRs
+auf `main` öffnet er `release: X.Y.Z` (die Version per `awk` in `package.json` und beiden Stellen von `package-lock.json`) von `jacomeit-dev[bot]`, mit der Liste der gemergten PRs
 seit dem letzten Tag. Ist schon ein Release-PR offen, aktualisiert er dessen Text und bringt den Zweig auf den Stand
-von `main`, statt einen zweiten anzulegen. Stefan gibt den Release-PR frei und merged ihn; das ist der eine Klick, der
+von `main`, statt einen zweiten anzulegen.
+
+**Welche Zahl steigt, sagen die Titel der gemergten PRs:** Sind es nur Kleinigkeiten (`fix`, `docs`, `test`, `chore`, `ci`, `build`,
+`refactor`, `perf`, `style`, `revert`), steigt die dritte Stelle, etwa 2.13.0 auf 2.13.1. Bei einem `feat`, einem Titel ohne bekannte
+Art, einem `!` oder einer neuen Migration steigt die zweite. Kommt zu einem offenen Korrektur-Release eine Neuerung dazu, legt der
+Workflow den PR mit der höheren Version neu an und löscht den alten Zweig; damit schließt GitHub auch den alten PR. Eine neue
+Hauptversion setzt nur ein Mensch.
+
+Stefan gibt den Release-PR frei und merged ihn; das ist der eine Klick, der
 „live gehen“ freigibt. Weil der Release-PR per Merge-Commit gemergt wird, beginnt sein Head-Commit nicht mit
 `release: `; deshalb bremst vor allem die Version: Steht in `package.json` eine Version ohne Tag, läuft ein Release,
 und es entsteht kein weiterer PR (`.github/scripts/release-pr.sh`, geprüft in `test/release-pr.test.ts`). Hängt ein
