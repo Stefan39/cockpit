@@ -17,7 +17,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,6 +25,9 @@ import { ASSETS_ORDNER, ASSETS_PFAD, MANIFEST_DATEI, type AssetsManifest } from 
 
 const WURZEL = path.join(ASSETS_ORDNER, '..', '..');
 const STANDARD_EINGABE = path.join(WURZEL, 'assets', 'css', 'input.css');
+
+/** Endung einer Datei, die gerade geschrieben wird. */
+const UNFERTIG = '.neu';
 
 const CSS_TYP = 'text/css; charset=utf-8';
 const SCHRIFT_TYP = 'font/woff2';
@@ -38,6 +41,21 @@ export interface BauOptionen {
 
 function hashVon(inhalt: Buffer | string): string {
   return createHash('sha256').update(inhalt).digest('hex').slice(0, 16);
+}
+
+/**
+ * Schreibt die Datei daneben und benennt sie dann um: Wer gleichzeitig liest (Server in der Entwicklung, parallele Tests), sieht die alte
+ * oder die neue, nie eine leere oder halbe.
+ */
+function dateiErsetzen(ziel: string, name: string, inhalt: Buffer | string): void {
+  const daneben = path.join(ziel, `${name}.${String(process.pid)}${UNFERTIG}`);
+  try {
+    writeFileSync(daneben, inhalt);
+    renameSync(daneben, path.join(ziel, name));
+  } catch (fehler) {
+    rmSync(daneben, { force: true });
+    throw fehler;
+  }
 }
 
 /** Der Einstieg der Tailwind CLI, so wie das Paket ihn in seiner package.json nennt. */
@@ -94,7 +112,7 @@ export function schriftenEinsammeln(
     }
     const inhalt = readFileSync(quelle);
     const name = `${path.basename(quelle, '.woff2')}.${hashVon(inhalt)}.woff2`;
-    copyFileSync(quelle, path.join(ziel, name));
+    dateiErsetzen(ziel, name, inhalt);
     dateien[name] = SCHRIFT_TYP;
     return `url(${ASSETS_PFAD}/${name})`;
   });
@@ -110,15 +128,16 @@ export function assetsBauen(optionen: BauOptionen = {}): AssetsManifest {
   const roh = stylesheetBauen(eingabe);
   const css = schriftenEinsammeln(roh, path.dirname(eingabe), ziel, dateien);
   const stylesheet = `cockpit.${hashVon(css)}.css`;
-  writeFileSync(path.join(ziel, stylesheet), css);
+  dateiErsetzen(ziel, stylesheet, css);
   dateien[stylesheet] = CSS_TYP;
 
   const sortiert = Object.fromEntries(Object.entries(dateien).sort(([a], [b]) => a.localeCompare(b)));
   const manifest: AssetsManifest = { stylesheet, dateien: sortiert };
-  writeFileSync(path.join(ziel, MANIFEST_DATEI), `${JSON.stringify(manifest, null, 2)}\n`);
+  dateiErsetzen(ziel, MANIFEST_DATEI, `${JSON.stringify(manifest, null, 2)}\n`);
 
   for (const vorhanden of readdirSync(ziel)) {
-    if (vorhanden !== MANIFEST_DATEI && !(vorhanden in sortiert)) {
+    // Eine unfertige Datei kann einem zweiten Build gehören, der gleichzeitig läuft.
+    if (vorhanden !== MANIFEST_DATEI && !vorhanden.endsWith(UNFERTIG) && !(vorhanden in sortiert)) {
       rmSync(path.join(ziel, vorhanden), { force: true });
     }
   }
