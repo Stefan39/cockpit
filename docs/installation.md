@@ -119,7 +119,7 @@ in seinem Netz-Namespace — und zwar nach **jedem** Start des Containers neu, d
 der Testinstanz tut das ein systemd-Wächter.
 
 Die Adresse des Betriebs-Admins gehört ins Zugangsdatenblatt. Das Cockpit liest sie noch nicht; eingeladen wird
-er in Phase 6 über die Oberfläche oder das Server-Kommando (`einladung`). Das VAPID-Schlüsselpaar für Web Push
+er später über die Oberfläche oder das Server-Kommando (`einladung`). Das VAPID-Schlüsselpaar für Web Push
 erzeugt `vapid-erzeugen`; ohne es startet das Cockpit, aber ohne Push.
 
 ## 4. Dienst und Routing einsetzen

@@ -67,7 +67,7 @@ const id = await ereignisAusloesen(pool, { schluessel: 'kern.faktor-geaendert', 
 ## Modul-Ereignisse (`POST /intern/ereignis`)
 
 Der Agent eines Moduls löst eine Ereignisart aus, die das Manifest seines **aktiven** Moduls unter `ereignisse[]` deklariert
-(Route `src/intern/ereignis.ts`, Recht `modul_schreiben`; Beschreibung für Agenten in [Agenten-API](../../agenten-api.md)).
+(Route `src/intern/ereignis.ts`, Recht `modul_schreiben`; Beschreibung für Agenten in der [Agenten-API](../../agenten-api.md)).
 Der Katalog kommt bei jeder Anfrage frisch aus der Registry (`ereignisArten(registryLesen(…))`): ein deaktiviertes Modul löst
 nichts mehr aus. `kern.*` und die Schwere `sicherheit` werden abgelehnt, `betrifft` muss ein bestehendes, nicht gelöschtes Konto
 sein. Danach läuft alles wie bei einem Kern-Ereignis: `ereignisAusloesen` legt die Zustellungen nach Regeln und Wegen an, der
