@@ -114,7 +114,8 @@ async function main(): Promise<void> {
     rolle,
     zweiterFaktorAktiv: true,
     benutzerId,
-    angemeldetSeit: new Date(),
+    // Dieselbe Uhr wie die Seiten: sonst gilt die Anmeldung mit fester Zeit als nicht frisch.
+    angemeldetSeit: jetzt(),
     rechte: rechteBerechnen({ rolle, zweiterFaktorAktiv: true, betreiberInstanz: false }),
   };
   const basisZugangLesen: ZugangLesen = () => Promise.resolve(zugang);

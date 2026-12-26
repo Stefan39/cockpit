@@ -19,6 +19,6 @@ Alle Bilder stammen aus einer lokalen Demo-Instanz mit erfundenen Daten (`./dev 
 | Teil | Kapitel |
 | --- | --- |
 | [Benutzer](handbuch/benutzer/README.md) | Anmelden, Navigation, Dashboard, Posteingang und Meldungen, Freigaben, Chat, Agenten, Mein Konto, Handy |
-| [Administratoren](handbuch/admin/README.md) | Benutzer, Einladungen, Rollen, Freigabe für die Betreuung, Module, Updates, Protokoll |
+| [Administratoren](handbuch/admin/README.md) | Überblick, Einladen, Benutzer, Rollen, Zugriff des Betreuers, Module, Updates, Kanäle, Logo, Navigation, Dashboards |
 | [Betreuer](handbuch/betreuer/README.md) | Konfiguration, Erststart, Agenten, Schema und Migrationen, Geheimnisse, Sicherheit, Routen, Server-Kommando, Pipeline, Release |
 | [Entwickler](handbuch/entwickler/README.md) | Lokal entwickeln, Oberfläche, Agenten-API, Struktur, Status |

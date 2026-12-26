@@ -31,6 +31,8 @@ Folgt mit Cockpit 2.0.
 ## Betrieb
 
 - [Verwaltung → System und Betrieb](verwaltung-system.md)
+- [Updates](updates.md)
+- [Betriebs-Admins betreuen](betriebs-admins.md)
 - [Weitere Betreuer-Personen](betreuung.md)
 - [Server-Kommando](befehle.md)
 - [Routen: was erreichbar ist](routen.md)

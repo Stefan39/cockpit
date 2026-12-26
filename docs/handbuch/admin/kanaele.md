@@ -1,51 +1,64 @@
-# Kanäle und Regeln
+# Kanäle: Meldungen an Postfach, Slack oder Telegram
 
-Das Cockpit meldet Ereignisse (zum Beispiel „Update verfügbar“ oder „Neue Anmeldung“) in der Glocke und, wenn Sie es einrichten, an **Kanäle**: ein Postfach, einen Slack-Kanal oder einen Telegram-Chat. Welches Ereignis an welchen Kanal geht, legen die **Regeln** fest. Was jede Person für sich per Mail oder Push bekommt, wählt sie selbst unter [Mein Konto](../benutzer/mein-konto.md).
+[Zurück zum Handbuch](../README.md)
 
-[Zurück zum Handbuch für Administratoren](README.md)
+Das Cockpit zeigt Meldungen immer im Posteingang oben rechts. Zusätzlich kann es sie an einen **Kanal** schicken, den mehrere Personen
+lesen: ein gemeinsames Postfach, einen Slack-Kanal oder einen Telegram-Chat. Was jede Person für sich selbst per E-Mail oder auf das
+Handy bekommt, wählt sie unter [Mein Konto](../benutzer/mein-konto.md).
 
-## Wer das darf
+In den Nachrichten steht nur, was geschehen ist, und ein Link ins Cockpit. Inhalte, etwa aus einer Anfrage, stehen nie darin.
 
-Wer das Recht „Erscheinungsbild ändern“ hat: der Betreuer und der Betriebs-Admin. Alle anderen sehen die Seite nicht (die Adresse antwortet wie eine unbekannte Seite).
+## Einen Kanal anlegen
 
-![Die Seite Kanäle unter Verwaltung](../bilder/admin-kanaele-desktop.png)
+![Die Seite Kanäle: oben der Stand des E-Mail-Versands, darunter das Formular „Kanal anlegen“](../bilder/admin-kanaele-desktop.png)
 
-## Kanäle anlegen
+1. Öffnen Sie **Verwaltung → Kanäle** und gehen Sie zu **Kanal anlegen**.
+2. Wählen Sie die **Art** und geben Sie dem Kanal einen **Namen**, etwa „Team-Postfach“.
+3. Füllen Sie je nach Art diese Felder aus:
 
-Unter **Verwaltung → System → Kanäle** (`/verwaltung/system/kanaele`):
-
-| Art | Was Sie angeben | Voraussetzung |
+| Art | Adresse oder Chat-ID | Geheimnis |
 | --- | --- | --- |
-| Mail | die Adresse eines Postfachs | Mailversand ist eingerichtet (`SMTP_HOST`, `SMTP_FROM`) |
-| Slack | im Feld „Geheimnis“ die Webhook-Adresse (`https://hooks.slack.com/services/…`) | der Schlüssel der Instanz (`COCKPIT_SCHLUESSEL`) |
-| Telegram | die Chat-ID (Zahl oder `@name`) und im Feld „Geheimnis“ das Token des Bots | der Schlüssel der Instanz |
+| **Mail** | die E-Mail-Adresse des Postfachs | leer lassen |
+| **Slack** | leer lassen | die Webhook-Adresse. Slack zeigt sie beim Einrichten an, sie beginnt mit `https://hooks.slack.com/services/`. |
+| **Telegram** | die Nummer des Chats | das Token des Bots. Telegram zeigt es, wenn Sie dort einen Bot anlegen. |
 
-- **Das Geheimnis** (Webhook, Token) wird verschlüsselt gespeichert und danach **nie wieder angezeigt**: das Feld bleibt leer, die Liste sagt nur „hinterlegt“. Es steht in keinem Log und in keiner Fehlermeldung. Zum Ändern legen Sie den Kanal neu an und entfernen den alten.
-- **Ohne den Schlüssel der Instanz** sind Slack und Telegram ausgegraut und die Seite sagt, warum. Wer den Schlüssel setzt, steht unter [Geheimnisse](../betreuer/geheimnisse.md); das ist Aufgabe der Betreuung. Ein Mail-Kanal geht auch ohne.
-- **Ohne Mailversand** gibt es keine Mail-Kanäle (und keine Mail an Personen), Ereignisse werden gespeichert und in der Glocke gezeigt.
-- Jeder Kanal hat einen Namen (bis 60 Zeichen), mit dem er in der Liste und in den Regeln steht.
+4. Wählen Sie **Kanal anlegen**.
+5. Wählen Sie beim neuen Kanal **Testnachricht senden** und sehen Sie nach, ob sie ankommt.
 
-Eine Eingabe, die nicht passt (keine Adresse, ein Slack-Link von einer anderen Seite, ein Token in falscher Form), weist die Seite ab, ohne etwas zu speichern, und gibt das Geheimnis nicht zurück.
+Das Geheimnis zeigt das Cockpit nie wieder an. Hat es sich geändert, legen Sie den Kanal neu an und entfernen den alten.
 
-## Testen
+## Bestimmen, was gemeldet wird
 
-- **Testmail an mich senden** schickt eine Testmail an Ihre eigene Adresse.
-- **Testnachricht senden** am Kanal schickt eine feste Nachricht. Gelingt es, steht dort „abgeschickt“; sonst nur ein kurzer Code, etwa `slack-404` (Slack kennt die Adresse nicht mehr), `telegram-401` (das Token stimmt nicht) oder `zeitlimit` (keine Antwort in 10 Sekunden). Den Text der Antwort zeigt die Seite nie.
+Ein neuer Kanal bekommt noch nichts. Unter **Regeln** stehen alle Ereignisse mit einem Kästchen je Kanal.
 
-## Entfernen
+1. Setzen Sie einen Haken, wo ein Ereignis an den Kanal gehen soll, zum Beispiel „Modul-Update verfügbar“ an das Team-Postfach.
+2. Wählen Sie **Regeln speichern**.
 
-**Entfernen** nimmt den Kanal aus der Liste und aus den Regeln. Gelöscht wird nichts: der Kanal ist nur als entfernt markiert, das Protokoll zeigt, wer ihn angelegt und entfernt hat. Zustellungen, die noch an ihn offen waren, enden mit `kanal-geloescht`.
+Bringt ein Modul eigene Ereignisse mit, stehen sie ebenfalls in der Tabelle.
 
-## Regeln
+## Einen Kanal entfernen
 
-Die Tabelle zeigt jedes Ereignis mit einem Kontrollkästchen je Kanal. **Regeln speichern** übernimmt die Auswahl; gespeichert wird nur, was sich ändert, und das Protokoll hält jede Änderung fest. Ohne Kanal steht dort „Legen Sie zuerst einen Kanal an“.
+Wählen Sie beim Kanal **Entfernen**. Das Cockpit fragt nicht nach. Der Kanal verschwindet auch aus den Regeln.
 
-Jede Nachricht an einen Kanal nennt das Ereignis, einen Satz je nach Schwere und einen Link ins Cockpit, **nie Fachdaten**. Das gilt auch für die Ereignisse der Module (seit Cockpit 2.1, etwa „Neue Idee“): sie stehen mit ihrem Namen in der Tabelle der Regeln, der Kanal bekommt nur diesen Namen, nie den Titel, den das Modul mitschickt (etwa den Titel der Idee); den zeigt nur die Glocke.
+## Wenn etwas nicht klappt
 
-## Wenn eine Zustellung scheitert
+**„Mailversand ist auf dieser Instanz nicht eingerichtet. …“**
+E-Mails gehen erst, wenn Ihr Betreuer den Versand auf dem Server einrichtet.
 
-Das Cockpit versucht es bis zu dreimal (nach 1 und nach 5 Minuten). Fehler, die ein neuer Versuch nicht heilt (falsche Adresse, fehlender Schlüssel, entfernter Kanal), enden sofort. Ein ausfallender Kanal hält die anderen nicht auf, und was gemeldet werden sollte, ist dadurch nie rückgängig: das Ereignis steht in jedem Fall in der Glocke.
+**Slack und Telegram sind ausgegraut.**
+Auf dem Server fehlt ein Schlüssel, mit dem das Cockpit das Geheimnis sicher speichert. Den richtet Ihr Betreuer ein.
 
-## Sicherheitsereignisse
+**„Der Test ist fehlgeschlagen (…).“**
+In der Klammer steht ein kurzer Hinweis:
 
-Die Mail zu einem Sicherheitsereignis an das betroffene Konto (zum Beispiel „Neue Anmeldung“) ist fest und lässt sich weder hier noch unter Mein Konto abschalten.
+| Hinweis | Bedeutung |
+| --- | --- |
+| `slack-404` | Slack kennt die Webhook-Adresse nicht mehr. Legen Sie den Kanal mit einer neuen Adresse an. |
+| `telegram-401` | Das Token des Bots stimmt nicht. |
+| `zeitlimit` | Der Dienst hat nicht geantwortet. Versuchen Sie es später noch einmal. |
+
+Bei anderen Hinweisen fragen Sie Ihren Betreuer.
+
+**Eine Meldung kam nicht an.**
+Das Cockpit versucht es bis zu dreimal. Danach steht sie nur noch im Posteingang. Prüfen Sie den Haken unter **Regeln** und schicken
+Sie eine Testnachricht.

@@ -19,9 +19,11 @@ import path from 'node:path';
 import pg from 'pg';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Rolle } from '../src/auth/berechtigung.js';
+import { demoBenutzerEinspielen } from './dev/demo-benutzer.js';
 import { demoChatEinspielen } from './dev/demo-chat.js';
 import { DEMO_MODUL_QUELLE } from './dev/demo-module-pakete.js';
 import { direktStarten } from './dev/direkt-starten.js';
+import { festeZeit } from './dev/feste-zeit.js';
 import { sicherstellenLokaleDatenbankUrl } from './dev/lokal-schutz.js';
 
 export const GERAETE = {
@@ -51,6 +53,8 @@ export interface Aufnahme {
   readonly zeile?: string;
   /** Die Quelle der Demo-Modulprüfung, deren Nummer für `:id` im Pfad eingesetzt wird (COPI-261). */
   readonly pruefungQuelle?: string;
+  /** Die `id` der Überschrift, zu der das Skript vor der Aufnahme blättert. */
+  readonly abschnitt?: string;
 }
 
 const START = '/';
@@ -101,8 +105,12 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/module/:kennung/:zeile', datei: 'freigaben-auswahl-desktop.png', geraet: 'desktop', modul: 'auswahl', zeile: '3' },
   // COPI-261: Module in der Verwaltung und die Prüfseite eines Pakets.
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module', datei: 'admin-module-desktop.png', geraet: 'desktop' },
-  { rolle: 'betreuer', pfad: '/verwaltung/system/updates/module', datei: 'admin-updates-module-desktop.png', geraet: 'desktop-hoch' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/updates/module', datei: 'admin-updates-module-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module/pruefung/:id', datei: 'admin-modul-pruefung-desktop.png', geraet: 'desktop-lang', pruefungQuelle: DEMO_MODUL_QUELLE },
+  // COPI-262: Benutzer, Betreuer-Zugriff und Erscheinungsbild fürs Adminhandbuch.
+  { rolle: 'betriebs_admin', pfad: '/benutzer', datei: 'admin-benutzer-desktop.png', geraet: 'desktop-hoch' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/betrieb/betreuung', datei: 'admin-betreuer-zugriff-desktop.png', geraet: 'desktop', abschnitt: 'betreuer-zugriff-titel' },
+  { rolle: 'betriebs_admin', pfad: '/verwaltung/system/erscheinungsbild', datei: 'admin-erscheinungsbild-desktop.png', geraet: 'desktop' },
 ];
 
 const DATEINAME = /^[a-z]+-[a-z0-9-]+-[a-z0-9-]+\.png$/;
@@ -283,6 +291,10 @@ async function aufnehmen(browser: Browser, vorschau: Vorschau, aufnahme: Aufnahm
     }
     const seite = await kontext.newPage();
     await seiteLaden(seite, `${vorschau.basis}${pfad}`);
+    if (aufnahme.abschnitt !== undefined) {
+      await seite.locator(`#${aufnahme.abschnitt}`).evaluate((ueberschrift) => ueberschrift.scrollIntoView());
+      await seite.evaluate('window.scrollBy(0, -24)');
+    }
     await vorherAusfuehren(seite, aufnahme.vorher);
     await seite.screenshot({ path: path.join(BILDER_ORDNER, aufnahme.datei), animations: 'disabled' });
   } finally {
@@ -305,6 +317,7 @@ async function main(): Promise<void> {
   process.once('SIGTERM', beenden);
   try {
     await vorschauenStarten(rollen, gestartet);
+    await demoBenutzerEinspielen(pool, festeZeit(process.env.VORSCHAU_JETZT) ?? new Date());
     await demoChatEinspielen(pool, `vorschau-${CHAT_ROLLE}`);
     browser = await browserStarten();
     for (const aufnahme of AUFNAHMEN) {

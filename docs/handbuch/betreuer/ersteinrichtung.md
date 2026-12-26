@@ -417,7 +417,7 @@ Läuft schon ein zweiter Installer auf derselben Datenbank, wartet dieser still 
 ### 6. Agenten der Module einrichten
 
 Nach der Installation eines Moduls zeigt **Verwaltung → Module → Einrichten** je Agent Vorlagen, Token und Stand
-([Agenten einrichten](../admin/module.md#agenten-einrichten-copi-261)). Auf dem Server ist nur noch etwas zu tun, wenn der Agent in die
+([Agenten einrichten](../admin/module.md#agenten-anbinden)). Auf dem Server ist nur noch etwas zu tun, wenn der Agent in die
 Datenbank schreibt: Das Passwort seiner Rolle setzt `agent-zugang <kennung>` im Container des Installers
 ([Befehle](befehle.md)). Bei einem Fachmodul brauchen Sie für das Token die Freigabe „Lesen und entscheiden“ des Betriebs-Admins.
 

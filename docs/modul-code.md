@@ -290,7 +290,7 @@ Alte Ordner räumt der Abgleich nicht auf, das macht die nächste Installation.
 
 Der Installer hebt in `cockpit.modul_paket` die Archive auf, so wie er sie geholt hat: je Modul mit Code den aktiven und den vorigen
 Stand, je höchstens 5 MB. Damit kommt der Code nach einem Restore auch dann zurück, wenn eine Lizenz beendet oder die Quelle nicht
-erreichbar ist; ob ein gemietetes Modul ruht, entscheidet davon unabhängig die [Lizenz](handbuch/admin/module.md#lizenz-kauf-und-miete-copi-261).
+erreichbar ist; ob ein gemietetes Modul ruht, entscheidet davon unabhängig die [Lizenz](handbuch/admin/module.md#gekaufte-und-gemietete-module).
 
 - Gespeichert wird in derselben Transaktion wie der Eintrag des Moduls. Scheitert die Installation, bleibt der bisherige Stand
   `aktiv`; dieselbe Version noch einmal verdrängt den vorigen nicht.

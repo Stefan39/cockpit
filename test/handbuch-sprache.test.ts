@@ -13,16 +13,6 @@ const WURZEL = 'docs/handbuch';
 
 const NOCH_ZU_UEBERARBEITEN: readonly string[] = [
   'README.md',
-  'admin/benutzer.md',
-  'admin/betreuer-zugriff.md',
-  'admin/einladungen.md',
-  'admin/module.md',
-  'admin/nie-loeschen.md',
-  'admin/protokoll.md',
-  'admin/rollen.md',
-  'admin/updates.md',
-  'admin/vertretung.md',
-  'admin/verwaltung.md',
   'betreuer/README.md',
   'betreuer/agenten.md',
   'betreuer/befehle.md',
