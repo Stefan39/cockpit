@@ -73,7 +73,7 @@ import type { VertretungAktion } from '../../ereignisse/kern-ereignisse.js';
 import { adressBestaetigungMailBauen, adressHinweisMailBauen } from '../../mail/email-aenderung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { inText } from '../../status/zustand.js';
-import type { Frische } from '../frische.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { BENUTZER_PFAD } from './benutzer.js';
 import { emailPlausibel, namePruefen } from './formular.js';
@@ -262,7 +262,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
   }
 
   /** Recht, Ziel und Herkunft vor der Bestätigung: ohne sie gibt es keine Bestätigungsseite (`../frische.ts`). */
-  const kette = frische.kette(async (request, reply) => ((await postBeginnen(request as FastifyRequest<{ Params: { id: string } }>, reply)) === undefined ? reply : undefined));
+  const kette = frische.kette(vorpruefungAus(postBeginnen));
 
   const ANLASS = 'Sie möchten ein Konto bearbeiten.';
 
@@ -312,13 +312,13 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       return kontoSeite(reply, zugang, konto, { fehler: pruefung.fehler }, 400);
     }
     const { vorhaben } = pruefung;
-    // Eine belegte Adresse gleich hier sagen, nicht erst nach der Bestätigung (die Ausführung prüft noch einmal).
+    if (!frischAngemeldet(zugang, jetzt())) {
+      return frische.verlangen(request, reply, zugang, { anlass: ANLASS, zurueck: pfad });
+    }
+    // Erst nach der Bestätigung: eine alte Sitzung soll nicht ohne Faktor Adressen durchprobieren (die Ausführung prüft noch einmal).
     const belegt = vorhaben.aktion === 'email' ? await adresseBelegt(pool, konto.id, vorhaben.wert, jetzt()) : undefined;
     if (belegt !== undefined) {
       return kontoSeite(reply, zugang, konto, { fehler: BELEGT[belegt] }, 400);
-    }
-    if (!frischAngemeldet(zugang, jetzt())) {
-      return frische.verlangen(request, reply, zugang, { anlass: ANLASS, zurueck: pfad });
     }
     const felder = bestaetigungAusstellen(schluessel, ZWECK, [zugang.benutzerId ?? '', konto.id, vorhaben.aktion, vorhaben.wert], jetzt());
     const seite = await app.render('benutzer-bestaetigen.eta', {

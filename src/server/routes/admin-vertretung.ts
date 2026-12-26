@@ -18,7 +18,7 @@ import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { tagesendeLesen } from '../../auth/betreuer-personen-ansicht.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { vertretungMelden } from '../../ereignisse/vertretung-melden.js';
-import type { Frische } from '../frische.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { text } from './formular.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -49,7 +49,7 @@ export function registriereAdminVertretungRouten(app: FastifyInstance, abh: Admi
   const melden = (request: FastifyRequest, aktion: 'erteilt' | 'beendet', vertretung: { readonly an: string; readonly bis: Date }): Promise<void> =>
     vertretungMelden({ pool, versand, jetzt: jetzt(), log: request.log, betreiberInstanz: request.server.betreiberInstanz }, aktion, vertretung);
 
-  const erteilenKette = frische.kette(async (request, reply) => ((await handelnder(request, reply)) === undefined ? reply : undefined));
+  const erteilenKette = frische.kette(vorpruefungAus(handelnder));
 
   app.post<{ Body: { an?: unknown; bis?: unknown } | undefined }>(`${VERTRETUNG_PFAD}/erteilen`, { preHandler: erteilenKette }, async (request, reply) => {
     const benutzerId = await handelnder(request, reply);

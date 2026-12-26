@@ -6,7 +6,8 @@
  * abgeschickt worden.
  *
  * An einer Route: `preHandler: frische.kette(nurMitRecht)` — Recht und Herkunft vor dem Faktor und danach noch einmal —, und im
- * Handler nach den Prüfungen, die ohne Bestätigung schon abweisen:
+ * Handler nach den Prüfungen, die ohne Bestätigung schon abweisen (reine Eingabefehler; was etwas über fremde Daten verrät, etwa
+ * ob es zu einer Adresse ein Konto gibt, kommt erst danach):
  *
  *     if (!frischAngemeldet(zugang, jetzt())) {
  *       return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten …', zurueck: SEITE });
@@ -18,7 +19,7 @@
  * Eingaben, Siegel und Codes stehen nie im Log. Passt ein Siegel nicht, ist die Antwort immer dieselbe; den Grund nennt nur der Log.
  */
 import { fromNodeHeaders } from 'better-auth/node';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, RouteGenericInterface } from 'fastify';
 import type pg from 'pg';
 import { htmlSenden } from '../auth/antwort.js';
 import type { BestaetigungVon, Zugang, ZugangLesen } from '../auth/berechtigung.js';
@@ -47,6 +48,11 @@ const HINWEIS = {
 
 /** Ein `preHandler`, der entweder antwortet oder die Anfrage weiterlässt. */
 export type Vorpruefung = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
+
+/** Eine `Vorpruefung` aus dem Anfang einer Route, der `undefined` liefert, wenn er selbst schon geantwortet hat. */
+export function vorpruefungAus<Anfrage extends RouteGenericInterface>(beginnen: (request: FastifyRequest<Anfrage>, reply: FastifyReply) => Promise<unknown>): Vorpruefung {
+  return async (request, reply) => ((await beginnen(request as FastifyRequest<Anfrage>, reply)) === undefined ? reply : undefined);
+}
 
 export interface Frische {
   /** Die Bestätigungsseite für diese Anfrage (403); bei zu großen Eingaben der Hinweis, sich zuerst zu bestätigen (413). */

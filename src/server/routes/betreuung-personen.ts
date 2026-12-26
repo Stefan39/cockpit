@@ -32,7 +32,7 @@ import { EINLADUNG_PFAD } from './einladung.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { emailPlausibel, text } from './formular.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
-import type { Frische } from '../frische.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { nichtGefunden } from './neutral.js';
 
@@ -103,8 +103,8 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
     return reply.code(200).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(seite);
   });
 
-  /** Was eingeladen werden soll, oder warum nicht (die Kennung in `EINLADEN_HINWEISE`). Schreibt nichts. */
-  async function eingabeLesen(body: EinladenFelder | undefined): Promise<Einladung | string> {
+  /** Was eingeladen werden soll, oder der Formfehler (die Kennung in `EINLADEN_HINWEISE`). Liest nichts aus der Datenbank. */
+  function eingabeLesen(body: EinladenFelder | undefined): Einladung | string {
     const email = emailNormalisieren(text(body?.email));
     if (!emailPlausibel(email)) {
       return 'adresse';
@@ -114,7 +114,7 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
     if (bisEingabe !== '' && (gueltigBis === undefined || gueltigBis.getTime() <= jetzt().getTime())) {
       return 'ablauf';
     }
-    return (await kontoVorhanden(pool, email)) ? 'vorhanden' : { email, gueltigBis };
+    return { email, gueltigBis };
   }
 
   /** Die Einladung des Hauptbetreuers; `versand` und `basisUrl` sind hier gesetzt (sonst gäbe es das Formular nicht). */
@@ -143,7 +143,7 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
   const einladender = (request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> =>
     kontoMitHerkunft(app, request, reply, zugangLesen, (zugang) => (istHauptbetreuer(zugang) && einladenMoeglich ? zugang.benutzerId : undefined), 'Betreuung');
 
-  const einladenKette = frische.kette(async (request, reply) => ((await einladender(request, reply)) === undefined ? reply : undefined));
+  const einladenKette = frische.kette(vorpruefungAus(einladender));
 
   app.post<{ Body: EinladenFelder | undefined }>(`${BETREUUNG_SYSTEM_PFAD}/einladen`, { preHandler: einladenKette }, async (request, reply) => {
     const benutzerId = await einladender(request, reply);
@@ -151,13 +151,17 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
       return reply;
     }
     const antworten = (ergebnis: string): FastifyReply => zuruecksenden(reply, BETREUUNG_SYSTEM_PFAD, `einladung=${ergebnis}`, 'einladen-titel');
-    const eingabe = await eingabeLesen(request.body);
+    const eingabe = eingabeLesen(request.body);
     if (typeof eingabe === 'string') {
       return antworten(eingabe);
     }
     const zugang = await zugangLesen(request);
     if (!frischAngemeldet(zugang, jetzt())) {
       return frische.verlangen(request, reply, zugang, { anlass: 'Sie möchten eine Person der Betreuung einladen.', zurueck: BETREUUNG_SYSTEM_PFAD });
+    }
+    // Erst nach der Bestätigung: eine alte Sitzung soll nicht ohne Faktor Adressen durchprobieren.
+    if (await kontoVorhanden(pool, eingabe.email)) {
+      return antworten('vorhanden');
     }
     return antworten(await einladen(request, zugang, eingabe, { versand, basisUrl }));
   });

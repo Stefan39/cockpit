@@ -334,7 +334,7 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
       const alt = await sitzung(16);
       const siegel = siegelAus((await senden(alt, aktion.url, aktion.felder)).body);
       const fremd = await senden(alt, aktion.url, aktion.felder, { origin: 'https://boese.example', host: HERKUNFT.host });
-      expect(fremd.statusCode).toBeGreaterThanOrEqual(403);
+      expect(fremd.statusCode).toBe(403);
       expect(fremd.body).not.toContain(SEITE_BESTAETIGEN);
 
       await rolleSetzen('betrieb_mitarbeiter');
@@ -372,12 +372,10 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
 
   it.each([
     ['ungültiger Name', 'betriebs_admin', `${ZIEL}/aendern`, { aktion: 'name', wert: 'x' }, 400, ''],
-    ['belegte Adresse', 'betriebs_admin', `${ZIEL}/aendern`, { aktion: 'email', wert: 'ziel-a@example.org' }, 400, 'gibt es bereits ein Konto'],
     ['ungültige Bestätigung am Konto', 'betriebs_admin', `${ZIEL}/bestaetigen`, { aktion: 'name', wert: 'X Y', bis: '1', token: 'x' }, 403, 'abgelaufen oder ungültig'],
     ['Rolle, die es nicht gibt', 'betriebs_admin', `${ZIEL}/rollen/vergeben`, { rolle: '999999' }, 422, 'nicht vergeben'],
     ['Rolle ohne Nummer', 'betriebs_admin', `${ZIEL}/rollen/entziehen`, { rolle: 'x' }, 422, ''],
     ['Einladung ohne Adresse', 'betreuer', `${SYSTEM_BETREUUNG}/einladen`, { email: 'keine' }, 303, 'einladung=adresse'],
-    ['Einladung mit Konto', 'betreuer', `${SYSTEM_BETREUUNG}/einladen`, { email: 'ziel-a@example.org' }, 303, 'einladung=vorhanden'],
     ['Einladung mit Ablauf gestern', 'betreuer', `${SYSTEM_BETREUUNG}/einladen`, { email: 'neu-person@example.org', bis: '2020-01-01' }, 303, 'einladung=ablauf'],
     ['ungültige Bestätigung zum Wiederherstellen', 'betreuer', `${BETRIEBS_ADMINS}/ziel-a/bestaetigen`, { bis: '1', token: 'x' }, 403, 'abgelaufen oder ungültig'],
     ['Vertretung ohne Ende', 'betriebs_admin', `${BETRIEB}/vertretung/erteilen`, { an: 'ziel-b' }, 303, 'vertretung=eingabe'],
@@ -387,6 +385,27 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
     ['Vertretung an einen Betriebs-Admin', 'betriebs_admin', `${BETRIEB}/vertretung/erteilen`, { an: 'ziel-a', bis: tag(5) }, 303, 'vertretung=kein-betreuer'],
   ] as const)('%s: die bisherige Antwort, ohne Rückfrage', async (_name, rolle, url, felder, status, ergebnis) => {
     await ohneRueckfrage(rolle, url, felder, status, ergebnis);
+  });
+
+  // Ob es zu einer Adresse ein Konto gibt, erfährt eine alte (womöglich übernommene) Sitzung erst nach dem Faktor.
+  it.each([
+    ['Konto', 'betriebs_admin', `${ZIEL}/aendern`, { aktion: 'email', wert: 'ziel-a@example.org' }, 400, 'gibt es bereits ein Konto', 'SELECT 1 FROM cockpit.email_aenderung'],
+    ['Einladung', 'betreuer', `${SYSTEM_BETREUUNG}/einladen`, { email: 'ziel-a@example.org' }, 303, 'einladung=vorhanden', 'SELECT 1 FROM cockpit.einladung'],
+  ] as const)('%s mit belegter Adresse: die Meldung erst nach dem Faktor, geschrieben wird nichts', async (_name, rolle, url, felder, status, ergebnis, geschrieben) => {
+    await rolleSetzen(rolle);
+    const alt = await sitzung(16);
+    const gefragt = await senden(alt, url, felder);
+
+    expect(gefragt.statusCode).toBe(403);
+    expect(gefragt.body).toContain(SEITE_BESTAETIGEN);
+    expect(`${String(gefragt.headers.location)} ${gefragt.body}`).not.toContain(ergebnis);
+
+    const antwort = await mitCode(alt, url, siegelAus(gefragt.body));
+
+    expect(antwort.statusCode).toBe(status);
+    expect(`${String(antwort.headers.location)} ${antwort.body}`).toContain(ergebnis);
+    expect(await zeilen(geschrieben)).toEqual([]);
+    expect(gesendet.filter((nachricht) => nachricht.an === 'ziel-a@example.org')).toEqual([]);
   });
 
   it('meldet eine schon laufende Vertretung vor der Rückfrage', async () => {
@@ -424,10 +443,11 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
   });
 
   it.each([
-    ['Konto', 'betriebs_admin', `${ZIEL}/aendern`, `${ZIEL}/bestaetigen`, { aktion: 'name', wert: 'Neuer Name' }],
-    ['Betriebs-Admin', 'betreuer', `${BETRIEBS_ADMINS}/ziel-a/zuruecksetzen`, `${BETRIEBS_ADMINS}/ziel-a/bestaetigen`, {}],
-  ] as const)('%s: nach der Bestätigung im ersten Schritt fragt der zweite nicht noch einmal', async (_name, rolle, erster, zweiter, felder) => {
+    ['Konto', 'betriebs_admin', `${ZIEL}/aendern`, `${ZIEL}/bestaetigen`, { aktion: 'name', wert: 'Neuer Name' }, zielStand],
+    ['Betriebs-Admin', 'betreuer', `${BETRIEBS_ADMINS}/ziel-a/zuruecksetzen`, `${BETRIEBS_ADMINS}/ziel-a/bestaetigen`, {}, adminPasswort],
+  ] as const)('%s: nach der Bestätigung im ersten Schritt fragt der zweite nicht noch einmal', async (_name, rolle, erster, zweiter, felder, stand) => {
     await rolleSetzen(rolle);
+    const vorher = await stand();
     const alt = await sitzung(16);
     const bestaetigt = await mitCode(alt, erster, siegelAus((await senden(alt, erster, felder)).body));
     expect(bestaetigt.statusCode).toBe(200);
@@ -436,6 +456,7 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
 
     expect([200, 303]).toContain(antwort.statusCode);
     expect(antwort.body).not.toContain(SEITE_BESTAETIGEN);
+    expect(await stand()).not.toEqual(vorher);
   });
 
   it('speichert nach der Bestätigung das Secret und die übrigen Felder', async () => {

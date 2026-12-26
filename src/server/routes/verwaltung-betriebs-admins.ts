@@ -28,7 +28,7 @@ import { herkunftBelegt } from '../../auth/herkunft.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import { LINK_GUELTIG_STUNDEN, LINK_MAIL_FEHLER, wiederherstellungsLinkMailen } from '../../mail/betriebs-admin-zugang-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
-import type { Frische } from '../frische.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
 import { nichtGefunden } from './neutral.js';
@@ -109,7 +109,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
   }
 
   /** Vor der Bestätigung: ohne Recht, Ziel und Herkunft gibt es keine Bestätigungsseite (`../frische.ts`). */
-  const kette = frische.kette(async (request, reply) => ((await postBeginnen(request as FastifyRequest<{ Params: { id: string } }>, reply)) === undefined ? reply : undefined));
+  const kette = frische.kette(vorpruefungAus(postBeginnen));
 
   const BESTAETIGEN_ANGABEN = { anlass: 'Sie möchten den Zugang eines Betriebs-Admins wiederherstellen.', zurueck: BETRIEBS_ADMINS_PFAD };
 

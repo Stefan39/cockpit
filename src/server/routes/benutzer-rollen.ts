@@ -21,7 +21,7 @@ import { rollenNummer, sichtbareModulKennungen, vergebenErlaubt, wirksameRolle }
 import { eigeneRollenLesen, kontoRolleEntziehen, kontoRolleVergeben } from '../../auth/eigene-rollen-speicher.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { registryLesen } from '../../module/manifest/registry.js';
-import type { Frische } from '../frische.js';
+import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { BENUTZER_PFAD } from './benutzer.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
@@ -69,7 +69,7 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
   type Beginn = NonNullable<Awaited<ReturnType<typeof beginnen>>>;
 
   /** Vor der Bestätigung: ohne Recht, Ziel und Herkunft gibt es keine Bestätigungsseite (`../frische.ts`). */
-  const kette = frische.kette(async (request, reply) => ((await beginnen(request as FastifyRequest<{ Params: { id: string } }>, reply)) === undefined ? reply : undefined));
+  const kette = frische.kette(vorpruefungAus(beginnen));
 
   type Schreiben = () => Promise<unknown>;
 
