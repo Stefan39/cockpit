@@ -47,8 +47,12 @@ function fremdesKapitel(buch: Buch, kapitel: BuchKapitel, abschnitt: Ueberschrif
   return umfeld.inKlammern || linktext === buch.titel ? `, ${angaben.join(', ')}` : ` (${angaben.join(', ')})`;
 }
 
-function repoAdresse(datei: string, sprung: string | undefined, { version, wurzel }: Umgebung): string {
-  const ansicht = statSync(path.join(wurzel, datei), { throwIfNoEntry: false })?.isDirectory() === true ? 'tree' : 'blob';
+function repoAdresse(datei: string, sprung: string | undefined, { version, wurzel }: Umgebung): string | undefined {
+  const eintrag = statSync(path.join(wurzel, datei), { throwIfNoEntry: false });
+  if (eintrag === undefined) {
+    return undefined;
+  }
+  const ansicht = eintrag.isDirectory() ? 'tree' : 'blob';
   return `${REPO}/${ansicht}/v${version}/${encodeURI(datei)}${sprung === undefined ? '' : `#${sprung}`}`;
 }
 
@@ -68,7 +72,11 @@ function verweisBestimmen(link: Tokens.Link, datei: string, umfeld: { text: stri
       return { art: 'text', zusatz: fremdesKapitel(buch, kapitel, abschnittFinden(kapitel, sprung, buch), klartext([link]), umfeld) };
     }
   }
-  return { art: 'link', href: repoAdresse(ziel, sprung, umgebung) };
+  const adresse = repoAdresse(ziel, sprung, umgebung);
+  if (adresse === undefined) {
+    throw new Error(`${datei}: Das Ziel „${link.href}“ gibt es im Repo nicht.`);
+  }
+  return { art: 'link', href: adresse };
 }
 
 const BLOECKE_MIT_TEXT = new Set(['paragraph', 'heading', 'text']);

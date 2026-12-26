@@ -145,6 +145,10 @@ describe('Handbuch zusammensetzen: Regeln', () => {
     expect(() => mitText('[a](zwei.md#nirgends)')).toThrow('docs/handbuch/benutzer/zwei.md: Die Überschrift „#nirgends“ fehlt.');
   });
 
+  it.each(['../../fehlt.yaml', '../../fehlt.md#felder', '../fehlt/'])('bricht ab, wenn es „%s“ im Repo nicht gibt', (verweis) => {
+    expect(() => mitText(`[a](${verweis})`)).toThrow(`docs/handbuch/benutzer/eins.md: Das Ziel „${verweis}“ gibt es im Repo nicht.`);
+  });
+
   it('bricht bei einem fehlenden Bild mit dem Dateinamen ab', () => {
     expect(() => mitText('![Bild](../bilder/fehlt.png)')).toThrow('Das Bild „docs/handbuch/bilder/fehlt.png“ fehlt.');
   });

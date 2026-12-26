@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Browser, Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Druck, Seitenzahlen } from './durchgaenge.js';
 import { SATZBREITE_MM } from './vorlage.js';
 
@@ -52,22 +52,25 @@ async function netzSperren(seite: Page): Promise<string[]> {
 
 async function pdfErzeugen(browser: Browser, html: string): Promise<Uint8Array> {
   const ordner = mkdtempSync(path.join(tmpdir(), 'cockpit-handbuch-'));
-  const kontext = await browser.newContext({ offline: true, viewport: { width: Math.floor(SATZBREITE_MM * PIXEL_JE_MM), height: 900 } });
+  let kontext: BrowserContext | undefined;
   try {
+    kontext = await browser.newContext({ offline: true, viewport: { width: Math.floor(SATZBREITE_MM * PIXEL_JE_MM), height: 900 } });
     const datei = path.join(ordner, 'handbuch.html');
     writeFileSync(datei, html);
     const seite = await kontext.newPage();
     const gesperrt = await netzSperren(seite);
     await seite.emulateMedia({ media: 'print' });
     await seite.goto(pathToFileURL(datei).href, { waitUntil: 'load' });
-    const funde = [...gesperrt.map((adresse) => `Anfrage ins Netz: ${adresse}`), ...(await seite.evaluate<string[]>(PRUEFUNG))];
+    // Erst prüfen, dann `gesperrt` lesen: Die Prüfung lädt Schriften, die bis dahin niemand gebraucht hat.
+    const maengel = await seite.evaluate<string[]>(PRUEFUNG);
+    const funde = [...gesperrt.map((adresse) => `Anfrage ins Netz: ${adresse}`), ...maengel];
     if (funde.length > 0) {
       throw new Error(`Das Handbuch lässt sich so nicht drucken:\n${funde.map((fund) => `- ${fund}`).join('\n')}`);
     }
     return await seite.pdf({ preferCSSPageSize: true, printBackground: true, outline: true, tagged: true });
   } finally {
-    await kontext.close();
     rmSync(ordner, { recursive: true, force: true });
+    await kontext?.close();
   }
 }
 
