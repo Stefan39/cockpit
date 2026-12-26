@@ -12,16 +12,21 @@ interface Regel {
 
 /** Gilt in allen Teilen. */
 const KUERZEL: readonly Regel[] = [
-  { art: 'Ticketnummer', muster: /\b(?:COPI|JAC)-\d+/g },
+  // Auch mit geschütztem oder typografischem Bindestrich.
+  { art: 'Ticketnummer', muster: /\b(?:COPI|JAC)[-\u2010\u2011]\d+/g },
   { art: 'Epic', muster: /\bEpic\s+E\d+/g },
   { art: 'Punktnummer', muster: /\bPunkt\s+\d+/g },
-  { art: 'Vertröstung', muster: /\bFolgt\s+mit\b/g },
+  // Klein geschrieben nur vor „Cockpit“: „danach folgt mit Abstand …“ ist ein normaler Satz.
+  { art: 'Vertröstung', muster: /\bFolgt\s+mit\b|\bfolgt\s+mit\s+Cockpit\b/g },
 ];
 
-/** Statuscodes, die kaum je eine Menge sind, und alle, die erst der Zusammenhang dazu macht. */
-const SELTEN_ALS_MENGE = '30[1-4]|40[13459]|410|422|429|50[23]';
-const STATUSCODE = `(?:20[014]|400|500|${SELTEN_ALS_MENGE})`;
-const EINHEIT = 'Zeichen|Zeilen|Einträge|Anfragen|Pixel|px|Stück|Konten|Personen|Sekunden|Minuten|Stunden|Tage|Euro|€|[KMG]B';
+/** Ein Statuscode zählt nur mit Zusammenhang; nackte Zahlen sind meist Mengen. */
+const FEHLERCODE = '(?:30[1-4]|40[013459]|410|422|429|50[023])';
+const STATUSCODE = `(?:20[014]|${FEHLERCODE})`;
+const statuscode = (muster: string): Regel => ({ art: 'HTTP-Statuscode', muster: new RegExp(muster, 'g') });
+
+/** Dateiendungen und Domains, mit denen `cockpit.…` keine Tabelle ist. */
+const KEINE_TABELLE = '(?:yaml|yml|json|md|log|env|service|tar|gz|zip|png|conf|sh)\\b|(?:[\\w-]+\\.)+(?:com|de|org|net|io|eu|app|dev|local|test|gz)\\b';
 
 /** Gilt nur für Benutzer und Administratoren. */
 const INTERNA: readonly Regel[] = [
@@ -29,16 +34,27 @@ const INTERNA: readonly Regel[] = [
   // Kleiner Anfangsbuchstabe, damit „Node.js“ durchgeht.
   { art: 'Quelltext-Datei', muster: /(?<![\w.-])[a-z0-9_][\w.-]*\.(?:ts|njk|sql|mjs|js)\b/g },
   // Nicht in Webadressen (`cockpit.example.com`) und nicht in Dateinamen (`eingang.cockpit.yaml`).
-  { art: 'Tabellenname', muster: /(?<![\w./@-])cockpit\.(?!(?:yaml|yml|json|md)\b|(?:[\w-]+\.)+(?:com|de|org|net|io|eu|local|test)\b)(?:"\w+"|[a-z_]+)(?:\.[a-z_]+)?(?!\.?[\w-])/g },
+  { art: 'Tabellenname', muster: new RegExp(`(?<![\\w./@-])cockpit\\.(?!${KEINE_TABELLE})(?:"\\w+"|[a-z_]+)(?:\\.[a-z_]+)?(?!\\.?[\\w-])`, 'g') },
+  { art: 'Tabellenname', muster: /\b(?:Tabelle|Spalte)n?\s+`[a-z_][a-z0-9_]*`/g },
+  // Nur klein geschrieben: Umgebungsvariablen in Großbuchstaben richtet der Betrieb selbst ein.
+  { art: 'Interner Name', muster: /`[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\(\))?`/g },
   { art: 'HTTP-Route', muster: /\b(?:GET|POST|PUT|PATCH|DELETE|HEAD)[`*]*\s+[`*]*\/[^\s`*),;]*/g },
-  { art: 'HTTP-Statuscode', muster: new RegExp(`\`${STATUSCODE}\``, 'g') },
-  { art: 'HTTP-Statuscode', muster: new RegExp(`\\b(?:HTTP|Status|Statuscode|neutralen?)[\\s*-]+${STATUSCODE}\\b`, 'g') },
-  { art: 'HTTP-Statuscode', muster: new RegExp(`(?<![\\w-])${STATUSCODE}-(?:Seite|Antwort|Fehler)`, 'g') },
+  // Ohne Verb nur, was niemand in die Adresszeile tippt: Platzhalter (`/:id`, `/<token>`), `/api/` und `/intern/`.
+  { art: 'HTTP-Route', muster: /(?<![\w.@/<-])\/(?:[\w.-]+\/)*(?::[a-z]\w*|<[^\s>`]+>)[^\s`*),;"“]*/g },
+  { art: 'HTTP-Route', muster: /(?<![\w.@/<-])\/(?:api|intern)\/[^\s`*),;"“]*/g },
+  statuscode(`\`${STATUSCODE}\``),
+  statuscode(`\\b(?:HTTP|Status|Statuscode|Fehler|Antwort|neutralen?)[\\s*-]+${STATUSCODE}(?![\\w-]|[.,]\\d)`),
+  statuscode(`(?<![\\w-])${STATUSCODE}-(?:Seite|Antwort|Fehler)`),
+  statuscode(`\\bmit\\s+${STATUSCODE}\\s+(?:antwortet|beantwortet|abgewiesen)`),
+  statuscode(`\\b(?:antwortet|beantwortet|abgewiesen)\\s+mit\\s+${STATUSCODE}(?![\\w-]|[.,]\\d)`),
+  // „endet mit 200 Einträgen“ ist eine Menge, deshalb hier nur Fehlercodes ohne die runden.
+  statuscode(`\\bendet\\s+mit\\s+(?:30[1-4]|40[13459]|410|422|429|50[23])\\b`),
+  // Aufzählung wie „(404/410)“.
+  statuscode(`\\(${FEHLERCODE}(?:/${FEHLERCODE})+\\)`),
   {
-    art: 'HTTP-Statuscode',
-    muster: new RegExp(`(?<![\\w./:,-]|bis zu |höchstens |Port )(?:${SELTEN_ALS_MENGE})(?![\\w-]|[.,]\\d|\\s+(?:${EINHEIT}))`, 'g'),
+    art: 'Hinweis auf Tests',
+    muster: /\bGetestet\s+in\b|\b(?:Testdatenbank|Testsuite|Testfall|Testfälle[n]?|Vitest)\b|\b(?:Unit|Integrations|Smoke)-?[Tt]ests?\b|\b[Aa]utomati(?:sch|siert)e[nrs]?\s+Tests?\b|\bnpm\s+(?:run\s+)?test\b/g,
   },
-  { art: 'Hinweis auf Tests', muster: /\bGetestet\b|\bTestdatenbank\b|(?<![\w-])(?:Unit-|Integrations-|Smoke-)?Tests\b(?!-)|\b(?:[Ee]in|[Dd]er) Test\b(?!-)/g },
 ];
 
 interface Fund {

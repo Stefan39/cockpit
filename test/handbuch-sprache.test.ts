@@ -1,16 +1,18 @@
 /**
  * Wächter für die Sprache des Handbuchs (COPI-262): interne Kürzel und Entwickler-Interna bleiben draußen.
  *
- * `NOCH_ZU_UEBERARBEITEN` nennt die Seiten, die heute noch verstoßen. Die Liste darf nur schrumpfen: eine Seite
- * darauf, die nicht mehr verstößt oder nicht existiert, lässt den Test ebenfalls scheitern.
+ * `NOCH_ZU_UEBERARBEITEN` nennt die Seiten, die heute noch verstoßen. Ein Eintrag, der nicht mehr verstößt, nicht
+ * existiert oder außerhalb des Prüfbereichs liegt (`README.md` und die vier Teile), lässt den Test scheitern.
+ * Neue Einträge verhindert der Test nicht; das prüft das Review.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { handbuchVerstoesse, TEILE, type Teil } from '../scripts/handbuch/regeln.js';
 
 const WURZEL = 'docs/handbuch';
 
 const NOCH_ZU_UEBERARBEITEN: readonly string[] = [
+  'README.md',
   'benutzer/README.md',
   'benutzer/agenten-detail.md',
   'benutzer/app.md',
@@ -58,8 +60,15 @@ function seiten(teil: Teil): string[] {
     .sort();
 }
 
-function verstoesseDerSeite(teil: Teil, seite: string): string[] {
-  return handbuchVerstoesse(teil, readFileSync(`${WURZEL}/${seite}`, 'utf8'));
+/** Geprüfte Seiten mit ihrem Regelsatz; die Übersicht `README.md` gilt wie die Entwickler: nur Kürzel. */
+const GEPRUEFT: readonly { seite: string; teil: Teil }[] = [
+  { seite: 'README.md', teil: 'entwickler' },
+  ...TEILE.flatMap((teil) => seiten(teil).map((seite) => ({ seite, teil }))),
+];
+
+/** Einträge der Liste, die kein Test ansieht. */
+function ausserhalb(liste: readonly string[]): string[] {
+  return liste.filter((eintrag) => !GEPRUEFT.some(({ seite }) => seite === eintrag));
 }
 
 describe('Handbuch-Sprache: Regeln', () => {
@@ -85,8 +94,30 @@ describe('Handbuch-Sprache: Regeln', () => {
     'zurück zu `POST /chat`',
     '**`GET\n/module/:kennung`**',
     'Getestet in der Suite.',
-    'Tests: siehe Repo.',
-    'Ein Test stellt das sicher.',
+    'die Spalte `email`',
+    'in der Tabelle `nutzer`',
+    'merkt sich `email_aenderung`',
+    'setzt `geloescht_am`',
+    'ruft `nie_loeschen()` auf',
+    'die Seite /module/:kennung zeigt',
+    '`/benutzer/:id/…`',
+    'der Link `/einladung/<token>`',
+    'unter `/api/auth/…`',
+    'fragt /intern/zustand ab',
+    'Die Testsuite deckt das ab.',
+    'Jeder Testfall ist grün.',
+    'Ein Integrationstest prüft das.',
+    'Ein Unit-Test prüft das.',
+    'Ein automatischer Test prüft das.',
+    'Geprüft mit Vitest.',
+    'Starten Sie `npm test`.',
+    'Fehler 404',
+    'Die Antwort 409 kommt.',
+    'Die Anfrage wird mit 404 abgewiesen.',
+    'Das Cockpit antwortet mit 422.',
+    'Er sieht die 404-Seite.',
+    'Das folgt mit Cockpit 2.0.',
+    'Seit COPI\u201145.',
   ])('meldet bei Administratoren: %s', (text) => {
     expect(handbuchVerstoesse('admin', text)).not.toEqual([]);
   });
@@ -104,6 +135,22 @@ describe('Handbuch-Sprache: Regeln', () => {
     'Das Cockpit läuft mit Node.js.',
     'Ein Punkt in der Navigation.',
     'Siehe [Modul-Vertrag](../../modul-vertrag.md).',
+    'Setzen Sie `COCKPIT_CHAT_TAGESLIMIT`.',
+    'Öffnen Sie `/anmelden`.',
+    'Eine Tabelle zeigt die Werte.',
+    'Ein Test genügt.',
+    'Der Test war erfolgreich.',
+    'Tests laufen dort nicht.',
+    'Es sind 302 offene Meldungen.',
+    'Raum 401',
+    'Platz für über 410 Gäste',
+    'Es bleiben **422** Aufgaben.',
+    'Sie sehen bis\u00a0zu 403 Einträge.',
+    'Die Liste endet mit 200 Einträgen.',
+    'Die Datei cockpit.log und `cockpit.env` liegen daneben.',
+    'Der Dienst cockpit.service und das Archiv cockpit.tar.gz.',
+    'Die Adresse ist cockpit.example.app.',
+    'Danach folgt mit etwas Abstand die Liste.',
   ])('lässt normale Sätze durch: %s', (text) => {
     expect(handbuchVerstoesse('benutzer', text)).toEqual([]);
   });
@@ -121,18 +168,21 @@ describe('Handbuch-Sprache: Regeln', () => {
 });
 
 describe('Handbuch-Sprache: Seiten', () => {
-  it('führt auf der Liste nur vorhandene Seiten', () => {
-    expect(NOCH_ZU_UEBERARBEITEN.filter((seite) => !existsSync(`${WURZEL}/${seite}`))).toEqual([]);
+  it('erkennt Einträge außerhalb des Prüfbereichs', () => {
+    const fremd = ['bilder/dashboard-admin-desktop.png', '../installation.md', 'benutzer/fehlt.md'];
+    expect(ausserhalb([...fremd, 'README.md'])).toEqual(fremd);
   });
 
-  describe.each(TEILE)('%s', (teil) => {
-    it.each(seiten(teil))('%s', (seite) => {
-      const verstoesse = verstoesseDerSeite(teil, seite);
-      if (NOCH_ZU_UEBERARBEITEN.includes(seite)) {
-        expect(verstoesse, `${seite} verstößt nicht mehr: aus NOCH_ZU_UEBERARBEITEN streichen`).not.toEqual([]);
-      } else {
-        expect(verstoesse, `${WURZEL}/${seite}`).toEqual([]);
-      }
-    });
+  it('führt auf der Liste nur geprüfte Seiten', () => {
+    expect(ausserhalb(NOCH_ZU_UEBERARBEITEN)).toEqual([]);
+  });
+
+  it.each(GEPRUEFT)('$seite', ({ seite, teil }) => {
+    const verstoesse = handbuchVerstoesse(teil, readFileSync(`${WURZEL}/${seite}`, 'utf8'));
+    if (NOCH_ZU_UEBERARBEITEN.includes(seite)) {
+      expect(verstoesse, `${seite} verstößt nicht mehr: aus NOCH_ZU_UEBERARBEITEN streichen`).not.toEqual([]);
+    } else {
+      expect(verstoesse, `${WURZEL}/${seite}`).toEqual([]);
+    }
   });
 });

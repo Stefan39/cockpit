@@ -31,11 +31,19 @@ function ohneCodeBloecke(text: string): string {
     .join('\n');
 }
 
+/** Entfernt außerhalb von Code, was GitHub nicht anzeigt: HTML-Tags und die Unterstriche der Kursivschrift. */
+function ohneAuszeichnung(ueberschrift: string): string {
+  return ueberschrift
+    .split(/(`[^`]*`)/)
+    .map((teil, stelle) => (stelle % 2 === 1 ? teil : teil.replace(/<\/?[a-z][^>]*>/gi, '').replace(/(?<![\p{L}\p{N}_])_([^_]+)_(?![\p{L}\p{N}_])/gu, '$1')))
+    .join('');
+}
+
 /** Anker der Überschriften nach den Regeln von GitHub. */
 function anker(text: string): Set<string> {
   const vergeben = new Set<string>();
   for (const treffer of ohneCodeBloecke(text).matchAll(/^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/gm)) {
-    const basis = (treffer[1] ?? '')
+    const basis = ohneAuszeichnung(treffer[1] ?? '')
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
@@ -52,7 +60,7 @@ function anker(text: string): Set<string> {
 /** Ziele aller Links und Bilder samt Zeile; Code zählt nicht. */
 function ziele(text: string): { zeile: number; ziel: string }[] {
   const ohneCode = ohneCodeBloecke(text).replace(/(`+)(?:(?!\1|\n[ \t]*\n)[^])+\1/g, (code) => code.replace(/[^\n]/g, ' '));
-  const muster = /\]\(\s*<?((?:[^()\s>]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)|<(?:a|img)\b[^>]*?\b(?:href|src)="([^"]+)"/gm;
+  const muster = /\]\(\s*<?((?:[^()\s>]|\([^()\s]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)|<(?:a|img)\b[^>]*?\b(?:href|src)="([^"]+)"/gm;
   return [...ohneCode.matchAll(muster)].map((treffer) => ({
     zeile: ohneCode.slice(0, treffer.index).split('\n').length,
     ziel: treffer[1] ?? treffer[2] ?? treffer[3] ?? '',
@@ -81,6 +89,16 @@ describe('Handbuch-Verweise: Regeln', () => {
   it('bildet Anker wie GitHub: Umlaute, Satzzeichen, doppelte Überschriften', () => {
     const text = '# Über „Mein Konto“\n## Freigabemodus: Rückfrage oder direkt (ab 2.1)\n## Ende\n## Ende\n### `POST /x`, *jetzt*\n```bash\n# kein Titel\n```';
     expect([...anker(text)]).toEqual(['über-mein-konto', 'freigabemodus-rückfrage-oder-direkt-ab-21', 'ende', 'ende-1', 'post-x-jetzt']);
+  });
+
+  it('lässt bei Ankern Kursiv-Zeichen und HTML-Tags weg, Unterstriche in Wörtern und Code nicht', () => {
+    const text = '## Das _neue_ Konto\n## Wert <br> und <sup>2</sup>\n## snake_case und `_x_ <token>`';
+    expect([...anker(text)]).toEqual(['das-neue-konto', 'wert--und-2', 'snake_case-und-_x_-token']);
+  });
+
+  it('erkennt Links mit Titel in jeder Schreibweise', () => {
+    const text = "[a](a.md 'Titel')\n[b](b.md \"Titel\")\n[c](c.md (Titel))";
+    expect(ziele(text).map(({ ziel }) => ziel)).toEqual(['a.md', 'b.md', 'c.md']);
   });
 
   it('meldet fehlende Dateien, Bilder und Überschriften mit Zeile', () => {
