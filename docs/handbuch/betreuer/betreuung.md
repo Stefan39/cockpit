@@ -16,7 +16,7 @@ Eine Instanz hat genau einen **Hauptbetreuer**. Er kann weitere Personen einlade
 | abgelaufen | Das Datum „Zugang bis“ ist vorbei. |
 | gesperrt | Der Hauptbetreuer oder der Betriebs-Admin hat die Person gesperrt. |
 
-Jede Betreuer-Person sieht die Liste. Das Formular **Weitere Person einladen** und den Knopf **Sperren** bei einer weiteren Person gibt es nur für den Hauptbetreuer.
+Jede Betreuer-Person sieht die Liste und darunter die **Offenen Einladungen** in die Betreuung. Das Formular **Weitere Person einladen**, den Knopf **Sperren** bei einer weiteren Person und den Knopf **Zurückziehen** bei einer Einladung gibt es nur für den Hauptbetreuer. Eine zurückgezogene Einladung gilt sofort nicht mehr; das Cockpit fragt dabei nicht nach.
 
 ## Eine Person einladen
 

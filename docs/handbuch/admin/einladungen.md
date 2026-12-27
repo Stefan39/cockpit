@@ -13,12 +13,12 @@ Ein Konto im Cockpit entsteht nur durch eine Einladung. Sie geben die E-Mail-Adr
 
 **Die Einladung gilt nur 3 Stunden.** Sagen Sie der Person am besten vorher Bescheid.
 
-**Prüfen Sie die Adresse vor dem Absenden.** Zurückziehen können Sie eine Einladung nicht.
+**Prüfen Sie die Adresse vor dem Absenden.** Haben Sie sich vertippt, [ziehen Sie die Einladung zurück](#eine-einladung-zurückziehen).
 
 ## Einen Betriebs-Admin einladen
 
-Mit der Rolle **Betriebs-Admin** darf die Person alles, was Sie auch dürfen. Überlegen Sie sich das gut, denn das Cockpit kann das
-Konto eines Betriebs-Admins bisher [weder ändern noch entfernen](benutzer.md#wenn-ein-betriebs-admin-den-betrieb-verlässt).
+Mit der Rolle **Betriebs-Admin** darf die Person alles, was Sie auch dürfen. Sie kann auch Ihr Konto
+[entfernen](benutzer.md#ein-konto-entfernen). Überlegen Sie sich das gut.
 
 Alle Betriebs-Admins bekommen eine E-Mail, wenn jemand als Betriebs-Admin eingeladen wird und wenn die Person die Einladung annimmt.
 
@@ -33,6 +33,19 @@ stehen im Handbuch für Benutzer unter [Anmelden](../benutzer/anmelden.md).
 
 Ob die Einladung noch offen ist, sehen Sie unter [Benutzer](benutzer.md) im Abschnitt **Offene Einladungen**.
 
+## Eine Einladung zurückziehen
+
+1. Öffnen Sie **Verwaltung → Benutzer**.
+2. Wählen Sie im Abschnitt **Offene Einladungen** bei der Einladung **Zurückziehen**.
+
+Das Cockpit fragt nicht nach. Die Seite meldet „Die Einladung ist zurückgezogen.“, und der Link gilt sofort nicht mehr. Steht dort
+„Diese Einladung ist nicht mehr offen.“, wurde sie inzwischen angenommen oder zurückgezogen, oder sie ist abgelaufen. Sehen Sie dann
+bei den Konten nach.
+
+Zurückziehen kann eine Einladung, wer sie auch aussprechen darf. Ihr Betreuer kann außerdem jede offene Einladung an einen
+Betriebs-Admin zurückziehen. Verlässt die Person, die eingeladen hat, den Betrieb und wird ihr
+Konto entfernt, verfallen ihre offenen Einladungen von selbst.
+
 ## Noch einmal einladen
 
 Ist die Einladung abgelaufen oder verloren gegangen, verschicken Sie einfach eine neue an dieselbe Adresse. Der alte Link gilt dann
@@ -41,14 +54,9 @@ nicht mehr.
 ## Wenn etwas nicht klappt
 
 **Die Einladung ging an die falsche Adresse.**
-Nach 3 Stunden gilt der Link nicht mehr. Sehen Sie bis dahin unter **Benutzer** nach, ob jemand ihn benutzt hat. Ein Konto als
-Mitarbeiter [entfernen Sie](benutzer.md#ein-konto-entfernen) dann.
-
-Bei einer Einladung als Betriebs-Admin warten Sie nicht ab, sondern rufen Sie sofort Ihren Betreuer an:
-
-- **Noch nicht angenommen:** Er kann die Einladung am Server ungültig machen.
-- **Schon angenommen:** Er muss den Zugang **am Server** zurücksetzen, nicht mit dem Knopf **Zugang wiederherstellen**. Der Knopf
-  schickt den neuen Link sonst an die fremde Adresse. Prüfen Sie danach, [was das Konto angelegt hat](benutzer.md#was-sie-danach-prüfen).
+[Ziehen Sie sie zurück](#eine-einladung-zurückziehen). Ist sie schon angenommen, [entfernen Sie das Konto](benutzer.md#ein-konto-entfernen).
+Bei einem Betriebs-Admin warten Sie damit keinen Augenblick, denn er kann auch Sie entfernen. Prüfen Sie danach,
+[was das Konto angelegt hat](benutzer.md#was-sie-danach-prüfen).
 
 **„Für diese Adresse gibt es bereits einen Zugang.“**
 Die Person hat schon ein Konto. Kommt sie nicht hinein, hilft [Zweiten Faktor zurücksetzen](benutzer.md#zugang-wiederherstellen).

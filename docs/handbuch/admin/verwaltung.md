@@ -42,7 +42,7 @@ Ist Ihr Cockpit neu, empfiehlt sich diese Reihenfolge:
 
 Bei heiklen Aktionen prüft das Cockpit, ob wirklich Sie am Gerät sitzen. Das betrifft:
 
-- ein [Konto bearbeiten](benutzer.md) und [eigene Rollen](rollen.md) vergeben oder entziehen,
+- ein [Konto bearbeiten oder entfernen](benutzer.md) und [eigene Rollen](rollen.md) vergeben oder entziehen,
 - ein [Modul installieren oder aktualisieren](module.md), ein Secret setzen oder entfernen und ein Token für einen Agenten erzeugen,
 - eine [Vertretung](vertretung.md) einsetzen.
 

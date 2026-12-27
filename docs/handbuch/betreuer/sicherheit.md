@@ -92,7 +92,7 @@ Neustart; und sie kennt nur Burst-Regeln über wenige Sekunden.
 
 Eine übernommene Sitzung allein soll für folgende Aktionen nicht reichen: Token für einen Agenten erzeugen, Secret setzen oder
 entfernen, Modul installieren oder aktualisieren, Konto bearbeiten, eigene Rollen vergeben oder entziehen, eine Person der Betreuung
-einladen, den Zugang eines Betriebs-Admins wiederherstellen und eine Vertretung erteilen.
+einladen, den Zugang eines Betriebs-Admins wiederherstellen, einen Betriebs-Admin entfernen und eine Vertretung erteilen.
 
 - Ist die Anmeldung älter als 15 Minuten, zeigt das Cockpit „Bitte bestätigen Sie, dass Sie es sind“: Passkey, Code der
   Authenticator-App oder Ersatzcode, nie das Passwort allein.

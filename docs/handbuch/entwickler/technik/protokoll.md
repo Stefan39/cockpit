@@ -39,6 +39,8 @@ andere Datei die Tabelle anfasst.
 | `name_geaendert` | Name eines Kontos geändert | das handelnde Konto | das Konto | — |
 | `rolle_geaendert` | Rolle eines Kontos geändert | der Betreuer | das Konto | `von`, `an` |
 | `konto_entfernt` | Konto entfernt | das handelnde Konto | das Konto | `rolle` |
+| `einladung_zurueckgezogen` | offene Einladung zurückgezogen oder mit dem Konto ihres Absenders verfallen | das handelnde Konto | — | `einladung_id`, `rolle` |
+| `sitzungen_beendet` | beim Entfernen eines zweiten Faktors endeten andere Sitzungen; beim Passwortwechsel steht die Zahl an `passwort_geaendert` | das Konto | — | `anzahl` |
 | `email_aenderung_beantragt` | neue E-Mail-Adresse beantragt; die Adresse steht nicht im Protokoll | das handelnde Konto | das Konto | — |
 | `email_geaendert` | neue E-Mail-Adresse per Link bestätigt | `email_bestaetigung` | das Konto | — |
 | `zugang_wiederhergestellt` | Link aus `entsperren` eingelöst, neues Passwort gesetzt | `wiederherstellung` | das Konto | — |

@@ -13,8 +13,8 @@ Kern löst seine elf Ereignisse selbst aus; Module lösen die Ereignisse ihres M
 | --- | --- | --- | --- |
 | `kern.anmeldung-neu` | sicherheit | abgeschlossene Anmeldung (beide Faktoren), nie bei einer Sitzungserneuerung | das Konto |
 | `kern.betreuer-neu` | sicherheit | eingelöste Einladung einer weiteren Betreuer-Person | alle Betriebs-Admins |
-| `kern.faktor-geaendert` | sicherheit | Passkey oder Authenticator-App hinzugefügt oder entfernt, neue Ersatzcodes | das Konto |
-| `kern.admin-vertretung` | sicherheit | Vertretung erteilt oder beendet (`aktion`), Aktionen der Vertretung (`einladung`, `zuruecksetzen`, `email`), Zugang eines Betriebs-Admins wiederhergestellt (`wiederherstellung`) | erteilt und beendet: die Person und alle Betriebs-Admins; sonst alle Betriebs-Admins |
+| `kern.faktor-geaendert` | sicherheit | Passkey oder Authenticator-App hinzugefügt oder entfernt, neue Ersatzcodes, Passwort geändert, zweiter Faktor durch eine andere Person zurückgesetzt (`zurueckgesetzt`) | das Konto |
+| `kern.admin-vertretung` | sicherheit | Vertretung erteilt oder beendet (`aktion`), Aktionen der Vertretung (`einladung`, `zuruecksetzen`, `email`), Zugang eines Betriebs-Admins wiederhergestellt (`wiederherstellung`, aus der Verwaltung oder durch `entsperren` am Server), Betriebs-Admin eingeladen, angelegt oder entfernt (`admin-eingeladen`, `admin-angelegt`, `admin-entfernt`) | erteilt und beendet: die Person und alle Betriebs-Admins; sonst alle Betriebs-Admins |
 | `kern.agent-token-neu` | sicherheit | neues Token für die Agenten-API | alle Betriebs-Admins |
 | `kern.update-verfuegbar` | info | Befund der Versions-Wache mit neuem Cockpit-Ziel, nur beim Wechsel des Ziels | niemand (nur Regeln und Wege) |
 | `kern.update-fehlgeschlagen` | stoerung | ein Antrag der Art `cockpit-image` oder `modul` steht auf `fehlgeschlagen`, gemeldet über die Agenten-API oder `kern-update`; je Antrag einmal (`status/update-fehlschlag-melden.ts`, Minutentakt), nicht für Installationen und nicht für Fehlschläge älter als sieben Tage. Daten: `eingriff` (Nummer), `art`, nie der Grund | niemand (Glocke, Regeln und Wege) |
@@ -28,6 +28,11 @@ Kern löst seine elf Ereignisse selbst aus; Module lösen die Ereignisse ihres M
 „Neue Person in der Betreuung" geht nur an die Betriebs-Admins: die Person hat die Einladung eben selbst eingelöst. Ohne
 Mailversand (kein SMTP) werden Sicherheitsereignisse nur gespeichert. In der Glocke stehen dann wie sonst nur die des eigenen
 Kontos (Abschnitt „Glocke"); „Neue Person in der Betreuung" und „neues Agenten-Token" zeigt nur das Protokoll.
+
+**Gesperrte Konten bekommen nichts.** Gesperrt ist, wer aktiv war und keinen zweiten Faktor mehr hat (`nichtGesperrtSql` in
+`src/auth/zweiter-faktor.ts`). Ein solches Konto bekommt weder Mail noch Push, geprüft beim Auslösen und noch einmal bei jedem
+Zustellversuch. Eine Ausnahme: die Mail an das Konto selbst, dass sein zweiter Faktor zurückgesetzt wurde (`mailTrotzSperre`).
+Kanäle der Instanz sind davon nicht berührt.
 
 ## Tabellen (Migrationen 0068 und 0069)
 
@@ -112,7 +117,7 @@ Versuche verbraucht haben und deren Frist verstrichen ist, werden `fehlgeschlage
 | Ausgang | Zeile danach |
 | --- | --- |
 | Versand gelungen | `zugestellt` |
-| Endgültiger Fehler: `kein-ziel` (Konto weg), `kanal-geloescht`, `kein-schluessel`, `nicht-sichtbar`, `kein-inhalt`, `push-aus`, `kein-geraet`, `kein-versand`, Slack/Telegram `401`, `403`, `404` | `fehlgeschlagen`, der Code |
+| Endgültiger Fehler: `kein-ziel` (Konto weg oder gesperrt), `kanal-geloescht`, `kein-schluessel`, `nicht-sichtbar`, `kein-inhalt`, `push-aus`, `kein-geraet`, `kein-versand`, Slack/Telegram `401`, `403`, `404` | `fehlgeschlagen`, der Code |
 | Vorläufiger Fehler (`versand-fehler`, `push-fehler`, `zeitlimit`, `slack-500` …), Versuch 1 | `offen`, nächster Versuch in 1 Minute |
 | Vorläufiger Fehler, Versuch 2 | `offen`, nächster Versuch in 5 Minuten |
 | Vorläufiger Fehler, Versuch 3 (`ZUSTELL_VERSUCHE`) | `fehlgeschlagen`, der Code |

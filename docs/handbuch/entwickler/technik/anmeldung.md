@@ -80,7 +80,8 @@ Was dabei gilt:
 - **Nur für Konten ohne aktiven zweiten Faktor.** Sonst genügten Sitzung und Passwort, um einen
   fremden Passkey neben TOTP zu hängen. Weitere Passkeys und das Entfernen
   gehören auf die Seite `/sicherheit`, die den vorhandenen Faktor verlangt
-  ([Zweite Faktoren verwalten](konto.md#zweite-faktoren-verwalten-sicherheit)).
+  ([Zweite Faktoren verwalten](konto.md#zweite-faktoren-verwalten-sicherheit)). Wer dort einen Faktor entfernt, beendet alle
+  anderen Sitzungen.
 - **Ersatzcodes** aus einer eigenen Tabelle (`cockpit.ersatzcode`, nur Argon2id-Hash, einmal
   gültig): die Better-Auth-Codes gibt es nur bei aktivem TOTP (gemessen:
   `TWO_FACTOR_NOT_ENABLED`). Sie einzulösen geschieht bei der Anmeldung. Die Entsperrung bei Verlust aller
@@ -175,7 +176,8 @@ Heikle Aktionen verlangen eine **frische Anmeldung** (`frischAngemeldet` in `src
 höchstens 15 Minuten alt, oder es gilt noch eine Bestätigung mit einem zweiten Faktor. Fehlt beides, weist die Route nicht ab, sondern
 zeigt die Bestätigungsseite (`src/server/frische.ts`, `views/aktion-bestaetigen.eta`). Das gilt für: Agenten-Token erzeugen, Secret
 setzen und entfernen, Modul installieren und aktualisieren, Konto bearbeiten, eigene Rollen vergeben und entziehen, Person der
-Betreuung einladen, Zugang eines Betriebs-Admins wiederherstellen und Vertretung erteilen (nicht beenden).
+Betreuung einladen, Zugang eines Betriebs-Admins wiederherstellen, Betriebs-Admin entfernen und Vertretung erteilen (nicht beenden).
+Eine Einladung zurückzuziehen verlangt das nicht.
 
 Die Formulare der Seite gehen an **dieselbe Adresse** wie die Aktion und tragen deren Eingaben versiegelt im Feld `__bestaetigung`.
 

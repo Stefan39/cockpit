@@ -23,6 +23,8 @@ Die Person und alle Betriebs-Admins bekommen eine E-Mail. Solange die Vertretung
 - **Sie darf** Mitarbeiter einladen, deren Konten bearbeiten und eigene Rollen verwalten.
 - **Sie darf nicht** andere Betriebs-Admins einladen oder ändern, auch Sie nicht. Sie kann auch nicht festlegen,
   [was der Betreuer sehen darf](betreuer-zugriff.md), oder ihre Vertretung verlängern.
+- **Unabhängig von der Vertretung** kann Ihr Betreuer den Zugang eines Betriebs-Admins wiederherstellen und sein Konto
+  [entfernen](../betreuer/betriebs-admins.md), solange ein anderer mit Zugang bleibt.
 
 **Gut zu wissen:** Wer Mitarbeiter einladen darf, könnte über ein neues Konto an Inhalte kommen, die Sie der Betreuung nicht
 freigegeben haben. Deshalb meldet das Cockpit allen Betriebs-Admins per E-Mail, wenn die Vertretung jemanden einlädt, einen zweiten

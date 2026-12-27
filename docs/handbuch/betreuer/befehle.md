@@ -157,7 +157,7 @@ Kette ist der Betreuer am Server.
    persönlich), nie über die Adresse des Kontos. Wer den Link bekommt, kann das Konto übernehmen.
 2. `docker compose exec cockpit node dist/cli/index.js entsperren --konto <adresse>`
 3. Das Kommando entfernt in **einer** Transaktion alle Faktoren (TOTP, Passkeys, Ersatzcodes,
-   offene Anmeldungen), beendet alle Sitzungen, **entwertet das Passwort** und gibt einen Link aus:
+   offene Anmeldungen), beendet alle Sitzungen, **entwertet das Passwort**, meldet die Push-Abos ab und gibt einen Link aus:
    3 Stunden gültig, einmal einlösbar, in der Datenbank nur als Hash. Scheitert etwas, bleibt das
    Konto unverändert.
 4. Den Link **persönlich übergeben**, nicht per Mail oder Chat: er steht nirgends sonst.
@@ -166,6 +166,21 @@ Kette ist der Betreuer am Server.
    optional: bis dahin hat das Konto keinen Faktor.
 6. Wird der Link nicht innerhalb der 3 Stunden eingelöst, bleibt das Konto gesperrt (das alte
    Passwort ist ungültig). Dann noch einmal `entsperren`: der alte Link wird entwertet.
+
+**Wer davon erfährt.** Bei einem Betriebs-Admin bekommen die anderen Betriebs-Admins mit Zugang die Sicherheitsmail „Zugang eines
+Betriebs-Admins wurde wiederhergestellt“. Bei Mitarbeitern und Betreuern geht keine Mail hinaus. Das entsperrte Konto selbst bekommt
+keine, und solange es gesperrt ist, auch keine anderen Sicherheitsmails und keinen Push. Push schaltet die Person danach neu ein.
+
+Der Befehl zeigt zuerst den Link und verschickt dann die Mail. Hat sie niemanden oder nicht alle erreicht, steht das auf stderr. Der
+Befehl endet trotzdem mit Exit-Code 0, das Entsperren gilt. Informieren Sie die Betriebs-Admins dann selbst:
+
+- kein Mailversand eingerichtet,
+- kein Betriebs-Admin mit Zugang außer diesem Konto,
+- einige haben die Mail bisher nicht bekommen (mit ihrer Zahl),
+- es ließ sich nicht feststellen, ob die Mail hinausging.
+
+`entsperren` entfernt das Konto nicht. Offene Einladungen der Person und Links, die sie ausgestellt hat, gelten weiter. Soll sie keinen
+Zugang mehr haben, [entfernen Sie das Konto](betriebs-admins.md#wenn-ein-betriebs-admin-geht).
 
 Warum das Passwort mit entwertet wird: Würde das Kommando nur den Faktor entfernen, könnte danach
 **jeder, der das Passwort kennt,** ein eigenes Gerät binden. Bei einem
