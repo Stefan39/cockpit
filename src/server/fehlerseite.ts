@@ -82,6 +82,19 @@ function fehlerStatus(fehler: unknown, reply: FastifyReply): number {
   return zahlAus(fehler, 'statusCode') ?? zahlAus(fehler, 'status') ?? (reply.statusCode >= 400 ? reply.statusCode : 500);
 }
 
+/** Header, die die Seite selbst setzt: die eines Fehlers ändern sie nicht. */
+const EIGENE_KOEPFE: ReadonlySet<string> = new Set(['content-type', 'content-length', 'cache-control', ...Object.keys(SICHERHEITS_KOPF)]);
+
+/** Die Header am Fehler (etwa `retry-after`), wie Fastifys eigener Handler sie übernimmt. */
+function fehlerKoepfeSetzen(fehler: unknown, reply: FastifyReply): void {
+  const koepfe = (fehler as { headers?: Record<string, string> } | null | undefined)?.headers;
+  for (const [name, wert] of Object.entries(koepfe ?? {})) {
+    if (!EIGENE_KOEPFE.has(name.toLowerCase())) {
+      reply.header(name, wert);
+    }
+  }
+}
+
 /**
  * Die Handler der Anwendung für unbekannte Adressen und Fehler. Plugins mit eigenen Handlern (`/intern`, `/pipeline`) behalten
  * ihre. `zugangLesen` liest vor der 404 die Wahl hell/dunkel, damit sie der 404 einer Seite gleicht.
@@ -94,6 +107,7 @@ export function registriereFehlerseiten(app: FastifyInstance, zugangLesen: Zugan
     }
     const status = fehlerStatus(fehler, reply);
     request.log[status >= 500 ? 'error' : 'info']({ err: fehler }, 'Fehler bei der Bearbeitung');
+    fehlerKoepfeSetzen(fehler, reply);
     if (status === 404) {
       await nichtGefunden(app, reply);
     } else {

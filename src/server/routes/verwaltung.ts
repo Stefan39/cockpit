@@ -2,7 +2,7 @@
  * Verwaltung (COPI-259, E5/E6): die Übersicht und die Unterseiten, die aus den Einstellungen hervorgegangen sind.
  *
  *   * `GET /verwaltung` — zwei Bereiche. **System** (Recht `erscheinungsbild_aendern` oder `update_beantragen`):
- *     Erscheinungsbild, Navigation, Dashboards, Rollen, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen` oder
+ *     Erscheinungsbild, Navigation, Dashboards, Rollen, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen`, `einladen` oder
  *     `betreuer_zugriff_freigeben`): Benutzer, Einladen, Betreuung. Die Betreuung hat dort nur auf der Betreiber-Instanz etwas
  *     (COPI-259, F1/F2); sonst hat sie unter System „Betriebs-Admins" (Recht `betriebs_admins_betreuen`).
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).

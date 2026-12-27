@@ -1,7 +1,7 @@
 /**
  * Ein Wort für eine Sache (COPI-280, W5): die alten Wörter stehen in keinem Text mehr, den jemand in der Oberfläche, in
  * einer Mail oder im Push liest. Geprüft werden die Vorlagen ohne Kommentare, die Demo-Module und jede Zeichenkette in
- * `src` (Navigation, Chat, Kern-Ereignisse, Routen, Mails). Nicht: Kommentare, Log-Meldungen und die Ausgaben der CLI.
+ * `assets/js` und `src` (Navigation, Chat, Kern-Ereignisse, Routen, Mails). Nicht: Kommentare, Log-Meldungen und die Ausgaben der CLI.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,8 +47,9 @@ function zeilen(datei: string, inhalt: string): Fundstelle[] {
   return inhalt.split('\n').map((text) => ({ datei, text: text.trim() }));
 }
 
-/** Kommentare in Vorlagen und YAML sind Entwicklerprosa; die Zeilen bleiben, nur ihr Inhalt fällt weg. */
-const ohneKommentare = (text: string): string => text.replace(/<%\/\*[\s\S]*?\*\/%>|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*(#|\/\/).*$/gm, '');
+/** Kommentare sind Entwicklerprosa: in Vorlagen nur die im Code zwischen `<% … %>` (der übrige Text geht an den Browser), in YAML die Zeilen mit `#`. */
+const ohneVorlagenKommentare = (text: string): string => text.replace(/<%[\s\S]*?%>/g, (code) => code.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''));
+const ohneYamlKommentare = (text: string): string => text.replace(/^\s*#.*$/gm, '');
 
 const istLogAufruf = (knoten: ts.Node): boolean => ts.isCallExpression(knoten) && /(^|\.)log\.(fatal|error|warn|info|debug)$/.test(knoten.expression.getText());
 
@@ -69,10 +70,11 @@ function zeichenketten(datei: string): Fundstelle[] {
   return funde;
 }
 
-const vorlagen = [...dateien('views', '.eta'), ...dateien('docs/demo', '.yaml')].flatMap((datei) => zeilen(datei, ohneKommentare(readFileSync(datei, 'utf8'))));
-const quelltexte = dateien('src', '.ts')
-  .filter((datei) => !datei.startsWith(join('src', 'cli')))
-  .flatMap(zeichenketten);
+const gelesen = (ordner: string, endung: string, ohne: (text: string) => string): Fundstelle[] =>
+  dateien(ordner, endung).flatMap((datei) => zeilen(datei, ohne(readFileSync(datei, 'utf8'))));
+
+const vorlagen = [...gelesen('views', '.eta', ohneVorlagenKommentare), ...gelesen('docs/demo', '.yaml', ohneYamlKommentare)];
+const quelltexte = [...dateien('src', '.ts').filter((datei) => !datei.startsWith(join('src', 'cli'))), ...dateien(join('assets', 'js'), '.js')].flatMap(zeichenketten);
 
 const alt = (fund: Fundstelle): boolean => ALTE_WOERTER.some((muster) => muster.test(fund.text));
 const ausgenommen = (fund: Fundstelle): boolean => AUSNAHMEN.some((a) => a.datei === fund.datei && fund.text.includes(a.text));

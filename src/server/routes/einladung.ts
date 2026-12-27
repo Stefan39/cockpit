@@ -9,8 +9,9 @@
  *      überhaupt jemanden einladen dürfen (Betreuer, Betriebs-Admin, Mitarbeiter
  *      mit dem Recht aus einer eigenen Rolle, COPI-280: nur Mitarbeiter). Welche
  *      Rollen sie vergeben dürfen, entscheidet `einladbareRollen`
- *      (`src/auth/berechtigung.ts`): der Betreuer Betriebs-Admins und
- *      Mitarbeiter, der Betriebs-Admin nur Mitarbeiter. Die Bedingung wird über
+ *      (`src/auth/berechtigung.ts`): der Betreuer nur Betriebs-Admins (auf der
+ *      Betreiber-Instanz auch Mitarbeiter), der Betriebs-Admin Mitarbeiter und
+ *      weitere Betriebs-Admins, die Vertretung nur Mitarbeiter. Die Bedingung wird über
  *      genau einen `preHandler` vor **beiden** Routen erzwungen — keine Route
  *      dieses Bereichs prüft für sich selbst, damit keine vergessen werden
  *      kann. Ein Rollenwert, den der Einladende nicht vergeben darf (auch ein

@@ -25,7 +25,7 @@ const KNOPF = 'href="/einladung"';
 const BETRIEBS_ADMINS = '/verwaltung/system/betriebs-admins';
 const SATZ = 'Einladen geht erst, wenn der E-Mail-Versand eingerichtet ist.';
 const SATZ_KUNDE = `${SATZ} Wenden Sie sich dafür an Ihren Betreuer.`;
-const SATZ_BETREUER = `${SATZ} Richten Sie ihn mit den Umgebungsvariablen SMTP_HOST und SMTP_FROM ein und starten Sie das Cockpit neu.`;
+const SATZ_BETREUER = `${SATZ} Richten Sie ihn mit den Umgebungsvariablen SMTP_HOST und SMTP_FROM ein, dazu COCKPIT_DOMAIN für die Adresse in den Links, und starten Sie das Cockpit neu.`;
 
 type Wer = 'betreuer' | 'admin' | 'mitarbeiter';
 
@@ -190,6 +190,32 @@ describe.skipIf(!testDatenbankUrl)('Einladen nur anbieten, wo es geht (echte Dat
 
       expect(antwort.body).toContain(SATZ_KUNDE);
       expect(antwort.body).not.toContain(KNOPF);
+      expect(antwort.body).not.toMatch(/<ul class="liste">\s*<\/ul>/);
+    });
+
+    it.each([
+      ['mitarbeiter', '/benutzer', SATZ_KUNDE],
+      ['mitarbeiter', '/verwaltung', SATZ_KUNDE],
+      ['betreuer', BETRIEBS_ADMINS, SATZ_BETREUER],
+      ['betreuer', '/einrichtung', SATZ_BETREUER],
+      ['betreuer', '/verwaltung/system/betreuung', undefined],
+    ] as const)('nimmt für %s auf %s eine leere Basis-URL wie keine', async (wer, url, satz) => {
+      const leer = buildApp({ nodeEnv: 'test' }, { auth, pool, basisUrl: '', versand });
+      await mitRolle('einladen', 'benutzer_sehen');
+      // Ohne aktiven Betriebs-Admin, sonst lädt die Betreuung keinen ein.
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = $1`, [ids.admin]);
+      try {
+        const antwort = await seite(wer, url, leer);
+
+        expect(antwort.statusCode).toBe(200);
+        expect(antwort.body).not.toContain(KNOPF);
+        if (satz !== undefined) {
+          expect(antwort.body).toContain(satz);
+        }
+      } finally {
+        await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = $1`, [ids.admin]);
+        await leer.close();
+      }
     });
 
     it.each([BETRIEBS_ADMINS, '/einrichtung'])('sagt es der Betreuung auf %s', async (url) => {

@@ -39,6 +39,8 @@ export interface EinrichtungAbhaengigkeiten {
   /** Der Koordinator-Agent ist angebunden. */
   readonly koordinatorDa: boolean;
   readonly versand?: Mailversand | undefined;
+  /** Ob Einladungen per Mail gehen (aus `app.ts`). */
+  readonly einladungsMail: boolean;
 }
 
 type Formular = Record<string, unknown> | undefined;
@@ -74,7 +76,7 @@ export function registriereEinrichtungRouten(app: FastifyInstance, abh: Einricht
       passkeyVorhanden: await passkeyVorhanden(pool, konto),
       aktiverAdmin: await aktiverAdminVorhanden(pool),
     };
-    const einladen = await einladenStand(pool, zugang, abh.versand !== undefined && abh.basisUrl !== '', ROLLE_ADMIN);
+    const einladen = await einladenStand(pool, zugang, abh.einladungsMail, ROLLE_ADMIN);
     const schritte = schrittAnsichten({ umgebung, erledigt, host: request.headers.host, einladen, ohneMailSatz: ohneEinladungsMailSatz(zugang) });
     const html = await app.render('einrichtung.eta', {
       titel: 'Ersteinrichtung',

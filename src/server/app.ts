@@ -256,8 +256,11 @@ function registriereAuthEndpunkte(app: FastifyInstance, auth: CockpitAuth): void
  */
 export function buildApp(
   env: Pick<CockpitEnv, 'nodeEnv'> & Partial<Pick<CockpitEnv, 'imageVersion' | 'wartungsfenster' | 'betreiberInstanz' | 'authSecret' | 'cockpitDomain' | 'passkeyDirekt' | 'privateQuelle'>>,
-  abhaengigkeiten: AppAbhaengigkeiten = {},
+  gereicht: AppAbhaengigkeiten = {},
 ): FastifyInstance {
+  // Eine leere Basis-URL ist keine (COPI-280): ab hier genügt überall die eine Prüfung.
+  const { basisUrl: gereichteBasisUrl, ...ohneBasisUrl } = gereicht;
+  const abhaengigkeiten: AppAbhaengigkeiten = gereichteBasisUrl ? gereicht : ohneBasisUrl;
   const app = Fastify({
     logger: loggerEinstellung(env.nodeEnv, abhaengigkeiten.logStrom),
     // Über dem Standard (100): eine Modul-Zeilen-`id` (COPI-78) darf bis zu 200 Zeichen lang sein und soll dafür
@@ -379,6 +382,9 @@ export function buildApp(
   // Die Wahl Hell/Dunkel/System (COPI-259) ganz außen: sie braucht nur das Konto und liest einmal je Seitenanfrage.
   const zugangLesen = zugangLesenNavigation && pool ? zugangLesenMitDarstellung(zugangLesenNavigation, pool) : zugangLesenNavigation;
 
+  // Ob Einladungen per Mail gehen (COPI-280): nur damit gibt es `/einladung`.
+  const einladungsMail = abhaengigkeiten.versand !== undefined && abhaengigkeiten.basisUrl !== undefined;
+
   // Was die angemeldeten Seiten brauchen: Uhr, Datenbank und Zugang, soweit vorhanden.
   const seiten = {
     jetzt,
@@ -386,8 +392,7 @@ export function buildApp(
     ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}),
     ...(abhaengigkeiten.push ? { pushOeffentlich: abhaengigkeiten.push.oeffentlich } : {}),
     ...(abhaengigkeiten.versand ? { mailMoeglich: true } : {}),
-    // Wie unten bei den Einladungsrouten: nur damit gibt es `/einladung` (COPI-280).
-    einladungsMail: abhaengigkeiten.versand !== undefined && abhaengigkeiten.basisUrl !== undefined,
+    einladungsMail,
     ...(pool && views ? { pool, views } : {}),
     ...(zugangLesen ? { zugangLesen } : {}),
   };
@@ -426,7 +431,7 @@ export function buildApp(
     // Kanäle, Regeln und persönliche Wege (COPI-259, E7/E8).
     registriereVerwaltungKanaeleRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', versand: abhaengigkeiten.versand, senden: abhaengigkeiten.senden ?? ((url, init) => fetch(url, init)), tresor: abhaengigkeiten.tresor });
     // Der Ersteinrichtungs-Assistent der Betreuung (COPI-259, E10).
-    registriereEinrichtungRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', domain: env.cockpitDomain, koordinatorDa: abhaengigkeiten.koordinator !== undefined, versand: abhaengigkeiten.versand });
+    registriereEinrichtungRouten(app, { pool, zugangLesen, basisUrl: abhaengigkeiten.basisUrl ?? '', domain: env.cockpitDomain, koordinatorDa: abhaengigkeiten.koordinator !== undefined, versand: abhaengigkeiten.versand, einladungsMail });
     registriereKontoWegeRoute(app, { pool, zugangLesen, moeglich: { mail: abhaengigkeiten.versand !== undefined, push: abhaengigkeiten.push !== undefined }, kontoSenden: (reply, zugang, fehler) => kontoSenden(app, reply, zugang, { ...seiten, ...(auth ? { auth } : {}) }, { wegeFehler: fehler }, 422) });
     // Der Posteingang im Kopf (COPI-112): Stück fürs Nachladen und „Alle als gelesen".
     registrierePosteingangRouten(app, { pool, views, zugangLesen, jetzt });
@@ -485,6 +490,7 @@ export function buildApp(
     registriereVorschauRouten(app, { pool, zugangLesen, geheimnis: vorschauGeheimnis, jetzt });
     // Weitere Betreuer-Personen (COPI-259, E4): Liste und Einladung (Hauptbetreuer), Sperren (unter Betrieb und Daten).
     registriereBetreuungPersonenRouten(app, {
+      einladungsMail,
       pool,
       zugangLesen,
       jetzt,
@@ -496,6 +502,7 @@ export function buildApp(
     registriereAdminVertretungRouten(app, { pool, zugangLesen, jetzt, frische, ...(abhaengigkeiten.versand ? { versand: abhaengigkeiten.versand } : {}) });
     // Betriebs-Admins betreuen (COPI-259, F1): der Notweg der Betreuung, mit denselben Abhängigkeiten.
     registriereBetriebsAdminsRouten(app, {
+      einladungsMail,
       pool,
       zugangLesen,
       jetzt,
@@ -556,7 +563,7 @@ export function buildApp(
       registriereEinladungEinloesenRoute(app, { pool, auth, jetzt, betreiberInstanz, ...(versand ? { versand } : {}) });
       registriereWiederherstellungRoute(app, { pool, auth, jetzt });
 
-      if (versand && basisUrl) {
+      if (einladungsMail && versand && basisUrl) {
         registriereEinladungRouten(app, {
           pool,
           versand,

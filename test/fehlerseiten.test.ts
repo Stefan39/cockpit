@@ -22,6 +22,12 @@ async function starten(abhaengigkeiten: AppAbhaengigkeiten = { sitzungLesen: FES
   app.get('/wirft', () => {
     throw new Error(GEHEIM);
   });
+  app.get('/gebremst', () => {
+    throw Object.assign(new Error(GEHEIM), {
+      statusCode: 429,
+      headers: { 'retry-after': '30', 'content-type': 'text/plain', 'cache-control': 'public', 'x-frame-options': 'ALLOWALL' },
+    });
+  });
   await app.ready();
   return app;
 }
@@ -99,6 +105,18 @@ describe('Fehler im Handler', () => {
 
     expect(antwort.statusCode).toBe(500);
     expect(antwort.json()).toEqual({ statusCode: 500, error: 'Internal Server Error', message: GEHEIM });
+  });
+
+  it('übernimmt die Header des Fehlers wie Fastify, außer denen der Seite', async () => {
+    await starten();
+
+    for (const headers of [HTML, {}]) {
+      expect((await app.inject({ method: 'GET', url: '/gebremst', headers })).headers['retry-after']).toBe('30');
+    }
+    const seite = await app.inject({ method: 'GET', url: '/gebremst', headers: HTML });
+    expect(seite.statusCode).toBe(429);
+    expect(seite.headers['content-type']).toContain('text/html');
+    expect([seite.headers['cache-control'], seite.headers['x-frame-options']]).toEqual(['no-store', 'DENY']);
   });
 
   it('erscheint ohne Datenbank und ohne Navigation', async () => {

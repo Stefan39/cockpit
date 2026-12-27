@@ -1889,7 +1889,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       expect(html).toContain('<a href="/agenten" class="hauptnav-eintrag" aria-current="page">');
     });
 
-    it('bietet in der Sidebar Dark Mode und Abmelden an, beides als Formular (ein GET dürfte nichts ändern)', async () => {
+    it('bietet in der Sidebar „Dunkle Ansicht“ und Abmelden an, beides als Formular (ein GET dürfte nichts ändern)', async () => {
       const html = await uebersicht();
       const fuss = html.slice(html.indexOf('<div class="rahmen-fuss">'), html.indexOf('</aside>'));
 

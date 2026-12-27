@@ -71,6 +71,8 @@ export interface BetriebsAdminsAbhaengigkeiten {
   readonly basisUrl?: string;
   /** Ohne Mailversand (kein SMTP) gibt es hier keine Wiederherstellung: der Link geht nur per Mail an den Betriebs-Admin (S1). */
   readonly versand?: Mailversand;
+  /** Ob Einladungen und Links per Mail gehen (aus `app.ts`). */
+  readonly einladungsMail: boolean;
 }
 
 /** Die Sicherheitsmail an alle Betriebs-Admins. Ein Fehler hier macht die Handlung nicht rückgängig. */
@@ -80,7 +82,7 @@ async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdmin
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt, frische, basisUrl, versand } = abh;
-  const zuruecksetzenMoeglich = versand !== undefined && basisUrl !== undefined;
+  const zuruecksetzenMoeglich = abh.einladungsMail;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 

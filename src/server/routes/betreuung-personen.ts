@@ -57,6 +57,8 @@ export interface BetreuungPersonenAbhaengigkeiten {
   /** Beides braucht die Einladung (Mail mit absolutem Link); ohne bietet die Seite sie nicht an. */
   readonly versand?: Mailversand;
   readonly basisUrl?: string;
+  /** Ob Einladungen per Mail gehen (aus `app.ts`). */
+  readonly einladungsMail: boolean;
 }
 
 const EINLADEN_HINWEISE: Readonly<Record<string, Hinweis>> = {
@@ -95,7 +97,7 @@ function zuruecksenden(reply: FastifyReply, pfad: string, abfrage: string, anker
 
 export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: BetreuungPersonenAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt, frische, versand, basisUrl } = abh;
-  const einladenMoeglich = versand !== undefined && basisUrl !== undefined;
+  const einladenMoeglich = abh.einladungsMail;
 
   registriereEinladungZurueckziehen(app, { pool, zugangLesen }, { seite: BETREUUNG_SYSTEM_PFAD, bereich: 'Betreuung', rollen: zurueckziehbareRollen });
 

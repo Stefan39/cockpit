@@ -8,6 +8,7 @@
 <% for (const bereich of it.bereiche) { %>
 <section class="seiten-abschnitt" aria-labelledby="bereich-<%= bereich.kennung %>">
   <h2 id="bereich-<%= bereich.kennung %>"><%= bereich.name %></h2>
+  <% if (bereich.eintraege.length > 0) { %>
   <ul class="liste">
     <% for (const eintrag of bereich.eintraege) { %>
     <li>
@@ -19,6 +20,7 @@
     </li>
     <% } %>
   </ul>
+  <% } %>
   <% if (bereich.satz) { %>
   <p class="bereich-satz"><%= bereich.satz %></p>
   <% } %>
