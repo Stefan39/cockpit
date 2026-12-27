@@ -10,11 +10,11 @@
   <h2 id="bestaetigen-titel" class="bereich-name"><%= it.konto.name %></h2>
   <p class="konto-adresse"><%= it.konto.email %> · <%= it.konto.rolle %></p>
   <% if (it.aktion === 'name') { %>
-  <p class="bereich-satz">Der Name wird geändert in „<%= it.wert %>".</p>
+  <p class="bereich-satz">Der Name wird geändert in „<%= it.wert %>“.</p>
   <% } else if (it.aktion === 'email') { %>
   <p class="bereich-satz">Als neue E-Mail-Adresse wird <strong><%= it.wert %></strong> beantragt. Dorthin geht ein Link, der 24 Stunden gültig ist; erst mit ihm gilt die neue Adresse. Die bisherige Adresse bekommt einen Hinweis.</p>
   <% } else if (it.aktion === 'rolle') { %>
-  <p class="bereich-satz">Die Rolle wird geändert von „<%= it.konto.rolle %>" in „<%= it.neueRolle %>". Das gilt sofort, auch in einer laufenden Sitzung.</p>
+  <p class="bereich-satz">Die Rolle wird geändert von „<%= it.konto.rolle %>“ in „<%= it.neueRolle %>“. Das gilt sofort, auch in einer laufenden Sitzung.</p>
   <% } else if (it.aktion === 'zuruecksetzen') { %>
   <p class="bereich-satz">Der zweite Faktor wird zurückgesetzt: alle Passkeys, die Authenticator-App und die Ersatzcodes werden entfernt, das Passwort entwertet, offene Sitzungen beendet.</p>
   <%~ include('partials/hinweis', { art: 'info', text: 'Danach erscheint einmalig ein Link (3 Stunden gültig). Übergeben Sie ihn persönlich, nicht per E-Mail.' }) %>

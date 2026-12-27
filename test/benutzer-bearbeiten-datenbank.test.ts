@@ -179,7 +179,7 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
     it('ändert den Namen erst nach der Bestätigung, und protokolliert es', async () => {
       const { antwort } = await vorbereiten('betreuer', 'ziel-mitarbeiter', 'name', '  Lena Neu  ');
       expect(antwort.statusCode).toBe(200);
-      expect(antwort.body).toContain('„Lena Neu"');
+      expect(antwort.body).toContain('„Lena Neu“');
       expect((await zeile('ziel-mitarbeiter'))?.name).toBe('ziel-mitarbeiter');
       const marke = await protokollMarke(pool);
 

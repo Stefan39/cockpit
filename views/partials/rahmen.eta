@@ -1,7 +1,7 @@
 <%/*
   Die Seitenleiste der angemeldeten Seiten (COPI-43, neu mit COPI-259): ab `lg` fest am linken Rand, darunter eine
   Schublade von links (`#schublade`), die der Menüknopf der Kopfzeile öffnet (`assets/js/pwa.js`, `schubladeVerdrahten`).
-  Ohne Skript öffnet der Link `#schublade` sie über `:target`; Hintergrund und Schließen-Link (`href="#"`) schließen sie. Inhalt: Wortmarke mit Instanzname, die Navigation (`navigation.eta`), unten Version, Dark Mode und
+  Ohne Skript öffnet der Link `#schublade` sie über `:target`; Hintergrund und Schließen-Link (`href="#"`) schließen sie. Inhalt: Wortmarke mit Instanzname, die Navigation (`navigation.eta`), unten Version, Darstellung (hell oder dunkel) und
   Abmelden. Angaben: `nav` (aus `navigationFuerZugang`), `instanz` und `cockpitVersion` (COPI-84, global aus `app.render`).
 */%>
 <a href="#" class="schublade-hintergrund" aria-hidden="true" tabindex="-1" data-schublade-schliessen></a>

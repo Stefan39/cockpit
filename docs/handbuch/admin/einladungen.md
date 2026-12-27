@@ -45,6 +45,9 @@ Das Cockpit fragt nicht nach. Die Seite meldet „Die Einladung ist zurückgezog
 „Diese Einladung ist nicht mehr offen.“, wurde sie inzwischen angenommen oder zurückgezogen, oder sie ist abgelaufen. Sehen Sie dann
 bei den Konten nach.
 
+Wer nur das Recht **Mitarbeiter einladen** hat und die Seite **Benutzer** nicht sieht, kann seine Einladung nicht selbst
+zurückziehen. Das macht ein Betriebs-Admin. Sonst verfällt die Einladung nach 3 Stunden.
+
 Zurückziehen kann eine Einladung, wer sie auch aussprechen darf. Ihr Betreuer kann außerdem jede offene Einladung an einen
 Betriebs-Admin zurückziehen. Verlässt die Person, die eingeladen hat, den Betrieb und wird ihr
 Konto entfernt, verfallen ihre offenen Einladungen von selbst.

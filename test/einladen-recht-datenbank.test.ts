@@ -185,6 +185,21 @@ describe.skipIf(!testDatenbankUrl)('Einladen nur anbieten, wo es geht (echte Dat
     expect(gesendet).toEqual([]);
   });
 
+  // Order of the checks: the permission first, then the origin. Without the right nothing reveals that the form exists.
+  it('antwortet einer fremden Herkunft ohne das Recht mit der neutralen 404', async () => {
+    const antwort = await app.inject({
+      method: 'POST',
+      url: '/einladung',
+      headers: { ...FORMULAR_KOPF, host: 'localhost', origin: 'https://fremd.example.org', accept: 'text/html', cookie: cookies.mitarbeiter },
+      payload: formular({ email: NEU }),
+    });
+
+    expect(antwort.statusCode).toBe(404);
+    expect(antwort.body).not.toContain('Die Anfrage wurde nicht ausgeführt.');
+    expect(await offen()).toEqual([]);
+    expect(gesendet).toEqual([]);
+  });
+
   describe.each([
     ['Betreuer der Betreiber-Instanz', true],
     ['Betreuer in der Admin-Vertretung', false],

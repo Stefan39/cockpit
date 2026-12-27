@@ -615,7 +615,7 @@ const BETREUUNG = {
       hinweis: { art: 'ok', text: 'Die Vertretung ist erteilt.' },
       aktive: [{ id: 7, name: 'Wim', gilt: 'bis 10.01.2027' }],
       kandidaten: [{ wert: 'haupt-1', text: 'Hanna' }],
-      hoechsterTag: '2027-01-14',
+      hoechsterTag: '14.01.2027',
       hoechstensTage: 30,
     },
   },
