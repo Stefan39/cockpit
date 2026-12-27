@@ -61,8 +61,11 @@ der Hauptbetreuer auf der Betreiber-Instanz darf auch den letzten entfernen.
 
 ### Wenn der einzige Betriebs-Admin gegangen ist
 
-In der Verwaltung können Sie keinen neuen einladen, solange das alte Konto besteht. Entfernen lässt es sich noch nicht. Gehen Sie
-so vor:
+Als Hauptbetreuer auf der Betreiber-Instanz brauchen Sie diesen Umweg nicht: Entfernen Sie das Konto [wie oben](#wenn-ein-betriebs-admin-geht),
+auch als letztes, und [laden Sie die neue Person ein](#einen-betriebs-admin-einladen).
+
+Sonst können Sie in der Verwaltung keinen neuen einladen, solange das alte Konto besteht, und entfernen lässt es sich noch nicht.
+Gehen Sie so vor:
 
 1. Sperren Sie das alte Konto am Server:
 

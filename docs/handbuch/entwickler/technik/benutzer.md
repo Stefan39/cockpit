@@ -82,7 +82,8 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
   Migration `0092`), und die von ihm beantragten Adressänderungen. Links und Anträge eines entfernten Kontos weist auch das
   Einlösen ab.
 - **Gesperrt** (aktiv gewesen, kein zweiter Faktor mehr; die Seite sagt „wird wiederhergestellt“) heißt überall dasselbe: keine
-  Sicherheitsmail, keine Chat-Mail, kein Push ([Zustellung](../ereignisse.md)).
+  Sicherheitsmail, keine Chat-Mail, kein Push. Eine Ausnahme: die Mail an das Konto, dass sein zweiter Faktor unter Benutzer
+  zurückgesetzt wurde ([Zustellung](../ereignisse.md)).
 - **Protokoll:** `name_geaendert`, `rolle_geaendert` (`von`, `an`), `konto_entfernt` (`rolle`), je verfallene Einladung
   `einladung_zurueckgezogen`, `konto_entsperrt` mit
   `weg: oberflaeche` — Akteur das handelnde Konto, Ziel das bearbeitete (Migration `0022`).

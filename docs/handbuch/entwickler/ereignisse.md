@@ -13,7 +13,7 @@ Kern löst seine elf Ereignisse selbst aus; Module lösen die Ereignisse ihres M
 | --- | --- | --- | --- |
 | `kern.anmeldung-neu` | sicherheit | abgeschlossene Anmeldung (beide Faktoren), nie bei einer Sitzungserneuerung | das Konto |
 | `kern.betreuer-neu` | sicherheit | eingelöste Einladung einer weiteren Betreuer-Person | alle Betriebs-Admins |
-| `kern.faktor-geaendert` | sicherheit | Passkey oder Authenticator-App hinzugefügt oder entfernt, neue Ersatzcodes, Passwort geändert, zweiter Faktor durch eine andere Person zurückgesetzt (`zurueckgesetzt`) | das Konto |
+| `kern.faktor-geaendert` | sicherheit | Passkey oder Authenticator-App hinzugefügt oder entfernt, neue Ersatzcodes, Passwort geändert, zweiter Faktor unter Benutzer durch eine andere Person zurückgesetzt (`zurueckgesetzt`) | das Konto |
 | `kern.admin-vertretung` | sicherheit | Vertretung erteilt oder beendet (`aktion`), Aktionen der Vertretung (`einladung`, `zuruecksetzen`, `email`), Zugang eines Betriebs-Admins wiederhergestellt (`wiederherstellung`, aus der Verwaltung oder durch `entsperren` am Server), Betriebs-Admin eingeladen, angelegt oder entfernt (`admin-eingeladen`, `admin-angelegt`, `admin-entfernt`) | erteilt und beendet: die Person und alle Betriebs-Admins; sonst alle Betriebs-Admins |
 | `kern.agent-token-neu` | sicherheit | neues Token für die Agenten-API | alle Betriebs-Admins |
 | `kern.update-verfuegbar` | info | Befund der Versions-Wache mit neuem Cockpit-Ziel, nur beim Wechsel des Ziels | niemand (nur Regeln und Wege) |
@@ -31,7 +31,8 @@ Kontos (Abschnitt „Glocke"); „Neue Person in der Betreuung" und „neues Age
 
 **Gesperrte Konten bekommen nichts.** Gesperrt ist, wer aktiv war und keinen zweiten Faktor mehr hat (`nichtGesperrtSql` in
 `src/auth/zweiter-faktor.ts`). Ein solches Konto bekommt weder Mail noch Push, geprüft beim Auslösen und noch einmal bei jedem
-Zustellversuch. Eine Ausnahme: die Mail an das Konto selbst, dass sein zweiter Faktor zurückgesetzt wurde (`mailTrotzSperre`).
+Zustellversuch. Eine Ausnahme: die Mail an das Konto selbst, dass sein zweiter Faktor zurückgesetzt wurde (`mailTrotzSperre`). Ausgelöst wird sie nur
+vom Zurücksetzen unter Benutzer, nicht von der Seite Betriebs-Admins und nicht vom Befehl `entsperren`.
 Kanäle der Instanz sind davon nicht berührt.
 
 ## Tabellen (Migrationen 0068 und 0069)

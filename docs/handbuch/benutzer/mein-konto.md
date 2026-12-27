@@ -61,7 +61,8 @@ Ihren einzigen zweiten Faktor können Sie nicht entfernen. Richten Sie dann zuer
 
 1. [Entfernen Sie](#einen-passkey-oder-die-authenticator-app-entfernen) den Passkey dieses Geräts. Lief darauf Ihre
    Authenticator-App, entfernen Sie auch diese. Damit ist das verlorene Gerät abgemeldet.
-2. Ändern Sie Ihr Passwort, wie oben beschrieben. Vielleicht ist es auf dem Gerät gespeichert.
+2. Ändern Sie Ihr Passwort, wie oben beschrieben. Vielleicht ist es auf dem Gerät gespeichert. Hatte das verlorene Gerät weder Passkey
+   noch App, meldet erst der Passwortwechsel es ab.
 3. Hatte das Gerät Hinweise eingeschaltet, nehmen Sie es unter **Benachrichtigungen** bei **Geräte mit Benachrichtigungen** mit
    **Entfernen** heraus. Das Abmelden allein beendet die Hinweise nicht.
 

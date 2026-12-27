@@ -24,7 +24,7 @@ nicht. **Haben Sie den Vorgang nicht erwartet, melden Sie sich sofort beim Betre
 | Betreff | Wann sie kommt |
 | --- | --- |
 | **Neue Anmeldung in Ihrem Cockpit-Zugang** | nach jeder Anmeldung mit Ihrem Konto |
-| **Neuer Passkey …**, **Neue Ersatzcodes …**, **Passwort … geändert**, **Zweiter Faktor … zurückgesetzt** und ähnliche | wenn sich an Ihrer eigenen Anmeldung etwas ändert |
+| **Neuer Passkey …**, **Neue Ersatzcodes …**, **Passwort … geändert**, **Zweiter Faktor … zurückgesetzt** und ähnliche | wenn sich an Ihrer eigenen Anmeldung etwas ändert; die über das Zurücksetzen nur, wenn jemand Ihren Faktor unter [Benutzer](benutzer.md) zurücksetzt |
 | **Änderung Ihrer E-Mail-Adresse im Cockpit** | wenn für Ihr Konto eine neue Adresse eingetragen wurde |
 | **Weiterer Betriebs-Admin eingeladen**, **Neuer Betriebs-Admin** | wenn ein Betriebs-Admin eingeladen wird und wenn die Person annimmt |
 | **Zugang eines Betriebs-Admins wurde wiederhergestellt** | wenn der Zugang eines Betriebs-Admins zurückgesetzt wird, durch den Betreuer in der Verwaltung oder am Server |
@@ -38,7 +38,9 @@ Die ersten drei Zeilen betreffen Ihr eigenes Konto, Ihre Mitarbeiter bekommen si
 
 **Gesperrte und entfernte Konten bekommen keine Sicherheitsmails.** Gesperrt ist ein Konto, dessen zweiter Faktor zurückgesetzt und noch nicht neu
 eingerichtet ist. Nur eine Sicherheitsmail erreicht es trotzdem: die, dass sein zweiter Faktor zurückgesetzt wurde. So fällt es auf, wenn
-jemand das zu Unrecht tut. Die E-Mail mit einem Link zur Wiederherstellung oder zur Bestätigung einer neuen Adresse kommt ebenfalls an.
+jemand das zu Unrecht tut. Diese Mail gibt es nur beim Zurücksetzen unter [Benutzer](benutzer.md). Setzt die Betreuung einen
+Betriebs-Admin zurück, bekommt er nur die Mail mit dem Link; beim Befehl `entsperren` am Server bekommt das betroffene Konto keine Mail.
+Die E-Mail mit einem Link zur Wiederherstellung oder zur Bestätigung einer neuen Adresse kommt ebenfalls an.
 
 ## Wo Sie nachsehen
 

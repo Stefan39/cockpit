@@ -35,7 +35,8 @@ gemeinsamen **Team**-Kanal der Instanz.
   Kanals; jede neue Nachricht kommt als fertig escaptes HTML-Fragment (dasselbe Partial wie die Seite) mit ihrer ID.
   Beim Wiederverbinden liefert `Last-Event-ID` (beim ersten Öffnen `?seit=`) das Verpasste nach, in Reihenfolge und ohne
   Doppelte; mehr als eine Seite verpasst heißt „neu laden". Heartbeat alle 25 s, höchstens fünf Streams je Konto
-  (`429`). `/chat/skript.js` hängt die Nachrichten an; ohne Skript bleibt die Seite, wie sie ist. Caddy reicht
+  (`429`). Der Strom endet mit dem Zugang: vor jeder Nachricht und bei jedem Puls prüft er wie beim Öffnen, ohne die
+  Sitzung zu verlängern. `/chat/skript.js` hängt die Nachrichten an; ohne Skript bleibt die Seite, wie sie ist. Caddy reicht
   `text/event-stream` von selbst sofort durch (geprüft mit `caddy reverse-proxy`, Ereignis nach 0,06 s).
 - **Tageslimit:** Nachrichten an den Assistenten zählen je Konto und Berliner Kalendertag
   (`COCKPIT_CHAT_TAGESLIMIT`, Standard 50), atomar in `cockpit.chat_verbrauch` — auch parallele Anfragen kommen nicht
