@@ -37,6 +37,29 @@ export async function einladbareRollenFuer(pool: Pick<pg.Pool, 'query'>, zugang:
   return rollen.filter((rolle) => rolle !== ROLLE_ADMIN);
 }
 
+/** Ob eine Seite das Einladen anbietet (COPI-280): der Knopf, der Satz zum fehlenden Mailversand oder nichts. */
+export type EinladenStand = 'ja' | 'kein-mailversand' | 'nein';
+
+/**
+ * Die eine Stelle für diese Frage (COPI-280). `einladungsMail`: Mailversand und Basis-URL sind da, nur dann gibt es `/einladung`.
+ * `ziel`: nur, wenn die Seite genau diese Rolle anbietet. Ohne Datenbank (Tests, Entwicklung) zählen die Rollen allein.
+ */
+export async function einladenStand(pool: Pick<pg.Pool, 'query'> | undefined, zugang: Zugang, einladungsMail: boolean, ziel?: VergebbareRolle): Promise<EinladenStand> {
+  const rollen = pool ? await einladbareRollenFuer(pool, zugang) : einladbareRollen(zugang);
+  if (ziel === undefined ? rollen.length === 0 : !rollen.includes(ziel)) {
+    return 'nein';
+  }
+  return einladungsMail ? 'ja' : 'kein-mailversand';
+}
+
+/** Der Satz statt des Knopfs (W3): der Kunde wendet sich an den Betreuer, der Betreuer richtet den Versand selbst ein. */
+export function ohneEinladungsMailSatz(zugang: Zugang): string {
+  const was = 'Einladen geht erst, wenn der E-Mail-Versand eingerichtet ist.';
+  return zugang.rolle === ROLLE_BETREUER
+    ? `${was} Richten Sie ihn mit den Umgebungsvariablen SMTP_HOST und SMTP_FROM ein und starten Sie das Cockpit neu.`
+    : `${was} Wenden Sie sich dafür an Ihren Betreuer.`;
+}
+
 /** Eine Einladung eines Betriebs-Admins durch die Betreuung, obwohl schon einer aktiv ist. */
 export class AktiverAdminVorhandenFehler extends Error {
   constructor() {

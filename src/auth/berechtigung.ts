@@ -287,7 +287,8 @@ const EINLADBAR_DURCH: Readonly<Record<Rolle, readonly VergebbareRolle[]>> = {
   // Der Betriebs-Admin holt Mitarbeiter und weitere Betriebs-Admins dazu (Stefans Entscheidung vom 16.12.2026, Schlussreview I4);
   // jede Einladung eines Betriebs-Admins und ihr Einlösen melden sich bei allen Betriebs-Admins (`kern.admin-vertretung`).
   betriebs_admin: ['betrieb_mitarbeiter', 'betriebs_admin'],
-  betrieb_mitarbeiter: [],
+  // Nur mit dem Recht aus einer eigenen Rolle (COPI-280; ohne prüft `einladbareRollen` vorher ab): nie Betriebs-Admins.
+  betrieb_mitarbeiter: ['betrieb_mitarbeiter'],
 };
 
 /**

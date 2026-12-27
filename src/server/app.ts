@@ -386,6 +386,8 @@ export function buildApp(
     ...(env.wartungsfenster ? { wartungsfenster: env.wartungsfenster } : {}),
     ...(abhaengigkeiten.push ? { pushOeffentlich: abhaengigkeiten.push.oeffentlich } : {}),
     ...(abhaengigkeiten.versand ? { mailMoeglich: true } : {}),
+    // Wie unten bei den Einladungsrouten: nur damit gibt es `/einladung` (COPI-280).
+    einladungsMail: abhaengigkeiten.versand !== undefined && abhaengigkeiten.basisUrl !== undefined,
     ...(pool && views ? { pool, views } : {}),
     ...(zugangLesen ? { zugangLesen } : {}),
   };

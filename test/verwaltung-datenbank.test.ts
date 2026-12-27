@@ -60,6 +60,9 @@ describe.skipIf(!testDatenbankUrl)('Verwaltung und Mein Konto (echte Datenbank)'
         pool,
         sitzungLesen: () => Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true }),
         zugangLesen: angemeldet,
+        // Nur mit Mailversand gibt es „Einladen“ (COPI-280).
+        basisUrl: 'http://localhost:3000',
+        versand: { senden: () => Promise.resolve() },
         logStrom: new Writable({ write: (_t, _k, fertig) => fertig() }),
       },
     );

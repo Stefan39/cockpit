@@ -407,7 +407,7 @@ const VERWALTUNG_NAVIGATION = {
 const BENUTZER = {
   titel: 'Benutzer',
   nav: navBeispiel('verwaltung'),
-  einladen: true,
+  einladen: 'ja',
   liste: {
     konten: [
       {
@@ -436,7 +436,7 @@ const BENUTZER = {
 };
 
 /** Noch niemand außer … niemandem, keine Einladung, und wer ansieht, darf nicht einladen. */
-const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('verwaltung'), einladen: false, liste: { konten: [], einladungen: [] } };
+const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('verwaltung'), einladen: 'nein', liste: { konten: [], einladungen: [] } };
 
 /** Eine offene Einladung mit Knopf (COPI-279). */
 const EINLADUNGS_KARTEN = [
@@ -701,7 +701,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     titel: 'Betriebs-Admins',
     nav: navBeispiel('verwaltung'),
     pfad: '/verwaltung/system/betriebs-admins',
-    einladen: true,
+    einladen: 'ja',
     einladungsKarten: EINLADUNGS_KARTEN,
     konten: [
       {

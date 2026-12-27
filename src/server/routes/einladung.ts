@@ -6,7 +6,8 @@
  *
  *   1. `registriereEinladungRouten` — das Formular „Nutzer einladen".
  *      Erreichbar für angemeldete Konten mit aktivem zweitem Faktor, die
- *      überhaupt jemanden einladen dürfen (Betreuer, Betriebs-Admin). Welche
+ *      überhaupt jemanden einladen dürfen (Betreuer, Betriebs-Admin, Mitarbeiter
+ *      mit dem Recht aus einer eigenen Rolle, COPI-280: nur Mitarbeiter). Welche
  *      Rollen sie vergeben dürfen, entscheidet `einladbareRollen`
  *      (`src/auth/berechtigung.ts`): der Betreuer Betriebs-Admins und
  *      Mitarbeiter, der Betriebs-Admin nur Mitarbeiter. Die Bedingung wird über

@@ -2,6 +2,7 @@
  * Die Ansicht der Schritte des Ersteinrichtungs-Assistenten (COPI-259, E10): Titel, Erklärung, Warnung und die Knöpfe je Schritt
  * aus Zustand und Umgebung. Die Texte stehen hier, damit die View nur noch durchgeht.
  */
+import type { EinladenStand } from '../auth/betriebs-admin-einladung.js';
 import { AKTIONEN, domainPasst, PFLICHT, schrittZustand, SCHRITTE, type EinrichtungsUmgebung, type Schritt, type Zustand } from './schritte.js';
 import type { Art } from './speicher.js';
 
@@ -28,8 +29,10 @@ export interface AnsichtEingabe {
   readonly erledigt: ReadonlyMap<Schritt, Art>;
   /** `Host`-Kopf der Anfrage. */
   readonly host: string | undefined;
-  /** Darf die Betreuung jetzt einen Betriebs-Admin einladen (`einladbareRollenFuer`)? */
-  readonly einladenErlaubt: boolean;
+  /** Darf die Betreuung jetzt einen Betriebs-Admin einladen, und geht es (`einladenStand`)? */
+  readonly einladen: EinladenStand;
+  /** Der Satz statt des Links ohne Mailversand. */
+  readonly ohneMailSatz: string;
 }
 
 const TITEL: Readonly<Record<Schritt, string>> = {
@@ -85,12 +88,20 @@ function einzelText(schritt: Schritt, e: AnsichtEingabe): Pick<SchrittAnsicht, '
     case 'kanaele':
       return { text: 'Kanäle sind Ziele für Meldungen der Instanz: ein Postfach, ein Slack-Kanal oder ein Telegram-Chat.', link: { href: '/verwaltung/system/kanaele', text: 'Kanäle öffnen' } };
     default:
-      return umgebung.aktiverAdmin
-        ? { text: 'Ein Betriebs-Admin ist schon da. Weitere Betriebs-Admins lädt dieser selbst ein.' }
-        : e.einladenErlaubt
-          ? { text: 'Der Betriebs-Admin verwaltet Benutzer und Betrieb des Kunden. Die Betreuung lädt ihn ein, solange es keinen aktiven gibt.', link: { href: '/einladung', text: 'Einladung öffnen' } }
-          : { text: 'Es ist kein Betriebs-Admin vorhanden, und Sie dürfen keinen einladen.' };
+      return betriebsAdminText(e);
   }
+}
+
+function betriebsAdminText({ umgebung, einladen, ohneMailSatz }: AnsichtEingabe): Pick<SchrittAnsicht, 'text' | 'link'> {
+  if (umgebung.aktiverAdmin) {
+    return { text: 'Ein Betriebs-Admin ist schon da. Weitere Betriebs-Admins lädt dieser selbst ein.' };
+  }
+  if (einladen === 'nein') {
+    return { text: 'Es ist kein Betriebs-Admin vorhanden, und Sie dürfen keinen einladen.' };
+  }
+  return einladen === 'ja'
+    ? { text: 'Der Betriebs-Admin verwaltet Benutzer und Betrieb des Kunden. Die Betreuung lädt ihn ein, solange es keinen aktiven gibt.', link: { href: '/einladung', text: 'Einladung öffnen' } }
+    : { text: ohneMailSatz };
 }
 
 /** Die sechs Schritte als Ansicht, in der Reihenfolge des Entwurfs. */

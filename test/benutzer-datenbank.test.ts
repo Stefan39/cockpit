@@ -44,7 +44,8 @@ describe.skipIf(!datenbankUrl)('Seite Benutzer mit echten Sitzungen je Rolle (ec
     pool = new pg.Pool({ connectionString: datenbankUrl });
     await aufraeumen();
     auth = erzeugeAuth({ databaseUrl: datenbankUrl ?? '', basisUrl: BASIS_URL, secret: 'test-geheimnis-mit-mehr-als-32-zeichen-laenge', pool });
-    app = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
+    // Mit Mailversand: nur dann bietet die Seite das Einladen an (COPI-280).
+    app = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL, versand: { senden: () => Promise.resolve() } });
     einrichtung = buildApp({ nodeEnv: 'test', betreiberInstanz: true }, { auth, pool, basisUrl: BASIS_URL });
     await app.ready();
 

@@ -55,6 +55,8 @@ export interface EinstellungenAbhaengigkeiten {
   readonly wartungsfenster?: Wartungsfenster;
   /** Es gibt Mailversand (COPI-259): nur dann wirkt „Mail an mich" unter „Meldungen an Sie". */
   readonly mailMoeglich?: boolean;
+  /** Einladungen gehen per Mail hinaus (COPI-280): Versand und Basis-URL, nur dann gibt es `/einladung`. */
+  readonly einladungsMail?: boolean;
 }
 
 /**
