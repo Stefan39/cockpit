@@ -106,8 +106,9 @@ export async function kontoEntsperren(
       throw new Error('Das Konto hat kein Passwort, das sich entwerten ließe.');
     }
     await client.query(
-      'INSERT INTO cockpit.zugang_wiederherstellung (benutzer_id, token_hash, ablauf_am) VALUES ($1, $2, $3)',
-      [benutzerId, token.hash, token.ablaufAm],
+      // `ausgestellt_von`: mit dem Konto, das den Link ausgestellt hat, verfällt er (COPI-279); die Konsole ist kein Konto.
+      'INSERT INTO cockpit.zugang_wiederherstellung (benutzer_id, token_hash, ablauf_am, ausgestellt_von) VALUES ($1, $2, $3, $4)',
+      [benutzerId, token.hash, token.ablaufAm, ausloeser?.akteur ?? null],
     );
     await protokollSchreiben(client, {
       art: 'konto_entsperrt',

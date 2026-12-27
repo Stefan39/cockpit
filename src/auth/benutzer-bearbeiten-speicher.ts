@@ -14,7 +14,6 @@
  */
 import type pg from 'pg';
 import { ROLLE_ADMIN, type VergebbareRolle } from './berechtigung.js';
-import { offeneEinladungenVerfallen } from './einladung-speicher.js';
 import type { BearbeitenZiel } from './benutzer-bearbeiten.js';
 import {
   EntsperrenKontoUnbekannt,
@@ -22,7 +21,7 @@ import {
   kontoEntsperren,
   type Entsperrung,
 } from './entsperrung.js';
-import { kontoAlsGeloeschtMarkieren, unbrauchbarerPasswortHash } from './konto-loeschen.js';
+import { kontoAlsGeloeschtMarkieren, unbrauchbarerPasswortHash, vomKontoAngestossenesVerfallen } from './konto-loeschen.js';
 import { protokollSchreiben } from './protokoll.js';
 
 export type BearbeitenErgebnis<T> =
@@ -119,19 +118,20 @@ export async function rolleAendern(
 
 /**
  * Die Entfernung in der Transaktion des Aufrufers: Protokoll, Konto als gelöscht markieren (Zugang entwertet, Push
- * abgemeldet) und seine offenen Einladungen verfallen lassen (COPI-279, K3).
+ * abgemeldet) und verfallen lassen, was es für andere angestoßen hat (COPI-279, K3).
  */
 export async function kontoLoeschenUndEinladungen(client: pg.PoolClient, ziel: BearbeitenZiel, akteur: string, passwortHash: string): Promise<void> {
   await protokollSchreiben(client, { art: 'konto_entfernt', akteur, ziel: ziel.id, einzelheiten: { rolle: ziel.rolle } });
   await kontoAlsGeloeschtMarkieren(client, ziel.id, akteur, passwortHash);
-  await offeneEinladungenVerfallen(client, ziel.id, akteur);
+  await vomKontoAngestossenesVerfallen(client, ziel.id, akteur);
 }
 
 /**
  * Entfernt das Konto — **nie physisch, nur als gelöscht markiert** (COPI-62): Zugang entwertet (Faktoren archiviert,
  * Sitzungen beendet, Passwort ohne Urbild), Adresse durch einen Platzhalter ersetzt und wieder frei. Alles, was auf das
- * Konto verweist, bleibt im Bestand; offene Einladungen, die es verschickt hat, verfallen. Einen Betriebs-Admin entfernt
- * nur `adminEntfernen` (`admin-entfernen.ts`): hier ist er `verboten`, auch wenn er es eben erst geworden ist.
+ * Konto verweist, bleibt im Bestand; was es für andere offen hat (Einladungen, Links, Adressänderungen), verfällt.
+ * Einen Betriebs-Admin entfernt nur `adminEntfernen` (`admin-entfernen.ts`): hier ist er `verboten`, auch wenn er es eben
+ * erst geworden ist.
  */
 export async function kontoEntfernen(pool: pg.Pool, zielId: string, handelnder: Handelnder): Promise<BearbeitenErgebnis<undefined>> {
   // Argon2id rechnet, bevor die Transaktion die Zeile sperrt.

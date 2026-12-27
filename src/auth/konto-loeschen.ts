@@ -15,6 +15,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type pg from 'pg';
+import { offeneEinladungenVerfallen } from './einladung-speicher.js';
 import { passwortHashen } from './passwort.js';
 
 /**
@@ -50,6 +51,20 @@ export async function zugangEntwerten(client: pg.PoolClient, benutzerId: string,
   // Ein verlorenes oder abgegebenes Gerät zeigt nichts mehr an (COPI-279, K6); wer zurückkommt, schaltet Push neu ein.
   await client.query('UPDATE cockpit.push_abo SET abgemeldet_am = now() WHERE benutzer_id = $1 AND abgemeldet_am IS NULL', [benutzerId]);
   return passwort.rowCount ?? 0;
+}
+
+/**
+ * Was das Konto **für andere** angestoßen hat und ihm noch einen Weg offen ließe (COPI-279), beim Entfernen in derselben
+ * Transaktion: seine offenen Einladungen (mit Protokoll), die Wiederherstellungs-Links, die es für andere Konten
+ * ausgestellt hat (deren Konto bleibt gesperrt, bis jemand neu zurücksetzt), und die von ihm beantragten Adressänderungen.
+ */
+export async function vomKontoAngestossenesVerfallen(client: pg.PoolClient, kontoId: string, akteur: string): Promise<void> {
+  await offeneEinladungenVerfallen(client, kontoId, akteur);
+  await client.query(
+    'UPDATE cockpit.zugang_wiederherstellung SET verbraucht_am = now() WHERE ausgestellt_von = $1 AND verbraucht_am IS NULL',
+    [kontoId],
+  );
+  await client.query('UPDATE cockpit.email_aenderung SET verbraucht_am = now() WHERE beantragt_von = $1 AND verbraucht_am IS NULL', [kontoId]);
 }
 
 /**

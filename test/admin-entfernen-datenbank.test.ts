@@ -12,9 +12,11 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { adminEntfernen } from '../src/auth/admin-entfernen.js';
-import { kontoEntfernen, type Handelnder } from '../src/auth/benutzer-bearbeiten-speicher.js';
+import { faktorZuruecksetzen, kontoEntfernen, type Handelnder } from '../src/auth/benutzer-bearbeiten-speicher.js';
 import type { Rolle } from '../src/auth/berechtigung.js';
+import { einladungHinfaellig } from '../src/auth/betriebs-admin-einladung.js';
 import { eigeneRolleAnlegen } from '../src/auth/eigene-rollen-speicher.js';
+import { kontoEntsperren, wiederherstellungPruefen } from '../src/auth/entsperrung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
@@ -122,6 +124,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
     await ereignisseAbraeumen(pool);
     await chatLeeren(pool);
     await pool.query('DELETE FROM cockpit.einladung');
+    await pool.query('DELETE FROM cockpit.zugang_wiederherstellung');
     await pool.query(`DELETE FROM cockpit."user" WHERE id LIKE 'ziel-%'`);
     await konto('ziel-admin', 'betriebs_admin');
     await pool.query(`UPDATE cockpit.session SET "createdAt" = now()`);
@@ -165,6 +168,64 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
       expect(await kontoEntfernen(pool, 'ziel-mitarbeiter', { id: ids.admin, erlaubt: () => true })).toEqual({ ok: true, wert: undefined });
 
       expect(await offeneEinladungen()).toEqual([]);
+    });
+
+    it.each([
+      ['eines Betriebs-Admins', 'betriebs_admin', (id: string) => entfernen(id, ids.admin)],
+      ['eines Mitarbeiters', 'betrieb_mitarbeiter', (id: string) => kontoEntfernen(pool, id, { id: ids.admin, erlaubt: () => true })],
+    ] as const)('lässt beim Entfernen %s die Links und Adressänderungen verfallen, die es für andere angestoßen hat', async (_name, rolle, weg) => {
+      await pool.query(`DELETE FROM cockpit."user" WHERE id = 'ziel-admin'`);
+      for (const [id, als] of [['ziel-geht', rolle], ['ziel-eins', 'betrieb_mitarbeiter'], ['ziel-zwei', 'betrieb_mitarbeiter']] as const) {
+        await konto(id, als);
+      }
+      const alles = (id: string): Handelnder => ({ id, erlaubt: () => true });
+      const von = await faktorZuruecksetzen(pool, 'ziel-eins', alles('ziel-geht'), new Date());
+      const andere = await faktorZuruecksetzen(pool, 'ziel-zwei', alles(ids.admin), new Date());
+      await pool.query(
+        `INSERT INTO cockpit.email_aenderung (benutzer_id, neue_email, token_hash, beantragt_von, ablauf_am)
+         VALUES ('ziel-eins', 'fremd@example.org', repeat('ab', 32), 'ziel-geht', now() + interval '1 hour'),
+                ('ziel-zwei', 'bleibt@example.org', repeat('cd', 32), $1, now() + interval '1 hour')`,
+        [ids.admin],
+      );
+      const marke = await protokollMarke(pool);
+
+      expect(await weg('ziel-geht')).toEqual({ ok: true, wert: undefined });
+
+      const gueltig = async (ergebnis: typeof von): Promise<boolean> => ergebnis.ok && (await wiederherstellungPruefen(pool, ergebnis.wert.token)).gueltig;
+      expect([await gueltig(von), await gueltig(andere)]).toEqual([false, true]);
+      const offen = await pool.query('SELECT neue_email FROM cockpit.email_aenderung WHERE verbraucht_am IS NULL');
+      expect(offen.rows).toEqual([{ neue_email: 'bleibt@example.org' }]);
+      // Das andere Konto bleibt gesperrt, und protokolliert werden nur Einladungen.
+      expect((await pool.query(`SELECT password FROM cockpit.account WHERE "userId" = 'ziel-eins'`)).rows).not.toEqual([{ password: 'altes-passwort' }]);
+      expect((await protokollSeit(pool, marke)).map((eintrag) => eintrag.art)).toEqual(['konto_entfernt']);
+    });
+
+    it('merkt sich beim Zurücksetzen, wer den Link ausgestellt hat; am Server niemanden', async () => {
+      await konto('ziel-eins', 'betrieb_mitarbeiter');
+      await konto('ziel-zwei', 'betrieb_mitarbeiter');
+
+      await faktorZuruecksetzen(pool, 'ziel-eins', { id: ids.admin, erlaubt: () => true }, new Date());
+      await kontoEntsperren(pool, 'ziel-zwei');
+
+      const links = await pool.query('SELECT benutzer_id, ausgestellt_von FROM cockpit.zugang_wiederherstellung ORDER BY benutzer_id');
+      expect(links.rows).toEqual([
+        { benutzer_id: 'ziel-eins', ausgestellt_von: ids.admin },
+        { benutzer_id: 'ziel-zwei', ausgestellt_von: null },
+      ]);
+    });
+
+    it('lässt die Einladung eines entfernten Absenders beim Einlösen nie gelten, die vom Server schon', async () => {
+      const vonAdmin = await einladung('eins@example.org', 'ziel-admin');
+      const vomServer = await einladung('zwei@example.org', ids.admin);
+      await pool.query('UPDATE cockpit.einladung SET eingeladen_von = NULL WHERE id = $1', [vomServer]);
+      const hinfaellig = (id: number) => einladungHinfaellig(pool, String(id), false, new Date());
+      expect(await hinfaellig(vonAdmin)).toBeUndefined();
+
+      expect((await entfernen('ziel-admin', ids.admin)).ok).toBe(true);
+      // Als wäre sie im selben Moment verschickt worden: wieder offen.
+      await pool.query('UPDATE cockpit.einladung SET verbraucht_am = NULL WHERE id = $1', [vonAdmin]);
+
+      expect([await hinfaellig(vonAdmin), await hinfaellig(vomServer)]).toEqual(['absender', undefined]);
     });
 
     it('entfernt einen Betriebs-Admin nie über `kontoEntfernen`, und `adminEntfernen` niemanden sonst', async () => {

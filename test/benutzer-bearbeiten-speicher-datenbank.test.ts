@@ -50,6 +50,8 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten in der Datenbank (echte Datenb
     await konto('betreuer-1', 'betreuer');
     await konto('admin-1', 'betriebs_admin');
     await konto('mitarbeiter-1', 'betrieb_mitarbeiter');
+    // Der Handelnde besteht als Konto: ein ausgestellter Link verweist auf ihn (COPI-279).
+    await konto('handelnder-1', 'betrieb_mitarbeiter');
   });
 
   afterAll(async () => {

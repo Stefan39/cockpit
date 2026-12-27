@@ -207,6 +207,8 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     await client.query('DELETE FROM cockpit.auftrag');
     // Und Betreuer-Zugriffe, die ein Konto in der Oberfläche gesetzt hat (COPI-134); die per Server-Kommando bleiben.
     await client.query('DELETE FROM cockpit.modul_betreuer_zugriff WHERE gesetzt_von IS NOT NULL');
+    // Und Wiederherstellungs-Links, die ein Konto in der Oberfläche ausgestellt hat (COPI-279).
+    await client.query('DELETE FROM cockpit.zugang_wiederherstellung WHERE ausgestellt_von IS NOT NULL');
     // Und der Freigabemodus für Updates (COPI-141): ihn setzt immer ein Konto.
     await client.query('DELETE FROM cockpit.update_freigabemodus');
     // Und die Einstellungen der Navigation (COPI-259).
