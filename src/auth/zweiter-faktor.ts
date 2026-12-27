@@ -22,7 +22,8 @@ type Abfrager = Pick<pg.Pool, 'query'>;
  * SQL-Bedingung zur Zeile `spalte` aus `cockpit."user"`: Das Konto ist nicht gesperrt (COPI-279). Gesperrt ist, wer aktiv war
  * und keinen zweiten Faktor mehr hat; es bekommt weder Sicherheitsmail noch Chat-Mail noch Push. Ein Konto, das noch nie
  * einen Faktor hatte, ist nicht gesperrt. Geprüft wird beim Auswählen der Empfänger und noch einmal beim Zustellen. Nicht für
- * die Mails, die ein gesperrtes Konto selbst braucht (Wiederherstellung, Bestätigung einer Adresse).
+ * die Mails, die ein gesperrtes Konto selbst braucht (Wiederherstellung, Bestätigung einer Adresse). Eine einzige
+ * Sicherheitsmail ist ausgenommen (`mailTrotzSperre`).
  */
 export function nichtGesperrtSql(spalte: string): string {
   return `(${spalte}.aktiviert_am IS NULL OR cockpit.zweiter_faktor_aktiv(${spalte}))`;

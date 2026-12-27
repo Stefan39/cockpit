@@ -62,7 +62,7 @@ describe.skipIf(!testDatenbankUrl)('Gesperrte Konten (echte Datenbank)', () => {
   const zustellungen = async () =>
     (await pool.query<{ weg: string; ziel: string; zustand: string; letzter_fehler: string | null }>('SELECT weg, ziel, zustand, letzter_fehler FROM cockpit.ereignis_zustellung ORDER BY weg, ziel')).rows;
 
-  const takt = () => zustellungLaufen({ pool, versand, senden: () => Promise.resolve(new Response('ok')), zeitlimitMs: 1000, basisUrl: BASIS_URL, push: { konfiguration: PUSH, versender }, log }, new Date());
+  const takt = (inMinuten = 0) => zustellungLaufen({ pool, versand, senden: () => Promise.resolve(new Response('ok')), zeitlimitMs: 1000, basisUrl: BASIS_URL, push: { konfiguration: PUSH, versender }, log }, new Date(Date.now() + inMinuten * 60_000));
 
   async function entsperren(konto: string, mitVersand = true) {
     const stdout: string[] = [];
@@ -118,7 +118,7 @@ describe.skipIf(!testDatenbankUrl)('Gesperrte Konten (echte Datenbank)', () => {
     it('geht nicht an das gesperrte Konto selbst, wohl aber an eines, das noch nie einen Faktor hatte', async () => {
       await pool.query(`UPDATE cockpit."user" SET aktiviert_am = NULL, "twoFactorEnabled" = false WHERE id = 'mitarbeit'`);
 
-      await ausloesen('kern.faktor-geaendert', 'gesperrt', { art: 'zurueckgesetzt' });
+      await ausloesen('kern.faktor-geaendert', 'gesperrt', { art: 'totp_entfernt' });
       await ausloesen('kern.anmeldung-neu', 'mitarbeit');
 
       expect((await zustellungen()).map((zeile) => zeile.ziel)).toEqual(['mitarbeit']);
@@ -132,6 +132,69 @@ describe.skipIf(!testDatenbankUrl)('Gesperrte Konten (echte Datenbank)', () => {
 
       expect(gesendet).toEqual([]);
       expect(await zustellungen()).toEqual([{ weg: 'mail', ziel: 'chef', zustand: 'fehlgeschlagen', letzter_fehler: 'kein-ziel' }]);
+    });
+  });
+
+  describe('die eine Ausnahme: zweiter Faktor zurückgesetzt', () => {
+    const zuruecksetzenMelden = (betrifft = 'mitarbeit') => ausloesen('kern.faktor-geaendert', betrifft, { art: 'zurueckgesetzt' });
+    const entfernen = (id: string) =>
+      pool.query(`UPDATE cockpit."user" SET geloescht_am = now(), geloescht_von = 'chef', geloescht_email = email, email = 'geloescht-' || id || '@geloescht.invalid' WHERE id = $1`, [id]);
+
+    it('mailt dem gesperrten Konto selbst, auch erst beim späteren Versuch', async () => {
+      await sperren('mitarbeit');
+      mailAusfall = true;
+      await zuruecksetzenMelden();
+      await takt();
+      expect(gesendet).toEqual([]);
+      mailAusfall = false;
+
+      await takt(2);
+
+      expect(gesendet.map((mail) => [mail.an, mail.betreff])).toEqual([['mitarbeit@example.org', 'Zweiter Faktor Ihres Cockpit-Zugangs zurückgesetzt']]);
+    });
+
+    it('gilt für kein anderes Ereignis an dasselbe Konto', async () => {
+      await sperren('mitarbeit');
+
+      await ausloesen('kern.anmeldung-neu', 'mitarbeit');
+      await ausloesen('kern.faktor-geaendert', 'mitarbeit', { art: 'passwort_geaendert' });
+
+      expect(await zustellungen()).toEqual([]);
+    });
+
+    it('gilt beim Zustellen nur für das betroffene Konto, nicht für einen gesperrten Mitempfänger', async () => {
+      await sperren('mitarbeit');
+      const id = await zuruecksetzenMelden();
+      await pool.query(`INSERT INTO cockpit.ereignis_zustellung (ereignis_id, weg, ziel) VALUES ($1, 'mail', 'gesperrt')`, [id]);
+
+      await takt();
+
+      expect(gesendet.map((mail) => mail.an)).toEqual(['mitarbeit@example.org']);
+      expect((await zustellungen()).map((zeile) => [zeile.ziel, zeile.letzter_fehler])).toEqual([['gesperrt', 'kein-ziel'], ['mitarbeit', null]]);
+    });
+
+    it('gilt nicht für Push', async () => {
+      await abo('mitarbeit');
+      await wegSetzen(pool, 'mitarbeit', 'kern.faktor-geaendert', 'push', true);
+      await zuruecksetzenMelden();
+      await sperren('mitarbeit');
+
+      await takt();
+
+      expect(pushes).toEqual([]);
+    });
+
+    it('erreicht ein entferntes Konto nie, auch nicht, wenn es erst nach dem Auslösen entfernt wird', async () => {
+      await sperren('mitarbeit');
+      await zuruecksetzenMelden();
+      await entfernen('mitarbeit');
+
+      await takt();
+      await zuruecksetzenMelden();
+      await takt();
+
+      expect(gesendet).toEqual([]);
+      expect((await zustellungen()).map((zeile) => zeile.letzter_fehler)).toEqual(['kein-ziel']);
     });
   });
 

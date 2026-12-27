@@ -604,12 +604,13 @@ describe.skipIf(!testDatenbankUrl)('Admin-Vertretung (echte Datenbank)', () => {
       expect(gesendet.find((mail) => mail.betreff === 'Zugang zu Ihrem Konto wiederherstellen')).toBeUndefined();
     });
 
-    // Seit COPI-279 bekommt ein gesperrtes Konto keine Sicherheitsmail mehr: es bleibt die Glocke für die Zeit danach.
-    it('meldet dem Konto selbst das Zurücksetzen durch den Betriebs-Admin in der Glocke, nicht per Mail', async () => {
+    it('meldet dem Konto selbst das Zurücksetzen durch den Betriebs-Admin: Glocke und Mail, ohne Link (Review M3)', async () => {
       await bearbeiten('admin', { aktion: 'zuruecksetzen', wert: '' });
       await zustellungenAbwarten();
 
-      expect(gesendet.filter((eintrag) => eintrag.an === 'ziel-m@example.org')).toEqual([]);
+      const mail = gesendet.find((eintrag) => eintrag.betreff === 'Zweiter Faktor Ihres Cockpit-Zugangs zurückgesetzt');
+      expect(mail?.an).toBe('ziel-m@example.org');
+      expect(mail?.text).not.toContain('http');
       const glocke = await pool.query(`SELECT 1 FROM cockpit.ereignis WHERE schluessel = 'kern.faktor-geaendert' AND betrifft = 'ziel-m' AND daten->>'art' = 'zurueckgesetzt'`);
       expect(glocke.rowCount).toBe(1);
     });

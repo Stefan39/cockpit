@@ -204,8 +204,8 @@ export async function wegeSetzen(pool: pg.Pool, benutzerId: string, moeglich: Re
   });
 }
 
-/** Die Mail-Adresse eines Kontos, das weder gelöscht noch gesperrt ist (`nichtGesperrtSql`). */
-export async function kontoAdresseLesen(db: Abfrager, kontoId: string): Promise<string | undefined> {
-  const ergebnis = await db.query<{ email: string }>(`SELECT u.email FROM cockpit."user" u WHERE u.id = $1 AND u.geloescht_am IS NULL AND ${nichtGesperrtSql('u')}`, [kontoId]);
+/** Die Mail-Adresse eines Kontos, das weder gelöscht noch gesperrt ist (`nichtGesperrtSql`); `trotzSperre` nur für `mailTrotzSperre`. */
+export async function kontoAdresseLesen(db: Abfrager, kontoId: string, trotzSperre = false): Promise<string | undefined> {
+  const ergebnis = await db.query<{ email: string }>(`SELECT u.email FROM cockpit."user" u WHERE u.id = $1 AND u.geloescht_am IS NULL AND ($2::boolean OR ${nichtGesperrtSql('u')})`, [kontoId, trotzSperre]);
   return ergebnis.rows[0]?.email;
 }

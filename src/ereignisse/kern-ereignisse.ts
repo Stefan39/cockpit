@@ -62,6 +62,16 @@ export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string
   }
 }
 
+/**
+ * Die einzige Mail, die auch ein gesperrtes Konto bekommt (COPI-279): „Zweiter Faktor zurückgesetzt“ an das Konto, das es
+ * betrifft. Das Zurücksetzen sperrt das Konto selbst; die Mail ist die einzige Warnung an die Person, wenn es missbräuchlich
+ * geschieht. Ausgenommen ist nur die Sperre: ein entferntes Konto bekommt auch sie nicht, ein Mitempfänger und jeder Push
+ * auch nicht. Gefragt beim Auswählen (`ausloesen.ts`) und bei jedem Zustellversuch (`zustellung.ts`).
+ */
+export function mailTrotzSperre(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, empfaenger: string, betrifft: string | undefined): boolean {
+  return schluessel === 'kern.faktor-geaendert' && daten.art === 'zurueckgesetzt' && empfaenger === betrifft;
+}
+
 /** Die Ereignisse, die die Glocke dem betroffenen Konto zeigt (Quelle `kern`, unter Meldungen): nur Sicherheitsereignisse. */
 export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung'];
 
