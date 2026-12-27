@@ -1,5 +1,5 @@
 /**
- * Fehlerseiten statt JSON (COPI-280): wer `text/html` annimmt, bekommt außerhalb von `/intern` und `/api` eine Seite ohne
+ * Fehlerseiten statt JSON (COPI-280): wer `text/html` annimmt, bekommt außerhalb von `/intern`, `/api` und `/pipeline` eine Seite ohne
  * Navigation; alle anderen (Agenten, `fetch`) dieselbe Antwort wie bisher. Eine Seite nennt nie den Grund, er steht nur im
  * Log. Die 404 ist die neutrale (`nichtGefunden`): sie sagt nicht, ob die Seite fehlt oder das Recht.
  */
@@ -12,7 +12,7 @@ import { nichtGefunden } from './routes/neutral.js';
 import { SICHERHEITS_KOPF } from './sicherheit.js';
 import { VORSCHAU_BEENDEN_PFAD } from './vorschau-pfad.js';
 
-const OHNE_SEITE = /^\/(intern|api)(\/|$)/;
+const OHNE_SEITE = /^\/(intern|api|pipeline)(\/|$)/;
 
 const TEXT_ABGEWIESEN = 'Die Anfrage wurde nicht ausgeführt. Laden Sie die Seite neu und versuchen Sie es noch einmal.';
 
@@ -97,7 +97,8 @@ function fehlerKoepfeSetzen(fehler: unknown, reply: FastifyReply): void {
 
 /**
  * Die Handler der Anwendung für unbekannte Adressen und Fehler. Plugins mit eigenen Handlern (`/intern`, `/pipeline`) behalten
- * ihre. `zugangLesen` liest vor der 404 die Wahl hell/dunkel, damit sie der 404 einer Seite gleicht.
+ * ihre; Geworfenes unter `/pipeline` landet hier und bleibt über `OHNE_SEITE` beim JSON. `zugangLesen` liest vor der 404 die
+ * Wahl hell/dunkel, damit sie der 404 einer Seite gleicht.
  */
 export function registriereFehlerseiten(app: FastifyInstance, zugangLesen: ZugangLesen): void {
   app.setErrorHandler(async (fehler, request, reply) => {

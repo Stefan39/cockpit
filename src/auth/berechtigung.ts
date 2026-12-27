@@ -159,7 +159,7 @@ export interface Zugang {
    * Rolle, die sie sieht. `rolle`, `rechte` und `eigeneModule` sind dann schon die der Ansicht, nie mehr als die eigenen; die Ansicht
    * ist nur lesend (Haken `server/vorschau-sperre.ts`). Ohne Angabe: keine Vorschau.
    */
-  readonly vorschau?: { readonly name: string };
+  readonly vorschau?: { readonly name: string; readonly rolle: VergebbareRolle };
   /**
    * Nur in der Ansicht als Rolle: die Module, die die Person selbst sehen darf. Obergrenze für `modulZugriffErlaubt`: die Ansicht
    * zeigt nie ein Modul, das die Person ohne sie nicht sähe, auch wenn die Rolle der Ansicht es nennt.
@@ -371,11 +371,15 @@ export function hatModulRecht(zugang: Zugang, modul: string, recht: string): boo
 }
 
 /**
- * Die Rolle, nach der Kontoaktionen entschieden werden (Rang beim Bearbeiten, Einladen): `betriebs_admin` für einen Betreuer,
+ * Die Rolle, nach der Kontoaktionen entschieden werden (Rang beim Bearbeiten, Einladen). In der Ansicht einer Mitarbeiter- oder
+ * eigenen Rolle die angesehene, auch wenn `rolle` `betreuer` bleibt (COPI-280). Sonst `betriebs_admin` für einen Betreuer,
  * der gerade vertritt (COPI-259, E5, nicht auf der Betreiber-Instanz); sonst die Rolle selbst. So hat die Vertretung bei Konten
  * dieselbe Reichweite wie der Betriebs-Admin: Mitarbeiter ja, Betriebs-Admins und den Vertretenen nie.
  */
 export function kontoRolle(zugang: Zugang): Rolle | undefined {
+  if (zugang.vorschau?.rolle === ROLLE_DEFAULT) {
+    return ROLLE_DEFAULT;
+  }
   return zugang.rolle === ROLLE_BETREUER && zugang.vertretungBis !== undefined && zugang.betreiberInstanz !== true ? ROLLE_ADMIN : zugang.rolle;
 }
 

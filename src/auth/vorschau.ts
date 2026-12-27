@@ -179,7 +179,7 @@ export function vorschauZugang(zugang: Zugang, sicht: VorschauSicht, sichtbar: R
         return sichtbar.has(modul) && hatModulRecht(zugang, modul, recht);
       }),
     ),
-    vorschau: { name: sicht.name },
+    vorschau: { name: sicht.name, rolle: sicht.rolle },
     modulGrenze: sichtbar,
   };
 }

@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Recht } from '../src/auth/berechtigung.js';
 import { eigeneRolleAnlegen, kontoRolleVergeben } from '../src/auth/eigene-rollen-speicher.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
-import { VORSCHAU_COOKIE, vorschauCookieBauen, vorschauGeheimnisAbleiten } from '../src/auth/vorschau.js';
+import { VORSCHAU_COOKIE, vorschauCookieBauen, vorschauGeheimnisAbleiten, type VorschauZiel } from '../src/auth/vorschau.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
 import { FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten } from './hilfen.js';
@@ -168,6 +168,78 @@ describe.skipIf(!testDatenbankUrl)('Einladen nur anbieten, wo es geht (echte Dat
       expect(liste.body).toContain(KNOPF);
       expect((await posten('admin', '/einladung', { email: NEU }, vorschau)).statusCode).toBe(403);
       expect(await offen()).toEqual([]);
+    });
+  });
+
+  it('weist eine fremde Herkunft mit der 403-Seite ab, ohne Einladung und ohne Mail', async () => {
+    const antwort = await app.inject({
+      method: 'POST',
+      url: '/einladung',
+      headers: { ...FORMULAR_KOPF, host: 'localhost', origin: 'https://fremd.example.org', accept: 'text/html', cookie: cookies.admin },
+      payload: formular({ email: NEU }),
+    });
+
+    expect(antwort.statusCode).toBe(403);
+    expect(antwort.body).toContain('Die Anfrage wurde nicht ausgeführt.');
+    expect(await offen()).toEqual([]);
+    expect(gesendet).toEqual([]);
+  });
+
+  describe.each([
+    ['Betreuer der Betreiber-Instanz', true],
+    ['Betreuer in der Admin-Vertretung', false],
+  ])('„Ansehen als“ durch den %s', (_name, betreiberInstanz) => {
+    let mitMail: FastifyInstance;
+    let ohne: FastifyInstance;
+
+    beforeAll(async () => {
+      const optionen = { nodeEnv: 'test', authSecret: GEHEIMNIS, betreiberInstanz } as const;
+      mitMail = buildApp(optionen, { auth, pool, basisUrl: BASIS_URL, versand });
+      ohne = buildApp(optionen, { auth, pool, basisUrl: BASIS_URL });
+      await Promise.all([mitMail.ready(), ohne.ready()]);
+    });
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.admin_vertretung');
+      if (!betreiberInstanz) {
+        await pool.query(`INSERT INTO cockpit.admin_vertretung (an, erteilt_von, bis) VALUES ($1, $2, now() + interval '1 day')`, [ids.betreuer, ids.admin]);
+      }
+    });
+
+    afterAll(async () => {
+      await pool.query('DELETE FROM cockpit.admin_vertretung');
+      await Promise.all([mitMail.close(), ohne.close()]);
+    });
+
+    const ansehen = async (ziel: VorschauZiel, url: string, instanz = mitMail) => {
+      const vorschau = vorschauCookieBauen(ziel, ids.betreuer, vorschauGeheimnisAbleiten(GEHEIMNIS), new Date());
+      return instanz.inject({ method: 'GET', url, headers: { cookie: `${cookies.betreuer}; ${VORSCHAU_COOKIE}=${vorschau}` } });
+    };
+    const eigene = async (): Promise<VorschauZiel> => ({ art: 'eigene', rolleId: await eigeneRolleAnlegen(pool, { name: 'Empfang', rechte: ['einladen'], module: [], von: ids.admin }) });
+
+    it('zeigt eine eigene Rolle mit „einladen“ wie ein Mitarbeiter sie sieht', async () => {
+      const ziel = await eigene();
+
+      expect((await ansehen(ziel, '/verwaltung')).body).toContain(KNOPF);
+      const formularSeite = await ansehen(ziel, '/einladung');
+      expect(formularSeite.statusCode).toBe(200);
+      expect(formularSeite.body).toContain('name="rolle" value="betrieb_mitarbeiter"');
+      expect(formularSeite.body).not.toContain('value="betriebs_admin"');
+      const stumm = await ansehen(ziel, '/verwaltung', ohne);
+      expect(stumm.body).toContain(SATZ_KUNDE);
+      expect(stumm.body).not.toContain(SATZ_BETREUER);
+    });
+
+    it('lässt die Ansichten der Grundrollen, wie sie sind', async () => {
+      const mitarbeiter: VorschauZiel = { art: 'grundrolle', rolle: 'betrieb_mitarbeiter' };
+      expect((await ansehen(mitarbeiter, '/einladung')).statusCode).toBe(404);
+      expect((await ansehen(mitarbeiter, '/verwaltung', ohne)).body).not.toContain(SATZ);
+
+      const chefin: VorschauZiel = { art: 'grundrolle', rolle: 'betriebs_admin' };
+      const stumm = await ansehen(chefin, '/verwaltung', ohne);
+      expect(stumm.body).toContain(SATZ_BETREUER);
+      // Die Vertretung lädt nie Betriebs-Admins ein, auch nicht in der Ansicht.
+      expect((await ansehen(chefin, '/einladung')).body.includes('value="betriebs_admin"')).toBe(betreiberInstanz);
     });
   });
 

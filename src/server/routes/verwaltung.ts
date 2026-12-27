@@ -17,7 +17,7 @@
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { hatRecht, ROLLE_BETREUER, ROLLE_DEFAULT, type Zugang } from '../../auth/berechtigung.js';
+import { hatRecht, kontoRolle, ROLLE_BETREUER, ROLLE_DEFAULT, type Zugang } from '../../auth/berechtigung.js';
 import { einladenStand, ohneEinladungsMailSatz, type EinladenStand } from '../../auth/betriebs-admin-einladung.js';
 import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
 import { VERTRETUNG_HINWEISE } from '../../auth/admin-vertretung-ansicht.js';
@@ -79,7 +79,7 @@ function bereicheFuer(zugang: Zugang | undefined, einladen: EinladenStand): Verw
  * (COPI-280), auch ohne „Benutzer“. Die Betreuung eines Kunden lädt über „Betriebs-Admins“ ein.
  */
 async function einladenHier(zugang: Zugang, { pool, einladungsMail }: EinstellungenAbhaengigkeiten): Promise<EinladenStand> {
-  return darfBenutzer(zugang) || zugang.rolle === ROLLE_DEFAULT ? einladenStand(pool, zugang, einladungsMail === true) : 'nein';
+  return darfBenutzer(zugang) || kontoRolle(zugang) === ROLLE_DEFAULT ? einladenStand(pool, zugang, einladungsMail === true) : 'nein';
 }
 
 export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: EinstellungenAbhaengigkeiten): void {

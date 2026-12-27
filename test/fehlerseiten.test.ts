@@ -1,5 +1,5 @@
 /**
- * Fehlerseiten statt JSON (COPI-280): wer `text/html` annimmt, bekommt außerhalb von `/intern` und `/api` eine Seite, alle
+ * Fehlerseiten statt JSON (COPI-280): wer `text/html` annimmt, bekommt außerhalb von `/intern`, `/api` und `/pipeline` eine Seite, alle
  * anderen dasselbe JSON wie bisher. Ohne Datenbank: die Sitzung kommt aus `sitzungLesen`, geworfen wird in Testrouten.
  */
 import { PassThrough } from 'node:stream';
@@ -20,6 +20,9 @@ let pool: pg.Pool | undefined;
 async function starten(abhaengigkeiten: AppAbhaengigkeiten = { sitzungLesen: FEST }): Promise<FastifyInstance> {
   app = buildApp({ nodeEnv: 'test' }, abhaengigkeiten);
   app.get('/wirft', () => {
+    throw new Error(GEHEIM);
+  });
+  app.get('/pipeline/wirft', () => {
     throw new Error(GEHEIM);
   });
   app.get('/gebremst', () => {
@@ -102,6 +105,14 @@ describe('Fehler im Handler', () => {
   it('antwortet Aufrufen ohne text/html wie bisher', async () => {
     await starten();
     const antwort = await app.inject({ method: 'GET', url: '/wirft' });
+
+    expect(antwort.statusCode).toBe(500);
+    expect(antwort.json()).toEqual({ statusCode: 500, error: 'Internal Server Error', message: GEHEIM });
+  });
+
+  it('lässt Fehler unter /pipeline beim JSON, auch mit text/html', async () => {
+    await starten();
+    const antwort = await app.inject({ method: 'GET', url: '/pipeline/wirft', headers: HTML });
 
     expect(antwort.statusCode).toBe(500);
     expect(antwort.json()).toEqual({ statusCode: 500, error: 'Internal Server Error', message: GEHEIM });

@@ -55,7 +55,7 @@ export async function einladenStand(pool: Pick<pg.Pool, 'query'> | undefined, zu
 /** Der Satz statt des Knopfs (W3): der Kunde wendet sich an den Betreuer, der Betreuer richtet den Versand selbst ein. */
 export function ohneEinladungsMailSatz(zugang: Zugang): string {
   const was = 'Einladen geht erst, wenn der E-Mail-Versand eingerichtet ist.';
-  return zugang.rolle === ROLLE_BETREUER
+  return zugang.rolle === ROLLE_BETREUER && zugang.vorschau?.rolle !== ROLLE_DEFAULT
     ? `${was} Richten Sie ihn mit den Umgebungsvariablen SMTP_HOST und SMTP_FROM ein, dazu COCKPIT_DOMAIN für die Adresse in den Links, und starten Sie das Cockpit neu.`
     : `${was} Wenden Sie sich dafür an Ihren Betreuer.`;
 }

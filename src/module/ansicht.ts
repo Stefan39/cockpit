@@ -134,6 +134,7 @@ function datumOderZeitpunkt(wert: Date, jetzt: Date): string {
 
 /** Der Tag eines `Date` bei lokaler Mitternacht als `TT.MM.JJJJ`; für jede andere Zeit (auch ein ungültiges) `undefined`. */
 export function tagBeiMitternacht(wert: Date): string | undefined {
+  // Grenze: ein `timestamptz` genau um Mitternacht (Prozess-Zeitzone) ist von einem `date` nicht zu unterscheiden und verliert die Uhrzeit.
   if (wert.getHours() !== 0 || wert.getMinutes() !== 0 || wert.getSeconds() !== 0 || wert.getMilliseconds() !== 0) {
     return undefined;
   }
