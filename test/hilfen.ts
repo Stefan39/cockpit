@@ -616,3 +616,19 @@ export async function wissenModulEinspielen(pool: pg.Pool, view: string): Promis
     throw new Error(eingespielt.grund);
   }
 }
+
+/**
+ * Wartet, bis genau `anzahl` Verbindungen dieser Testdatenbank an einer Sperre hängen (`pg_stat_activity`): der Nachweis für
+ * Gleichzeitigkeit, ohne auf Zeit zu warten. Wirft, wenn es nach 5 Sekunden nicht so weit ist.
+ */
+export async function bisWartend(db: Pick<pg.Pool, 'query'>, anzahl: number): Promise<void> {
+  const wartende = async (): Promise<number> =>
+    (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0]?.n ?? 0;
+  for (let versuch = 0; versuch < 500 && (await wartende()) < anzahl; versuch += 1) {
+    await new Promise((weiter) => setTimeout(weiter, 10));
+  }
+  const stand = await wartende();
+  if (stand !== anzahl) {
+    throw new Error(`Erwartet ${String(anzahl)} wartende Verbindungen, gezählt ${String(stand)}.`);
+  }
+}

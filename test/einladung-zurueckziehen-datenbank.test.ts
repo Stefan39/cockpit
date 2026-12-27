@@ -17,7 +17,7 @@ import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
-import { chatLeeren, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
+import { bisWartend, chatLeeren, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -162,6 +162,8 @@ describe.skipIf(!testDatenbankUrl)('Einladungen zurückziehen (echte Datenbank)'
     expect([tot.statusCode, tot.body]).toEqual([unbekannt.statusCode, unbekannt.body]);
     expect((await annehmen(token)).statusCode).toBe(404);
     expect(await kontoZu(ADRESSEN.betrieb_mitarbeiter)).toBe(0);
+    // Vor der neuen Einladung geprüft: `einladungAnlegen` entwertet eine offene an dieselbe Adresse selbst.
+    expect(await offen()).toEqual([]);
 
     const neu = await einladung('betrieb_mitarbeiter');
     expect((await linkLaden(neu.token)).statusCode).toBe(200);
@@ -311,16 +313,6 @@ describe.skipIf(!testDatenbankUrl)('Einladungen zurückziehen (echte Datenbank)'
   });
 
   describe('Annehmen und Zurückziehen im selben Moment (Review Focus 3)', () => {
-    const wartende = async (): Promise<number> =>
-      (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0]?.n ?? 0;
-
-    async function bisWartend(anzahl: number): Promise<void> {
-      for (let versuch = 0; versuch < 500 && (await wartende()) < anzahl; versuch += 1) {
-        await new Promise((weiter) => setTimeout(weiter, 10));
-      }
-      expect(await wartende()).toBe(anzahl);
-    }
-
     /** Hält die Zeile fest, bis beide in dieser Reihenfolge an ihr warten. */
     async function nacheinander<A, B>(id: number, erster: () => Promise<A>, zweiter: () => Promise<B>): Promise<[A, B]> {
       const sperre = await pool.connect();
@@ -328,9 +320,9 @@ describe.skipIf(!testDatenbankUrl)('Einladungen zurückziehen (echte Datenbank)'
         await sperre.query('BEGIN');
         await sperre.query('SELECT 1 FROM cockpit.einladung WHERE id = $1 FOR UPDATE', [id]);
         const a = erster();
-        await bisWartend(1);
+        await bisWartend(pool, 1);
         const b = zweiter();
-        await bisWartend(2);
+        await bisWartend(pool, 2);
         await sperre.query('COMMIT');
         return await Promise.all([a, b]);
       } finally {

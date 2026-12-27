@@ -30,15 +30,16 @@ class LetzterAdminFehler extends Error {
  * zurückgesetzt wird. Mit `ausnahme` nur der Hauptbetreuer.
  */
 async function handelnderGueltig(client: pg.PoolClient, handelnderId: string, ausnahme: boolean): Promise<boolean> {
-  // Zuerst die Zeile der Betreuer-Person, in eigener Abfrage: `betreuerSperren` sperrt nur sie. Eine laufende Sperre wird
-  // abgewartet, und die Prüfung darunter sieht ihren Stand.
+  // Reihenfolge wie in `betreuerUebergeben`: erst das Konto, dann die Betreuer-Person. Andersherum hielte jede Seite, was die
+  // andere braucht (Deadlock). Jede Zeile in eigener Abfrage, weil `betreuerSperren` nur die Betreuer-Person sperrt: eine
+  // laufende Sperre wird abgewartet, und die Prüfung darunter sieht ihren Stand.
+  await client.query('SELECT 1 FROM cockpit."user" WHERE id = $1 FOR SHARE', [handelnderId]);
   await client.query('SELECT 1 FROM cockpit.betreuer_person WHERE benutzer_id = $1 FOR SHARE', [handelnderId]);
   const ergebnis = await client.query(
     `SELECT 1 FROM cockpit."user" u LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
       WHERE u.id = $1 AND u.geloescht_am IS NULL AND cockpit.zweiter_faktor_aktiv(u)
         AND ((u.rolle = $2 AND NOT $4::boolean)
-          OR (u.rolle = $3 AND ${betreuerGueltigSql('u', 'p', 'now()')} AND (u.betreuer_art = 'haupt' OR NOT $4::boolean)))
-        FOR SHARE OF u`,
+          OR (u.rolle = $3 AND ${betreuerGueltigSql('u', 'p', 'now()')} AND (u.betreuer_art = 'haupt' OR NOT $4::boolean)))`,
     [handelnderId, ROLLE_ADMIN, ROLLE_BETREUER, ausnahme],
   );
   return (ergebnis.rowCount ?? 0) === 1;

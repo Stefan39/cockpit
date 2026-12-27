@@ -24,7 +24,7 @@ import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
 import { SEITE_BESTAETIGEN, siegelAus, sitzungAltern } from './bestaetigung-hilfen.js';
-import { chatLeeren, cookieKopf, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit, totpCode } from './hilfen.js';
+import { bisWartend, chatLeeren, cookieKopf, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit, totpCode } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -333,13 +333,33 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
           await sperre.query('BEGIN');
           await sperre.query('UPDATE cockpit.betreuer_person SET gesperrt_am = now(), gesperrt_von = $2 WHERE benutzer_id = $1', [id, ids.betreuer]);
           const ergebnis = entfernen('ziel-admin', id);
-          await Promise.race([ergebnis, new Promise((weiter) => setTimeout(weiter, 1000))]);
+          await bisWartend(pool, 1);
           await sperre.query('COMMIT');
 
           expect(await ergebnis).toEqual({ ok: false, grund: 'verboten' });
           expect(await geloescht('ziel-admin')).toBe(false);
         } finally {
           sperre.release();
+        }
+      });
+    });
+
+    // `betreuerUebergeben` sperrt erst das Konto, dann die Betreuer-Person; andersherum hielte jeder, was der andere braucht.
+    it('sperrt erst das Konto des Handelnden, dann seine Betreuer-Person, wie die Übergabe (kein Deadlock)', async () => {
+      await alsWeitereBetreuung(async (id) => {
+        const uebergabe = await pool.connect();
+        try {
+          await uebergabe.query('BEGIN');
+          await uebergabe.query('SELECT 1 FROM cockpit."user" WHERE id = $1 FOR UPDATE', [id]);
+          const ergebnis = entfernen('ziel-admin', id);
+          await bisWartend(pool, 1);
+          await uebergabe.query('UPDATE cockpit.betreuer_person SET eingeladen_von = eingeladen_von WHERE benutzer_id = $1', [id]);
+          await uebergabe.query('COMMIT');
+
+          expect(await ergebnis).toEqual({ ok: true, wert: undefined });
+        } finally {
+          await uebergabe.query('ROLLBACK');
+          uebergabe.release();
         }
       });
     });
