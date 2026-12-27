@@ -1,7 +1,7 @@
 /**
- * Die Sicherheitsmail an alle Betriebs-Admins (COPI-259, F1), wenn die Betreuung den Zugang eines Betriebs-Admins
- * wiederherstellt (zweiten Faktor zurücksetzt). Eine reine Funktion ohne Transport. Ohne Link, ohne Code: wer den Schritt
- * nicht erwartet hat, soll es erfahren und nachfragen können. Konventionen wie in `faktor-mail.ts`.
+ * Die Sicherheitsmail an alle Betriebs-Admins (COPI-259, F1), wenn der Zugang eines Betriebs-Admins wiederhergestellt
+ * wird (zweiter Faktor zurückgesetzt): durch die Betreuung oder am Server (COPI-279), deshalb nennt sie nicht, wer es war.
+ * Eine reine Funktion ohne Transport. Ohne Link, ohne Code: wer den Schritt nicht erwartet hat, soll es erfahren und nachfragen können. Konventionen wie in `faktor-mail.ts`.
  */
 import { datumText, zeitText } from '../chat/ansicht.js';
 import type { MailInhalt } from './einladung-mail.js';
@@ -11,7 +11,7 @@ import { WIEDERHERSTELLUNG_GUELTIGKEIT_MS } from '../auth/entsperrung.js';
 
 export function betriebsAdminZugangMailBauen(daten: { readonly name: string }, zeitpunkt: Date): MailInhalt {
   return mailBauen('Zugang eines Betriebs-Admins wurde wiederhergestellt', [
-    `die Betreuung hat am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr den zweiten Faktor des Betriebs-Admin-Kontos „${daten.name}“ zurückgesetzt. Die Person muss sich mit einem neuen Passwort und einem neuen zweiten Faktor anmelden.`,
+    `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr wurde der zweite Faktor des Betriebs-Admin-Kontos „${daten.name}“ zurückgesetzt. Die Person muss sich mit einem neuen Passwort und einem neuen zweiten Faktor anmelden.`,
     'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
   ]);
 }

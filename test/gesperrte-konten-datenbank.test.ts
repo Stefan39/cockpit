@@ -316,7 +316,9 @@ describe.skipIf(!testDatenbankUrl)('Gesperrte Konten (echte Datenbank)', () => {
       const lauf = await entsperren('zwei');
 
       expect(lauf.code).toBe(0);
-      expect(lauf.stderr).toMatch(/Sicherheitsmail.*nicht.*zugestellt/);
+      expect(lauf.stderr).toMatch(/1 von 1 Betriebs-Admins.*Sicherheitsmail bisher nicht bekommen/);
+      // Auch eine endgültig gescheiterte Zustellung: deshalb verspricht der Hinweis keinen neuen Versuch.
+      expect(lauf.stderr).not.toMatch(/versucht es erneut/);
       expect(lauf.stderr).not.toContain('@example.org');
       expect(lauf.stderr).not.toContain(lauf.token);
       expect((await pool.query(`SELECT 1 FROM cockpit."user" WHERE id = 'zwei' AND NOT cockpit.zweiter_faktor_aktiv("user".*)`)).rowCount).toBe(1);

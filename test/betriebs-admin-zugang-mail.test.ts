@@ -11,6 +11,11 @@ describe('betriebsAdminZugangMailBauen', () => {
     expect(mail.text).not.toContain('http');
   });
 
+  it('nennt nicht, wer zurückgesetzt hat: das kann auch am Server geschehen sein (COPI-279)', () => {
+    expect(mail.text).toContain('wurde der zweite Faktor des Betriebs-Admin-Kontos „Lena <b>“ zurückgesetzt.');
+    expect(mail.text).not.toContain('die Betreuung hat');
+  });
+
   it('maskiert den Namen im HTML-Teil', () => {
     expect(mail.html).toContain('Lena &lt;b&gt;');
     expect(mail.html).not.toContain('<b>');

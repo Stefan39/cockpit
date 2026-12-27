@@ -686,7 +686,7 @@ async function entsperrenMelden(umgebung: CliUmgebung, benutzerId: string, jetzt
   const offen = mails.angelegt - mails.zugestellt;
   return offen === 0
     ? undefined
-    : `Achtung: Die Sicherheitsmail wurde ${String(offen)} von ${String(mails.angelegt)} Betriebs-Admins noch nicht zugestellt. Das laufende Cockpit versucht es erneut; im Zweifel informieren Sie sie selbst.`;
+    : `Achtung: ${String(offen)} von ${String(mails.angelegt)} Betriebs-Admins haben die Sicherheitsmail bisher nicht bekommen. Bitte informieren Sie sie selbst.`;
 }
 
 async function entsperrenAusfuehren(umgebung: CliUmgebung, konto: string): Promise<number> {
