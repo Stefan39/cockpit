@@ -45,9 +45,9 @@ describe('Anzeige (COPI-280)', () => {
     expect(html).toContain('<h2 id="agenten">Prüfungen</h2>');
   });
 
-  const wege = (pushMoeglich: boolean) =>
+  const wege = (pushMoeglich: boolean, pushSchalter = true) =>
     app.render('partials/einstellungen/wege.eta', {
-      wege: { zeilen: [{ schluessel: 'kern.a', name: 'Test', mail: 'waehlbar', mailAn: false, pushAn: false }], mailMoeglich: true, pushMoeglich },
+      wege: { zeilen: [{ schluessel: 'kern.a', name: 'Test', mail: 'waehlbar', mailAn: false, pushAn: false }], mailMoeglich: true, pushMoeglich, pushSchalter },
     });
 
   it('sagt ohne eingerichtetes Push nur, dass es nicht eingerichtet ist', async () => {
@@ -61,6 +61,13 @@ describe('Anzeige (COPI-280)', () => {
     const html = await wege(true);
 
     expect(html).toContain('Damit Push ankommt, schalten Sie ihn oben unter „Benachrichtigungen“ auf jedem Gerät ein.');
+    expect(html).not.toContain('nicht eingerichtet');
+  });
+
+  it('verweist nicht nach oben, wenn es dort für die Person nichts einzuschalten gibt', async () => {
+    const html = await wege(true, false);
+
+    expect(html).not.toContain('Damit Push ankommt');
     expect(html).not.toContain('nicht eingerichtet');
   });
 });

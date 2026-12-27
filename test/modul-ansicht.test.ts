@@ -190,6 +190,23 @@ describe('Datum in Textfeldern (COPI-280)', () => {
   });
 });
 
+describe('date-Spalte in einem Textfeld (COPI-280)', () => {
+  it('zeigt ein Date bei lokaler Mitternacht, wie pg eine date-Spalte liefert, als TT.MM.JJJJ aus den lokalen Teilen', () => {
+    expect(wertFormatieren(new Date(2026, 11, 30), 'text', JETZT)).toBe('30.12.2026');
+    expect(wertFormatieren(new Date(2027, 0, 5), 'text', JETZT)).toBe('05.01.2027');
+  });
+
+  it('zeigt jedes andere Date wie einen Zeitpunkt', () => {
+    const wert = new Date(2026, 11, 30, 8, 15);
+
+    expect(wertFormatieren(wert, 'text', JETZT)).toBe(zeitText(wert, JETZT));
+  });
+
+  it.each(['text', 'zeitpunkt'] as const)('wirft bei einem ungültigen Date im Format %s nicht', (format) => {
+    expect(wertFormatieren(new Date('unsinn'), format, JETZT)).toBe('—');
+  });
+});
+
 describe('Langtext (COPI-103)', () => {
   const NACHRICHT: ModulSpalte = {
     name: 'text',

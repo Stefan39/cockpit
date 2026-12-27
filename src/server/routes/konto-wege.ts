@@ -12,7 +12,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type pg from 'pg';
 import { sichtbareModulKennungen } from '../../auth/eigene-rollen.js';
-import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { wegeLesen, wegeSetzen } from '../../ereignisse/kanal-speicher.js';
 import { aktiveWege, wegeAngebot, type WegAngebot } from '../../ereignisse/regeln.js';
 import { ereignisAnzeigeName, ereignisArten, registryLesen } from '../../module/manifest/registry.js';
@@ -60,6 +60,8 @@ export async function wegeAbschnitt(pool: pg.Pool, zugang: Zugang | undefined, m
     }),
     mailMoeglich: moeglich.mail,
     pushMoeglich: moeglich.push,
+    // Den Schalter unter „Benachrichtigungen“ gibt es nur mit diesem Recht (`pushAbschnitt`).
+    pushSchalter: hatRecht(zugang, 'chat_nutzen'),
     hinweis: rueckmeldung.hinweis,
     fehler: rueckmeldung.fehler,
   };

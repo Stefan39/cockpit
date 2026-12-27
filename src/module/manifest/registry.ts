@@ -239,14 +239,22 @@ export function ereignisArten(stand: RegistryStand): EreignisArt[] {
 }
 
 /**
- * Der Name einer Ereignisart in den Listen, in denen man sie wählt (COPI-280): bei Modulen „<Modulname>: <Ereignisname>",
- * weil zwei Module dasselbe melden können; beim Kern nur der Name. Glocke, Mail, Push und Kanäle nehmen `art.name`.
+ * Der Name einer Ereignisart in Listen, Mail, Push und Kanälen (COPI-280): bei Modulen „<Modulname>: <Ereignisname>",
+ * weil zwei Module dasselbe melden können; beim Kern nur der Name, ebenso wenn er das Modul schon als Wort nennt. Die
+ * Glocke zeigt das Modul getrennt und nimmt `art.name`.
  */
 export function ereignisAnzeigeName(stand: RegistryStand, art: EreignisArt): string {
   if (art.modul === KERN_KENNUNG) {
     return art.name;
   }
-  return `${stand.module.find((modul) => modul.kennung === art.modul)?.manifest.name ?? art.modul}: ${art.name}`;
+  const modulName = stand.module.find((modul) => modul.kennung === art.modul)?.manifest.name ?? art.modul;
+  return nenntAlsWort(art.name, modulName) ? art.name : `${modulName}: ${art.name}`;
+}
+
+/** Steht `wort` in `text`, ohne Teil eines längeren Wortes zu sein? */
+function nenntAlsWort(text: string, wort: string): boolean {
+  const muster = wort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${muster}(?![\\p{L}\\p{N}])`, 'u').test(text);
 }
 
 /** Die Rechte, die Module deklarieren (`<modul>.<kennung>`); die Kernrechte stehen in `auth/berechtigung.ts`. */

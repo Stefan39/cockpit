@@ -8,12 +8,14 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Recht } from '../src/auth/berechtigung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 import type { Senden } from '../src/ereignisse/kanaele.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
+import { wegeAbschnitt } from '../src/server/routes/konto-wege.js';
 import { betreuerZugriffeAbraeumen, ereignisseAbraeumen, FORMULAR_KOPF,navModulEinfuegen, formular, kanaeleAbraeumen, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -426,6 +428,14 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
       } finally {
         await ohneMail.close();
       }
+    });
+
+    it('nennt den Push-Schalter nur für ein Konto mit dem Recht chat_nutzen (COPI-280)', async () => {
+      const zugang = { angemeldet: true, zweiterFaktorAktiv: true, rolle: 'betrieb_mitarbeiter', benutzerId: ids.mitarbeiter } as const;
+      const schalter = async (rechte?: ReadonlySet<Recht>) => (await wegeAbschnitt(pool, { ...zugang, ...(rechte ? { rechte } : {}) }, { mail: true, push: true }, {}))?.pushSchalter;
+
+      expect(await schalter()).toBe(true);
+      expect(await schalter(new Set())).toBe(false);
     });
 
     it('verlangt die Herkunft', async () => {

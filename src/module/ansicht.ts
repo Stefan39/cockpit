@@ -88,13 +88,17 @@ export function modulLink(wert: unknown, domains: readonly string[]): ModulLink 
 
 /**
  * `NULL` als „—"; sonst je Format: Zeitpunkt über `zeitText`, Zahl deutsch formatiert, Text unverändert — außer er ist
- * genau ein Datum (`datumDeutsch`). Exportiert
+ * genau ein Datum (`datumDeutsch`). Ein `Date` in einem Textfeld kommt aus einer `date`- oder Zeit-Spalte (`datumOderZeitpunkt`),
+ * ein ungültiges zeigt „—". Exportiert
  * (COPI-82), damit die Kachel-Darstellung (`modul-kacheln.ts`) dieselbe Formatierung für ihre Felder nutzt statt
  * sie zu kopieren.
  */
 export function wertFormatieren(wert: unknown, format: SpaltenFormat, jetzt: Date): string {
-  if (wert === null || wert === undefined) {
+  if (wert === null || wert === undefined || (wert instanceof Date && Number.isNaN(wert.getTime()))) {
     return '—';
+  }
+  if (format === 'text' && wert instanceof Date) {
+    return datumOderZeitpunkt(wert, jetzt);
   }
   if (format === 'link') {
     // Außerhalb der Detailseite (Kachel) nur der Host, nie die ganze URL; eine ungültige bleibt, wie sie ist.
@@ -116,6 +120,18 @@ export function wertFormatieren(wert: unknown, format: SpaltenFormat, jetzt: Dat
     return format === 'euro' ? zahl.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : zahl.toLocaleString('de-DE');
   }
   return format === 'text' ? datumDeutsch(String(wert)) : String(wert);
+}
+
+/**
+ * `pg` liefert eine `date`-Spalte als `Date` um lokale Mitternacht: dann der Tag aus den lokalen Teilen (ohne Versatz),
+ * jedes andere `Date` wie ein Zeitpunkt.
+ */
+function datumOderZeitpunkt(wert: Date, jetzt: Date): string {
+  if (wert.getHours() !== 0 || wert.getMinutes() !== 0 || wert.getSeconds() !== 0 || wert.getMilliseconds() !== 0) {
+    return zeitText(wert, jetzt);
+  }
+  const zweistellig = (zahl: number): string => String(zahl).padStart(2, '0');
+  return `${zweistellig(wert.getDate())}.${zweistellig(wert.getMonth() + 1)}.${String(wert.getFullYear())}`;
 }
 
 /**
