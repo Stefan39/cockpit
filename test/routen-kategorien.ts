@@ -203,6 +203,7 @@ export const ROUTEN: Readonly<Record<string, KategorieName>> = {
   'GET /verwaltung/system/betriebs-admins': 'geschuetzt',
   'POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen': 'geschuetzt',
   'POST /verwaltung/system/betriebs-admins/:id/bestaetigen': 'geschuetzt',
+  'POST /verwaltung/system/betriebs-admins/:id/entfernen': 'geschuetzt',
   // Verwaltung → Navigation (COPI-259).
   'GET /verwaltung/system/navigation': 'geschuetzt',
   'POST /verwaltung/system/navigation/gruppe': 'geschuetzt',

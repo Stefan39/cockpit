@@ -3,7 +3,8 @@
  *
  * `zugangEntwerten` ist der gemeinsame Kern von Entsperren (COPI-28) und Löschen: alle zweiten Faktoren weg (die
  * Datenbank archiviert sie ohne Geheimnis), alle Sitzungen und offenen Anmeldungen beendet, das Passwort durch einen
- * Hash ohne Urbild ersetzt, ein offener Wiederherstellungs-Link entwertet. Danach öffnet nichts von vorher das Konto.
+ * Hash ohne Urbild ersetzt, ein offener Wiederherstellungs-Link entwertet, die Push-Abos abgemeldet. Danach öffnet nichts
+ * von vorher das Konto.
  *
  * `kontoAlsGeloeschtMarkieren` entwertet den Zugang und markiert das Konto: die Adresse wird durch einen Platzhalter
  * ersetzt und in `geloescht_email` festgehalten. Anmeldung, Einladung und Adressprüfung suchen über die Adresse und
@@ -46,6 +47,8 @@ export async function zugangEntwerten(client: pg.PoolClient, benutzerId: string,
     'UPDATE cockpit.zugang_wiederherstellung SET verbraucht_am = now() WHERE benutzer_id = $1 AND verbraucht_am IS NULL',
     [benutzerId],
   );
+  // Ein verlorenes oder abgegebenes Gerät zeigt nichts mehr an (COPI-279, K6); wer zurückkommt, schaltet Push neu ein.
+  await client.query('UPDATE cockpit.push_abo SET abgemeldet_am = now() WHERE benutzer_id = $1 AND abgemeldet_am IS NULL', [benutzerId]);
   return passwort.rowCount ?? 0;
 }
 

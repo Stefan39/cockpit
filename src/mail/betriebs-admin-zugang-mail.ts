@@ -33,6 +33,14 @@ export function neuerBetriebsAdminMailBauen(daten: { readonly art: 'eingeladen' 
       ]);
 }
 
+/** Die Sicherheitsmail an die übrigen Betriebs-Admins, wenn ein Betriebs-Admin entfernt wurde (COPI-279). Ohne Adresse, ohne Link. */
+export function betriebsAdminEntferntMailBauen(daten: { readonly name: string }, zeitpunkt: Date): MailInhalt {
+  return mailBauen('Betriebs-Admin entfernt', [
+    `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr wurde das Betriebs-Admin-Konto „${daten.name}“ entfernt. Die Person kann sich nicht mehr anmelden, offene Einladungen von ihr sind verfallen.`,
+    'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
+  ]);
+}
+
 /**
  * Die Mail an den Betriebs-Admin selbst mit dem Link zur Wiederherstellung (COPI-259, S1): der Link geht nur an die Adresse des
  * Kontos, nie auf den Bildschirm der Betreuung. So kann sie ihn nicht selbst einlösen und das Konto übernehmen.

@@ -195,7 +195,7 @@ export const OHNE_ZUGANG: Zugang = {
  *
  * `benutzer_bearbeiten` (COPI-46): Konten mit **niedrigerer** Rolle bearbeiten — Name, entfernen, zweiten Faktor
  * zurücksetzen. Betriebs-Admin, der Betreuer wie bei `benutzer_sehen` nur auf der Betreiber-Instanz und in der Vertretung;
- * an wem, regelt `benutzer-bearbeiten.ts`.
+ * an wem, regelt `benutzer-bearbeiten.ts` (samt der Ausnahme COPI-279: andere Betriebs-Admins entfernen).
  *
  * `rollen_aendern` (COPI-46): die Rolle eines Kontos zwischen Betriebs-Admin und Mitarbeiter wechseln. Nur der
  * Betreuer (Stefans Entscheidung vom 22.09.2026), und er nur dort, wo er die Benutzerverwaltung hat (Betreiber-Instanz,

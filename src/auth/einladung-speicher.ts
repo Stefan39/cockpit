@@ -238,6 +238,27 @@ export async function einladungEinloesen(
   }
 }
 
+/**
+ * Lässt alle offenen Einladungen verfallen, die dieses Konto verschickt hat (COPI-279, K3), in der Transaktion des
+ * Aufrufers, mit einem Protokolleintrag je Einladung. Liefert, wie viele es waren.
+ */
+export async function offeneEinladungenVerfallen(client: pg.PoolClient, kontoId: string, akteur: string): Promise<number> {
+  const verfallen = await client.query<{ id: string; rolle: string }>(
+    `UPDATE cockpit.einladung SET verbraucht_am = now()
+      WHERE eingeladen_von = $1 AND verbraucht_am IS NULL AND ablauf_am > now()
+      RETURNING id::text AS id, rolle`,
+    [kontoId],
+  );
+  for (const einladung of verfallen.rows) {
+    await protokollSchreiben(client, {
+      art: 'einladung_zurueckgezogen',
+      akteur,
+      einzelheiten: { einladung_id: Number(einladung.id), rolle: einladung.rolle },
+    });
+  }
+  return verfallen.rows.length;
+}
+
 /** Setzt die Rolle eines frisch angelegten Kontos ausdrücklich. */
 export async function rolleSetzen(
   pool: pg.Pool,

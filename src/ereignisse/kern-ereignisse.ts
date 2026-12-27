@@ -17,9 +17,10 @@ export const KERN_KATALOG: readonly EreignisArt[] = KERN_MANIFEST.ereignisse.map
 /**
  * Was `kern.admin-vertretung` meldet (Feld `aktion`): die Vertretung selbst, Aktionen der Vertretung, Zugang eines Betriebs-Admins, und
  * neue Betriebs-Admins (Schlussreview I4): `admin-eingeladen` (ein Betriebs-Admin lädt einen ein; `betrifft` ist der Einladende) und
- * `admin-angelegt` (eine Betriebs-Admin-Einladung ist eingelöst; `betrifft` ist das neue Konto). Mail an alle Betriebs-Admins.
+ * `admin-angelegt` (eine Betriebs-Admin-Einladung ist eingelöst; `betrifft` ist das neue Konto), dazu `admin-entfernt` (COPI-279;
+ * `betrifft` ist das entfernte Konto). Mail an alle Betriebs-Admins.
  */
-export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung', 'admin-eingeladen', 'admin-angelegt'] as const;
+export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung', 'admin-eingeladen', 'admin-angelegt', 'admin-entfernt'] as const;
 export type VertretungsAktion = (typeof VERTRETUNG_AKTIONEN)[number];
 
 /** Die Aktionen der vertretenden Person selbst (der Rest von `VERTRETUNG_AKTIONEN` betrifft die Vertretung als Ganzes). */
@@ -85,7 +86,7 @@ export function glockenRechtZiel(schluessel: string, daten: Readonly<Record<stri
 
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'kern.admin-vertretung': { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin' },
+  'kern.admin-vertretung': { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin', 'admin-entfernt': 'Betriebs-Admin entfernt' },
   'kern.betreuer-neu': { gesperrt: 'Betreuer-Person gesperrt' },
 };
 

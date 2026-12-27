@@ -223,7 +223,7 @@ describe.skipIf(!datenbankUrl)('E-Mail-Adresse ändern mit echten Sitzungen (ech
   });
 
   it('lässt den Admin die Adresse eines anderen Admins nicht ändern, den Mitarbeiter gar keine', async () => {
-    expect((await senden(app, 'admin', '/benutzer/ziel-admin/aendern', { aktion: 'email', wert: NEU })).statusCode).toBe(404);
+    expect((await senden(app, 'admin', '/benutzer/ziel-admin/aendern', { aktion: 'email', wert: NEU })).statusCode).toBe(403);
     expect((await senden(app, 'mitarbeiter', '/benutzer/ziel-mitarbeiter/aendern', { aktion: 'email', wert: NEU })).statusCode).toBe(404);
     expect(gesendet).toEqual([]);
   });

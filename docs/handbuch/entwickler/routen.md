@@ -121,6 +121,7 @@ HEAD verhält sich wie GET.
 | `GET /verwaltung/system/betriebs-admins` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betriebs-admins/:id/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/betriebs-admins/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/navigation` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/gruppe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/modul` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

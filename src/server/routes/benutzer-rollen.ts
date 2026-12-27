@@ -7,14 +7,14 @@
  *     der Rechte der Rolle.
  *
  * **Wer an wem:** wie bei `/benutzer/:id/…` das Recht `benutzer_bearbeiten` an einem Konto mit niedrigerer Rolle
- * (`erlaubteAktionen`) und die Herkunft, dazu die frische Anmeldung; ist sie älter, geht die Bestätigung mit einem zweiten
+ * (`darfKontoAendern`; das Entfernen eines anderen Betriebs-Admins reicht nicht) und die Herkunft, dazu die frische Anmeldung; ist sie älter, geht die Bestätigung mit einem zweiten
  * Faktor direkt in der Aktion (`../frische.ts`). Ein Betreuer ist nie ein Ziel (die Datenbank sperrt es ebenfalls). Ohne das
  * Recht und ohne passendes Ziel antwortet jede Route mit der neutralen 404. Erfolg ist `303` zurück zur Seite des Kontos.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, ROLLE_BETREUER, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
-import { erlaubteAktionen, frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
+import { darfKontoAendern, frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import type { KontoDaten } from '../../auth/benutzer-liste.js';
 import { rollenNummer, sichtbareModulKennungen, vergebenErlaubt, wirksameRolle } from '../../auth/eigene-rollen.js';
@@ -49,7 +49,7 @@ export function registriereBenutzerRollenRouten(app: FastifyInstance, abh: Benut
     const zugang = await zugangLesen(request);
     const { id } = request.params;
     const konto = hatRecht(zugang, 'benutzer_bearbeiten') && KONTO_ID.test(id) ? (await kontenLesen(pool, id))[0] : undefined;
-    if (konto === undefined || konto.rolle === ROLLE_BETREUER || erlaubteAktionen(zugang, konto).length === 0) {
+    if (konto === undefined || konto.rolle === ROLLE_BETREUER || !darfKontoAendern(zugang, konto)) {
       request.log.warn('Eigene Rollen am Konto: Zugriff ohne Berechtigung abgewiesen');
       await nichtGefunden(app, reply);
       return undefined;

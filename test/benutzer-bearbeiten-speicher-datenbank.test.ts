@@ -150,13 +150,14 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten in der Datenbank (echte Datenb
       expect(passwort.rows[0]?.password).toMatch(/^\$argon2id\$/);
       const sitzungen = await pool.query(`SELECT 1 FROM cockpit.session WHERE "userId" = 'mitarbeiter-1'`);
       expect(sitzungen.rowCount).toBe(0);
-      // Einladungen, die das Konto verschickt hat, bleiben gültig und nennen es weiter.
+      // Offene Einladungen, die das Konto verschickt hat, verfallen (COPI-279, K3) und nennen es weiter.
       const einladung = await pool.query<{ eingeladen_von: string | null; verbraucht_am: Date | null }>(
         `SELECT eingeladen_von, verbraucht_am FROM cockpit.einladung WHERE email = 'neu@example.org'`,
       );
-      expect(einladung.rows[0]).toEqual({ eingeladen_von: 'mitarbeiter-1', verbraucht_am: null });
+      expect(einladung.rows[0]).toEqual({ eingeladen_von: 'mitarbeiter-1', verbraucht_am: expect.any(Date) });
       expect(await protokollSeit(pool, marke)).toEqual([
         { art: 'konto_entfernt', akteur: 'handelnder-1', ziel: 'mitarbeiter-1', einzelheiten: { rolle: 'betrieb_mitarbeiter' } },
+        { art: 'einladung_zurueckgezogen', akteur: 'handelnder-1', ziel: null, einzelheiten: { einladung_id: expect.any(Number), rolle: 'betrieb_mitarbeiter' } },
       ]);
     });
 

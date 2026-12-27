@@ -8,7 +8,8 @@
  *   3. `POST /benutzer/:id/bestaetigen` — das Formular der Bestätigungsseite. Erst das führt aus.
  *
  * **Wer an wem was**, steht an einer Stelle: `auth/benutzer-bearbeiten.ts` (man bearbeitet nur Konten mit niedrigerer
- * Rolle; den Betreuer und sich selbst nie). Gefragt wird dreimal: auf der Seite (welche Formulare), vor der Bestätigung
+ * Rolle; den Betreuer und sich selbst nie; ein Betriebs-Admin darf einen anderen nur entfernen, COPI-279). Das Entfernen
+ * eines Betriebs-Admins läuft über `adminEntfernen`: es bleibt immer einer mit Zugang. Gefragt wird dreimal: auf der Seite (welche Formulare), vor der Bestätigung
  * und bei der Ausführung — dort an der gesperrten Zeile, in derselben Transaktion (`benutzer-bearbeiten-speicher.ts`).
  *
  * **Was jede Aktion zusätzlich verlangt:**
@@ -33,9 +34,12 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import { hatRecht, istVergebbareRolle, ROLLE_BETREUER, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { hatRecht, istVergebbareRolle, ROLLE_ADMIN, ROLLE_BETREUER, ROLLEN_NAMEN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
+import { adminEntfernen } from '../../auth/admin-entfernen.js';
 import {
+  adminAusnahme,
+  darfKontoAendern,
   erlaubteAktionen,
   frischAngemeldet,
   istBearbeitenAktion,
@@ -78,6 +82,7 @@ import { navigationFuerZugang } from '../navigation.js';
 import { BENUTZER_PFAD } from './benutzer.js';
 import { emailPlausibel, namePruefen } from './formular.js';
 import { nichtGefunden } from './neutral.js';
+import { speichernVersuchen } from './speichern.js';
 
 export interface BenutzerBearbeitenAbhaengigkeiten {
   readonly pool: pg.Pool;
@@ -125,6 +130,7 @@ export const FEHLER = {
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte später noch einmal versuchen.',
   mail: 'Die Bestätigungsmail an die neue Adresse ließ sich nicht verschicken. Die Adresse bleibt, wie sie ist; bitte später noch einmal versuchen.',
   adresse: 'Bitte eine gültige E-Mail-Adresse angeben.',
+  letzter: 'Das ist der letzte Betriebs-Admin mit Zugang. Laden Sie zuerst einen weiteren ein.',
 } as const;
 
 interface Formular {
@@ -213,9 +219,9 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     return reply.code(status).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(inhalt);
   }
 
-  async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 500 | 502, text: string, zurueck: string): Promise<FastifyReply> {
+  async function hinweis(reply: FastifyReply, zugang: Zugang, status: 403 | 409 | 500 | 502, text: string, zurueck: string): Promise<FastifyReply> {
     const seite = await app.render('benutzer-hinweis.eta', {
-      titel: status === 403 ? 'Nicht geändert' : 'Nicht gespeichert',
+      titel: status < 500 ? 'Nicht geändert' : 'Nicht gespeichert',
       nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
       text,
       zurueck,
@@ -269,7 +275,9 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
   async function kontoSeite(reply: FastifyReply, zugang: Zugang, konto: KontoDaten, meldung: { fehler?: string; erledigt?: string }, status = 200) {
     const zeitpunkt = jetzt();
     const [zeile] = benutzerListe({ konten: [konto], einladungen: [], selbstId: zugang.benutzerId }, zeitpunkt).konten;
-    const offen = await offeneAenderungLesen(pool, konto.id, zeitpunkt);
+    // Wer nur entfernen darf (ein anderer Betriebs-Admin), sieht weder eigene Rollen noch eine beantragte Adresse.
+    const aendern = darfKontoAendern(zugang, konto);
+    const offen = aendern ? await offeneAenderungLesen(pool, konto.id, zeitpunkt) : undefined;
     const seite = await app.render('benutzer-bearbeiten.eta', {
       titel: 'Konto bearbeiten',
       nav: navigationFuerZugang('verwaltung', zugang, BENUTZER_PFAD),
@@ -277,7 +285,7 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
       konto: zeile,
       aktionen: aktionen(zugang, konto),
       rollen: vergebbareRollenFuer(zugang, konto).map((rolle) => ({ wert: rolle, name: ROLLEN_NAMEN[rolle] })),
-      eigeneRollen: await eigeneRollenAnsicht(pool, zugang, konto),
+      eigeneRollen: aendern ? await eigeneRollenAnsicht(pool, zugang, konto) : undefined,
       // Eine beantragte, noch nicht bestätigte Adresse (COPI-47).
       offeneAdresse:
         offen === undefined
@@ -360,13 +368,20 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     if (vorhaben.aktion === 'email') {
       return emailBeantragen(request, reply, { zugang, konto, pfad }, vorhaben.wert, handelnder);
     }
-    const ergebnis = await schreiben(request, reply, { zugang, konto, pfad }, () => ausfuehren(vorhaben, konto.id, handelnder));
+    const adminWeg = vorhaben.aktion === 'entfernen' && konto.rolle === ROLLE_ADMIN;
+    const arbeit = adminWeg
+      ? () => adminEntfernen(pool, konto.id, handelnder, { ausnahme: adminAusnahme(zugang) })
+      : () => ausfuehren(vorhaben, konto.id, handelnder);
+    const ergebnis = await schreiben(request, reply, { zugang, konto, pfad }, arbeit);
     if (ergebnis === undefined) {
       return reply;
     }
     request.log.info({ aktion: vorhaben.aktion }, 'Benutzer bearbeiten: ausgeführt');
 
     if (vorhaben.aktion === 'entfernen') {
+      if (adminWeg) {
+        await kernEreignisMelden(umgebung(request), { schluessel: 'kern.admin-vertretung', betrifft: konto.id, daten: { aktion: 'admin-entfernt' } });
+      }
       return reply.redirect(`${BENUTZER_PFAD}?entfernt=1`, 303);
     }
     if (ergebnis.wert !== undefined) {
@@ -403,13 +418,10 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     request: FastifyRequest,
     reply: FastifyReply,
     ziel: { zugang: Zugang; konto: KontoDaten; pfad: string },
-    arbeit: () => Promise<BearbeitenErgebnis<T>>,
+    arbeit: () => Promise<BearbeitenErgebnis<T> | { readonly ok: false; readonly grund: 'letzter' }>,
   ): Promise<{ readonly wert: T } | undefined> {
-    let ergebnis: BearbeitenErgebnis<T>;
-    try {
-      ergebnis = await arbeit();
-    } catch (fehler) {
-      request.log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Benutzer bearbeiten: Schreiben fehlgeschlagen');
+    const ergebnis = await speichernVersuchen(request.log, 'Benutzer bearbeiten: Schreiben fehlgeschlagen', arbeit);
+    if (ergebnis === undefined) {
       await hinweis(reply, ziel.zugang, 500, FEHLER.gescheitert, ziel.pfad);
       return undefined;
     }
@@ -420,11 +432,14 @@ export function registriereBenutzerBearbeitenRouten(app: FastifyInstance, abhaen
     return { wert: ergebnis.wert };
   }
 
-  /** Unbekannt: die neutrale 404; verboten (inzwischen): der Hinweis. Es hat sich nichts geändert. */
-  async function nichtAusgefuehrt(reply: FastifyReply, zugang: Zugang, grund: 'unbekannt' | 'verboten', pfad: string): Promise<FastifyReply> {
+  /** Unbekannt: die neutrale 404; verboten (inzwischen) oder der letzte Betriebs-Admin: der Hinweis. Es hat sich nichts geändert. */
+  async function nichtAusgefuehrt(reply: FastifyReply, zugang: Zugang, grund: 'unbekannt' | 'verboten' | 'letzter', pfad: string): Promise<FastifyReply> {
     if (grund === 'unbekannt') {
       await nichtGefunden(app, reply);
       return reply;
+    }
+    if (grund === 'letzter') {
+      return hinweis(reply, zugang, 409, FEHLER.letzter, pfad);
     }
     return hinweis(reply, zugang, 403, FEHLER.verboten, pfad);
   }
