@@ -16,7 +16,9 @@ import { faktorZuruecksetzen, kontoEntfernen, type Handelnder } from '../src/aut
 import type { Rolle } from '../src/auth/berechtigung.js';
 import { einladungHinfaellig } from '../src/auth/betriebs-admin-einladung.js';
 import { eigeneRolleAnlegen } from '../src/auth/eigene-rollen-speicher.js';
-import { kontoEntsperren, wiederherstellungPruefen } from '../src/auth/entsperrung.js';
+import { emailLinkEinloesen, emailLinkPruefen } from '../src/auth/email-aenderung.js';
+import { tokenHashen } from '../src/auth/einmal-token.js';
+import { kontoEntsperren, wiederherstellungEinloesen, wiederherstellungPruefen } from '../src/auth/entsperrung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
@@ -85,6 +87,19 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
   const als = (id: string): Handelnder => ({ id, erlaubt: (ziel) => ziel.rolle === 'betriebs_admin' && ziel.id !== id });
 
   const entfernen = (zielId: string, von: string, ausnahme = false) => adminEntfernen(pool, zielId, als(von), { ausnahme });
+
+  /** Der Mitarbeiter als weitere Betreuer-Person, bis `danach` zurückstellt. */
+  async function alsWeitereBetreuung(danach: (id: string) => Promise<void>): Promise<void> {
+    const id = ids.mitarbeiter;
+    await pool.query(`UPDATE cockpit."user" SET rolle = 'betreuer', betreuer_art = 'weitere' WHERE id = $1`, [id]);
+    await pool.query('INSERT INTO cockpit.betreuer_person (benutzer_id, eingeladen_von) VALUES ($1, $2)', [id, ids.betreuer]);
+    try {
+      await danach(id);
+    } finally {
+      await pool.query('DELETE FROM cockpit.betreuer_person WHERE benutzer_id = $1', [id]);
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter', betreuer_art = NULL WHERE id = $1`, [id]);
+    }
+  }
 
   /** Nur diese Betriebs-Admins haben Zugang; alle anderen verlieren den Faktor, bis `danach` zurückstellt. */
   async function nurMitFaktor(behalten: readonly string[], danach: () => Promise<void>): Promise<void> {
@@ -228,6 +243,32 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
       expect([await hinfaellig(vonAdmin), await hinfaellig(vomServer)]).toEqual(['absender', undefined]);
     });
 
+    it('erkennt Link und Adressantrag eines entfernten Ausstellers nicht an, auch wenn sie im selben Moment entstanden', async () => {
+      await konto('ziel-eins', 'betrieb_mitarbeiter');
+      const link = await faktorZuruecksetzen(pool, 'ziel-eins', { id: 'ziel-admin', erlaubt: () => true }, new Date());
+      await pool.query(
+        `INSERT INTO cockpit.email_aenderung (benutzer_id, neue_email, token_hash, beantragt_von, ablauf_am)
+         VALUES ('ziel-eins', 'fremd@example.org', $1, 'ziel-admin', now() + interval '1 hour')`,
+        [tokenHashen('adress-link')],
+      );
+      const token = link.ok ? link.wert.token : '';
+      const vorher = await wiederherstellungPruefen(pool, token);
+      const antrag = await emailLinkPruefen(pool, 'adress-link', new Date());
+      expect([vorher.gueltig, antrag.gueltig]).toEqual([true, true]);
+      expect((await entfernen('ziel-admin', ids.admin)).ok).toBe(true);
+      // Als wären beide im selben Moment entstanden: wieder offen.
+      await pool.query('UPDATE cockpit.zugang_wiederherstellung SET verbraucht_am = NULL');
+      await pool.query('UPDATE cockpit.email_aenderung SET verbraucht_am = NULL');
+
+      expect(await wiederherstellungPruefen(pool, token)).toEqual({ gueltig: false });
+      expect(await wiederherstellungEinloesen(pool, vorher.id ?? '', 'neuer-hash')).toBeUndefined();
+      expect(await emailLinkPruefen(pool, 'adress-link', new Date())).toEqual({ gueltig: false });
+      expect(await emailLinkEinloesen(pool, antrag.id ?? '', new Date())).toEqual({ art: 'ungueltig' });
+
+      const stand = await pool.query(`SELECT u.email, a.password = 'neuer-hash' AS gesetzt FROM cockpit."user" u JOIN cockpit.account a ON a."userId" = u.id WHERE u.id = 'ziel-eins'`);
+      expect(stand.rows).toEqual([{ email: 'ziel-eins@example.org', gesetzt: false }]);
+    });
+
     it('entfernt einen Betriebs-Admin nie über `kontoEntfernen`, und `adminEntfernen` niemanden sonst', async () => {
       await konto('ziel-mitarbeiter', 'betrieb_mitarbeiter');
       const alles = { id: ids.admin, erlaubt: () => true };
@@ -283,6 +324,24 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
 
       expect(await entfernen('ziel-admin', 'ziel-handelnd')).toEqual({ ok: false, grund: 'verboten' });
       expect(await geloescht('ziel-admin')).toBe(false);
+    });
+
+    it('wartet auf eine laufende Sperre der Betreuer-Person und lehnt sie dann ab', async () => {
+      await alsWeitereBetreuung(async (id) => {
+        const sperre = await pool.connect();
+        try {
+          await sperre.query('BEGIN');
+          await sperre.query('UPDATE cockpit.betreuer_person SET gesperrt_am = now(), gesperrt_von = $2 WHERE benutzer_id = $1', [id, ids.betreuer]);
+          const ergebnis = entfernen('ziel-admin', id);
+          await Promise.race([ergebnis, new Promise((weiter) => setTimeout(weiter, 1000))]);
+          await sperre.query('COMMIT');
+
+          expect(await ergebnis).toEqual({ ok: false, grund: 'verboten' });
+          expect(await geloescht('ziel-admin')).toBe(false);
+        } finally {
+          sperre.release();
+        }
+      });
     });
 
     it('lehnt eine gesperrte Betreuer-Person ab', async () => {
@@ -362,6 +421,34 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
 
       expect([fremd.statusCode, falsch.statusCode]).toEqual([403, 403]);
       expect(await geloescht('ziel-admin')).toBe(false);
+    });
+  });
+
+  describe('die Seite Betriebs-Admins', () => {
+    it('lässt eine weitere Betreuer-Person auf der Betreiber-Instanz den letzten Betriebs-Admin nicht entfernen', async () => {
+      await alsWeitereBetreuung(async () => {
+        await nurMitFaktor(['ziel-admin'], async () => {
+          const frage = await senden('mitarbeiter', `${SEITE}/ziel-admin/entfernen`, {}, appBetreiber);
+          const antwort = await senden('mitarbeiter', `${SEITE}/ziel-admin/bestaetigen`, bestaetigung(frage.body), appBetreiber);
+
+          expect([frage.statusCode, antwort.statusCode]).toEqual([200, 409]);
+          expect(antwort.body).toContain(LETZTER);
+          expect(await geloescht('ziel-admin')).toBe(false);
+        });
+      });
+    });
+
+    it.each([
+      ['zuruecksetzen', 'entfernen'],
+      ['entfernen', 'zuruecksetzen'],
+    ])('weist eine für „%s“ ausgestellte Bestätigung mit aktion=%s ab', async (ausgestellt, aktion) => {
+      const frage = await senden('betreuer', `${SEITE}/ziel-admin/${ausgestellt}`);
+      expect(frage.statusCode).toBe(200);
+      const antwort = await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, { ...bestaetigung(frage.body), aktion });
+
+      expect(antwort.statusCode).toBe(403);
+      expect(await geloescht('ziel-admin')).toBe(false);
+      expect((await pool.query('SELECT 1 FROM cockpit.zugang_wiederherstellung')).rowCount).toBe(0);
     });
   });
 

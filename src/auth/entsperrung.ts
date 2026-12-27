@@ -27,7 +27,7 @@
  */
 import type pg from 'pg';
 import { einmalTokenErzeugen, gueltigeZeile, tokenHashen } from './einmal-token.js';
-import { unbrauchbarerPasswortHash, zugangEntwerten } from './konto-loeschen.js';
+import { ausstellerNichtEntferntSql, unbrauchbarerPasswortHash, zugangEntwerten } from './konto-loeschen.js';
 import { protokollSchreiben } from './protokoll.js';
 
 /** 3 Stunden, wie bei der Einladung: der Link wird persönlich übergeben. */
@@ -146,7 +146,7 @@ export async function wiederherstellungPruefen(
     `SELECT z.id::text AS id, z.token_hash, z.ablauf_am, u.email
        FROM cockpit.zugang_wiederherstellung z
        JOIN cockpit."user" u ON u.id = z.benutzer_id
-      WHERE z.token_hash = $1 AND z.verbraucht_am IS NULL
+      WHERE z.token_hash = $1 AND z.verbraucht_am IS NULL AND ${ausstellerNichtEntferntSql('z.ausgestellt_von')}
       LIMIT 1`,
     [hash],
   );
@@ -170,10 +170,10 @@ export async function wiederherstellungEinloesen(
   try {
     await client.query('BEGIN');
     const link = await client.query<{ benutzer_id: string }>(
-      `UPDATE cockpit.zugang_wiederherstellung
+      `UPDATE cockpit.zugang_wiederherstellung AS z
           SET verbraucht_am = now()
-        WHERE id = $1 AND verbraucht_am IS NULL AND ablauf_am > $2
-    RETURNING benutzer_id`,
+        WHERE z.id = $1 AND z.verbraucht_am IS NULL AND z.ablauf_am > $2 AND ${ausstellerNichtEntferntSql('z.ausgestellt_von')}
+    RETURNING z.benutzer_id`,
       [id, jetzt],
     );
     const benutzerId = link.rows[0]?.benutzer_id;

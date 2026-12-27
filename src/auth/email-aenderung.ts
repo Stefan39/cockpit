@@ -20,6 +20,7 @@ import type pg from 'pg';
 import { amKonto, type BearbeitenErgebnis, type Handelnder } from './benutzer-bearbeiten-speicher.js';
 import { emailNormalisieren } from './einladung-speicher.js';
 import { einmalTokenErzeugen, gueltigeZeile, tokenHashen } from './einmal-token.js';
+import { ausstellerNichtEntferntSql } from './konto-loeschen.js';
 import { protokollSchreiben, type Abfrager } from './protokoll.js';
 
 /** 24 Stunden: die Person soll die Mail in Ruhe öffnen können; ohne Bestätigung ändert sich nichts. */
@@ -128,8 +129,8 @@ export interface LinkPruefung {
 export async function emailLinkPruefen(pool: pg.Pool, token: string, jetzt: Date): Promise<LinkPruefung> {
   const hash = tokenHashen(token);
   const ergebnis = await pool.query<{ id: string; token_hash: string; ablauf_am: Date; neue_email: string }>(
-    `SELECT id::text AS id, token_hash, ablauf_am, neue_email FROM cockpit.email_aenderung
-      WHERE token_hash = $1 AND verbraucht_am IS NULL
+    `SELECT a.id::text AS id, a.token_hash, a.ablauf_am, a.neue_email FROM cockpit.email_aenderung a
+      WHERE a.token_hash = $1 AND a.verbraucht_am IS NULL AND ${ausstellerNichtEntferntSql('a.beantragt_von')}
       LIMIT 1`,
     [hash],
   );
@@ -148,10 +149,10 @@ export async function emailLinkEinloesen(pool: pg.Pool, id: string, jetzt: Date)
   try {
     await client.query('BEGIN');
     const link = await client.query<{ benutzer_id: string; neue_email: string }>(
-      `UPDATE cockpit.email_aenderung
+      `UPDATE cockpit.email_aenderung AS a
           SET verbraucht_am = now()
-        WHERE id = $1 AND verbraucht_am IS NULL AND ablauf_am > $2
-    RETURNING benutzer_id, neue_email`,
+        WHERE a.id = $1 AND a.verbraucht_am IS NULL AND a.ablauf_am > $2 AND ${ausstellerNichtEntferntSql('a.beantragt_von')}
+    RETURNING a.benutzer_id, a.neue_email`,
       [id, jetzt],
     );
     const zeile = link.rows[0];

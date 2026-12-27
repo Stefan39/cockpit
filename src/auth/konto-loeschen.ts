@@ -54,6 +54,14 @@ export async function zugangEntwerten(client: pg.PoolClient, benutzerId: string,
 }
 
 /**
+ * SQL-Bedingung: Der Aussteller in `spalte` ist kein entferntes Konto (leer: kein Konto, etwa der Server). Sie gilt beim
+ * Prüfen und Einlösen, weil ein Link im selben Moment entstehen kann, in dem sein Aussteller entfernt wird.
+ */
+export function ausstellerNichtEntferntSql(spalte: string): string {
+  return `NOT EXISTS (SELECT 1 FROM cockpit."user" aussteller WHERE aussteller.id = ${spalte} AND aussteller.geloescht_am IS NOT NULL)`;
+}
+
+/**
  * Was das Konto **für andere** angestoßen hat und ihm noch einen Weg offen ließe (COPI-279), beim Entfernen in derselben
  * Transaktion: seine offenen Einladungen (mit Protokoll), die Wiederherstellungs-Links, die es für andere Konten
  * ausgestellt hat (deren Konto bleibt gesperrt, bis jemand neu zurücksetzt), und die von ihm beantragten Adressänderungen.
