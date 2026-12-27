@@ -7,14 +7,5 @@
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/sicherheit', ziel: 'Anmeldung & Sicherheit' } }) %>
 <%~ include('partials/hinweis', { art: 'ok', text: it.bestaetigt }) %>
-<section class="bereich" aria-labelledby="frage-titel">
-  <h2 id="frage-titel" class="bereich-name"><%= it.frage %></h2>
-  <% for (const satz of it.saetze) { %>
-  <p class="bereich-satz"><%= satz %></p>
-  <% } %>
-  <form method="post" action="<%= it.aktion %>" class="knopf-reihe">
-    <button type="submit" class="knopf <%= it.gefahr ? 'knopf-sekundaer knopf-gefahr' : 'knopf-primaer' %>"><%= it.knopf %></button>
-    <a href="/sicherheit" class="knopf knopf-sekundaer">Abbrechen</a>
-  </form>
-</section>
+<%~ include('partials/rueckfrage-kasten', { frage: it.frage, saetze: it.saetze, aktion: it.aktion, knopf: it.knopf, knopfKlasse: it.gefahr ? 'knopf-sekundaer knopf-gefahr' : 'knopf-primaer', abbrechen: '/sicherheit' }) %>
 </div>

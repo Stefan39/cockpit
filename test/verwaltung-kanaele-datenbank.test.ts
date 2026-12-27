@@ -221,13 +221,22 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
       expect(antwort.headers['cache-control']).toBe('no-store');
       expect(antwort.body).toContain('Kanal „Postfach“ entfernen?');
       expect(antwort.body).toContain('Er bekommt keine Meldungen mehr, auch seine Regeln entfallen.');
-      expect(antwort.body).toContain('Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden');
+      expect(antwort.body).not.toContain('Ein hinterlegtes Geheimnis');
       expect(antwort.body).toContain(`<form method="post" action="${SEITE}/${id}/entfernen"`);
       expect(antwort.body).toContain(`<a href="${SEITE}" class="knopf knopf-sekundaer">Abbrechen</a>`);
       expect((await pool.query('SELECT 1 FROM cockpit.ereignis_kanal WHERE geloescht_am IS NULL')).rowCount).toBe(1);
       const liste = (await seite('admin', SEITE)).body;
       expect(liste).toContain(`href="${SEITE}/${id}/entfernen"`);
       expect(liste).not.toContain(`action="${SEITE}/${id}/entfernen"`);
+    });
+
+    it('nennt in der Rückfrage das Geheimnis nur bei einem Kanal, der eines hat', async () => {
+      await posten('admin', SEITE, { art: 'slack', name: 'Team-Slack', geheimnis: WEBHOOK });
+
+      const html = (await seite('admin', `${SEITE}/${await kanalId('Team-Slack')}/entfernen`)).body;
+
+      expect(html).toContain('Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden');
+      expect(html).not.toContain('SEHRGEHEIMESTOKEN');
     });
 
     it('fragt nicht nach ohne Recht, bei unbekanntem oder schon entferntem Kanal: neutrale 404', async () => {

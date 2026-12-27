@@ -182,7 +182,10 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
       zurueck: { href: KANAELE_PFAD, ziel: 'Kanäle' },
       frage: `Kanal „${kanal.name}“ entfernen?`,
       // Entfernen markiert nur: Das Geheimnis bleibt verschlüsselt in der Zeile, wird aber nicht mehr gelesen (`kanalLaden`).
-      saetze: ['Er bekommt keine Meldungen mehr, auch seine Regeln entfallen.', 'Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden; für einen neuen Kanal geben Sie es neu ein.'],
+      saetze: [
+        'Er bekommt keine Meldungen mehr, auch seine Regeln entfallen.',
+        ...(kanal.geheimnisHinterlegt ? ['Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden; für einen neuen Kanal geben Sie es neu ein.'] : []),
+      ],
       aktion: `${KANAELE_PFAD}/${String(kanal.id)}/entfernen`,
       knopf: 'Kanal entfernen',
     });

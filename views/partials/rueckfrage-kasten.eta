@@ -1,0 +1,14 @@
+<%/*
+  Der Kasten einer Rückfrage: Frage, Folgen, Formular und „Abbrechen“. Angaben: `frage`, `saetze`, `aktion` (Ziel des
+  Formulars), `knopf` (Beschriftung), `knopfKlasse` und `abbrechen` (Ziel des Links).
+*/%>
+<section class="bereich" aria-labelledby="frage-titel">
+  <h2 id="frage-titel" class="bereich-name"><%= it.frage %></h2>
+  <% for (const satz of it.saetze) { %>
+  <p class="bereich-satz"><%= satz %></p>
+  <% } %>
+  <form method="post" action="<%= it.aktion %>" class="knopf-reihe">
+    <button type="submit" class="knopf <%= it.knopfKlasse %>"><%= it.knopf %></button>
+    <a href="<%= it.abbrechen %>" class="knopf knopf-sekundaer">Abbrechen</a>
+  </form>
+</section>

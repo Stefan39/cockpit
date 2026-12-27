@@ -205,9 +205,10 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
       await nichtGefunden(app, reply);
       return reply;
     }
-    const person = personenZeilen(await betreuerPersonenLesen(pool), jetzt(), zugang.benutzerId).find((zeile) => zeile.id === request.params.id);
+    const personen = await betreuerPersonenLesen(pool);
+    const person = personenZeilen(personen, jetzt(), zugang.benutzerId).find((zeile) => zeile.id === request.params.id);
     if (person === undefined || !person.sperrbar) {
-      const gesperrt = person?.stand.text === 'gesperrt';
+      const gesperrt = personen.find((eintrag) => eintrag.benutzerId === request.params.id)?.gesperrtAm !== undefined;
       return zuruecksenden(reply, pfad, `person=${gesperrt ? 'schon-gesperrt' : 'unbekannt'}`, 'personen-titel');
     }
     await rueckfrageSenden(app, reply, {
