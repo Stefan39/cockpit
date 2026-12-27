@@ -116,7 +116,8 @@ Betriebs-Admins entfernen: `test/admin-entfernen-datenbank.test.ts`. Gesperrte K
 Weitere Zugänge entstehen ausschließlich per E-Mail-Einladung; eine
 Selbstregistrierung gibt es nicht. Das Formular unter `/einladung` erreicht
 nur, wer **angemeldet** ist, einen **aktiven zweiten Faktor** besitzt und laut
-„Rollen" jemanden einladen darf (Betreuer, Betriebs-Admin; der Betriebs-Admin auch weitere Betriebs-Admins) — jeder andere
+„Rollen" jemanden einladen darf (Betreuer, Betriebs-Admin, der auch weitere Betriebs-Admins, und ein Mitarbeiter mit dem Recht
+`einladen`, nur Mitarbeiter) — jeder andere
 Zustand bekommt dieselbe neutrale 404-Antwort. Die Regel steht an einer Stelle
 (`einladbareRollen`/`darfEinladen` in `src/auth/berechtigung.ts`) und wird vor
 jeder Route dieses Bereichs erzwungen.

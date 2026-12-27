@@ -38,9 +38,14 @@ dort nichts, was er nicht wissen soll.
 Im Abschnitt **Personen der Betreuung** stehen alle, die Ihr Cockpit betreuen: der **Hauptbetreuer** und weitere Personen, die er
 eingeladen hat, etwa eine Urlaubsvertretung. Kommt eine Person dazu, bekommen alle Betriebs-Admins eine E-Mail.
 
-**Eine Person sperren:** Wählen Sie bei ihr **Sperren**. Das Cockpit fragt nicht nach. Die Person hat sofort keinen Zugang mehr, und
-die Sperre lässt sich nicht zurücknehmen. Den Hauptbetreuer können Sie hier nicht sperren. Soll er wechseln, sprechen Sie ihn an.
-Der Wechsel geschieht direkt am Server.
+**Eine Person sperren:**
+
+1. Wählen Sie bei ihr **Sperren**.
+2. Lesen Sie die Rückfrage und wählen Sie **Sperren** oder **Abbrechen**.
+
+Die Person hat danach sofort keinen Zugang mehr. Die Sperre lässt sich nicht zurücknehmen. Soll die Person wieder mitarbeiten,
+braucht sie eine neue Einladung des Hauptbetreuers an eine andere E-Mail-Adresse. Den Hauptbetreuer können Sie hier nicht sperren.
+Soll er wechseln, sprechen Sie ihn an. Der Wechsel geschieht direkt am Server.
 
 ## Wenn etwas nicht klappt
 

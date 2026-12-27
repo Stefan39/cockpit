@@ -25,7 +25,8 @@ selbst. Auf dem iPhone muss man das Cockpit einmal [neu zum Home-Bildschirm hinz
 
 ## Hell oder dunkel
 
-1. Wählen Sie unter **Hell und Dunkel** den **Standard der Instanz**: **System – folgt dem Gerät**, **Hell** oder **Dunkel**.
+1. Wählen Sie unter **Hell und Dunkel** den **Standard für dieses Cockpit**: **Wie Gerät**, **Hell** oder **Dunkel**. **Wie Gerät**
+   folgt der Einstellung des jeweiligen Geräts.
 2. Wählen Sie **Standard speichern**.
 
 Der Standard gilt für alle, die unter [Mein Konto](../benutzer/mein-konto.md) nichts anderes gewählt haben.

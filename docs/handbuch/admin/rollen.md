@@ -37,13 +37,15 @@ das sofort für alle, die sie haben.
 | Recht | Was es erlaubt |
 | --- | --- |
 | **Benutzer sehen** | die Seite „Benutzer“ ansehen |
+| **Mitarbeiter einladen** | unter **Verwaltung → Einladen** neue Mitarbeiter [einladen](einladungen.md). Betriebs-Admins kann die Person nicht einladen. |
 | **Erscheinungsbild, Navigation und Dashboards ändern** | diese Seiten und die Kanäle in der Verwaltung. Dazu erscheinen **Module** (nur die Liste) und **Updates** (nur, ob alles aktuell ist). |
 | **Eigene Rollen verwalten** | eigene Rollen anlegen und ändern, aber nur mit Rechten, die die Person selbst hat |
 | **Modul sehen** und die Modulrechte | mit dem Modul arbeiten, auch wenn es sonst nicht für Mitarbeiter gedacht ist |
 
-„Chat nutzen“ hat jeder Mitarbeiter ohnehin. „Mitarbeiter einladen“ und „Benutzer bearbeiten“ kreuzen Sie besser
-nicht an: Beides kann nur ein Betriebs-Admin. Beim Mitarbeiter erscheint sonst womöglich ein Eintrag **Einladen**, der nicht
-funktioniert. Auch die Freigabe für den Betreuer bleibt den Betriebs-Admins vorbehalten.
+„Chat nutzen“ hat jeder Mitarbeiter ohnehin. „Benutzer bearbeiten“ kreuzen Sie besser nicht an: Das kann nur ein Betriebs-Admin.
+Auch die Freigabe für den Betreuer bleibt den Betriebs-Admins vorbehalten.
+
+Das Einladen braucht den E-Mail-Versand. Fehlt er, steht in der Verwaltung statt des Eintrags **Einladen** ein Satz dazu.
 
 Module installieren können Sie ebenfalls nicht über eine eigene Rolle vergeben. Das dürfen nur Betriebs-Admins und der Betreuer, der
 Betreuer aber nur bei Modulen aus [eigener Quelle](module.md#vor-dem-installieren-worauf-sie-achten).
@@ -58,13 +60,16 @@ So prüfen Sie, was eine Rolle wirklich sieht:
 
 ![Die Startseite in der Ansicht als Mitarbeiter, oben das Band mit dem Knopf „Beenden“](../bilder/admin-vorschau-desktop.png)
 
-Ändern können Sie in dieser Ansicht nichts, auch nicht mit **Dark Mode** oder **Wie System** links unten. Nach spätestens einer
-Stunde endet sie von selbst.
+Ändern können Sie in dieser Ansicht nichts. Den Schalter für die dunkle und die helle Ansicht gibt es dort deshalb nicht. Versuchen
+Sie etwas zu ändern, erscheint die Seite „Nicht ausgeführt“ mit dem Satz „In dieser Ansicht lässt sich nichts ändern.“ Mit
+**Ansicht beenden** kommen Sie heraus. Nach spätestens einer Stunde endet die Ansicht von selbst.
 
 ## Eine eigene Rolle löschen
 
-Wählen Sie bei der Rolle **Bearbeiten** und dann **Rolle löschen**. Das Cockpit fragt nicht nach. Alle, die diese Rolle hatten,
-verlieren die Rechte daraus sofort.
+1. Wählen Sie bei der Rolle **Bearbeiten** und dann **Rolle löschen**.
+2. Das Cockpit fragt nach und nennt, wie viele Personen die Rolle haben. Wählen Sie **Rolle löschen** oder **Abbrechen**.
+
+Alle, die diese Rolle hatten, verlieren die Rechte daraus sofort. Ihre Zugänge bleiben.
 
 ## Wenn etwas nicht klappt
 
@@ -77,6 +82,5 @@ Sie können nur vergeben, was Sie selbst dürfen. Bitten Sie einen Betriebs-Admi
 **Jemand sieht ein Modul trotz eigener Rolle nicht.**
 Prüfen Sie, ob in der Rolle **Modul sehen** angekreuzt ist und ob die Rolle am Konto wirklich vergeben ist.
 
-**Statt einer Seite erscheint nur `{"fehler":"vorschau"}`.**
-Sie sehen das Cockpit gerade als andere Rolle, und dabei lässt sich nichts ändern. Gehen Sie im Browser zurück und wählen Sie oben
-**Beenden**.
+**„In dieser Ansicht lässt sich nichts ändern.“**
+Sie sehen das Cockpit gerade als andere Rolle. Wählen Sie **Ansicht beenden** und ändern Sie dann.

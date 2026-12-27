@@ -3,7 +3,7 @@
 [Zurück zum Handbuch](../README.md)
 
 ```
-src/{server,module,chat}                       Fachliche Bereiche: Seiten-Rahmen (server/navigation.ts, darstellung.ts: App-Rahmen und Dark Mode), Chat (chat), Modul-Registry (module: Block, Katalogprüfung, Einspielen)
+src/{server,module,chat}                       Fachliche Bereiche: Seiten-Rahmen (server/navigation.ts, darstellung.ts: App-Rahmen, Hell und Dunkel), Chat (chat), Modul-Registry (module: Block, Katalogprüfung, Einspielen)
 src/status/                                     Zustandsbild: Befund und Herzschlag, Zustand einer Wache, Übersicht, Meldungen, Inventar der Agenten, Selbstmeldung und Versionen, Update-Antrag und Eingriffe samt Erfolgsbeleg
 src/intern/                                     Agenten-API: Token, Zugänge, Prüfung und Zähler unter /intern; Befund, Inventar, Eingriffe
 src/auth/                                       Better Auth, Erststart, zentrales Tor, Anmeldung/Ratenbegrenzung, Rollen/Einladung; Benutzer sehen und bearbeiten, Adressänderung, signierte Bestätigung

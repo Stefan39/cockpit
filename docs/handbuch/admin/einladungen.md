@@ -11,6 +11,9 @@ Ein Konto im Cockpit entsteht nur durch eine Einladung. Sie geben die E-Mail-Adr
 3. Wählen Sie die **Rolle**. Für die meisten ist **Mitarbeiter** richtig.
 4. Wählen Sie **Einladung verschicken**.
 
+Auch ein Mitarbeiter kann einladen, wenn eine [eigene Rolle](rollen.md#eine-eigene-rolle-anlegen) das Recht **Mitarbeiter einladen**
+enthält. Er lädt nur Mitarbeiter ein, nie Betriebs-Admins.
+
 **Die Einladung gilt nur 3 Stunden.** Sagen Sie der Person am besten vorher Bescheid.
 
 **Prüfen Sie die Adresse vor dem Absenden.** Haben Sie sich vertippt, [ziehen Sie die Einladung zurück](#eine-einladung-zurückziehen).
@@ -70,5 +73,5 @@ Der E-Mail-Versand ist gestört. Versuchen Sie es später noch einmal und geben 
 **Die E-Mail kommt nicht an.**
 Bitten Sie die Person, im Spam-Ordner nachzusehen. Prüfen Sie unter **Benutzer**, ob die Adresse stimmt.
 
-**Hinter „Einladen“ erscheint nur eine Zeile englischer Text mit „Not Found“.**
-Für Ihr Cockpit ist noch kein E-Mail-Versand eingerichtet. Wenden Sie sich an Ihren Betreuer.
+**Statt „Einladen“ steht dort: „Einladen geht erst, wenn der E-Mail-Versand eingerichtet ist. …“**
+Ohne E-Mail-Versand kann das Cockpit keine Einladung verschicken. Wenden Sie sich an Ihren Betreuer.

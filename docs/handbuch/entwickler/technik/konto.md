@@ -7,9 +7,9 @@
 
 ## Darstellung
 
-Hell, Dunkel, „Wie Instanz“ oder „Wie System“. Die Wahl gilt für das Konto auf jedem Gerät, auch ohne Cookie. „Wie System“ folgt
+„Dunkle Ansicht“, „Helle Ansicht“, „Wie Standard“ oder „Wie Gerät“. Die Wahl gilt für das Konto auf jedem Gerät, auch ohne Cookie. „Wie Gerät“ folgt
 dem jeweiligen Gerät und geht dem Standard der Instanz vor (Verwaltung → Erscheinungsbild); es wird nur angeboten, solange die
-Instanz keinen festen Standard (Hell oder Dunkel) hat. „Wie Instanz“ nimmt die eigene Wahl zurück: es erscheint, sobald das Konto
+Instanz keinen festen Standard (Hell oder Dunkel) hat. „Wie Standard“ nimmt die eigene Wahl zurück: es erscheint, sobald das Konto
 selbst gewählt hat und die Instanz einen Standard setzt. Ohne Wahl gilt dieser Standard. Die Anmeldeseite kennt das Konto noch
 nicht und folgt dem Cookie des Browsers, sonst dem Gerät.
 
@@ -20,7 +20,7 @@ nicht und folgt dem Cookie des Browsers, sonst dem Gerät.
 - Es erscheint nur, was das Konto sehen darf: ohne das Recht „Technik sehen“ fehlen „Update verfügbar“ und „Freigabe wartet“.
   „Modul-Update verfügbar“ steht nur da, wenn das Konto Module installieren darf. Sicherheitsereignisse stehen nur da, wenn sie
   das eigene Konto betreffen können.
-- Sicherheitsmails („Neue Anmeldung“, „Faktor geändert“) sind fest und nicht abschaltbar, Push dazu ist wählbar.
+- Sicherheitsmails („Neue Anmeldung“, „Zugangsdaten geändert“) sind fest und nicht abschaltbar, Push dazu ist wählbar.
 - „Mail an mich“ gibt es nur mit Mailversand, „Push“ nur, wenn Push eingerichtet ist. Sonst zeigt die Zeile einen Strich.
   Ein Push kommt nur auf Geräten an, die das Konto unter „Benachrichtigungen“ angemeldet hat.
 - Die Nachricht nennt das Ereignis und führt ins Cockpit, ohne Fachdaten. Verliert das Konto das Recht, kommt nichts mehr an. Eine

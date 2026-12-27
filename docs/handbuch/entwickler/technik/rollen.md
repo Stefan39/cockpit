@@ -10,7 +10,7 @@ Jedes Konto hat genau **eine** Rolle:
 | --- | --- | --- | --- |
 | `betreuer` | wer die Instanz betreut | alle Rechte **außer** den Fachdaten und der Benutzerverwaltung des Kunden: nicht `betreuer_zugriff_freigeben`, nicht `benutzer_sehen`, nicht `benutzer_bearbeiten`, nicht `rollen_verwalten` (damit auch keine Ansicht als Rolle). Dazu als einziger `rohbefunde_sehen`, `technik_sehen`, `update_beantragen` und `betriebs_admins_betreuen`. Einladen darf er nur einen Betriebs-Admin, und nur, solange es keinen aktiven gibt (siehe unten). **Auf der Betreiber-Instanz** (`COCKPIT_BETREIBER_INSTANZ=ja`) hat der **Hauptbetreuer** alle Rechte; eine weitere Betreuer-Person hat dort die Rechte wie bei einem Kunden (Entscheidung vom 16.12.2026) | nur durch den Erststart und die Übergabe |
 | `betriebs_admin` | Betriebs-Admin beim Kunden | Mitarbeiter und weitere Betriebs-Admins einladen; `benutzer_sehen` (Seite Benutzer); `benutzer_bearbeiten` an Mitarbeitern, an anderen Betriebs-Admins nur zum Entfernen; `erscheinungsbild_aendern` (App-Symbol); `rollen_verwalten` (eigene Rollen); `module_installieren`; `chat_nutzen`; als einziger `betreuer_zugriff_freigeben` | Einladung durch einen Betriebs-Admin (Entscheidung vom 16.12.2026), durch die Betreuung nur, solange es keinen aktiven Betriebs-Admin gibt (siehe unten), oder am Server (`einladung --rolle betriebs_admin`). Jede Einladung eines Betriebs-Admins durch einen Betriebs-Admin und jedes Einlösen einer Betriebs-Admin-Einladung meldet eine Sicherheitsmail an alle Betriebs-Admins („Weiterer Betriebs-Admin eingeladen“, „Neuer Betriebs-Admin“; ohne Adresse, ohne Link) |
-| `betrieb_mitarbeiter` | alle weiteren Zugänge | nur `chat_nutzen` | Einladung durch Betriebs-Admin |
+| `betrieb_mitarbeiter` | alle weiteren Zugänge | nur `chat_nutzen` | Einladung durch Betriebs-Admin oder durch einen Mitarbeiter mit `einladen` |
 
 Die Betreuung eines Kunden sieht dessen Mitarbeiter nicht. Damit sich kein Betrieb aussperrt, bleibt ihr ein
 Notweg: unter Verwaltung › System › **Betriebs-Admins** (`betriebs_admins_betreuen`) sieht sie die Betriebs-Admins,
@@ -43,7 +43,7 @@ Sitzungen.
 | --- | --- |
 | `betreuer` | `betriebs_admin`, solange keiner aktiv ist (der Hauptbetreuer auf der Betreiber-Instanz immer, dazu `betrieb_mitarbeiter`) |
 | `betriebs_admin` | `betrieb_mitarbeiter` und `betriebs_admin` (Entscheidung vom 16.12.2026; die Vertretung nur `betrieb_mitarbeiter`) |
-| `betrieb_mitarbeiter` | niemanden |
+| `betrieb_mitarbeiter` | niemanden; mit dem Recht `einladen` aus einer eigenen Rolle nur `betrieb_mitarbeiter` |
 
 Die Rolle `betreuer` ist über das allgemeine Einladungsformular **nie einladbar** und bei keinem Konto
 vergebbar — sonst könnte sich der Betriebs-Admin selbst befördern. Weitere Betreuer-Personen lädt nur der
@@ -61,6 +61,11 @@ ein Bündel aus Rechten und Modulen, das die Grundrolle ergänzt, nie ersetzt. S
 [Vertretung](betreuung.md#vertretung-auf-zeit)) und wird auf der Seite eines Kontos unter Benutzer im
 Abschnitt „Eigene Rollen" vergeben und entzogen (Recht `benutzer_bearbeiten`, nur an Konten mit niedrigerer Rolle, [frische
 Anmeldung](anmeldung.md#bestätigung-direkt-in-der-aktion) wie bei jeder Kontoänderung).
+
+**Einladen aus einer eigenen Rolle:** `einladen` lässt sich bündeln und wirkt auch bei einem Mitarbeiter. Er lädt nur
+`betrieb_mitarbeiter` ein (`EINLADBAR_DURCH` in `src/auth/berechtigung.ts`); ein von Hand geschickter Wert `betriebs_admin` wird
+abgewiesen. Ob eine Seite den Knopf, den Satz zum fehlenden Mailversand oder nichts zeigt, entscheidet `einladenStand`
+(`src/auth/betriebs-admin-einladung.ts`), den Satz liefert `ohneEinladungsMailSatz`.
 
 Ein Bündel enthält:
 
@@ -105,7 +110,8 @@ und dem Knopf **Beenden** steht dann auf jeder Seite.
 
 - **Nur lesend, höchstens eine Stunde.** Das Cookie `__Host-cockpit-vorschau` (signiert, an das Konto gebunden, `Secure`,
   `HttpOnly`, `SameSite=Lax`) hält das Ziel. Ein abgelaufenes, verändertes oder fremdes Cookie gilt nicht und wird gelöscht.
-  Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403`, noch bevor ein Handler läuft, auch an Seiten von Modulen
+  Solange es gilt, antwortet **jede** Anfrage außer GET und HEAD mit `403` (im Browser die Seite „In dieser Ansicht lässt sich nichts
+  ändern.“ mit „Ansicht beenden“, sonst JSON), noch bevor ein Handler läuft, auch an Seiten von Modulen
   und an `/benutzer/:id/…`; es wird nichts geschrieben. Ausgenommen sind nur `POST /vorschau/beenden`, `/abmelden` und Better
   Auth (`/api/auth/…`); Abmelden und Better Auth beenden die Ansicht dabei mit. Geprüft wird der rohe Pfad der Anfrage, ohne
   Normalisierung: ein Umweg wie `/api/auth/../x` gilt nie als Ausnahme. Auch Lesemarken (Chat, Meldungen, Postfächer) setzt die

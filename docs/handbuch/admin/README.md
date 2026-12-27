@@ -27,7 +27,6 @@ Dazu kommen:
 | **Modul** | Eine Erweiterung für ein Thema, zum Beispiel „Anfragen“. Ihre Mitarbeiter sehen sie als Bereich im Menü. |
 | **Fachmodul** | Ein Modul mit Inhalten Ihres Betriebs, etwa Anfragen. Technische Module zeigen nur, wie es Server und Agenten geht. |
 | **Widget** | Ein Kasten auf einem Dashboard. |
-| **Instanz** | Das Cockpit Ihres Betriebs mit seinen eigenen Daten. |
 | **Rolle** | Legt fest, was ein Konto darf. Jedes Konto ist Mitarbeiter oder Betriebs-Admin, dazu kommen eigene Rollen. |
 | **Recht** | Eine einzelne Erlaubnis, etwa „Benutzer sehen“. Rollen bündeln Rechte. |
 | **Zweiter Faktor** | Der zusätzliche Nachweis beim Anmelden: ein Passkey (Fingerabdruck, Gesicht oder PIN des Geräts) oder der Code einer App. |

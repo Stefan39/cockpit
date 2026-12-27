@@ -37,16 +37,21 @@ Ein neuer Kanal bekommt noch nichts. Unter **Regeln** stehen alle Ereignisse mit
 1. Setzen Sie einen Haken, wo ein Ereignis an den Kanal gehen soll, zum Beispiel „Modul-Update verfügbar“ an das Team-Postfach.
 2. Wählen Sie **Regeln speichern**.
 
-Bringt ein Modul eigene Ereignisse mit, stehen sie unten in der Tabelle. Der Name des Moduls steht nicht dabei. Heißen zwei Zeilen
-gleich, etwa „Neuer Eintrag“, gehören sie zu verschiedenen Modulen. Setzen Sie im Zweifel bei beiden den Haken.
+Bringt ein Modul eigene Ereignisse mit, stehen sie unten in der Tabelle. Vor dem Ereignis steht der Name des Moduls, etwa
+„Zeiterfassung: Neuer Eintrag“. Nennt das Ereignis das Modul schon selbst, steht der Name nicht doppelt da. Derselbe Name steht auch
+in den Nachrichten an den Kanal.
 
 ## Einen Kanal entfernen
 
-Wählen Sie beim Kanal **Entfernen**. Das Cockpit fragt nicht nach. Der Kanal verschwindet auch aus den Regeln.
+1. Wählen Sie beim Kanal **Entfernen**.
+2. Lesen Sie die Rückfrage und wählen Sie **Kanal entfernen** oder **Abbrechen**.
+
+Der Kanal bekommt dann keine Meldungen mehr, auch seine Regeln entfallen. Ein hinterlegtes Geheimnis lässt sich danach nicht mehr
+verwenden. Für einen neuen Kanal geben Sie es neu ein.
 
 ## Wenn etwas nicht klappt
 
-**„Mailversand ist auf dieser Instanz nicht eingerichtet. …“**
+**„Mailversand ist in diesem Cockpit nicht eingerichtet. …“**
 E-Mails gehen erst, wenn Ihr Betreuer den Versand auf dem Server einrichtet.
 
 **Slack und Telegram sind ausgegraut.**
