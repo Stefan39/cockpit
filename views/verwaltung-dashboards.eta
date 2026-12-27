@@ -14,7 +14,7 @@
   <li class="konto" id="rolle-<%= rolle.wert %>">
     <div class="konto-kopf">
       <h2 class="agent-name"><%= rolle.name %></h2>
-      <span class="marke"><%= rolle.dashboard ? rolle.dashboard.widgets + ' Widgets' : 'Kern-Standard' %></span>
+      <span class="marke"><%= rolle.dashboard ? rolle.dashboard.widgets + (rolle.dashboard.widgets === 1 ? ' Widget' : ' Widgets') : 'Kern-Standard' %></span>
     </div>
     <% if (rolle.dashboard) { %>
     <p><%= rolle.dashboard.titel %></p>

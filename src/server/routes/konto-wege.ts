@@ -15,7 +15,7 @@ import { sichtbareModulKennungen } from '../../auth/eigene-rollen.js';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { wegeLesen, wegeSetzen } from '../../ereignisse/kanal-speicher.js';
 import { aktiveWege, wegeAngebot, type WegAngebot } from '../../ereignisse/regeln.js';
-import { ereignisArten, registryLesen } from '../../module/manifest/registry.js';
+import { ereignisAnzeigeName, ereignisArten, registryLesen } from '../../module/manifest/registry.js';
 import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
@@ -38,6 +38,7 @@ async function angebotLesen(pool: pg.Pool, zugang: Zugang, geht: WegeMoeglichkei
   // Was die Instanz nicht kann (kein Mailversand, kein Push), wird weder angeboten noch angenommen.
   const angebote = wegeAngebot(ereignisArten(stand), zugang, sichtbareModulKennungen(stand, zugang)).map((angebot) => ({
     ...angebot,
+    art: { ...angebot.art, name: ereignisAnzeigeName(stand, angebot.art) },
     mail: geht.mail ? angebot.mail : 'nein' as const,
     push: geht.push && angebot.push,
   }));

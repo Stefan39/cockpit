@@ -12,7 +12,7 @@
       <h3 class="bereich-name">Zweite Faktoren</h3>
       <span class="plakette plakette-gruen"><%= it.sicherheit.plakette %></span>
     </div>
-    <p class="bereich-satz">Passkeys: <%= it.sicherheit.passkeys %> · Authenticator-App: <%= it.sicherheit.totp %> · <%= it.sicherheit.ersatzcodes %> Ersatzcodes übrig</p>
+    <p class="bereich-satz">Passkeys: <%= it.sicherheit.passkeys %> · Authenticator-App: <%= it.sicherheit.totp %> · <%= it.sicherheit.ersatzcodes %> <%= it.sicherheit.ersatzcodes === 1 ? 'Ersatzcode' : 'Ersatzcodes' %> übrig</p>
     <div class="knopf-reihe"><a href="/sicherheit" class="knopf knopf-sekundaer">Verwalten</a></div>
   </div>
 </section>

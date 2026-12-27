@@ -25,7 +25,7 @@ import type { Tresor } from '../../geheimnisse/tresor.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { sichtbareModulKennungen } from '../../auth/eigene-rollen.js';
 import { KERN_KENNUNG } from '../../module/manifest/kern.js';
-import { ereignisArten, registryLesen } from '../../module/manifest/registry.js';
+import { ereignisAnzeigeName, ereignisArten, registryLesen } from '../../module/manifest/registry.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
@@ -84,7 +84,8 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
   async function katalogFuer(zugang: Zugang) {
     const stand = await registryLesen(pool);
     const sichtbar = sichtbareModulKennungen(stand, zugang);
-    return ereignisArten(stand).filter((art) => art.modul === KERN_KENNUNG || sichtbar.has(art.modul));
+    const arten = ereignisArten(stand).filter((art) => art.modul === KERN_KENNUNG || sichtbar.has(art.modul));
+    return arten.map((art) => ({ ...art, name: ereignisAnzeigeName(stand, art) }));
   }
 
   async function regelnAnsicht(kanaele: readonly KanalAnsicht[], zugang: Zugang) {

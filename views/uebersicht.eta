@@ -15,7 +15,7 @@
   <% if (it.status) { %>
   <%~ include('partials/status-karte', { status: it.status, aktion: true }) %>
   <% } %>
-  <%~ include('partials/wachen-kacheln', { titel: 'Agenten', sicht: it.sicht, kacheln: it.kacheln ?? [] }) %>
+  <%~ include('partials/wachen-kacheln', { titel: 'Prüfungen', sicht: it.sicht, kacheln: it.kacheln ?? [] }) %>
   <%~ include('partials/zu-tun', { spalten: it.zuTun ?? [] }) %>
   <% if (it.bereich) { %>
   <%~ include('partials/dashboard-widgets', { bereich: it.bereich }) %>

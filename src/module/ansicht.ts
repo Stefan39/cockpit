@@ -87,7 +87,8 @@ export function modulLink(wert: unknown, domains: readonly string[]): ModulLink 
 }
 
 /**
- * `NULL` als „—"; sonst je Format: Zeitpunkt über `zeitText`, Zahl deutsch formatiert, Text unverändert. Exportiert
+ * `NULL` als „—"; sonst je Format: Zeitpunkt über `zeitText`, Zahl deutsch formatiert, Text unverändert — außer er ist
+ * genau ein Datum (`datumDeutsch`). Exportiert
  * (COPI-82), damit die Kachel-Darstellung (`modul-kacheln.ts`) dieselbe Formatierung für ihre Felder nutzt statt
  * sie zu kopieren.
  */
@@ -114,7 +115,21 @@ export function wertFormatieren(wert: unknown, format: SpaltenFormat, jetzt: Dat
     // Ein Betrag (COPI-137, Finanzen): „12.345,67 €" — dieselbe Schreibweise wie die Kennzahlen.
     return format === 'euro' ? zahl.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : zahl.toLocaleString('de-DE');
   }
-  return String(wert);
+  return format === 'text' ? datumDeutsch(String(wert)) : String(wert);
+}
+
+/**
+ * Ein Text, der genau aus einem gültigen Kalenderdatum `JJJJ-MM-TT` besteht, als `TT.MM.JJJJ` (COPI-280); jeder andere
+ * unverändert. Ohne Zeitzone: die Ziffern werden nur umgestellt.
+ */
+function datumDeutsch(wert: string): string {
+  const [, jahr, monat, tag] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wert) ?? [];
+  if (jahr === undefined || monat === undefined || tag === undefined) {
+    return wert;
+  }
+  // `Date` rechnet einen 30.02. in den März weiter: gültig ist nur, was unverändert zurückkommt.
+  const probe = new Date(Date.UTC(Number(jahr), Number(monat) - 1, Number(tag)));
+  return probe.toISOString().startsWith(wert) ? `${tag}.${monat}.${jahr}` : wert;
 }
 
 function text(wert: unknown): string {

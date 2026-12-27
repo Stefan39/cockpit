@@ -329,6 +329,37 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
     });
   });
 
+  describe('Ereignisse mit gleichem Namen aus zwei Modulen (COPI-280)', () => {
+    const neu = { ereignisse: [{ kennung: 'neu', name: 'Neuer Eintrag', schwere: 'info' }] };
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+      for (const kennung of ['lager', 'akten']) {
+        await navModulEinfuegen(pool, kennung, 'fach', 'betriebs_admin', 'fachlich', true, false, neu);
+      }
+    });
+
+    afterAll(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+    });
+
+    it('Kanalregeln und „Meldungen an Sie“ nennen das Modul, auch für Screenreader; Kern-Ereignisse bleiben ohne Zusatz', async () => {
+      await mailKanal();
+      const regeln = (await seite('admin', SEITE)).body;
+      const konto = (await seite('admin', '/konto')).body;
+      for (const modul of ['lager', 'akten']) {
+        expect(regeln).toContain(`>${modul}: Neuer Eintrag</th>`);
+        expect(regeln).toContain(`>${modul}: Neuer Eintrag an Postfach</label>`);
+        expect(konto).toContain(`>${modul}: Neuer Eintrag</th>`);
+        expect(konto).toContain(`>Mail an mich: ${modul}: Neuer Eintrag</label>`);
+        expect(konto).toContain(`>Push: ${modul}: Neuer Eintrag</label>`);
+      }
+      for (const html of [regeln, konto]) {
+        expect(html).toContain('>Neue Anmeldung</th>');
+      }
+    });
+  });
+
   describe('Mein Konto › Benachrichtigungen', () => {
     const zeilen = (wer: Wer) => pool.query<{ schluessel: string; weg: string; aktiv: boolean }>('SELECT schluessel, weg, aktiv FROM cockpit.konto_weg WHERE benutzer_id = $1 ORDER BY id', [ids[wer]]).then((e) => e.rows);
 

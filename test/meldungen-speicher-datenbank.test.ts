@@ -94,6 +94,29 @@ describe.skipIf(!testDatenbankUrl)('Meldungen lesen (echte Datenbank)', () => {
       ]);
     });
 
+    it('ordnet nach gemeldet_am, auch wenn die Nummern anders laufen, und bestimmt den Wechsel in dieser Reihenfolge', async () => {
+      const um = (m: number): Date => new Date(T0.getTime() + m * 60_000);
+      await melden(
+        { textKunde: 'Alles läuft.', jetzt: um(1) },
+        { textKunde: 'Alles läuft.', jetzt: um(3) },
+        { status: 'gelb', textKunde: 'Störung.', jetzt: um(2) },
+      );
+
+      const zeilen = await kundenMeldungenLesen(pool, ALLE);
+
+      expect(zeilen.map((zeile) => [zeile.text, zeile.gemeldetAm])).toEqual([
+        ['Alles läuft.', um(3)],
+        ['Störung.', um(2)],
+        ['Alles läuft.', um(1)],
+      ]);
+    });
+
+    it('ordnet bei gleicher Zeit nach der Nummer, die höhere zuerst', async () => {
+      await melden({ textKunde: 'Erster.', jetzt: T0 }, { textKunde: 'Zweiter.', jetzt: T0 });
+
+      expect((await kundenMeldungenLesen(pool, ALLE)).map((zeile) => zeile.text)).toEqual(['Zweiter.', 'Erster.']);
+    });
+
     it('bestimmt den Wechsel je Wache: zwei Wachen mit demselben Text sind zwei Meldungen', async () => {
       await melden({ wache: 'buchung' }, { wache: 'reinigung', anzeigename: 'Reinigungs-Agent' }, { wache: 'buchung' });
 

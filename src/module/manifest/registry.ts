@@ -238,6 +238,17 @@ export function ereignisArten(stand: RegistryStand): EreignisArt[] {
   return [...kern, ...module];
 }
 
+/**
+ * Der Name einer Ereignisart in den Listen, in denen man sie wählt (COPI-280): bei Modulen „<Modulname>: <Ereignisname>",
+ * weil zwei Module dasselbe melden können; beim Kern nur der Name. Glocke, Mail, Push und Kanäle nehmen `art.name`.
+ */
+export function ereignisAnzeigeName(stand: RegistryStand, art: EreignisArt): string {
+  if (art.modul === KERN_KENNUNG) {
+    return art.name;
+  }
+  return `${stand.module.find((modul) => modul.kennung === art.modul)?.manifest.name ?? art.modul}: ${art.name}`;
+}
+
 /** Die Rechte, die Module deklarieren (`<modul>.<kennung>`); die Kernrechte stehen in `auth/berechtigung.ts`. */
 export function modulRechte(stand: RegistryStand): { readonly schluessel: string; readonly name: string; readonly beschreibung: string }[] {
   return stand.module.flatMap((modul) =>
