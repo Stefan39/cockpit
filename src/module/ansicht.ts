@@ -127,13 +127,15 @@ export function kurzWert(wert: unknown, jetzt: Date): string {
   return wert === null || wert === undefined ? '' : wertFormatieren(wert, 'text', jetzt);
 }
 
-/**
- * `pg` liefert eine `date`-Spalte als `Date` um lokale Mitternacht: dann der Tag aus den lokalen Teilen (ohne Versatz),
- * jedes andere `Date` wie ein Zeitpunkt.
- */
+/** `pg` liefert eine `date`-Spalte als `Date` um lokale Mitternacht: dann nur der Tag, jedes andere `Date` wie ein Zeitpunkt. */
 function datumOderZeitpunkt(wert: Date, jetzt: Date): string {
+  return tagBeiMitternacht(wert) ?? zeitText(wert, jetzt);
+}
+
+/** Der Tag eines `Date` bei lokaler Mitternacht als `TT.MM.JJJJ`; für jede andere Zeit (auch ein ungültiges) `undefined`. */
+export function tagBeiMitternacht(wert: Date): string | undefined {
   if (wert.getHours() !== 0 || wert.getMinutes() !== 0 || wert.getSeconds() !== 0 || wert.getMilliseconds() !== 0) {
-    return zeitText(wert, jetzt);
+    return undefined;
   }
   const zweistellig = (zahl: number): string => String(zahl).padStart(2, '0');
   return `${zweistellig(wert.getDate())}.${zweistellig(wert.getMonth() + 1)}.${String(wert.getFullYear())}`;
@@ -143,7 +145,7 @@ function datumOderZeitpunkt(wert: Date, jetzt: Date): string {
  * Ein Text, der genau aus einem gültigen Kalenderdatum `JJJJ-MM-TT` besteht, als `TT.MM.JJJJ` (COPI-280); jeder andere
  * unverändert. Ohne Zeitzone: die Ziffern werden nur umgestellt.
  */
-function datumDeutsch(wert: string): string {
+export function datumDeutsch(wert: string): string {
   const [, jahr, monat, tag] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wert) ?? [];
   if (jahr === undefined || monat === undefined || tag === undefined) {
     return wert;

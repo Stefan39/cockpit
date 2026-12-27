@@ -75,7 +75,7 @@ async function postfachTeil(pool: pg.Pool, views: ViewZugang, benutzerId: string
   const teile = await Promise.all(
     postfaecher.map(async ({ modul, posteingang }) => {
       const bis = await standSichern(pool, benutzerId, modulQuelle(modul.kennung), jetzt);
-      const gelesen = await postfachUngelesenLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
+      const gelesen = await postfachUngelesenLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt }, log);
       if (!gelesen.ok) {
         return { kennung: modul.kennung, anzahl: 0, eintraege: [] };
       }

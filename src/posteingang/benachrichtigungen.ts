@@ -199,7 +199,7 @@ async function postfaecherLesen(
   const teile = await Promise.all(
     postfaecher.map(async ({ modul, posteingang }): Promise<Benachrichtigung[]> => {
       const bis = await standSichern(pool, benutzerId, modulQuelle(modul.kennung), jetzt);
-      const gelesen = await postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
+      const gelesen = await postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt }, log);
       if (!gelesen.ok) {
         return [];
       }

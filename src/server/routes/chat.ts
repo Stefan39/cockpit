@@ -425,7 +425,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
     const kanaele = await Promise.all(KANAELE.map(async (eintrag) => ({ ...eintrag, kanal: await kanalFuer(eintrag.wahl, benutzerId) })));
     const [staende, gelesen] = await Promise.all([
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
-      postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, request.log),
+      postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt: zeitpunkt }, request.log),
     ]);
     const html = await app.render('chat.eta', {
       titel: modul.block.menuename,

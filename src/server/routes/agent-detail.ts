@@ -89,7 +89,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
             return { modul, zeilen: [], verfuegbar: false };
           }
           const bis = await standSichern(db, benutzerId, modulQuelle(modul.kennung), zeitpunkt);
-          const gelesen = await postfachLesen(db, viewZugang, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
+          const gelesen = await postfachLesen(db, viewZugang, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt: zeitpunkt }, log);
           return { modul, zeilen: gelesen.ok ? gelesen.wert : [], verfuegbar: gelesen.ok };
         }),
     );

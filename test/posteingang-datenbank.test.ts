@@ -211,6 +211,14 @@ describe.skipIf(!datenbankUrl)('Posteingang (echte Datenbank)', () => {
       expect(geoeffnet.match(/posteingang-punkt/g)).toHaveLength(1);
     });
 
+    it('zeigt einen Anriss, der ein Datum ist, als TT.MM.JJJJ (COPI-280)', async () => {
+      await holen('/module');
+      await mail('neu', 'Frist', '2026-12-30', minuten(1));
+      jetzt = minuten(13);
+
+      expect((await holen('/module')).html).toContain('30.12.2026');
+    });
+
     it('markiert eine Mail als gelesen, sobald ihre Detailseite offen war — schon in deren eigener Navigation', async () => {
       await holen('/module');
       await mail('neu', 'Anfrage', 'Text', minuten(1));

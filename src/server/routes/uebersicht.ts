@@ -66,7 +66,7 @@ async function zuTunLesen(pool: pg.Pool, views: ViewZugang, zugang: Zugang, jetz
     const module = await Promise.all(
       angeheftet.map(async ({ modul, posteingang }): Promise<ZuTunModul> => {
         const bis = await standSichern(pool, benutzerId, modulQuelle(modul.kennung), jetzt);
-        const gelesen = await offeneZeilenLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, ZU_TUN_HOECHSTENS, log);
+        const gelesen = await offeneZeilenLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt }, ZU_TUN_HOECHSTENS, log);
         const { offen, zeilen } = gelesen.ok ? gelesen.wert : { offen: 0, zeilen: [] };
         return { kennung: modul.kennung, menuename: modul.block.menuename, statuswoerter: modul.block.statuswoerter, offen, zeilen };
       }),
