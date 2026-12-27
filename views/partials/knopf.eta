@@ -1,2 +1,2 @@
-<%/* Eine Schaltfläche. Pflicht: `text`. Optional: `art` (`primaer`, Standard, oder `sekundaer`). Immer `type="submit"`: sie steht in einem Formular. */%>
-<button type="submit" class="knopf knopf-<%= it.art ?? 'primaer' %>"><%= it.text %></button>
+<%/* Eine Schaltfläche. Pflicht: `text`. Optional: `art` (`primaer`, Standard, oder `sekundaer`). `knopfAnsage`: der Name für Vorleseprogramme, wenn der Text allein nicht sagt, worum es geht. Immer `type="submit"`: sie steht in einem Formular. */%>
+<button type="submit" class="knopf knopf-<%= it.art ?? 'primaer' %>"<% if (it.knopfAnsage) { %> aria-label="<%= it.knopfAnsage %>"<% } %>><%= it.text %></button>

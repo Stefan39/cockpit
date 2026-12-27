@@ -40,6 +40,7 @@ export interface KontoDaten {
 
 /** Eine offene Einladung: nicht eingelöst, nicht abgelaufen. */
 export interface EinladungDaten {
+  readonly id: string;
   readonly email: string;
   readonly rolle: string;
   /** Der Name dessen, der eingeladen hat; `undefined`, wenn sein Konto nicht mehr besteht. */
@@ -54,6 +55,14 @@ export interface BenutzerDaten {
   readonly selbstId: string | undefined;
   /** Darf, wer die Seite ansieht, dieses Konto bearbeiten (COPI-46)? Ohne Angabe keines. */
   readonly bearbeitbar?: (konto: KontoDaten) => boolean;
+  /** Welche Einladungen er zurückziehen darf (COPI-279); ohne Angabe keine. */
+  readonly zurueckziehbar?: Zurueckziehbar;
+}
+
+/** Die Einladungen dieser Rollen lassen sich von der Seite `seite` aus zurückziehen. */
+export interface Zurueckziehbar {
+  readonly seite: string;
+  readonly rollen: readonly string[];
 }
 
 export interface KontoStand {
@@ -81,6 +90,8 @@ export interface EinladungZeile {
   readonly rolle: string;
   readonly von: string;
   readonly ablauf: string;
+  /** Wohin der Knopf „Zurückziehen“ schickt; nur, wenn der Ansehende es darf. */
+  readonly zurueckziehen?: string;
 }
 
 export interface BenutzerListe {
@@ -139,6 +150,24 @@ function nachRolleUndName(a: KontoDaten, b: KontoDaten): number {
   return rollenRang(a.rolle) - rollenRang(b.rolle) || a.name.localeCompare(b.name, 'de') || a.email.localeCompare(b.email, 'de');
 }
 
+/** Die Adresse, an die „Zurückziehen“ schickt; mit `:nummer` das Muster der Route. */
+export function zurueckziehenPfad(seite: string, nummer: string): string {
+  return `${seite}/einladungen/${nummer}/zurueckziehen`;
+}
+
+/** Offene Einladungen in Worten, die am frühesten ablaufende zuerst. */
+export function einladungsZeilen(einladungen: readonly EinladungDaten[], jetzt: Date, zurueckziehbar?: Zurueckziehbar): EinladungZeile[] {
+  return [...einladungen]
+    .sort((a, b) => a.ablaufAm.getTime() - b.ablaufAm.getTime())
+    .map((einladung) => ({
+      email: einladung.email,
+      rolle: rolleName(einladung.rolle),
+      von: einladung.eingeladenVon ?? 'ein nicht mehr bestehendes Konto',
+      ablauf: `läuft ab ${inText(bis(einladung.ablaufAm, jetzt))}`,
+      ...(zurueckziehbar?.rollen.includes(einladung.rolle) ? { zurueckziehen: zurueckziehenPfad(zurueckziehbar.seite, einladung.id) } : {}),
+    }));
+}
+
 export function benutzerListe(daten: BenutzerDaten, jetzt: Date): BenutzerListe {
   return {
     konten: [...daten.konten].sort(nachRolleUndName).map((konto) => ({
@@ -152,13 +181,6 @@ export function benutzerListe(daten: BenutzerDaten, jetzt: Date): BenutzerListe 
       selbst: konto.id === daten.selbstId,
       bearbeiten: daten.bearbeitbar?.(konto) === true ? `/benutzer/${encodeURIComponent(konto.id)}` : undefined,
     })),
-    einladungen: [...daten.einladungen]
-      .sort((a, b) => a.ablaufAm.getTime() - b.ablaufAm.getTime())
-      .map((einladung) => ({
-        email: einladung.email,
-        rolle: rolleName(einladung.rolle),
-        von: einladung.eingeladenVon ?? 'ein nicht mehr bestehendes Konto',
-        ablauf: `läuft ab ${inText(bis(einladung.ablaufAm, jetzt))}`,
-      })),
+    einladungen: einladungsZeilen(daten.einladungen, jetzt, daten.zurueckziehbar),
   };
 }

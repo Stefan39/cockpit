@@ -438,6 +438,11 @@ const BENUTZER = {
 /** Noch niemand außer … niemandem, keine Einladung, und wer ansieht, darf nicht einladen. */
 const BENUTZER_LEER = { titel: 'Benutzer', nav: navBeispiel('verwaltung'), einladen: false, liste: { konten: [], einladungen: [] } };
 
+/** Eine offene Einladung mit Knopf (COPI-279). */
+const EINLADUNGS_KARTEN = [
+  { email: 'neu@example.org', rolle: 'Betriebs-Admin', von: 'Stefan', ablauf: 'läuft ab in 2 Stunden', zurueckziehen: '/verwaltung/system/betriebs-admins/einladungen/1/zurueckziehen' },
+];
+
 /** Ein Konto bearbeiten (COPI-46): alle Aktionen. */
 const BENUTZER_BEARBEITEN = {
   titel: 'Konto bearbeiten',
@@ -697,6 +702,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     nav: navBeispiel('verwaltung'),
     pfad: '/verwaltung/system/betriebs-admins',
     einladen: true,
+    einladungsKarten: EINLADUNGS_KARTEN,
     konten: [
       {
         id: 'konto-3',
@@ -823,6 +829,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     hinweis: { art: 'ok', text: 'Die Einladung ist verschickt.' },
     pfad: '/verwaltung/system/betreuung',
     gueltigStunden: 3,
+    einladungsKarten: EINLADUNGS_KARTEN,
   },
   'verwaltung-system-erscheinungsbild.eta': ERSCHEINUNGSBILD,
   'verwaltung-system-updates.eta': { ...UPDATES_BETREUER, reiter: UPDATES_REITER, installer: { version: '2.9.0', gemeldet: 'vor 5 Minuten', warnung: 'Der Installer läuft mit Version 2.9.0, das Cockpit mit 2.10.0.' } },

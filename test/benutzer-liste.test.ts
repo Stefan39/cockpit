@@ -26,7 +26,7 @@ function konto(teil: Partial<KontoDaten> = {}): KontoDaten {
 }
 
 function einladung(teil: Partial<EinladungDaten> = {}): EinladungDaten {
-  return { email: 'neu@example.org', rolle: 'betrieb_mitarbeiter', eingeladenVon: 'Stefan', ablaufAm: new Date(JETZT.getTime() + 2 * STUNDE * 1000), ...teil };
+  return { id: '1', email: 'neu@example.org', rolle: 'betrieb_mitarbeiter', eingeladenVon: 'Stefan', ablaufAm: new Date(JETZT.getTime() + 2 * STUNDE * 1000), ...teil };
 }
 
 describe('kontoStand', () => {

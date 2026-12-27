@@ -7,6 +7,8 @@
  *   2. `POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen` und `…/:id/entfernen` — ändern **nichts**, zeigen die
  *      Bestätigungsseite.
  *   3. `POST /verwaltung/system/betriebs-admins/:id/bestaetigen` — führt aus; welche Aktion, steht in den signierten Feldern.
+ *   4. `POST /verwaltung/system/betriebs-admins/einladungen/:nummer/zurueckziehen` — zieht eine offene Einladung an einen
+ *      Betriebs-Admin zurück, ohne Bestätigung (K4, `einladung-zurueckziehen.ts`).
  *
  * Es gilt dieselbe Kette wie bei `/benutzer/:id/…` (`benutzer-bearbeiten.ts`): Herkunft, frische Anmeldung (höchstens 15
  * Minuten, sonst die Bestätigung mit einem zweiten Faktor direkt in der Aktion, `../frische.ts`), signierte Bestätigung
@@ -29,8 +31,8 @@ import { adminEinladungBeschraenkt, einladbareRollenFuer } from '../../auth/betr
 import { adminEntfernen } from '../../auth/admin-entfernen.js';
 import { adminAusnahme, frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { faktorZuruecksetzen, type BearbeitenErgebnis, type Handelnder } from '../../auth/benutzer-bearbeiten-speicher.js';
-import { benutzerListe, type KontoDaten } from '../../auth/benutzer-liste.js';
-import { kontenLesen } from '../../auth/benutzer-liste-speicher.js';
+import { benutzerListe, einladungsZeilen, type KontoDaten } from '../../auth/benutzer-liste.js';
+import { einladungenLesen, kontenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { bestaetigungAusstellen, bestaetigungPruefen } from '../../auth/bestaetigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
@@ -39,6 +41,7 @@ import type { Mailversand } from '../../mail/versand.js';
 import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { FEHLER, KONTO_ID } from './benutzer-bearbeiten.js';
+import { registriereEinladungZurueckziehen, zurueckziehenHinweis } from './einladung-zurueckziehen.js';
 import { nichtGefunden } from './neutral.js';
 import { speichernVersuchen } from './speichern.js';
 
@@ -53,6 +56,11 @@ const ANLASS: Readonly<Record<Aktion, string>> = {
 const angaben = (aktion: Aktion): { anlass: string; zurueck: string } => ({ anlass: ANLASS[aktion], zurueck: BETRIEBS_ADMINS_PFAD });
 const OHNE_MAIL = 'Ohne Mailversand nicht möglich: der Link zur Wiederherstellung geht nur per Mail an den Betriebs-Admin. Am Server stellt der Befehl entsperren den Zugang wieder her.';
 const KOPF_ZURUECK = { href: BETRIEBS_ADMINS_PFAD, ziel: 'Betriebs-Admins' } as const;
+
+/** Von hier aus lassen sich nur Einladungen an Betriebs-Admins zurückziehen (K4), auch solange keiner eingeladen werden darf. */
+function zurueckziehbareRollen(zugang: Zugang): readonly (typeof ROLLE_ADMIN)[] | undefined {
+  return hatRecht(zugang, 'betriebs_admins_betreuen') ? [ROLLE_ADMIN] : undefined;
+}
 
 export interface BetriebsAdminsAbhaengigkeiten {
   readonly pool: pg.Pool;
@@ -220,7 +228,9 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
     return html(reply, seite);
   }
 
-  app.get<{ Querystring: { entfernt?: string } }>(BETRIEBS_ADMINS_PFAD, async (request, reply) => {
+  registriereEinladungZurueckziehen(app, { pool, zugangLesen }, { seite: BETRIEBS_ADMINS_PFAD, bereich: 'Betriebs-Admins', rollen: zurueckziehbareRollen });
+
+  app.get<{ Querystring: { entfernt?: string; zurueckziehen?: unknown } }>(BETRIEBS_ADMINS_PFAD, async (request, reply) => {
     const zugang = await zugangLesen(request);
     if (!hatRecht(zugang, 'betriebs_admins_betreuen')) {
       request.log.warn('Betriebs-Admins: Zugriff ohne Berechtigung abgewiesen');
@@ -235,6 +245,8 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       pfad: BETRIEBS_ADMINS_PFAD,
       zuruecksetzenMoeglich,
       erledigt: request.query.entfernt === '1' ? 'Das Konto ist entfernt.' : undefined,
+      einladungsKarten: einladungsZeilen(await einladungenLesen(pool, zeitpunkt, ROLLE_ADMIN), zeitpunkt, { seite: BETRIEBS_ADMINS_PFAD, rollen: zurueckziehbareRollen(zugang) ?? [] }),
+      einladungsHinweis: zurueckziehenHinweis(request.query.zurueckziehen),
       einladen,
       einladenGesperrt: !einladen && adminEinladungBeschraenkt(zugang) && hatRecht(zugang, 'einladen'),
       konten: konten.map((konto) => ({ id: konto.id, ...benutzerListe({ konten: [konto], einladungen: [], selbstId: zugang.benutzerId }, zeitpunkt).konten[0] })),
