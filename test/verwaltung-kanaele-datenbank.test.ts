@@ -211,6 +211,35 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
       expect((await posten('admin', `${SEITE}/${id}/entfernen`)).statusCode).toBe(404);
     });
 
+    it('fragt vor dem Entfernen nach: GET zeigt Name und Folge und ändert nichts', async () => {
+      await mailKanal();
+      const id = await kanalId('Postfach');
+
+      const antwort = await seite('admin', `${SEITE}/${id}/entfernen`);
+
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain('Kanal „Postfach“ entfernen?');
+      expect(antwort.body).toContain('Er bekommt keine Meldungen mehr, auch seine Regeln entfallen.');
+      expect(antwort.body).toContain('Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden');
+      expect(antwort.body).toContain(`<form method="post" action="${SEITE}/${id}/entfernen"`);
+      expect(antwort.body).toContain(`<a href="${SEITE}" class="knopf knopf-sekundaer">Abbrechen</a>`);
+      expect((await pool.query('SELECT 1 FROM cockpit.ereignis_kanal WHERE geloescht_am IS NULL')).rowCount).toBe(1);
+      const liste = (await seite('admin', SEITE)).body;
+      expect(liste).toContain(`href="${SEITE}/${id}/entfernen"`);
+      expect(liste).not.toContain(`action="${SEITE}/${id}/entfernen"`);
+    });
+
+    it('fragt nicht nach ohne Recht, bei unbekanntem oder schon entferntem Kanal: neutrale 404', async () => {
+      await mailKanal();
+      const id = await kanalId('Postfach');
+      expect((await seite('mitarbeiter', `${SEITE}/${id}/entfernen`)).statusCode).toBe(404);
+      expect((await seite('admin', `${SEITE}/999999/entfernen`)).statusCode).toBe(404);
+      expect((await seite('admin', `${SEITE}/abc/entfernen`)).statusCode).toBe(404);
+      await posten('admin', `${SEITE}/${id}/entfernen`);
+      expect((await seite('admin', `${SEITE}/${id}/entfernen`)).statusCode).toBe(404);
+    });
+
     it('schreibt beim bloßen Ansehen nichts', async () => {
       await mailKanal();
       const vorher = [await anzahl('ereignis_kanal'), await anzahl('ereignis_regel'), await anzahl('konto_weg'), await anzahl('protokoll')];

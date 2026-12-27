@@ -43,9 +43,7 @@
   <div class="knopf-reihe"><%~ include('partials/knopf', { text: 'Speichern' }) %></div>
 </form>
 <% if (it.rolle.id !== undefined) { %>
-<form method="post" action="<%= it.pfad %>/loeschen" class="knopf-reihe">
-  <button type="submit" class="knopf knopf-sekundaer">Rolle löschen<span class="sr-only">: <%= it.rolle.name %></span></button>
-</form>
+<p class="knopf-reihe"><a href="<%= it.pfad %>/loeschen" class="knopf knopf-sekundaer">Rolle löschen<span class="sr-only">: <%= it.rolle.name %></span></a></p>
 <p class="hilfe">Gelöscht wird nur markiert: die Rolle zählt für niemanden mehr, das Protokoll bleibt.</p>
 <% } %>
 <% } %>

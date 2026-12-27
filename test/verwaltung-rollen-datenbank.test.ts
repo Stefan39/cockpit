@@ -248,6 +248,64 @@ describe.skipIf(!testDatenbankUrl)('Eigene Rollen (echte Datenbank)', () => {
     });
   });
 
+  describe('Rückfrage vor dem Löschen (COPI-280)', () => {
+    const vergeben = (benutzerId: string, rolle: number) =>
+      pool.query(`INSERT INTO cockpit.konto_eigene_rolle (benutzer_id, rolle_id, vergeben_von) VALUES ($1, $2, $3)`, [benutzerId, rolle, ids.admin]);
+    const geloescht = async () => (await pool.query('SELECT 1 FROM cockpit.eigene_rolle WHERE geloescht_am IS NOT NULL')).rowCount;
+
+    it('GET zeigt Frage und Folge und ändert nichts; die Zahl der Personen stimmt', async () => {
+      const id = await rolleDirekt('Vertrieb', ['chat_nutzen']);
+      let antwort = await seite('admin', `${SEITE}/${id}/loeschen`);
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain('Rolle „Vertrieb“ löschen?');
+      expect(antwort.body).toContain('Die Rolle ist niemandem zugewiesen.');
+      expect(antwort.body).toContain(`<form method="post" action="${SEITE}/${id}/loeschen"`);
+      expect(antwort.body).toContain(`<a href="${SEITE}/${id}" class="knopf knopf-sekundaer">Abbrechen</a>`);
+
+      await vergeben(ids.mitarbeiter, id);
+      antwort = await seite('admin', `${SEITE}/${id}/loeschen`);
+      expect(antwort.body).toContain('1 Person verliert damit die Rechte aus dieser Rolle. Ihr Zugang bleibt.');
+
+      await vergeben('ziel-mitarbeiter', id);
+      antwort = await seite('admin', `${SEITE}/${id}/loeschen`);
+      expect(antwort.body).toContain('2 Personen verlieren damit die Rechte aus dieser Rolle. Ihre Zugänge bleiben.');
+      expect(await geloescht()).toBe(0);
+    });
+
+    it('die Seite der Rolle verlinkt nur auf die Rückfrage', async () => {
+      const id = await rolleDirekt('Vertrieb', ['chat_nutzen']);
+      const html = (await seite('admin', `${SEITE}/${id}`)).body;
+      expect(html).toContain(`href="${SEITE}/${id}/loeschen"`);
+      expect(html).not.toContain(`action="${SEITE}/${id}/loeschen"`);
+    });
+
+    it('ohne Recht oder schon gelöscht: neutrale 404', async () => {
+      const id = await rolleDirekt('Vertrieb', ['chat_nutzen']);
+      expect((await seite('mitarbeiter', `${SEITE}/${id}/loeschen`)).statusCode).toBe(404);
+      expect((await seite('betreuer', `${SEITE}/${id}/loeschen`)).statusCode).toBe(404);
+      await senden('admin', `${SEITE}/${id}/loeschen`);
+      expect((await seite('admin', `${SEITE}/${id}/loeschen`)).statusCode).toBe(404);
+      expect((await senden('admin', `${SEITE}/${id}/loeschen`)).statusCode).toBe(404);
+    });
+
+    it('fragt bei einer Rolle mit fremden Rechten nicht nach, sondern sagt, warum: 422', async () => {
+      await vergeben(ids.mitarbeiter, await rolleDirekt('Rollenpflege', ['rollen_verwalten']));
+      const id = await rolleDirekt('Benutzerpflege', ['benutzer_bearbeiten']);
+      const antwort = await seite('mitarbeiter', `${SEITE}/${id}/loeschen`);
+      expect(antwort.statusCode).toBe(422);
+      expect(antwort.body).toContain('weder ändern noch löschen');
+      expect(antwort.body).not.toContain(`${SEITE}/${id}/loeschen"`);
+    });
+
+    it('zeigt einen Namen mit HTML als Text', async () => {
+      const id = await rolleDirekt('<script>x</script>', ['chat_nutzen']);
+      const html = (await seite('admin', `${SEITE}/${id}/loeschen`)).body;
+      expect(html).toContain('&lt;script&gt;x&lt;/script&gt;');
+      expect(html).not.toContain('<script>x');
+    });
+  });
+
   const vergebenAn = (wer: Wer, ziel: string, rolle: number | string, kopf: Record<string, string> = HERKUNFT) => senden(wer, `/benutzer/${ziel}/rollen/vergeben`, { rolle: String(rolle) }, kopf);
 
   describe('Vergeben und Entziehen am Konto', () => {

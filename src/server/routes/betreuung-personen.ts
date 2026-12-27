@@ -11,6 +11,8 @@
  *   * `POST /verwaltung/system/betreuung/personen/:id/sperren` — dasselbe für den Hauptbetreuer (Review I2): er nimmt einer weiteren
  *     Person den Zugang, auch wenn es noch keinen Betriebs-Admin gibt. Eine Einschränkung, keine Ausweitung.
  *
+ *   * `GET` auf beiden `…/sperren`-Adressen — die Rückfrage davor (COPI-280).
+ *
  *   * `POST /verwaltung/system/betreuung/einladungen/:nummer/zurueckziehen` — nur der Hauptbetreuer: zieht eine offene
  *     Einladung in die Betreuung zurück (COPI-279, K4, `einladung-zurueckziehen.ts`).
  *
@@ -41,6 +43,7 @@ import { kontoMitHerkunft } from './konto-pruefen.js';
 import { vorpruefungAus, type Frische } from '../frische.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { nichtGefunden } from './neutral.js';
+import { rueckfrageSenden } from './rueckfrage.js';
 
 export const BETREUUNG_SYSTEM_PFAD = '/verwaltung/system/betreuung';
 
@@ -195,9 +198,40 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
     return zuruecksenden(reply, pfad, `person=${ergebnis}`, 'personen-titel');
   }
 
-  app.post<{ Params: { id: string } }>(`${BETREUUNG_PFAD}/personen/:id/sperren`, (request, reply) =>
-    sperren(request, reply, (zugang) => hatRecht(zugang, 'betreuer_zugriff_freigeben'), BETREUUNG_PFAD),
-  );
+  /** Die Rückfrage vor `sperren`, mit demselben Recht; ohne sperrbare Person führt sie zum Hinweis, den auch der `POST` gäbe. */
+  async function sperrenFragen(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, darf: (zugang: Zugang) => boolean, pfad: string): Promise<FastifyReply | undefined> {
+    const zugang = await zugangLesen(request);
+    if (!darf(zugang)) {
+      await nichtGefunden(app, reply);
+      return reply;
+    }
+    const person = personenZeilen(await betreuerPersonenLesen(pool), jetzt(), zugang.benutzerId).find((zeile) => zeile.id === request.params.id);
+    if (person === undefined || !person.sperrbar) {
+      const gesperrt = person?.stand.text === 'gesperrt';
+      return zuruecksenden(reply, pfad, `person=${gesperrt ? 'schon-gesperrt' : 'unbekannt'}`, 'personen-titel');
+    }
+    await rueckfrageSenden(app, reply, {
+      titel: 'Person sperren',
+      nav: navigationFuerZugang('verwaltung', zugang, request.url),
+      zurueck: { href: pfad, ziel: 'Betreuung' },
+      frage: `${person.name} sperren?`,
+      // Das gesperrte Konto bleibt bestehen und belegt seine Adresse (`kontoVorhanden`).
+      saetze: [
+        'Die Person hat sofort keinen Zugang mehr. Die Sperre lässt sich nicht zurücknehmen.',
+        'Soll sie wieder mitarbeiten, braucht sie eine neue Einladung des Hauptbetreuers an eine andere E-Mail-Adresse.',
+      ],
+      aktion: `${pfad}/personen/${encodeURIComponent(person.id)}/sperren`,
+      knopf: 'Sperren',
+    });
+    return reply;
+  }
 
-  app.post<{ Params: { id: string } }>(`${BETREUUNG_SYSTEM_PFAD}/personen/:id/sperren`, (request, reply) => sperren(request, reply, istHauptbetreuer, BETREUUNG_SYSTEM_PFAD));
+  const sperrSeiten = [
+    { pfad: BETREUUNG_PFAD, darf: (zugang: Zugang) => hatRecht(zugang, 'betreuer_zugriff_freigeben') },
+    { pfad: BETREUUNG_SYSTEM_PFAD, darf: istHauptbetreuer },
+  ];
+  for (const { pfad, darf } of sperrSeiten) {
+    app.get<{ Params: { id: string } }>(`${pfad}/personen/:id/sperren`, (request, reply) => sperrenFragen(request, reply, darf, pfad));
+    app.post<{ Params: { id: string } }>(`${pfad}/personen/:id/sperren`, (request, reply) => sperren(request, reply, darf, pfad));
+  }
 }

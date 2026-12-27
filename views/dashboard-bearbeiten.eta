@@ -103,9 +103,7 @@
     </form>
   </section>
   <% } %>
-  <form method="post" action="<%= basis %>/entfernen" class="knopf-reihe">
-    <button type="submit" class="knopf knopf-sekundaer">Dashboard entfernen<span class="sr-only">: <%= d.titel %></span></button>
-  </form>
+  <p class="knopf-reihe"><a href="<%= basis %>/entfernen" class="knopf knopf-sekundaer">Dashboard entfernen<span class="sr-only">: <%= d.titel %></span></a></p>
 </div>
 <script src="/gridstack.js" defer></script>
 <script type="module" src="/dashboard-raster.js"></script>

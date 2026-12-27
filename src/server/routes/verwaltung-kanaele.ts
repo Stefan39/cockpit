@@ -7,6 +7,7 @@
  *     Geheimnis zurückzugeben. Erfolg `303`.
  *   * `POST …/testmail` — eine Testmail an die eigene Adresse; `POST …/:id/test` — eine feste Testnachricht an den Kanal. Beides
  *     `303` zurück mit `?test=<Ausgang>`: nur Art und Status des Fehlers (`slack-404`, `zeitlimit`), nie Text, Adresse oder Geheimnis.
+ *   * `GET  …/:id/entfernen` — die Rückfrage davor (COPI-280).
  *   * `POST …/:id/entfernen` — markiert den Kanal als entfernt (`404` bei unbekanntem oder entferntem).
  *   * `POST …/regeln` — setzt die Regeln auf die Auswahl (`regel` = `<Schlüssel>|<Kanal>`, mehrfach); Unbekanntes verwirft alles (`422`).
  *
@@ -29,6 +30,7 @@ import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
 import { textListe } from './formular.js';
+import { rueckfrageSenden } from './rueckfrage.js';
 
 export const KANAELE_PFAD = '/verwaltung/system/kanaele';
 
@@ -166,6 +168,24 @@ export function registriereVerwaltungKanaeleRouten(app: FastifyInstance, abh: Ve
     } catch (fehler) {
       return zurSeite(reply, `?test=${fehler instanceof ZustellFehler ? fehler.code : 'fehler'}#kanaele-titel`);
     }
+  });
+
+  app.get<{ Params: { id: string } }>(`${KANAELE_PFAD}/:id/entfernen`, async (request, reply) => {
+    const zugang = await zugangLesen(request);
+    const kanal = kontoMitRecht(zugang) === undefined ? undefined : (await kanaeleLesen(pool)).find((eintrag) => String(eintrag.id) === request.params.id);
+    if (kanal === undefined) {
+      return nichtGefunden(app, reply);
+    }
+    return rueckfrageSenden(app, reply, {
+      titel: 'Kanal entfernen',
+      nav: navigationFuerZugang('verwaltung', zugang, KANAELE_PFAD),
+      zurueck: { href: KANAELE_PFAD, ziel: 'Kanäle' },
+      frage: `Kanal „${kanal.name}“ entfernen?`,
+      // Entfernen markiert nur: Das Geheimnis bleibt verschlüsselt in der Zeile, wird aber nicht mehr gelesen (`kanalLaden`).
+      saetze: ['Er bekommt keine Meldungen mehr, auch seine Regeln entfallen.', 'Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden; für einen neuen Kanal geben Sie es neu ein.'],
+      aktion: `${KANAELE_PFAD}/${String(kanal.id)}/entfernen`,
+      knopf: 'Kanal entfernen',
+    });
   });
 
   app.post<{ Params: { id: string } }>(`${KANAELE_PFAD}/:id/entfernen`, async (request, reply) => {

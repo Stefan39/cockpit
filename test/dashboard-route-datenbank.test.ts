@@ -381,6 +381,57 @@ describe.skipIf(!testDatenbankUrl)('Dashboard-Seiten (echte Datenbank)', () => {
     });
   });
 
+  describe('Rückfrage vor dem Entfernen (COPI-280)', () => {
+    const aktiv = async (id: number) => (await pool.query('SELECT 1 FROM cockpit.dashboard WHERE id = $1 AND geloescht_am IS NULL', [id])).rowCount === 1;
+
+    it('GET zeigt Frage, Folge und Abbrechen und ändert nichts', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH, titel: 'Meins' });
+      const antwort = await holen(`/dashboard/${String(id)}/entfernen`);
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain('„Meins“ entfernen?');
+      expect(antwort.body).toContain('Das Dashboard verschwindet, auch bei allen, mit denen Sie es geteilt haben.');
+      expect(antwort.body).toContain('Das lässt sich nicht rückgängig machen.');
+      expect(antwort.body).not.toContain('mit dem Standard');
+      expect(antwort.body).toContain(`<form method="post" action="/dashboard/${String(id)}/entfernen"`);
+      expect(antwort.body).toContain('knopf-gefahr');
+      expect(antwort.body).toContain(`<a href="/dashboard/${String(id)}/bearbeiten" class="knopf knopf-sekundaer">Abbrechen</a>`);
+      expect(await aktiv(id)).toBe(true);
+    });
+
+    it('nennt beim Rollen-Dashboard den Rückfall auf den Standard', async () => {
+      const id = await dashboardAnlegen({ rolle: 'betrieb_mitarbeiter', titel: 'Team' });
+      const seite = (await holen(`/dashboard/${String(id)}/entfernen`)).body;
+      expect(seite).toContain('Die Rolle startet danach wieder mit dem Standard.');
+      expect(seite).not.toContain('geteilt haben');
+    });
+
+    it('die Bearbeiten-Seite verlinkt nur auf die Rückfrage', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      const seite = (await holen(`/dashboard/${String(id)}/bearbeiten`)).body;
+      expect(seite).toContain(`href="/dashboard/${String(id)}/entfernen"`);
+      expect(seite).not.toContain(`action="/dashboard/${String(id)}/entfernen"`);
+    });
+
+    it('ohne Recht, unbekannt oder schon entfernt: neutrale 404, auch beim Bestätigen', async () => {
+      const fremd = await dashboardAnlegen({ besitzer: ANDERE });
+      expect((await holen(`/dashboard/${String(fremd)}/entfernen`)).statusCode).toBe(404);
+      expect((await holen('/dashboard/abc/entfernen')).statusCode).toBe(404);
+      const id = await dashboardAnlegen({ besitzer: ICH });
+      expect((await holen(`/dashboard/${String(id)}/entfernen`)).statusCode).toBe(200);
+      await senden(`/dashboard/${String(id)}/entfernen`, []);
+      expect((await holen(`/dashboard/${String(id)}/entfernen`)).statusCode).toBe(404);
+      expect((await senden(`/dashboard/${String(id)}/entfernen`, [])).statusCode).toBe(404);
+    });
+
+    it('zeigt einen Titel mit HTML als Text', async () => {
+      const id = await dashboardAnlegen({ besitzer: ICH, titel: '<script>x</script>' });
+      const seite = (await holen(`/dashboard/${String(id)}/entfernen`)).body;
+      expect(seite).toContain('&lt;script&gt;x&lt;/script&gt;');
+      expect(seite).not.toContain('<script>x');
+    });
+  });
+
   describe('geteilte und Rollen-Dashboards', () => {
     it('ein mit dem Mitarbeiter geteiltes Dashboard zeigt ihm „Server-Zustand" nicht, auch nicht im HTML (Review Focus 1)', async () => {
       const id = await dashboardAnlegen({ besitzer: ICH, titel: 'Geteilt' });

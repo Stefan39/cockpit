@@ -54,6 +54,16 @@ export async function kontoRollenLesen(db: Abfrager, benutzerId: string): Promis
   return ergebnis.rows.map(alsRolle);
 }
 
+/** Wie viele nicht gelöschte Konten die Rolle gerade haben. */
+export async function rollenTraegerZaehlen(db: Abfrager, rolleId: number): Promise<number> {
+  const ergebnis = await db.query<{ anzahl: string }>(
+    `SELECT count(*) AS anzahl FROM cockpit.konto_eigene_rolle k JOIN cockpit."user" u ON u.id = k.benutzer_id
+      WHERE k.rolle_id = $1 AND k.entzogen_am IS NULL AND u.geloescht_am IS NULL`,
+    [rolleId],
+  );
+  return Number(ergebnis.rows[0]?.anzahl ?? 0);
+}
+
 async function protokollieren(client: Abfrager, art: ProtokollArt, von: string, einzelheiten: Einzelheiten, ziel?: string): Promise<void> {
   await protokollSchreiben(client, { art, akteur: von, ...(ziel === undefined ? {} : { ziel }), einzelheiten });
 }

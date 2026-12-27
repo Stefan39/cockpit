@@ -43,9 +43,7 @@
         <form method="post" action="<%= it.pfad %>/<%= kanal.id %>/test">
           <button type="submit" class="knopf knopf-sekundaer">Testnachricht senden<span class="sr-only">: <%= kanal.name %></span></button>
         </form>
-        <form method="post" action="<%= it.pfad %>/<%= kanal.id %>/entfernen">
-          <button type="submit" class="knopf knopf-sekundaer">Entfernen<span class="sr-only">: <%= kanal.name %></span></button>
-        </form>
+        <a href="<%= it.pfad %>/<%= kanal.id %>/entfernen" class="knopf knopf-sekundaer">Entfernen<span class="sr-only">: <%= kanal.name %></span></a>
       </div>
     </li>
     <% } %>

@@ -5,6 +5,7 @@
  *   * `GET  /verwaltung/system/rollen/neu` und `/:id` — das Formular: Name, Kernrechte als Kontrollkästchen, je Modul „sehen"
  *     und seine Modulrechte.
  *   * `POST /verwaltung/system/rollen/neu` und `/:id` — legt an bzw. hängt einen neuen Stand an.
+ *   * `GET  /verwaltung/system/rollen/:id/loeschen` — die Rückfrage mit der Zahl der betroffenen Personen.
  *   * `POST /verwaltung/system/rollen/:id/loeschen` — markiert die Rolle als gelöscht; ihre Vergaben zählen dann nicht mehr.
  *
  * **Wer:** Recht `rollen_verwalten`, sonst die neutrale 404; Herkunft Pflicht (`kontoMitHerkunft`). **Keine Ausweitung:** ein
@@ -29,13 +30,14 @@ import {
   type RechteKatalog,
   wirksameRolle,
 } from '../../auth/eigene-rollen.js';
-import { eigeneRolleAnlegen, eigeneRolleLoeschen, eigeneRolleSpeichern, eigeneRollenLesen } from '../../auth/eigene-rollen-speicher.js';
+import { eigeneRolleAnlegen, eigeneRolleLoeschen, eigeneRolleSpeichern, eigeneRollenLesen, rollenTraegerZaehlen } from '../../auth/eigene-rollen-speicher.js';
 import { vorschauGrundrollen } from '../../auth/vorschau.js';
 import { registryLesen, type RegistryStand } from '../../module/manifest/registry.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
 import { textListe } from './formular.js';
+import { rueckfrageSenden } from './rueckfrage.js';
 
 export const ROLLEN_PFAD = '/verwaltung/system/rollen';
 
@@ -57,6 +59,16 @@ const MELDUNGEN: Readonly<Record<BuendelFehler | 'name' | 'viel' | 'nicht-aender
   viel: 'Das Formular enthält zu viele Einträge. Es wurde nichts gespeichert.',
   'nicht-aenderbar': 'Diese Rolle enthält Rechte oder Module, die Sie selbst nicht haben. Sie können sie weder ändern noch löschen.',
 };
+
+/** Was die Rückfrage zum Löschen über die Folge sagt. */
+function loeschFolge(personen: number): string {
+  if (personen === 0) {
+    return 'Die Rolle ist niemandem zugewiesen.';
+  }
+  return personen === 1
+    ? '1 Person verliert damit die Rechte aus dieser Rolle. Ihr Zugang bleibt.'
+    : `${String(personen)} Personen verlieren damit die Rechte aus dieser Rolle. Ihre Zugänge bleiben.`;
+}
 
 const kontoMitRecht = (zugang: Zugang): string | undefined => (hatRecht(zugang, 'rollen_verwalten') ? zugang.benutzerId : undefined);
 
@@ -205,6 +217,32 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
     return rolle === undefined ? nichtGefunden(app, reply) : speichern(request, reply, konto, rolle);
   });
 
+  /** Darf der Handelnde diese Rolle löschen? Wer Rechte daraus nicht selbst hat, nicht. */
+  async function loeschbar(rolle: EigeneRolle, zugang: Zugang): Promise<boolean> {
+    const stand = await registryLesen(pool);
+    return buendelPruefen(wirksameRolle(rolle, stand), zugang, katalogFuer(stand, zugang)).ok;
+  }
+
+  app.get<{ Params: { id: string } }>(`${ROLLEN_PFAD}/:id/loeschen`, async (request, reply) => {
+    const zugang = await zugangLesen(request);
+    const rolle = kontoMitRecht(zugang) === undefined ? undefined : await rolleLesen(request.params.id);
+    if (rolle === undefined) {
+      return nichtGefunden(app, reply);
+    }
+    if (!(await loeschbar(rolle, zugang))) {
+      return formularSenden(reply, zugang, rolle, 422, MELDUNGEN['nicht-aenderbar']);
+    }
+    return rueckfrageSenden(app, reply, {
+      titel: 'Rolle löschen',
+      nav: nav(zugang),
+      zurueck: { href: `${ROLLEN_PFAD}/${String(rolle.id)}`, ziel: 'Rolle bearbeiten' },
+      frage: `Rolle „${rolle.name}“ löschen?`,
+      saetze: [loeschFolge(await rollenTraegerZaehlen(pool, rolle.id))],
+      aktion: `${ROLLEN_PFAD}/${String(rolle.id)}/loeschen`,
+      knopf: 'Rolle löschen',
+    });
+  });
+
   app.post<{ Params: { id: string } }>(`${ROLLEN_PFAD}/:id/loeschen`, async (request, reply) => {
     const konto = await kontoMitHerkunft(app, request, reply, zugangLesen, kontoMitRecht, 'Rollen');
     if (konto === undefined) {
@@ -215,8 +253,7 @@ export function registriereVerwaltungRollenRouten(app: FastifyInstance, abh: Ver
     if (rolle === undefined) {
       return nichtGefunden(app, reply);
     }
-    const stand = await registryLesen(pool);
-    if (!buendelPruefen(wirksameRolle(rolle, stand), zugang, katalogFuer(stand, zugang)).ok) {
+    if (!(await loeschbar(rolle, zugang))) {
       return formularSenden(reply, zugang, rolle, 422, MELDUNGEN['nicht-aenderbar']);
     }
     await eigeneRolleLoeschen(pool, rolle.id, konto);

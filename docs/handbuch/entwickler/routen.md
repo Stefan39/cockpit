@@ -115,8 +115,10 @@ HEAD verhält sich wie GET.
 | `GET /verwaltung/betrieb/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betreuung/einladen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/betreuung/personen/:id/sperren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betreuung/personen/:id/sperren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betreuung/einladungen/:nummer/zurueckziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/betrieb/betreuung/personen/:id/sperren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/betrieb/betreuung/personen/:id/sperren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -133,11 +135,13 @@ HEAD verhält sich wie GET.
 | `POST /verwaltung/system/rollen/neu` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/rollen/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/rollen/:id` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/rollen/:id/loeschen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/rollen/:id/loeschen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/kanaele` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/kanaele` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/kanaele/testmail` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/kanaele/:id/test` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /verwaltung/system/kanaele/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/kanaele/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/kanaele/regeln` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /konto/wege` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -190,6 +194,7 @@ HEAD verhält sich wie GET.
 | `POST /dashboard/:id/widget/:wid/platz` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/anordnung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/teilen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `GET /dashboard/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /dashboard/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/dashboards` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/dashboards` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
