@@ -39,7 +39,7 @@ Die ersten drei Zeilen betreffen Ihr eigenes Konto, Ihre Mitarbeiter bekommen si
 **Gesperrte und entfernte Konten bekommen keine Sicherheitsmails.** Gesperrt ist ein Konto, dessen zweiter Faktor zurückgesetzt und noch nicht neu
 eingerichtet ist. Nur eine Sicherheitsmail erreicht es trotzdem: die, dass sein zweiter Faktor zurückgesetzt wurde. So fällt es auf, wenn
 jemand das zu Unrecht tut. Diese Mail gibt es nur beim Zurücksetzen unter [Benutzer](benutzer.md). Setzt die Betreuung einen
-Betriebs-Admin zurück, bekommt er nur die Mail mit dem Link; beim Befehl `entsperren` am Server bekommt das betroffene Konto keine Mail.
+Betriebs-Admin auf der Seite **Betriebs-Admins** zurück, bekommt er nur die Mail mit dem Link; beim Befehl `entsperren` am Server bekommt das betroffene Konto keine Mail.
 Die E-Mail mit einem Link zur Wiederherstellung oder zur Bestätigung einer neuen Adresse kommt ebenfalls an.
 
 ## Wo Sie nachsehen
