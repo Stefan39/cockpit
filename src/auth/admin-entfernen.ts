@@ -6,6 +6,7 @@
  *   * unter der Sperre `ADMIN_EINLADUNG_SPERRE`, **vor** jeder Zeilensperre: Entfernungen laufen nacheinander, zwei
  *     Betriebs-Admins, die sich gleichzeitig entfernen, lassen genau einen übrig;
  *   * den Handelnden: nicht gelöscht, zweiter Faktor aktiv, Betriebs-Admin oder gültige Betreuer-Person;
+ *   * die übrigen Betriebs-Admins: ihre Zeilen bleiben bis zum Ende gesperrt, noch vor der des Ziels;
  *   * das Ziel an der gesperrten Zeile: (noch) ein Betriebs-Admin;
  *   * dass danach ein anderer Betriebs-Admin mit zweitem Faktor bleibt. Ein gesperrter zählt nicht. `ausnahme` gilt nur
  *     dem Hauptbetreuer der Betreiber-Instanz.
@@ -45,13 +46,34 @@ async function handelnderGueltig(client: pg.PoolClient, handelnderId: string, au
   return (ergebnis.rowCount ?? 0) === 1;
 }
 
-/** Wirft `LetzterAdminFehler`, wenn neben `zielId` kein Betriebs-Admin mit zweitem Faktor besteht. */
-async function anderenAdminSicherstellen(client: pg.PoolClient, zielId: string): Promise<void> {
+/**
+ * Sperrt die Betriebs-Admins neben `zielId` und liefert ihre Kennungen. So kann keiner zurückgesetzt werden (`kontoEntsperren`),
+ * zwischen der Prüfung, ob einer mit Zugang bleibt, und dem Ende der Transaktion.
+ *
+ * Reihenfolge (kein Deadlock):
+ *   * **vor** der Zeile des Ziels: setzt das Ziel im selben Moment einen von ihnen zurück, hält `kontoEntsperren` dessen Zeile
+ *     und braucht für den Link (`ausgestellt_von`) eine Schlüsselsperre auf das Ziel. Sie ist dann noch frei;
+ *   * untereinander nach Kennung; Entfernungen laufen ohnehin nacheinander (`ADMIN_EINLADUNG_SPERRE`);
+ *   * nach dem Handelnden: `betreuerUebergeben` sperrt den bisherigen Betreuer zuerst, also dieselbe Zeile wie wir.
+ */
+async function uebrigeAdminsSperren(client: pg.PoolClient, zielId: string): Promise<readonly string[]> {
+  const ergebnis = await client.query<{ id: string }>(
+    'SELECT id FROM cockpit."user" WHERE rolle = $1 AND id <> $2 AND geloescht_am IS NULL ORDER BY id FOR SHARE',
+    [ROLLE_ADMIN, zielId],
+  );
+  return ergebnis.rows.map((zeile) => zeile.id);
+}
+
+/**
+ * Wirft `LetzterAdminFehler`, wenn keiner der gesperrten Betriebs-Admins einen zweiten Faktor hat. Eine eigene Abfrage: sie
+ * sieht den Stand nach dem Warten auf die Sperren, auch die Tabellen der Faktoren.
+ */
+async function anderenAdminSicherstellen(client: pg.PoolClient, uebrige: readonly string[]): Promise<void> {
   const ergebnis = await client.query(
     `SELECT 1 FROM cockpit."user" u
-      WHERE u.rolle = $1 AND u.id <> $2 AND u.geloescht_am IS NULL AND cockpit.zweiter_faktor_aktiv(u)
+      WHERE u.id = ANY($1) AND u.rolle = $2 AND u.geloescht_am IS NULL AND cockpit.zweiter_faktor_aktiv(u)
       LIMIT 1`,
-    [ROLLE_ADMIN, zielId],
+    [uebrige, ROLLE_ADMIN],
   );
   if ((ergebnis.rowCount ?? 0) === 0) {
     throw new LetzterAdminFehler();
@@ -71,6 +93,7 @@ export async function adminEntfernen(
   // Argon2id rechnet, bevor die Transaktion etwas sperrt.
   const passwortHash = await unbrauchbarerPasswortHash();
   const nurAdmin: Handelnder = { id: handelnder.id, erlaubt: (ziel) => ziel.rolle === ROLLE_ADMIN && ziel.id !== handelnder.id && handelnder.erlaubt(ziel) };
+  let uebrige: readonly string[] = [];
   try {
     return await amKonto(
       pool,
@@ -78,14 +101,18 @@ export async function adminEntfernen(
       nurAdmin,
       async (client, ziel) => {
         if (!ausnahme) {
-          await anderenAdminSicherstellen(client, zielId);
+          await anderenAdminSicherstellen(client, uebrige);
         }
         await kontoLoeschenUndEinladungen(client, ziel, handelnder.id, passwortHash);
         return undefined;
       },
       async (client) => {
         await client.query('SELECT pg_advisory_xact_lock($1)', [ADMIN_EINLADUNG_SPERRE]);
-        return handelnderGueltig(client, handelnder.id, ausnahme);
+        if (!(await handelnderGueltig(client, handelnder.id, ausnahme))) {
+          return false;
+        }
+        uebrige = ausnahme ? [] : await uebrigeAdminsSperren(client, zielId);
+        return true;
       },
     );
   } catch (fehler) {

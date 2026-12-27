@@ -11,6 +11,8 @@ export interface Strom {
   text(): string;
   /** Wartet, bis der Text die Bedingung erfüllt (höchstens 3 s). */
   warten(bedingung: (text: string) => boolean): Promise<string>;
+  /** Wartet, bis der Server die Antwort beendet (höchstens 3 s). */
+  ende(): Promise<void>;
   schliessen(): void;
 }
 
@@ -25,6 +27,9 @@ export function stromOeffnen(url: string, offen: Strom[], kopf: Record<string, s
     const anfrage = httpAnfrage(url, { headers: { accept: 'text/event-stream', ...kopf } }, (antwort) => {
       let text = '';
       const wartende: (() => void)[] = [];
+      const beendet = new Promise<void>((erfuellt) => {
+        antwort.on('end', erfuellt);
+      });
       antwort.setEncoding('utf8');
       antwort.on('data', (teil: string) => {
         text += teil;
@@ -50,6 +55,16 @@ export function stromOeffnen(url: string, offen: Strom[], kopf: Record<string, s
               }
             };
             pruefen();
+          }),
+        ende: () =>
+          new Promise((erfuellt, abgelaufen) => {
+            const frist = setTimeout(() => {
+              abgelaufen(new Error(`Nicht beendet. Bisher:\n${text}`));
+            }, 3000);
+            void beendet.then(() => {
+              clearTimeout(frist);
+              erfuellt();
+            });
           }),
         schliessen: () => {
           anfrage.destroy();

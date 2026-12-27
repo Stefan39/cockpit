@@ -267,6 +267,51 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
       expect([await geloescht('ziel-admin'), await geloescht('ziel-mitarbeiter')]).toEqual([false, false]);
     });
 
+    /** Eine offene Transaktion, die wie `kontoEntsperren` die Zeile des Kontos `id` sperrt. */
+    async function mitGesperrtemKonto(id: string, danach: (sperre: pg.PoolClient) => Promise<void>): Promise<void> {
+      const sperre = await pool.connect();
+      try {
+        await sperre.query('BEGIN');
+        await sperre.query('SELECT 1 FROM cockpit."user" WHERE id = $1 FOR UPDATE', [id]);
+        await danach(sperre);
+      } finally {
+        await sperre.query('ROLLBACK');
+        sperre.release();
+      }
+    }
+
+    it('wartet auf das laufende Zurücksetzen des verbleibenden Betriebs-Admins und lehnt dann ab', async () => {
+      await konto('ziel-rest', 'betriebs_admin');
+
+      await nurMitFaktor(['ziel-admin', 'ziel-rest'], async () => {
+        await mitGesperrtemKonto('ziel-rest', async (sperre) => {
+          await sperre.query('SELECT cockpit.zweite_faktoren_entfernen($1)', ['ziel-rest']);
+          const ergebnis = entfernen('ziel-admin', ids.betreuer);
+          await bisWartend(pool, 1);
+          await sperre.query('COMMIT');
+
+          expect(await ergebnis).toEqual({ ok: false, grund: 'letzter' });
+          expect(await geloescht('ziel-admin')).toBe(false);
+        });
+      });
+    });
+
+    // Setzt das Ziel im selben Moment einen anderen zurück, braucht dessen Link eine Schlüsselsperre auf das Ziel.
+    it('sperrt die übrigen Betriebs-Admins vor dem Ziel: kein Deadlock mit dem Zurücksetzen durch das Ziel', async () => {
+      await konto('ziel-rest', 'betriebs_admin');
+
+      await mitGesperrtemKonto('ziel-rest', async (sperre) => {
+        const ergebnis = entfernen('ziel-admin', ids.betreuer);
+        await bisWartend(pool, 1);
+        await sperre.query(
+          `INSERT INTO cockpit.zugang_wiederherstellung (benutzer_id, token_hash, ablauf_am, ausgestellt_von) VALUES ('ziel-rest', repeat('ef', 32), now() + interval '1 hour', 'ziel-admin')`,
+        );
+        await sperre.query('COMMIT');
+
+        expect(await ergebnis).toEqual({ ok: true, wert: undefined });
+      });
+    });
+
     it('lehnt den letzten mit Zugang ab, auch wenn daneben ein gesperrter besteht; der gesperrte lässt sich entfernen', async () => {
       await konto('ziel-gesperrt', 'betriebs_admin', false);
       await einladung('eins@example.org', 'ziel-admin');
@@ -478,6 +523,24 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
         await pool.query('DELETE FROM cockpit.eigene_rolle_stand');
         await pool.query('DELETE FROM cockpit.eigene_rolle');
         await pool.query(`DELETE FROM cockpit.email_aenderung WHERE benutzer_id = 'ziel-admin'`);
+      }
+    });
+
+    it('nimmt ein vor dem Entfernen geladenes Formular des Entfernten nicht mehr an', async () => {
+      const entfernter = await kontoEinrichten(appOhneMail, auth, { email: 'ziel-geht@example.org', passwort: PASSWORT, name: 'ziel-geht', mitZweitemFaktor: true });
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = $1`, [entfernter.id]);
+      const als = { ...HERKUNFT, cookie: entfernter.cookie };
+      try {
+        const frage = await senden('admin', '/benutzer/ziel-admin/aendern', { aktion: 'entfernen' }, app, als);
+        expect(frage.statusCode).toBe(200);
+        expect((await entfernen(entfernter.id, ids.admin)).ok).toBe(true);
+
+        const antwort = await senden('admin', '/benutzer/ziel-admin/bestaetigen', bestaetigung(frage.body), app, als);
+
+        expect([antwort.statusCode, antwort.headers.location]).toEqual([303, '/anmelden']);
+        expect(await geloescht('ziel-admin')).toBe(false);
+      } finally {
+        await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = $1`, [entfernter.id]);
       }
     });
 

@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Rolle, Zugang } from '../src/auth/berechtigung.js';
+import type { Rolle, Zugang, ZugangLesen } from '../src/auth/berechtigung.js';
 import type { SitzungLesen } from '../src/auth/zwei-faktor-tor.js';
 import { ChatEreignisse } from '../src/chat/ereignisse.js';
 import { assistentKanal, nachrichtAnlegen, teamKanal, type Nachricht } from '../src/chat/nachricht-speicher.js';
@@ -28,6 +28,18 @@ describe.skipIf(!datenbankUrl)('Chat-Stream (echte Datenbank, echter Server)', (
   let app: FastifyInstance;
   let basis: string;
   let angemeldet: Zugang;
+  /** Antwortet statt `angemeldet` auf jede weitere Prüfung eines offenen Streams. */
+  let pruefung: (() => Promise<Zugang>) | undefined;
+  /** Der Zugang gehört zur Anfrage: wer einen Stream öffnet, bleibt es, auch wenn danach `als` jemand anderen anmeldet. */
+  const zugaenge = new WeakMap<object, Zugang>();
+  const zugangLesen: ZugangLesen = (request) => {
+    const bekannt = zugaenge.get(request.headers);
+    if (bekannt !== undefined) {
+      return pruefung?.() ?? Promise.resolve(bekannt);
+    }
+    zugaenge.set(request.headers, angemeldet);
+    return Promise.resolve(angemeldet);
+  };
   const chatEreignisse = new ChatEreignisse();
   const offen: Strom[] = [];
 
@@ -54,7 +66,7 @@ describe.skipIf(!datenbankUrl)('Chat-Stream (echte Datenbank, echter Server)', (
     pool = new pg.Pool({ connectionString: datenbankUrl });
     app = buildApp(
       { nodeEnv: 'test' },
-      { pool, sitzungLesen: MIT_FAKTOR, zugangLesen: () => Promise.resolve(angemeldet), chatEreignisse, chatPulsMs: 50 },
+      { pool, sitzungLesen: MIT_FAKTOR, zugangLesen, chatEreignisse, chatPulsMs: 50 },
     );
     await app.listen({ port: 0, host: '127.0.0.1' });
     basis = `http://127.0.0.1:${String((app.server.address() as AddressInfo).port)}`;
@@ -73,6 +85,7 @@ describe.skipIf(!datenbankUrl)('Chat-Stream (echte Datenbank, echter Server)', (
       );
     }
     als('anna');
+    pruefung = undefined;
   });
 
   afterEach(async () => {
@@ -199,6 +212,35 @@ describe.skipIf(!datenbankUrl)('Chat-Stream (echte Datenbank, echter Server)', (
 
     const text = await strom.warten((t) => t.includes('event: neuladen'));
     expect(ids(text)).toHaveLength(50);
+  });
+
+  it('beendet den Stream ohne die Nachricht, wenn die erneute Prüfung fehlschlägt', async () => {
+    const strom = await oeffnen('/chat/team/ereignisse');
+    await bisAbonnenten(1);
+    pruefung = () => Promise.reject(new Error('Datenbank weg'));
+    chatEreignisse.melden(await nachricht('team', 'bert', 'nicht mehr'));
+
+    await strom.ende();
+    expect(strom.text()).not.toContain('nicht mehr');
+    await bisAbonnenten(0);
+  });
+
+  it('staut keine Prüfungen an, solange eine noch läuft', async () => {
+    let anzahl = 0;
+    let loesen = (): void => undefined;
+    const haengt = new Promise<void>((erfuellt) => {
+      loesen = erfuellt;
+    });
+    pruefung = () => {
+      anzahl += 1;
+      return haengt.then(() => angemeldet);
+    };
+    const strom = await oeffnen('/chat/ereignisse');
+    await new Promise((weiter) => setTimeout(weiter, 300));
+
+    expect(anzahl).toBe(1);
+    loesen();
+    await strom.warten((text) => text.includes(': puls\n\n'));
   });
 
   it('schickt einen Heartbeat, solange nichts passiert', async () => {

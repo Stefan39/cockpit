@@ -7,6 +7,7 @@
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrationenAnwenden, migrationZuruecknehmen } from '../src/datenbank/migrationen.js';
+import { kontoOhneSitzung } from './hilfen.js';
 import { leereDatenbankAnlegen, type LeereDatenbank, LEERE_DATENBANK_TIMEOUT_MS } from './leere-datenbank.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -32,6 +33,12 @@ describe.skipIf(!testDatenbankUrl)('Migration 0092', { timeout: LEERE_DATENBANK_
     expect(await arten()).toEqual(['einladung_zurueckgezogen', 'sitzungen_beendet']);
     expect(await spalte()).toBe(1);
     await pool.query(`INSERT INTO cockpit.protokoll (art, akteur) VALUES ('einladung_zurueckgezogen', 'konto-1')`);
+    await kontoOhneSitzung(pool, 'aussteller', 'betriebs_admin');
+    await kontoOhneSitzung(pool, 'gesperrt', 'betrieb_mitarbeiter');
+    await pool.query(
+      `INSERT INTO cockpit.zugang_wiederherstellung (benutzer_id, token_hash, ablauf_am, ausgestellt_von) VALUES ('gesperrt', repeat('ab', 32), now() + interval '1 hour', 'aussteller')`,
+    );
+    const links = async (): Promise<unknown[]> => (await pool.query('SELECT * FROM cockpit.zugang_wiederherstellung')).rows.map((zeile: Record<string, unknown>) => [zeile.benutzer_id, zeile.ausgestellt_von]);
 
     for (;;) {
       const id = await migrationZuruecknehmen(pool);
@@ -42,7 +49,10 @@ describe.skipIf(!testDatenbankUrl)('Migration 0092', { timeout: LEERE_DATENBANK_
 
     expect(await arten()).toEqual(['einladung_zurueckgezogen']);
     expect(await spalte()).toBe(0);
+    // Der Link bleibt, nur sein Aussteller ist vergessen; wieder angewendet gilt er wie einer vom Server.
+    expect(await links()).toEqual([['gesperrt', undefined]]);
     await migrationenAnwenden(pool);
     expect(await arten()).toEqual(['einladung_zurueckgezogen', 'sitzungen_beendet']);
+    expect(await links()).toEqual([['gesperrt', null]]);
   });
 });

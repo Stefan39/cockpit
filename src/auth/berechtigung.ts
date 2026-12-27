@@ -462,6 +462,8 @@ export function ohneSeitenrahmen(request: FastifyRequest): boolean {
  * Die Rolle kommt bewusst aus der Datenbank und nicht aus der Sitzung: eine
  * Rollenänderung wirkt damit sofort und nicht erst nach dem nächsten
  * Anmelden. Ohne Sitzungs-Cookie wird die Datenbank gar nicht erst gefragt.
+ * Anfragen ohne Seitenrahmen lesen die Sitzung nur: ein offener Chat-Stream fragt laufend nach (COPI-279) und darf sie
+ * dabei nicht verlängern. Beim Öffnen hat das Tor sie ohnehin schon gelesen und, wenn fällig, verlängert.
  * `bestaetigungVon` bekommt Sitzung und Konto, wie Better Auth sie liefert, nie Werte aus der Anfrage.
  */
 export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInstanz = false, bestaetigungVon?: BestaetigungVon): ZugangLesen {
@@ -471,6 +473,7 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
     }
     const sitzung = await auth.api.getSession({
       headers: fromNodeHeaders(request.headers),
+      query: { disableRefresh: ohneSeitenrahmen(request) },
     });
     if (!sitzung) {
       return OHNE_ZUGANG;
