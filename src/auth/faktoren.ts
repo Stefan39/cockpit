@@ -11,11 +11,14 @@
  *   * **Nie physisch löschen** gilt hier wie seit COPI-62: Passkey und App werden gelöscht, der Trigger aus 0025
  *     archiviert sie dabei ohne Geheimnis in `zugangsmittel_archiv`. Wer entfernt hat, steht im Protokoll, in
  *     derselben Transaktion. Ersatzcodes werden nicht gelöscht, sondern entwertet (`entwertet_am`, Migration 0042).
+ *   * **Wer einen Faktor entfernt, meldet alle anderen Geräte ab** (COPI-279): in derselben Transaktion enden alle
+ *     Sitzungen außer der eigenen (`andere-sitzungen.ts`), auch wenn die eigene mit dem entfernten Passkey begann.
  *   * **Ersatzcodes gibt es danach nur noch in einer Tabelle.** „Neu erzeugen" schreibt zehn eigene Codes und
  *     entwertet alle bisherigen — die eigenen und die der Authenticator-App (`app-ersatzcodes.ts`). Die von Better
  *     Auth werden **zuerst** entwertet: scheitert danach die Transaktion, hat das Konto weniger gültige Codes, nie mehr.
  */
 import type pg from 'pg';
+import { andereSitzungenBeenden } from './andere-sitzungen.js';
 import type { CockpitAuth } from './konfiguration.js';
 import { ERSATZCODE_ANZAHL, ersatzcodesErzeugen } from './ersatzcode.js';
 import { passwortHashen } from './passwort.js';
@@ -121,7 +124,12 @@ async function inTransaktion<T>(pool: pg.Pool, arbeit: (client: Client) => Promi
 /** Ein Rückgabewert, nach dem die Transaktion ohne Änderung endet (ein `ROLLBACK` wäre gleichwertig). */
 const UNVERAENDERT = (grund: 'letzter' | 'unbekannt'): EntfernenErgebnis => ({ ok: false, grund });
 
-export async function faktorEntfernen(pool: pg.Pool, benutzerId: string, ziel: ZuEntfernen): Promise<EntfernenErgebnis> {
+export async function faktorEntfernen(
+  pool: pg.Pool,
+  benutzerId: string,
+  ziel: ZuEntfernen,
+  eigeneSitzungId: string,
+): Promise<EntfernenErgebnis> {
   return inTransaktion(pool, async (client) => {
     const stand = await faktorenSperrenUndZaehlen(client, benutzerId);
     if (stand === undefined) {
@@ -155,6 +163,10 @@ export async function faktorEntfernen(pool: pg.Pool, benutzerId: string, ziel: Z
       akteur: benutzerId,
       einzelheiten: { faktor: ziel.art },
     });
+    const beendet = await andereSitzungenBeenden(client, benutzerId, eigeneSitzungId);
+    if (beendet > 0) {
+      await protokollSchreiben(client, { art: 'sitzungen_beendet', akteur: benutzerId, einzelheiten: { anzahl: beendet } });
+    }
     return name === undefined ? { ok: true } : { ok: true, name };
   });
 }

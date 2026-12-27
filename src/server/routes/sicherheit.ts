@@ -33,7 +33,8 @@
  *   * Nach jeder Änderung eine Hinweis-Mail an die eigene Adresse (`faktor-mail.ts`), wenn Mail eingerichtet ist.
  *   * Das Passwort ändern (COPI-269) verlangt dieselbe frische Bestätigung — **nicht** das alte Passwort: so lässt sich
  *     ein vergessenes ersetzen, solange man angemeldet ist und einen Faktor hat. Danach sind alle anderen Sitzungen
- *     beendet (`passwort-aendern.ts`).
+ *     beendet (`passwort-aendern.ts`). Ebenso nach dem Entfernen eines Faktors (COPI-279, `faktoren.ts`); die Rückfrage
+ *     sagt es vorher.
  */
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -117,6 +118,8 @@ const HINWEISE: Readonly<Record<string, string>> = {
 };
 
 const FEHLER_LETZTER = 'Das ist der letzte zweite Faktor dieses Kontos. Bitte erst einen weiteren einrichten.';
+/** Steht in jeder Rückfrage vor dem Entfernen eines Faktors (COPI-279). */
+const SATZ_ABMELDEN = 'Alle anderen Geräte werden dabei abgemeldet.';
 const FEHLER_PASSKEY = 'Der Passkey konnte nicht angelegt werden. Bitte erneut versuchen.';
 
 const ANLASS: Readonly<Record<string, string>> = {
@@ -432,7 +435,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
       if (was === undefined) {
         return reply.redirect(SICHERHEIT_PFAD, 303);
       }
-      const ergebnis = await faktorEntfernen(pool, kontext.benutzerId, was);
+      const ergebnis = await faktorEntfernen(pool, kontext.benutzerId, was, kontext.sitzung.session.id);
       if (!ergebnis.ok) {
         return reply.redirect(ergebnis.grund === 'letzter' ? `${SICHERHEIT_PFAD}?fehler=letzter` : SICHERHEIT_PFAD, 303);
       }
@@ -464,6 +467,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
         frage: `Passkey „${passkey.name}“ entfernen?`,
         saetze: [
           `Danach meldet sich dieses Gerät nicht mehr mit diesem Passkey an. Ihr Zugang bleibt über ${bleibt} und die Ersatzcodes erreichbar.`,
+          SATZ_ABMELDEN,
           'Der Eintrag wird nicht gelöscht, sondern als entfernt archiviert – ohne den Schlüssel. Sie bekommen eine Hinweis-Mail.',
         ],
       };
@@ -481,6 +485,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
               faktoren.eigeneErsatzcodes > 0
                 ? 'Danach gelten die Codes aus der App nicht mehr. Ihr Zugang bleibt über Ihre Passkeys und die Ersatzcodes erreichbar.'
                 : 'Danach gelten die Codes aus der App nicht mehr. Mit ihr fallen ihre Ersatzcodes weg: das Cockpit zeigt Ihnen danach zehn neue, einmal.',
+              SATZ_ABMELDEN,
               'Die Einrichtung wird nicht gelöscht, sondern ohne das Geheimnis archiviert. Sie bekommen eine Hinweis-Mail.',
             ],
           }
