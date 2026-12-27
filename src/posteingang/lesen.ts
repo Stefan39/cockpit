@@ -24,6 +24,7 @@ import { modulGlockeLesen, registryEinmal, type RegistryQuelle } from '../ereign
 import { ungeleseneGesamt, ungeleseneNachrichten } from '../chat/nachricht-speicher.js';
 import { aktiveModule, type AktivesModul, mitAnsicht } from '../module/modul-speicher.js';
 import { geltendeEntscheidungen } from '../module/entscheidung.js';
+import { kurzWert } from '../module/ansicht.js';
 import { modulListeLesen, type Meldung } from '../module/liste-detail.js';
 import { modulEingriffErlaubt, modulHandelnErlaubt, modulRuht } from '../module/sichtbarkeit.js';
 import { viewZugangErstellen, type ViewZugang } from '../module/view-zugang.js';
@@ -167,7 +168,7 @@ async function aufgabenLesen(pool: pg.Pool, views: ViewZugang, module: readonly 
             quelle: 'freigabe',
             herkunft: `Entscheidung · ${modul.block.menuename}`,
             titel: wertText(zeile.werte.titel),
-            anriss: kurztext === undefined ? '' : wertText(zeile.werte[kurztext]),
+            anriss: kurztext === undefined ? '' : kurzWert(zeile.werte[kurztext], jetzt),
             zeit: zeile.werte.aktualisiert_am instanceof Date ? zeile.werte.aktualisiert_am : jetzt,
             href: `/module/${encodeURIComponent(modul.kennung)}/${encodeURIComponent(wertText(zeile.werte.id))}`,
             kennung: modul.kennung,

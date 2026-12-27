@@ -122,6 +122,11 @@ export function wertFormatieren(wert: unknown, format: SpaltenFormat, jetzt: Dat
   return format === 'text' ? datumDeutsch(String(wert)) : String(wert);
 }
 
+/** Ein Wert eines Textfelds in Karten, Listen und Anrissen (COPI-280): wie `wertFormatieren`, ohne Wert aber leer statt „—". */
+export function kurzWert(wert: unknown, jetzt: Date): string {
+  return wert === null || wert === undefined ? '' : wertFormatieren(wert, 'text', jetzt);
+}
+
 /**
  * `pg` liefert eine `date`-Spalte als `Date` um lokale Mitternacht: dann der Tag aus den lokalen Teilen (ohne Versatz),
  * jedes andere `Date` wie ein Zeitpunkt.

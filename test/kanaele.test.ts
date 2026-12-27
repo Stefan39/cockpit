@@ -59,6 +59,13 @@ describe('Kanal-Adapter', () => {
     expect(String(rumpf['text'])).toContain(INHALT.link);
   });
 
+  it('Slack: maskiert Steuerzeichen, damit ein Modulname weder @channel ruft noch Links vortäuscht; der Link bleibt (COPI-280)', async () => {
+    const { senden, aufrufe } = fake(ok);
+    await kanalSenden(SLACK, { titel: '<!channel> & <https://boese.example|Cockpit>', zeile: 'Neu.', link: 'https://cockpit.example.org/benachrichtigungen' }, { senden, zeitlimitMs: 1000 });
+    const rumpf = String(aufrufe[0]?.init.body);
+    expect((JSON.parse(rumpf) as { text: string }).text).toBe('&lt;!channel&gt; &amp; &lt;https://boese.example|Cockpit&gt;\nNeu.\nhttps://cockpit.example.org/benachrichtigungen');
+  });
+
   it('Mail: schickt Titel, Zeile und Link an die feste Adresse über den Mailversand', async () => {
     const gesendet: Nachricht[] = [];
     const versand: Mailversand = { senden: (nachricht) => (gesendet.push(nachricht), Promise.resolve()) };
