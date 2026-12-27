@@ -143,6 +143,16 @@ describe.skipIf(!datenbankUrl)('E-Mail-Adresse ändern mit echten Sitzungen (ech
     return /http:\/\/localhost:3000(\/email-bestaetigen\/[A-Za-z0-9_-]{43})/.exec(nachricht?.text ?? '')?.[1] ?? '';
   }
 
+  // Die Bestätigung einer Adresse läuft nicht über die Sicherheitsmails: ein gesperrtes Konto (COPI-279) braucht sie.
+  it('schickt den Link zur Bestätigung auch für ein gesperrtes Konto', async () => {
+    await pool.query(`UPDATE cockpit."user" SET aktiviert_am = now(), "twoFactorEnabled" = false WHERE id = 'ziel-mitarbeiter'`);
+
+    await beantragen('admin', 'ziel-mitarbeiter', NEU);
+
+    expect(gesendet.map((nachricht) => nachricht.to[0]?.address)).toEqual([NEU, 'ziel-mitarbeiter@example.org']);
+    expect(linkAus(gesendet[0])).not.toBe('');
+  });
+
   it('beantragt: Mail mit Link an die neue Adresse, Hinweis ohne Adresse an die bisherige — am Konto ändert sich nichts', async () => {
     const marke = await protokollMarke(pool);
 

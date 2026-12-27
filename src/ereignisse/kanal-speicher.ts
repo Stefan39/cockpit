@@ -7,6 +7,7 @@
 import type pg from 'pg';
 import { inTransaktion } from '../datenbank/transaktion.js';
 import { protokollSchreiben, type Abfrager } from '../auth/protokoll.js';
+import { nichtGesperrtSql } from '../auth/zweiter-faktor.js';
 import type { Tresor } from '../geheimnisse/tresor.js';
 import type { EreignisArt } from '../module/manifest/registry.js';
 import { KANAL_ARTEN, type GeladenerKanal, type KanalArt } from './kanaele.js';
@@ -203,8 +204,8 @@ export async function wegeSetzen(pool: pg.Pool, benutzerId: string, moeglich: Re
   });
 }
 
-/** Die Mail-Adresse eines Kontos, das nicht gelöscht ist. */
+/** Die Mail-Adresse eines Kontos, das weder gelöscht noch gesperrt ist (`nichtGesperrtSql`). */
 export async function kontoAdresseLesen(db: Abfrager, kontoId: string): Promise<string | undefined> {
-  const ergebnis = await db.query<{ email: string }>('SELECT email FROM cockpit."user" WHERE id = $1 AND geloescht_am IS NULL', [kontoId]);
+  const ergebnis = await db.query<{ email: string }>(`SELECT u.email FROM cockpit."user" u WHERE u.id = $1 AND u.geloescht_am IS NULL AND ${nichtGesperrtSql('u')}`, [kontoId]);
   return ergebnis.rows[0]?.email;
 }

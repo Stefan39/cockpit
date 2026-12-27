@@ -632,3 +632,20 @@ export async function bisWartend(db: Pick<pg.Pool, 'query'>, anzahl: number): Pr
     throw new Error(`Erwartet ${String(anzahl)} wartende Verbindungen, gezählt ${String(stand)}.`);
   }
 }
+
+/**
+ * Ein aktiviertes Konto mit Passwort, direkt in der Datenbank und ohne Sitzung. `faktor: false` ist ein gesperrtes: aktiv
+ * gewesen, jetzt ohne zweiten Faktor.
+ */
+export async function kontoOhneSitzung(db: Pick<pg.Pool, 'query'>, id: string, rolle: string, faktor = true): Promise<void> {
+  await db.query(
+    `INSERT INTO cockpit."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", rolle, aktiviert_am, "twoFactorEnabled")
+     VALUES ($1, $1, $1 || '@example.org', true, now(), now(), $2, now(), $3)`,
+    [id, rolle, faktor],
+  );
+  await db.query(
+    `INSERT INTO cockpit.account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+     VALUES ($1 || '-konto', $1, 'credential', $1, 'altes-passwort', now(), now())`,
+    [id],
+  );
+}

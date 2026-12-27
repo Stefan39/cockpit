@@ -40,11 +40,13 @@ import { benutzerIdZuEmail } from '../auth/anmeldevorgang.js';
 import {
   istVergebbareRolle,
   ROLLEN_NAMEN,
+  ROLLE_ADMIN,
   type VergebbareRolle,
 } from '../auth/berechtigung.js';
 import { BetreuerUebergabeFehler, betreuerUebergeben, type BisherigerWird } from '../auth/betreuer.js';
 import { vapidErzeugen } from '../chat/push.js';
-import { zustellungenAbwarten, type MeldeUmgebung } from '../ereignisse/melden.js';
+import { kernEreignisMelden, zustellungenAbwarten, type MeldeUmgebung } from '../ereignisse/melden.js';
+import { mailZustellungenZaehlen } from '../ereignisse/speicher.js';
 import { betreuungsWechselMelden } from '../ereignisse/vertretung-melden.js';
 import {
   einladungAnlegen,
@@ -558,7 +560,7 @@ export interface CliUmgebung {
   readonly migrationsOrdner?: string;
   /** Liest den rohen Modul-Block von der Standardeingabe (`modul-einspielen`); ohne Angabe leer. */
   readonly eingabeLesen?: () => Promise<string>;
-  /** Mailversand aus `SMTP_*` (wie in der Anwendung): für die Sicherheitsmails einer Übergabe, die eine Vertretung beendet. */
+  /** Mailversand aus `SMTP_*` (wie in der Anwendung): für die Sicherheitsmails von `entsperren` und einer Übergabe, die eine Vertretung beendet. */
   readonly versand?: MeldeUmgebung['versand'];
   /** `COCKPIT_INSTALLER_URL`: gibt es nur im Container des Installers, nie in dem des Cockpits. */
   readonly installerUrl?: string | undefined;
@@ -632,8 +634,7 @@ async function uebergabeAusfuehren(
     });
     // Eine beendete Vertretung meldet sich wie ein Ende durch den Betriebs-Admin (Mail an beide Seiten, E5).
     if (ergebnis.vertretungenBeendet.length > 0) {
-      const log = { error: (_objekt: { grund: string }, nachricht: string) => umgebung.fehlerausgabe(nachricht) };
-      await betreuungsWechselMelden({ pool: umgebung.pool, versand: umgebung.versand, jetzt: umgebung.jetzt?.() ?? new Date(), log, betreiberInstanz: umgebung.betreiberInstanz === true }, { vertretungen: ergebnis.vertretungenBeendet });
+      await betreuungsWechselMelden(meldeUmgebung(umgebung, umgebung.jetzt?.() ?? new Date()), { vertretungen: ergebnis.vertretungenBeendet });
       await zustellungenAbwarten();
     }
     umgebung.ausgabe(`Der Betreuer ist jetzt ${an}.`);
@@ -657,6 +658,35 @@ async function uebergabeAusfuehren(
     }
     throw fehler;
   }
+}
+
+/** Für Ereignisse aus der Konsole: derselbe Versand wie in der Anwendung, Fehler auf stderr. */
+function meldeUmgebung(umgebung: CliUmgebung, jetzt: Date): MeldeUmgebung {
+  const log = { error: (_objekt: { grund: string }, nachricht: string) => umgebung.fehlerausgabe(nachricht) };
+  return { pool: umgebung.pool, versand: umgebung.versand, jetzt, log, betreiberInstanz: umgebung.betreiberInstanz === true };
+}
+
+/**
+ * Die Sicherheitsmail an die anderen Betriebs-Admins, wie beim Knopf unter Betriebs-Admins (COPI-279). Liefert den Hinweis,
+ * wenn niemand oder nicht alle sie bekommen haben; das Entsperren gilt trotzdem. Ohne Adresse und ohne Token.
+ */
+async function entsperrenMelden(umgebung: CliUmgebung, benutzerId: string, jetzt: Date): Promise<string | undefined> {
+  const id = await kernEreignisMelden(meldeUmgebung(umgebung, jetzt), { schluessel: 'kern.admin-vertretung', betrifft: benutzerId, daten: { aktion: 'wiederherstellung' } });
+  await zustellungenAbwarten();
+  if (umgebung.versand === undefined) {
+    return 'Achtung: Kein Mailversand eingerichtet, niemand hat eine Sicherheitsmail bekommen. Bitte informieren Sie die anderen Betriebs-Admins selbst.';
+  }
+  const mails = id === undefined ? undefined : await mailZustellungenZaehlen(umgebung.pool, id).catch(() => undefined);
+  if (mails === undefined) {
+    return 'Achtung: Ob die Sicherheitsmail hinausging, ließ sich nicht feststellen. Bitte informieren Sie die anderen Betriebs-Admins selbst.';
+  }
+  if (mails.angelegt === 0) {
+    return 'Achtung: Kein Betriebs-Admin mit Zugang außer diesem Konto, niemand hat eine Sicherheitsmail bekommen.';
+  }
+  const offen = mails.angelegt - mails.zugestellt;
+  return offen === 0
+    ? undefined
+    : `Achtung: Die Sicherheitsmail wurde ${String(offen)} von ${String(mails.angelegt)} Betriebs-Admins noch nicht zugestellt. Das laufende Cockpit versucht es erneut; im Zweifel informieren Sie sie selbst.`;
 }
 
 async function entsperrenAusfuehren(umgebung: CliUmgebung, konto: string): Promise<number> {
@@ -683,6 +713,13 @@ async function entsperrenAusfuehren(umgebung: CliUmgebung, konto: string): Promi
       gueltigStunden: WIEDERHERSTELLUNG_GUELTIGKEIT_MS / (60 * 60 * 1000),
     }),
   );
+  // Erst nach dem Link: ein hängender Mailserver darf ihn nicht zurückhalten.
+  if (ergebnis.rolle === ROLLE_ADMIN) {
+    const hinweis = await entsperrenMelden(umgebung, benutzerId, jetzt);
+    if (hinweis !== undefined) {
+      umgebung.fehlerausgabe(hinweis);
+    }
+  }
   return EXIT_ERLEDIGT;
 }
 

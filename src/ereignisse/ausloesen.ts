@@ -12,6 +12,7 @@
 import { istKennung, type Abfrager } from '../auth/protokoll.js';
 import { ROLLE_ADMIN, type Zugang } from '../auth/berechtigung.js';
 import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
+import { nichtGesperrtSql } from '../auth/zweiter-faktor.js';
 import { registryLesen, type EreignisArt } from '../module/manifest/registry.js';
 import { freitextZeichenGueltig } from '../module/freitext.js';
 import { KERN_KENNUNG } from '../module/manifest/kern.js';
@@ -149,9 +150,9 @@ async function speichern(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis
     `WITH e AS (
        INSERT INTO cockpit.ereignis (schluessel, schwere, betrifft, daten) VALUES ($1, $2, $3, $4::jsonb) RETURNING id
      ), ziele AS (
-       SELECT u.id FROM cockpit."user" u WHERE $5::boolean AND u.id = $3 AND u.geloescht_am IS NULL
+       SELECT u.id FROM cockpit."user" u WHERE $5::boolean AND u.id = $3 AND u.geloescht_am IS NULL AND ${nichtGesperrtSql('u')}
        UNION
-       SELECT u.id FROM cockpit."user" u WHERE $6::boolean AND u.rolle = $7 AND u.geloescht_am IS NULL AND u.aktiviert_am IS NOT NULL
+       SELECT u.id FROM cockpit."user" u WHERE $6::boolean AND u.rolle = $7 AND u.geloescht_am IS NULL AND u.aktiviert_am IS NOT NULL AND ${nichtGesperrtSql('u')}
      ), z AS (
        INSERT INTO cockpit.ereignis_zustellung (ereignis_id, weg, ziel)
        SELECT e.id, a.weg, a.ziel

@@ -24,7 +24,7 @@ import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
 import { SEITE_BESTAETIGEN, siegelAus, sitzungAltern } from './bestaetigung-hilfen.js';
-import { bisWartend, chatLeeren, cookieKopf, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit, totpCode } from './hilfen.js';
+import { bisWartend, chatLeeren, cookieKopf, ereignisseAbraeumen, FORMULAR_KOPF, formular, kontenLoeschen, kontoEinrichten, kontoOhneSitzung, protokollMarke, protokollSeit, totpCode } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -54,19 +54,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins entfernen (echte Datenbank)'
     },
   };
 
-  /** Ein Konto ohne Sitzung; `faktor: false` ist ein gesperrtes (aktiviert, aber ohne zweiten Faktor). */
-  async function konto(id: string, rolle: Rolle, faktor = true): Promise<void> {
-    await pool.query(
-      `INSERT INTO cockpit."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", rolle, aktiviert_am, "twoFactorEnabled")
-       VALUES ($1, $1, $1 || '@example.org', true, now(), now(), $2, now(), $3)`,
-      [id, rolle, faktor],
-    );
-    await pool.query(
-      `INSERT INTO cockpit.account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
-       VALUES ($1 || '-konto', $1, 'credential', $1, 'altes-passwort', now(), now())`,
-      [id],
-    );
-  }
+  const konto = (id: string, rolle: Rolle, faktor = true): Promise<void> => kontoOhneSitzung(pool, id, rolle, faktor);
 
   async function einladung(email: string, von: string, rolle = 'betrieb_mitarbeiter'): Promise<number> {
     const ergebnis = await pool.query<{ id: string }>(
