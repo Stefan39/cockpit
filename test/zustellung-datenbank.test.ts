@@ -20,8 +20,9 @@ import { zustellStandSetzen, zustellungenBeanspruchen } from '../src/ereignisse/
 import { ZUSTELL_ABSTAENDE_MINUTEN, ZUSTELL_VERSUCHE, zustellungLaufen, type ZustellAbhaengigkeiten } from '../src/ereignisse/zustellung.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
+import { ereignisArten, registryLesen } from '../src/module/manifest/registry.js';
 import { buildApp } from '../src/server/app.js';
-import { ereignisseAbraeumen, kanaeleAbraeumen, kontenLoeschen, kontoEinrichten, wieImBetrieb, type Konto } from './hilfen.js';
+import { ereignisseAbraeumen, kanaeleAbraeumen, kontenLoeschen, kontoEinrichten, navModulEinfuegen, wieImBetrieb, type Konto } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
 const PASSWORT = 'ein-ausreichend-langes-passwort';
@@ -238,6 +239,38 @@ describe.skipIf(!testDatenbankUrl)('Zustelltakt (echte Datenbank)', () => {
       }
       const gespeichert = (await zeilen<{ geheimnis: Buffer }>('SELECT geheimnis FROM cockpit.ereignis_kanal WHERE art = $1', ['telegram']))[0]?.geheimnis;
       expect(gespeichert?.toString('utf8')).not.toContain(TOKEN);
+    });
+  });
+
+  describe('Ereignisse von Modulen (COPI-280)', () => {
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+    });
+
+    afterAll(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+    });
+
+    it.each([
+      ['Neuer Eintrag', 'lager: Neuer Eintrag'],
+      ['Ausfall im lager', 'Ausfall im lager'],
+      ['Lagerausfall im Kühlhaus', 'lager: Lagerausfall im Kühlhaus'],
+    ])('nennt das Modul in Kanal, Mail und Push, aber nicht doppelt: „%s“', async (name, erwartet) => {
+      await navModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin', 'fachlich', true, false, { ereignisse: [{ kennung: 'neu', name, schwere: 'info' }] });
+      const katalog = ereignisArten(await registryLesen(pool));
+      const post = await kanalAnlegen(pool, tresor, { art: 'mail', name: 'Postfach', ziel: 'team@example.org', von: admin.id });
+      await regelnSetzen(pool, admin.id, new Set([`lager.neu|${await slackKanal()}`, `lager.neu|${post}`]), katalog);
+      await aboSpeichern(pool, admin.id, ABO);
+      await wegSetzen(pool, admin.id, 'lager.neu', 'mail', true);
+      await wegSetzen(pool, admin.id, 'lager.neu', 'push', true);
+      await ereignisAusloesen(pool, { schluessel: 'lager.neu', daten: {} }, katalog);
+
+      expect(await zustellungLaufen(abh(), T0)).toEqual({ zugestellt: 4, fehlgeschlagen: 0 });
+
+      expect((JSON.parse(aufrufe[0]?.rumpf ?? '{}') as { text: string }).text.split('\n')[0]).toContain(erwartet);
+      expect(gesendet.map((m) => m.betreff)).toEqual([erwartet, erwartet]);
+      expect(JSON.parse(pushes[0]?.rumpf ?? '{}')).toMatchObject({ titel: 'Cockpit', text: erwartet });
+      expect(aufrufe[0]?.rumpf).not.toContain('lager: lager');
     });
   });
 

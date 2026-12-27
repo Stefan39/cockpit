@@ -32,8 +32,11 @@ Unter **Betrieb** → **Zeitplan** steht für jeden Agenten, wann er was erledig
 
 ## Wenn etwas nicht klappt
 
-**„Noch kein Inventar gemeldet“**
-Mit „Inventar“ meint das Cockpit die Liste der Agenten. Sie ist noch nicht angekommen. Bleibt das so, fragen Sie Ihren Betriebs-Admin.
+**„Noch keine Agenten gemeldet“**
+Die Liste der Agenten ist noch nicht angekommen. Bleibt das so, fragen Sie Ihren Betriebs-Admin.
+
+**„Diesem Agenten ist kein Modul zugeordnet.“**
+Kein Bereich gehört zu diesem Agenten. Seine Seite zeigt dann keine Bereiche.
 
 **„Nicht mehr gemeldet seit …“**
 Der Agent steht nicht mehr auf der Liste, er wurde vermutlich abgeschaltet. Seine Seite bleibt zum Nachlesen erhalten.

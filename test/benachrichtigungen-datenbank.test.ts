@@ -150,7 +150,7 @@ describe.skipIf(!testDatenbankUrl)('Benachrichtigungen (echte Datenbank)', () =>
       ['nachricht', 'agent', undefined],
     ]);
     expect(liste.map((eintrag) => eintrag.href)).toEqual(['/meldungen', '/module/benach-test/m1?von=nachrichten', '/chat/team']);
-    expect(liste[2]?.titel).toBe('Koordinator: Hallo Team');
+    expect(liste[2]?.titel).toBe('Assistent: Hallo Team');
     expect(liste[1]?.titel).toBe('Kommunikation: Anfrage Relaunch');
     expect(liste.every((eintrag) => eintrag.ungelesen)).toBe(true);
   });
@@ -184,7 +184,7 @@ describe.skipIf(!testDatenbankUrl)('Benachrichtigungen (echte Datenbank)', () =>
     const gelesen = await lesen('betriebs_admin', { status: 'gelesen' });
 
     expect(alle.map((eintrag) => eintrag.ungelesen)).toEqual([false, true, true, false]);
-    expect(ungelesen.map((eintrag) => eintrag.titel)).toEqual(['Kommunikation: Anfrage Relaunch', 'Koordinator: Hallo Team']);
+    expect(ungelesen.map((eintrag) => eintrag.titel)).toEqual(['Kommunikation: Anfrage Relaunch', 'Assistent: Hallo Team']);
     expect(gelesen.map((eintrag) => eintrag.quelle)).toEqual(['kern', 'agent']);
   });
 

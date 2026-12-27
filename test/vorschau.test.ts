@@ -129,7 +129,7 @@ describe('vorschauZugang', () => {
 
     expect(ansicht.rolle).toBe('betrieb_mitarbeiter');
     expect([...(ansicht.rechte ?? [])]).toEqual(['chat_nutzen']);
-    expect(ansicht.vorschau).toEqual({ name: 'Mitarbeiter' });
+    expect(ansicht.vorschau).toEqual({ name: 'Mitarbeiter', rolle: 'betrieb_mitarbeiter' });
     expect(navigationFuerZugang('dashboard', ansicht).verwaltung).toBeUndefined();
     expect(navigationFuerZugang('dashboard', admin).verwaltung).toBeDefined();
   });
@@ -148,7 +148,7 @@ describe('vorschauZugang', () => {
 
     expect(ansicht.rolle).toBe('betreuer');
     expect([...(ansicht.eigeneModule ?? [])]).toEqual([]);
-    expect(ansicht.vorschau).toEqual({ name: 'Vertrieb' });
+    expect(ansicht.vorschau).toEqual({ name: 'Vertrieb', rolle: 'betrieb_mitarbeiter' });
   });
 
   it('gibt einer Person ohne Betreuer-Rolle die Module der Rolle nur, wenn sie sie selbst sieht', () => {
@@ -188,7 +188,7 @@ describe('Band', () => {
     await app.close();
   });
 
-  const nav = (vorschau: boolean) => navigationFuerZugang('verwaltung', zugangMit('betriebs_admin', vorschau ? { vorschau: { name: 'Mitarbeiter' } } : {}));
+  const nav = (vorschau: boolean) => navigationFuerZugang('verwaltung', zugangMit('betriebs_admin', vorschau ? { vorschau: { name: 'Mitarbeiter', rolle: 'betrieb_mitarbeiter' } } : {}));
 
   it('steht in der Vorschau auf der Seite, mit dem Knopf Beenden als POST', async () => {
     const html = await app.render('verwaltung-system-rollen.eta', { titel: 'Rollen', nav: nav(true), rollen: [], grundrollen: [] });

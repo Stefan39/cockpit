@@ -27,7 +27,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, ROLLE_ADMIN, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
-import { adminEinladungBeschraenkt, einladbareRollenFuer } from '../../auth/betriebs-admin-einladung.js';
+import { adminEinladungBeschraenkt, einladenStand, ohneEinladungsMailSatz } from '../../auth/betriebs-admin-einladung.js';
 import { adminEntfernen } from '../../auth/admin-entfernen.js';
 import { adminAusnahme, frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { faktorZuruecksetzen, type BearbeitenErgebnis, type Handelnder } from '../../auth/benutzer-bearbeiten-speicher.js';
@@ -71,6 +71,8 @@ export interface BetriebsAdminsAbhaengigkeiten {
   readonly basisUrl?: string;
   /** Ohne Mailversand (kein SMTP) gibt es hier keine Wiederherstellung: der Link geht nur per Mail an den Betriebs-Admin (S1). */
   readonly versand?: Mailversand;
+  /** Ob Einladungen und Links per Mail gehen (aus `app.ts`). */
+  readonly einladungsMail: boolean;
 }
 
 /** Die Sicherheitsmail an alle Betriebs-Admins. Ein Fehler hier macht die Handlung nicht rückgängig. */
@@ -80,7 +82,7 @@ async function adminsBenachrichtigen(request: FastifyRequest, abh: BetriebsAdmin
 
 export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: BetriebsAdminsAbhaengigkeiten): void {
   const { pool, zugangLesen, jetzt, frische, basisUrl, versand } = abh;
-  const zuruecksetzenMoeglich = versand !== undefined && basisUrl !== undefined;
+  const zuruecksetzenMoeglich = abh.einladungsMail;
   // Nur im Speicher dieses Prozesses: nach einem Neustart gilt keine alte Bestätigung mehr.
   const schluessel = randomBytes(32);
 
@@ -237,7 +239,7 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       return nichtGefunden(app, reply);
     }
     const zeitpunkt = jetzt();
-    const einladen = (await einladbareRollenFuer(pool, zugang)).includes(ROLLE_ADMIN);
+    const einladen = await einladenStand(pool, zugang, zuruecksetzenMoeglich, ROLLE_ADMIN);
     const konten = (await kontenLesen(pool)).filter((konto) => konto.rolle === ROLLE_ADMIN);
     const seite = await app.render('verwaltung-system-betriebs-admins.eta', {
       titel: 'Betriebs-Admins',
@@ -248,7 +250,8 @@ export function registriereBetriebsAdminsRouten(app: FastifyInstance, abh: Betri
       einladungsKarten: einladungsZeilen(await einladungenLesen(pool, zeitpunkt, ROLLE_ADMIN), zeitpunkt, { seite: BETRIEBS_ADMINS_PFAD, rollen: zurueckziehbareRollen(zugang) ?? [] }),
       einladungsHinweis: zurueckziehenHinweis(request.query.zurueckziehen),
       einladen,
-      einladenGesperrt: !einladen && adminEinladungBeschraenkt(zugang) && hatRecht(zugang, 'einladen'),
+      ohneMailSatz: ohneEinladungsMailSatz(zugang),
+      einladenGesperrt: einladen === 'nein' && adminEinladungBeschraenkt(zugang) && hatRecht(zugang, 'einladen'),
       konten: konten.map((konto) => ({ id: konto.id, ...benutzerListe({ konten: [konto], einladungen: [], selbstId: zugang.benutzerId }, zeitpunkt).konten[0] })),
     });
     return html(reply, seite);

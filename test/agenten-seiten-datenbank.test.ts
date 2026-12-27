@@ -98,7 +98,7 @@ describe.skipIf(!datenbankUrl)('Agenten und Zeitplan (echte Datenbank)', () => {
       expect(html).toContain('<dt>Betrag je Rechnung</dt>');
       expect(html).toContain('<dd>5.000</dd>');
       expect(html).toContain('<dd>Nein</dd>');
-      expect(html).toContain('Stand des Inventars: gemeldet vor 5 Minuten');
+      expect(html).toContain('Stand: gemeldet vor 5 Minuten');
     });
 
     it('zeigt weder Kennung noch Version an irgendeiner Stelle der Seite', async () => {
@@ -126,7 +126,7 @@ describe.skipIf(!datenbankUrl)('Agenten und Zeitplan (echte Datenbank)', () => {
       expect(html).toContain('<dd>alle 5 Minuten</dd>');
       expect(html).toContain('<dt>Mahnungen</dt>');
       expect(html).toContain('<dd>montags 09:00</dd>');
-      expect(html).toContain('Stand des Inventars: gemeldet vor 1 Minute');
+      expect(html).toContain('Stand: gemeldet vor 1 Minute');
     });
 
     it.each(['/agenten', '/zeitplan'] as const)('zeigt %s ohne Inventar einen Leerzustand statt einer leeren Seite', async (url) => {
@@ -134,8 +134,8 @@ describe.skipIf(!datenbankUrl)('Agenten und Zeitplan (echte Datenbank)', () => {
 
       expect(status).toBe(200);
       expect(karten(html)).toBe(0);
-      expect(html).toContain('Noch kein Inventar gemeldet');
-      expect(html).not.toContain('Stand des Inventars');
+      expect(html).toContain('Noch keine Agenten gemeldet');
+      expect(html).not.toContain('class="stand-inventar"');
     });
 
     it('sagt beim Zeitplan „keine Zeitpläne", wenn es ein Inventar ohne einen einzigen Takt gibt', async () => {
@@ -210,7 +210,7 @@ describe.skipIf(!datenbankUrl)('Agenten und Zeitplan (echte Datenbank)', () => {
     it('zeigt ohne Inventar denselben Leerzustand', async () => {
       const { html } = await seite('/agenten', 'betreuer');
 
-      expect(html).toContain('Noch kein Inventar gemeldet');
+      expect(html).toContain('Noch keine Agenten gemeldet');
       expect(karten(html)).toBe(0);
     });
   });
@@ -222,7 +222,7 @@ describe.skipIf(!datenbankUrl)('Agenten und Zeitplan (echte Datenbank)', () => {
         const antwort = await app.inject({ method: 'GET', url });
 
         expect(antwort.statusCode).toBe(200);
-        expect(antwort.body).toContain('Noch kein Inventar gemeldet');
+        expect(antwort.body).toContain('Noch keine Agenten gemeldet');
       } finally {
         await app.close();
       }

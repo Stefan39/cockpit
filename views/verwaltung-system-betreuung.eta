@@ -13,7 +13,7 @@
   <% if (it.personHinweis) { %>
   <%~ include('partials/hinweis', { art: it.personHinweis.art, text: it.personHinweis.text }) %>
   <% } %>
-  <p class="bereich-satz">Wer Ihre Instanz betreut: der Hauptbetreuer und weitere Personen, die er eingeladen hat. Eine weitere Person verliert den Zugang mit dem Ablauf oder wenn der Hauptbetreuer oder der Betriebs-Admin sie sperrt; ihre offenen Einladungen gelten dann nicht mehr.</p>
+  <p class="bereich-satz">Wer Ihr Cockpit betreut: der Hauptbetreuer und weitere Personen, die er eingeladen hat. Eine weitere Person verliert den Zugang mit dem Ablauf oder wenn der Hauptbetreuer oder der Betriebs-Admin sie sperrt; ihre offenen Einladungen gelten dann nicht mehr.</p>
   <%~ include('partials/betreuer-personen-liste', { personen: it.personen, sperrenPfad: it.sperrenPfad }) %>
 </section>
 <section class="seiten-abschnitt" aria-labelledby="einladungen-titel">

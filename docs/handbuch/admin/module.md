@@ -15,7 +15,7 @@ können:
 | --- | --- |
 | „Der Installer ist verbunden.“ | Alles bereit. |
 | „Der Installer meldet sich nicht. …“ | Das Hilfsprogramm auf dem Server läuft nicht. Sagen Sie Ihrem Betreuer Bescheid. |
-| „Auf dieser Instanz ist der Installer nicht eingerichtet, …“ | Hinzufügen geht erst, wenn Ihr Betreuer den Installer einrichtet. |
+| „In diesem Cockpit ist der Installer nicht eingerichtet, …“ | Hinzufügen geht erst, wenn Ihr Betreuer den Installer einrichtet. |
 
 ![Die Seite Module: der Knopf „Modul hinzufügen“ und die Liste der installierten Module](../bilder/admin-module-desktop.png)
 

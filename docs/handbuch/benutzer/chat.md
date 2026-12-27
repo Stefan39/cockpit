@@ -13,9 +13,8 @@ wichtige Auskünfte nach, bevor Sie sich darauf verlassen.
 
 Am Rechner stehen die Gespräche links unter **Verlauf**, am Handy wechseln Sie oben zwischen ihnen:
 
-- **Assistent:** Ihr eigenes Gespräch mit der KI. Andere Benutzer sehen es nicht. Unter den Antworten steht oft
-  „Koordinator · KI“. Koordinator heißt der Agent, der für den Assistenten antwortet. Hinweise des Cockpits selbst sind mit
-  „Cockpit“ gekennzeichnet.
+- **Assistent:** Ihr eigenes Gespräch mit der KI. Andere Benutzer sehen es nicht. Bei den Antworten steht „Assistent · KI“,
+  bei Ihren eigenen Nachrichten „Sie“. Hinweise des Cockpits selbst sind mit „Cockpit“ gekennzeichnet.
 - **Team:** das gemeinsame Gespräch. Alle im Cockpit lesen mit, auch der Betreuer. Der Assistent antwortet hier nicht.
 - **Postfächer:** Nachrichten aus Ihren Bereichen, falls es welche gibt. Ein Klick öffnet den Eintrag.
 
@@ -55,8 +54,8 @@ Ihre Nachricht ist gespeichert. Versuchen Sie es später noch einmal. Bleibt es 
 Pro Tag ist nur eine bestimmte Zahl von Nachrichten an den Assistenten möglich. Ab der genannten Uhrzeit geht es weiter. Wird es
 knapp, zeigt das Cockpit vorher, wie viele noch übrig sind. Im Team können Sie ohne Grenze schreiben.
 
-**„Auf dieser Instanz ist noch kein Assistent angebunden.“**
-In Ihrem Cockpit ist der Assistent noch nicht eingerichtet. Das Team-Gespräch funktioniert trotzdem.
+**„In diesem Cockpit ist noch kein Assistent angebunden.“**
+Der Assistent ist noch nicht eingerichtet. Das Team-Gespräch funktioniert trotzdem.
 
 **„Die Nachricht ist zu lang: höchstens 4000 Zeichen.“**
 Teilen Sie den Text auf mehrere Nachrichten auf.

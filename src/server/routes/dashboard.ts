@@ -16,7 +16,7 @@
  *     `spalte`, `zeile` ab 1, `breite`, `hoehe` — nur dieses Widget, die anderen gelten als fest. Ist das Dashboard noch
  *     im alten Modus, speichert das zugleich den Fluss-Platz aller anderen Widgets, so wechselt es ganz ins Raster);
  *     `POST /dashboard/:id/teilen` (`rollen[]`, ersetzt die Auswahl);
- *     `POST /dashboard/:id/entfernen`; `POST /dashboard/start` (`dashboard`, leer = das der Rolle; `zurueck` = Rücksprung,
+ *     `POST /dashboard/:id/entfernen` (`GET` auf derselben Adresse fragt vorher nach); `POST /dashboard/start` (`dashboard`, leer = das der Rolle; `zurueck` = Rücksprung,
  *     z. B. von Mein Konto).
  *   * Grenzen (Punkt 67): höchstens 30 Widgets je Dashboard, 20 eigene Dashboards je Konto — jenseits davon 422 mit
  *     Hinweis. Legen zwei Anfragen das Rollen-Dashboard gleichzeitig an, fängt die Route die Eindeutigkeitsverletzung
@@ -74,6 +74,7 @@ import { angemeldetMitFaktor } from '../../module/sichtbarkeit.js';
 import { navigationFuerZugang } from '../navigation.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
 import { nichtGefunden } from './neutral.js';
+import { rueckfrageSenden } from './rueckfrage.js';
 
 export const DASHBOARDS_VERWALTUNG_PFAD = '/verwaltung/system/dashboards';
 
@@ -415,6 +416,30 @@ export function registriereDashboardRouten(app: FastifyInstance, abhaengigkeiten
     });
     request.log.info({ dashboard: dashboard.id, rollen }, 'Dashboard: geteilt');
     return weiter(reply, bearbeitenPfad(dashboard));
+  });
+
+  app.get<{ Params: { id: string } }>('/dashboard/:id/entfernen', async (request, reply) => {
+    const zugang = await zugangLesen(request);
+    const id = idLesen(request.params.id);
+    const dashboard = id === undefined ? undefined : await dashboardZumBearbeiten(pool, zugang, id);
+    if (dashboard === undefined) {
+      return nichtGefunden(app, reply);
+    }
+    const endgueltig = 'Das lässt sich nicht rückgängig machen.';
+    // Ein Rollen-Dashboard lässt sich nicht teilen; dafür fällt die Rolle auf den Standard zurück.
+    const saetze =
+      dashboard.art === 'rolle'
+        ? ['Das Dashboard verschwindet.', endgueltig, 'Die Rolle startet danach wieder mit dem Standard.']
+        : ['Das Dashboard verschwindet, auch bei allen, mit denen Sie es geteilt haben.', endgueltig];
+    return rueckfrageSenden(app, reply, {
+      titel: 'Dashboard entfernen',
+      nav: navigationFuerZugang('dashboard', zugang, bearbeitenPfad(dashboard)),
+      zurueck: { href: bearbeitenPfad(dashboard), ziel: 'Dashboard bearbeiten' },
+      frage: `„${dashboard.titel}“ entfernen?`,
+      saetze,
+      aktion: `/dashboard/${String(dashboard.id)}/entfernen`,
+      knopf: 'Dashboard entfernen',
+    });
   });
 
   app.post<{ Params: { id: string } }>('/dashboard/:id/entfernen', async (request, reply) => {

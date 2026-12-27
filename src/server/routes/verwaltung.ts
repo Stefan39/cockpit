@@ -2,7 +2,7 @@
  * Verwaltung (COPI-259, E5/E6): die Übersicht und die Unterseiten, die aus den Einstellungen hervorgegangen sind.
  *
  *   * `GET /verwaltung` — zwei Bereiche. **System** (Recht `erscheinungsbild_aendern` oder `update_beantragen`):
- *     Erscheinungsbild, Navigation, Dashboards, Rollen, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen` oder
+ *     Erscheinungsbild, Navigation, Dashboards, Rollen, Module, Updates, Betriebs-Admins. **Betrieb und Daten** (Recht `benutzer_sehen`, `einladen` oder
  *     `betreuer_zugriff_freigeben`): Benutzer, Einladen, Betreuung. Die Betreuung hat dort nur auf der Betreiber-Instanz etwas
  *     (COPI-259, F1/F2); sonst hat sie unter System „Betriebs-Admins" (Recht `betriebs_admins_betreuen`).
  *   * `GET /verwaltung/system/erscheinungsbild` — das App-Symbol (`erscheinungsbild_aendern`).
@@ -17,7 +17,8 @@
  * Schreiben bleibt auf den alten Pfaden `/einstellungen/…` (E6), ihre Weiterleitungen zeigen auf diese Seiten.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { hatRecht, ROLLE_BETREUER, type Zugang } from '../../auth/berechtigung.js';
+import { hatRecht, kontoRolle, ROLLE_BETREUER, ROLLE_DEFAULT, type Zugang } from '../../auth/berechtigung.js';
+import { einladenStand, ohneEinladungsMailSatz, type EinladenStand } from '../../auth/betriebs-admin-einladung.js';
 import { navigationFuerZugang, verwaltungSichtbar } from '../navigation.js';
 import { VERTRETUNG_HINWEISE } from '../../auth/admin-vertretung-ansicht.js';
 import { festerHinweis, SPERREN_HINWEISE } from '../../auth/betreuer-personen-ansicht.js';
@@ -39,13 +40,15 @@ interface VerwaltungBereich {
   readonly kennung: string;
   readonly name: string;
   readonly eintraege: readonly VerwaltungEintrag[];
+  /** Ein Satz unter den Einträgen, etwa warum „Einladen“ fehlt. */
+  readonly satz?: string | undefined;
 }
 
 const darfErscheinungsbild = (zugang: Zugang | undefined): boolean => zugang !== undefined && hatRecht(zugang, 'erscheinungsbild_aendern');
 const darfBenutzer = (zugang: Zugang | undefined): boolean => zugang !== undefined && hatRecht(zugang, 'benutzer_sehen');
 
 /** Die Einträge, die das Konto aufrufen darf; ein Bereich ohne Eintrag entfällt. */
-function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
+function bereicheFuer(zugang: Zugang | undefined, einladen: EinladenStand): VerwaltungBereich[] {
   const eintrag = (href: string, text: string, symbol: string, darf: boolean): VerwaltungEintrag[] => (darf ? [{ href, text, symbol }] : []);
   const aenderer = darfErscheinungsbild(zugang);
   const system: VerwaltungEintrag[] = [
@@ -62,13 +65,21 @@ function bereicheFuer(zugang: Zugang | undefined): VerwaltungBereich[] {
   ];
   const betrieb: VerwaltungEintrag[] = [
     ...eintrag('/benutzer', 'Benutzer', 'personen', darfBenutzer(zugang)),
-    ...eintrag('/einladung', 'Einladen', 'person', darfBenutzer(zugang) && zugang !== undefined && hatRecht(zugang, 'einladen')),
+    ...eintrag('/einladung', 'Einladen', 'person', einladen === 'ja'),
     ...eintrag('/verwaltung/betrieb/betreuung', 'Betreuung', 'schloss', darfBetreuung(zugang)),
   ];
   return [
     { kennung: 'system', name: 'System', eintraege: system },
-    { kennung: 'betrieb', name: 'Betrieb und Daten', eintraege: betrieb },
-  ].filter((bereich) => bereich.eintraege.length > 0);
+    { kennung: 'betrieb', name: 'Betrieb und Daten', eintraege: betrieb, satz: einladen === 'kein-mailversand' && zugang !== undefined ? ohneEinladungsMailSatz(zugang) : undefined },
+  ].filter((bereich) => bereich.eintraege.length > 0 || bereich.satz !== undefined);
+}
+
+/**
+ * Bietet die Übersicht „Einladen“ an? Wer die Benutzerverwaltung hat, und der Mitarbeiter mit dem Recht aus einer eigenen Rolle
+ * (COPI-280), auch ohne „Benutzer“. Die Betreuung eines Kunden lädt über „Betriebs-Admins“ ein.
+ */
+async function einladenHier(zugang: Zugang, { pool, einladungsMail }: EinstellungenAbhaengigkeiten): Promise<EinladenStand> {
+  return darfBenutzer(zugang) || kontoRolle(zugang) === ROLLE_DEFAULT ? einladenStand(pool, zugang, einladungsMail === true) : 'nein';
 }
 
 export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: EinstellungenAbhaengigkeiten): void {
@@ -83,7 +94,7 @@ export function registerVerwaltungRoutes(app: FastifyInstance, abhaengigkeiten: 
     const html = await app.render('verwaltung.eta', {
       titel: 'Verwaltung',
       nav: navigationFuerZugang('verwaltung', zugang, VERWALTUNG_PFAD),
-      bereiche: bereicheFuer(zugang),
+      bereiche: bereicheFuer(zugang, await einladenHier(zugang, abhaengigkeiten)),
     });
     return reply.code(200).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
   });

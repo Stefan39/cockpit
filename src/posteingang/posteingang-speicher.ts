@@ -16,6 +16,7 @@ import pg from 'pg';
 import type { Abfrager } from '../auth/protokoll.js';
 import type { ModulPosteingang } from '../module/block.js';
 import { ABGLEICH_LIMIT, abgleichBegrenzen, kernAbgleich, modulLesen, type Meldung, type ModulLeseErgebnis } from '../module/liste-detail.js';
+import { kurzWert } from '../module/ansicht.js';
 import { modulViewPruefen } from '../module/registry.js';
 import type { LesbaresModul, ViewZugang } from '../module/view-zugang.js';
 import { POSTEINGANG_HOECHSTENS } from './posteingang.js';
@@ -95,13 +96,13 @@ interface RohZeile {
   readonly anzahl?: number;
 }
 
-function zeileLesen(zeile: RohZeile, geoeffnet: ReadonlySet<string>): PostfachZeile {
+function zeileLesen(zeile: RohZeile, geoeffnet: ReadonlySet<string>, jetzt: Date): PostfachZeile {
   const id = String(zeile.id);
   return {
     id,
     titel: zeile.titel === null || zeile.titel === undefined ? '' : String(zeile.titel),
     status: zeile.status === null || zeile.status === undefined ? '' : String(zeile.status),
-    anriss: zeile.anriss === null || zeile.anriss === undefined ? '' : String(zeile.anriss),
+    anriss: kurzWert(zeile.anriss, jetzt),
     zeit: zeile.zeit ?? undefined,
     ungelesen: zeile.neu && !geoeffnet.has(id),
   };
@@ -111,6 +112,8 @@ function zeileLesen(zeile: RohZeile, geoeffnet: ReadonlySet<string>): PostfachZe
 export interface Lesestand {
   readonly benutzerId: string;
   readonly gelesenBis: Date;
+  /** „Jetzt" der Anfrage, für die Darstellung des Anrisses. */
+  readonly jetzt: Date;
 }
 
 /** Zeit und Spalten für eine View mit `posteingang:`; `$1` ist „gelesen bis". */
@@ -136,7 +139,7 @@ async function geoeffnetLesen(kern: Abfrager, benutzerId: string, kennung: strin
 function mitUngelesen(
   kern: pg.Pool,
   modul: LesbaresModul,
-  benutzerId: string,
+  { benutzerId, jetzt }: Lesestand,
   gelesen: ModulLeseErgebnis<readonly RohZeile[]>,
   log: Meldung | undefined,
   fehlerText: string,
@@ -144,7 +147,7 @@ function mitUngelesen(
   return kernAbgleich(kern, modul, gelesen, log, fehlerText, async (client, zeilen) => {
     const neue = zeilen.filter((zeile) => zeile.neu).map((zeile) => String(zeile.id));
     const geoeffnet = await geoeffnetLesen(client, benutzerId, modul.kennung, neue);
-    return zeilen.map((zeile) => zeileLesen(zeile, geoeffnet));
+    return zeilen.map((zeile) => zeileLesen(zeile, geoeffnet, jetzt));
   });
 }
 
@@ -158,7 +161,7 @@ export async function postfachUngelesenLesen(
   views: ViewZugang,
   modul: LesbaresModul,
   posteingang: ModulPosteingang,
-  { benutzerId, gelesenBis }: Lesestand,
+  { benutzerId, gelesenBis, jetzt }: Lesestand,
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<PostfachUngelesen>> {
   const fehlerText = 'Posteingang konnte nicht gelesen werden';
@@ -186,7 +189,7 @@ export async function postfachUngelesenLesen(
       `SELECT ${b.spalten} FROM ${leser.relation(modul.block.view)} v WHERE v.id = ANY($2::text[]) AND ${b.zeit} > $1 ORDER BY array_position($2::text[], v.id)`,
       [gelesenBis, gezeigt],
     );
-    return { zeilen: ergebnis.rows.map((zeile) => zeileLesen(zeile, new Set())), anzahl: ungelesen.wert.length };
+    return { zeilen: ergebnis.rows.map((zeile) => zeileLesen(zeile, new Set(), jetzt)), anzahl: ungelesen.wert.length };
   });
 }
 
@@ -196,9 +199,10 @@ export async function postfachLesen(
   views: ViewZugang,
   modul: LesbaresModul,
   posteingang: ModulPosteingang,
-  { benutzerId, gelesenBis }: Lesestand,
+  stand: Lesestand,
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<readonly PostfachZeile[]>> {
+  const { gelesenBis } = stand;
   const fehlerText = 'Postfach konnte nicht gelesen werden';
   const b = bausteine(posteingang);
   const gelesen = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (leser) => {
@@ -208,7 +212,7 @@ export async function postfachLesen(
     );
     return ergebnis.rows;
   });
-  return mitUngelesen(kern, modul, benutzerId, gelesen, log, fehlerText);
+  return mitUngelesen(kern, modul, stand, gelesen, log, fehlerText);
 }
 
 /** Die offenen Zeilen eines angehefteten Moduls (COPI-122) und wie viele es insgesamt sind. */
@@ -226,10 +230,11 @@ export async function offeneZeilenLesen(
   views: ViewZugang,
   modul: LesbaresModul,
   posteingang: ModulPosteingang,
-  { benutzerId, gelesenBis }: Lesestand,
+  stand: Lesestand,
   anzahl: number,
   log?: Meldung,
 ): Promise<ModulLeseErgebnis<OffeneZeilen>> {
+  const { gelesenBis } = stand;
   const fehlerText = 'Offene Zeilen konnten nicht gelesen werden';
   const b = bausteine(posteingang);
   const gelesen = await modulLesen(views, modul, modulViewPruefen, log, fehlerText, async (leser) => {
@@ -245,6 +250,6 @@ export async function offeneZeilenLesen(
   if (!gelesen.ok) {
     return gelesen;
   }
-  const zeilen = await mitUngelesen(kern, modul, benutzerId, gelesen, log, fehlerText);
+  const zeilen = await mitUngelesen(kern, modul, stand, gelesen, log, fehlerText);
   return zeilen.ok ? { ok: true, wert: { zeilen: zeilen.wert, offen: gelesen.wert[0]?.anzahl ?? 0 } } : zeilen;
 }

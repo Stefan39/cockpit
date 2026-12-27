@@ -19,7 +19,7 @@ export function istModus(wert: unknown): wert is Modus {
 }
 
 /**
- * Was ein Konto wählen kann: dazu „Wie Instanz“ (Punkt 81, Migration 0071) — die eigene Wahl zurückgenommen, es gilt der
+ * Was ein Konto wählen kann: dazu „Wie Standard“ (Punkt 81, Migration 0071) — die eigene Wahl zurückgenommen, es gilt der
  * Standard der Instanz. Die Instanz selbst kennt nur `Modus`.
  */
 export type KontoModus = Modus | 'instanz';

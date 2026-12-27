@@ -107,7 +107,8 @@ Meldungen. Der Text ist `name` der Ereignisart, mit `daten.titel` als „Neue Id
 Zwei Auslöser, eine Logik: der sofortige Versuch nach dem Auslösen (`ereignisZustellen`, nur die Sicherheitsmail dieses Ereignisses) und der
 Takt alle 30 Sekunden (`zustellungLaufen`, alles Fällige). Der Text kommt bei Sicherheitsmails aus den Daten des Ereignisses
 (`ereignis-mail.ts`, Namen maskiert), sonst ist er für alle Wege derselbe: der Name des Ereignisses, ein fester Satz je Schwere und ein Link
-(`/sicherheit` bzw. `/benachrichtigungen`), nie Fachdaten. Der Push trägt nur den Namen.
+(`/sicherheit` bzw. `/benachrichtigungen`), nie Fachdaten. Der Push trägt nur den Namen. Vor dem Namen eines Modul-Ereignisses steht
+dabei der Name des Moduls (`ereignisAnzeigeName`); die Glocke nennt das Modul als Herkunft und lässt den Namen, wie er ist.
 
 **Eine Zeile, ein Zusteller.** Beide Auslöser beanspruchen ihre Zeilen vorher atomar (`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`):
 `versuche` steigt, `naechster_versuch_am` wird auf jetzt + 120 Sekunden gesetzt (die Frist, in der die Zeile dem Beanspruchenden gehört). Den Ausgang

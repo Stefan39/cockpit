@@ -3,6 +3,7 @@
  * späteste Tag fürs Datumsfeld und die festen Hinweise. Reine Funktionen, wie `betreuer-personen-ansicht.ts`.
  */
 import { datumText } from '../chat/ansicht.js';
+import { datumDeutsch } from '../module/ansicht.js';
 import { hoechsterTag, VERTRETUNG_HOECHSTENS_TAGE, type AktiveVertretung } from './admin-vertretung.js';
 import { letzterTag } from './betreuer-gueltig.js';
 import { personenStand, type BetreuerPerson } from './betreuer-personen.js';
@@ -25,6 +26,7 @@ export interface VertretungAnsicht {
   readonly aktive: readonly { readonly id: number; readonly name: string; readonly gilt: string }[];
   /** Personen, die eine Vertretung bekommen können: Betreuer-Personen mit Zugang, nicht man selbst, ohne laufende Vertretung. */
   readonly kandidaten: readonly { readonly wert: string; readonly text: string }[];
+  /** Nur für den Hinweis unter dem Datumsfeld, deshalb „14.01.2027"; ein Wert des Felds wäre ISO. */
   readonly hoechsterTag: string;
   readonly hoechstensTage: number;
 }
@@ -42,7 +44,7 @@ export function vertretungAnsicht(
     kandidaten: personen
       .filter((person) => person.benutzerId !== eingabe.selbst && !vertritt.has(person.benutzerId) && personenStand(person, eingabe.jetzt) === 'aktiv')
       .map((person) => ({ wert: person.benutzerId, text: person.name })),
-    hoechsterTag: hoechsterTag(eingabe.jetzt),
+    hoechsterTag: datumDeutsch(hoechsterTag(eingabe.jetzt)),
     hoechstensTage: VERTRETUNG_HOECHSTENS_TAGE,
   };
 }

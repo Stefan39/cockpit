@@ -87,7 +87,8 @@ Wurde Ihr zweiter Faktor zurückgesetzt, sind die Hinweise auf allen Geräten au
 
 ## Meldungen an Sie
 
-Hier wählen Sie, bei welchem Ereignis Sie zusätzlich eine E-Mail oder eine Push-Benachrichtigung bekommen.
+Hier wählen Sie, bei welchem Ereignis Sie zusätzlich eine E-Mail oder eine Push-Benachrichtigung bekommen. Vor den Ereignissen
+eines Moduls steht sein Name, etwa „Zeiterfassung: Neuer Eintrag“.
 
 1. Setzen Sie die Haken unter **Mail an mich** und **Push**.
 2. Wählen Sie **Speichern**.
@@ -95,18 +96,17 @@ Hier wählen Sie, bei welchem Ereignis Sie zusätzlich eine E-Mail oder eine Pus
 Ein Push kommt nur auf Geräten an, auf denen Sie die Benachrichtigungen eingeschaltet haben.
 
 - **„immer“** heißt: Diese E-Mail dient Ihrer Sicherheit und lässt sich nicht abschalten. „Neue Anmeldung“ meldet, dass sich
-  jemand mit Ihrem Zugang angemeldet hat. „Faktor geändert“ meldet eine Änderung an Passkeys, Authenticator-App,
+  jemand mit Ihrem Zugang angemeldet hat. „Zugangsdaten geändert“ meldet eine Änderung an Passkeys, Authenticator-App,
   Passwort oder Ersatzcodes. Waren Sie das nicht, ändern Sie Ihr Passwort und sagen Sie Ihrem Betriebs-Admin Bescheid.
 - **Ein Strich** heißt: Dieser Weg ist gerade nicht möglich.
 
 ## Hell oder dunkel
 
-Wählen Sie unter **Darstellung** den Knopf **Dark Mode** für die dunkle oder **Light Mode** für die helle Ansicht. Ihre Wahl gilt auf
-allen Ihren Geräten.
+Wählen Sie unter **Darstellung** den Knopf **Dunkle Ansicht** oder **Helle Ansicht**. Ihre Wahl gilt auf allen Ihren Geräten.
 
-- **Wie System** richtet sich nach der Einstellung Ihres Geräts.
-- **Wie Instanz** nimmt Ihre Wahl zurück. Den Knopf gibt es nur, wenn für das ganze Cockpit Hell oder Dunkel fest eingestellt ist.
-  **Wie System** entfällt dann.
+- **Wie Gerät** richtet sich nach der Einstellung Ihres Geräts.
+- **Wie Standard** nimmt Ihre Wahl zurück. Den Knopf gibt es nur, wenn für das ganze Cockpit Hell oder Dunkel fest eingestellt ist.
+  **Wie Gerät** entfällt dann.
 
 Die Knöpfe erscheinen nur, wenn sie gerade etwas ändern würden.
 
@@ -132,7 +132,7 @@ Sie haben die Frage des Geräts früher verneint. Erlauben Sie die Benachrichtig
 **„Dieser Browser kann keine Benachrichtigungen empfangen …“**
 Nehmen Sie einen anderen Browser oder aktualisieren Sie das Gerät. Auf iPhone und iPad geht es ab iOS 16.4.
 
-**„Push-Benachrichtigungen sind auf dieser Instanz nicht eingerichtet.“**
+**„Push-Benachrichtigungen sind in diesem Cockpit nicht eingerichtet.“**
 Das gilt für Ihr ganzes Cockpit. Fragen Sie Ihren Betriebs-Admin, wenn Sie die Hinweise brauchen.
 
 **Der Test-Push kommt nicht an.**

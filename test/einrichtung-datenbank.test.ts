@@ -174,15 +174,15 @@ describe.skipIf(!testDatenbankUrl)('Ersteinrichtungs-Assistent (echte Datenbank)
       const falsch = await seite('betreuer', SEITE, 'andere.example.org');
       expect(falsch.body).toContain(DOMAIN);
       expect(falsch.body).toContain('andere.example.org');
-      expect(falsch.body).toContain('Die Adresse in der Adressleiste ist nicht die der Instanz');
+      expect(falsch.body).toContain('Die Adresse in der Adressleiste ist nicht die Ihres Cockpits');
       const richtig = await seite('betreuer');
-      expect(richtig.body).not.toContain('Die Adresse in der Adressleiste ist nicht die der Instanz');
+      expect(richtig.body).not.toContain('Die Adresse in der Adressleiste ist nicht die Ihres Cockpits');
     });
 
     it('bestätigt nur bei passendem Host (sonst 422 ohne Zeile) und nur einmal', async () => {
       const zuRecht = await posten('betreuer', `${SEITE}/domain`, { aktion: 'bestaetigen' }, FALSCH);
       expect(zuRecht.statusCode).toBe(422);
-      expect(zuRecht.body).toContain('Die Adresse in der Adressleiste ist nicht die der Instanz');
+      expect(zuRecht.body).toContain('Die Adresse in der Adressleiste ist nicht die Ihres Cockpits');
       expect(await zeilen()).toEqual([]);
       for (let i = 0; i < 2; i += 1) {
         const ok = await posten('betreuer', `${SEITE}/domain`, { aktion: 'bestaetigen' });

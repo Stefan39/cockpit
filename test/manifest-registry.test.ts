@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Zugang } from '../src/auth/berechtigung.js';
 import { modulBlockAusText } from '../src/module/block.js';
 import { manifestAusBlock } from '../src/module/manifest/aus-block.js';
-import { ereignisArten, menueEintraege, modulRechte, widgetKatalog, type RegistriertesModul, type RegistryStand } from '../src/module/manifest/registry.js';
+import { ereignisAnzeigeName, ereignisArten, menueEintraege, modulRechte, widgetKatalog, type RegistriertesModul, type RegistryStand } from '../src/module/manifest/registry.js';
 import { modulZugriffErlaubt } from '../src/module/sichtbarkeit.js';
 
 function block(kennung: string, rollen: string, art = 'fach') {
@@ -162,5 +162,16 @@ describe('Registry-Lesefunktionen', () => {
   it('modulRechte listet nur Modulrechte', () => {
     expect(modulRechte({ module: [], fehlerhafte: [] })).toEqual([]);
     expect(modulRechte(STAND)[0]).toEqual({ schluessel: 'alpha.lesen', name: 'Lesen', beschreibung: 'Darf lesen' });
+  });
+});
+
+describe('ereignisAnzeigeName (COPI-280)', () => {
+  it('zieht Leerraum und Zeilenumbrüche in Modul- und Ereignisname zusammen', () => {
+    const alpha = modul('alpha', 'betriebs_admin');
+    const stand: RegistryStand = { module: [{ ...alpha, manifest: { ...alpha.manifest, name: 'Lager\n  Süd' } }], fehlerhafte: [] };
+
+    const name = ereignisAnzeigeName(stand, { schluessel: 'alpha.neu', modul: 'alpha', name: ' Neuer\r\n\tEintrag ', schwere: 'info' });
+
+    expect(name).toBe('Lager Süd: Neuer Eintrag');
   });
 });

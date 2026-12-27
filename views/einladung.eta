@@ -8,7 +8,7 @@
 <%~ include('partials/hinweis', { art: 'fehler', text: it.fehler }) %>
 <% } %>
 <% if (it.erfolgFuer) { %>
-<%~ include('partials/hinweis', { art: 'ok', text: `Einladung an ${it.erfolgFuer} verschickt${it.erfolgRolle ? ` (Rolle „${it.erfolgRolle}")` : ''}. Sie ist ${it.gueltigStunden} Stunden gültig.` }) %>
+<%~ include('partials/hinweis', { art: 'ok', text: `Einladung an ${it.erfolgFuer} verschickt${it.erfolgRolle ? ` (Rolle „${it.erfolgRolle}“)` : ''}. Sie ist ${it.gueltigStunden} Stunden gültig.` }) %>
 <% } %>
 <form method="post" action="/einladung" class="formular">
   <%~ include('partials/feld', { id: 'email', name: 'email', typ: 'email', label: 'E-Mail-Adresse', autocomplete: 'off' }) %>
@@ -22,7 +22,7 @@
     </select>
   </div>
   <% } else { %>
-  <p>Der eingeladene Zugang erhält die Rolle „<%= it.rollen[0].name %>".</p>
+  <p>Der eingeladene Zugang erhält die Rolle „<%= it.rollen[0].name %>“.</p>
   <input type="hidden" name="rolle" value="<%= it.rollen[0].wert %>" />
   <% } %>
   <%~ include('partials/knopf', { text: 'Einladung verschicken' }) %>

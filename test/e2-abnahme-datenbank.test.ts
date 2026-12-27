@@ -110,7 +110,7 @@ describe.skipIf(!datenbankUrl)('E2-Abnahme: vom Konsolen-Token bis zum aktiven K
     return app.inject({
       method: 'POST',
       url,
-      headers: { ...FORMULAR_KOPF, ...(cookie === '' ? {} : { cookie }) },
+      headers: { ...FORMULAR_KOPF, origin: 'https://localhost', host: 'localhost', ...(cookie === '' ? {} : { cookie }) },
       payload: formular(daten),
     });
   }

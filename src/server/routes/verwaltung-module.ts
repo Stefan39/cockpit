@@ -83,7 +83,7 @@ const NEU_LADEN_ANTRAG = 5;
 const INSTALLER_TEXT: Readonly<Record<InstallerZustand, string>> = {
   verbunden: 'Der Installer ist verbunden.',
   fehlt: 'Der Installer meldet sich nicht. Er läuft nicht oder noch mit einer älteren Version. Bitte wenden Sie sich an Ihren Betreuer; die Einrichtung steht im Betreuer-Handbuch unter „Ersteinrichtung“, Abschnitt „Installer einrichten“.',
-  nie: 'Auf dieser Instanz ist der Installer nicht eingerichtet, deshalb lassen sich hier keine Module hinzufügen; die Einrichtung steht im Betreuer-Handbuch unter „Ersteinrichtung“, Abschnitt „Installer einrichten“.',
+  nie: 'In diesem Cockpit ist der Installer nicht eingerichtet, deshalb lassen sich hier keine Module hinzufügen; die Einrichtung steht im Betreuer-Handbuch unter „Ersteinrichtung“, Abschnitt „Installer einrichten“.',
 };
 
 /** Wer bei Rückfrage freigibt (COPI-261): ohne einen Agenten, der Installationen kennt, wartet ein Antrag ohne Ende. */

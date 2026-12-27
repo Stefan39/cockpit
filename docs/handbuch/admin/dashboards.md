@@ -33,8 +33,8 @@ Wie es für Mitarbeiter aussieht, prüfen Sie mit [Ansehen als](rollen.md#das-co
 
 ## Zurück zum mitgelieferten Dashboard
 
-Wählen Sie beim Bearbeiten ganz unten **Dashboard entfernen**. Das Cockpit fragt nicht nach. Die Rolle startet dann wieder mit dem
-mitgelieferten Dashboard.
+Wählen Sie beim Bearbeiten ganz unten **Dashboard entfernen**. Das Cockpit fragt nach: Das lässt sich nicht rückgängig machen.
+Bestätigen Sie mit **Dashboard entfernen**. Die Rolle startet dann wieder mit dem mitgelieferten Dashboard.
 
 ## Wenn etwas nicht klappt
 

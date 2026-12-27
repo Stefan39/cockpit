@@ -110,6 +110,11 @@ function textVon(inhalt: Zustellinhalt): string {
   return `${inhalt.titel}\n${inhalt.zeile}\n${inhalt.link}`;
 }
 
+/** Slack deutet `<…>` als Erwähnung oder Link: diese drei Zeichen maskiert, bleibt Text Text; nackte Adressen verlinkt Slack selbst. */
+function slackMaskieren(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
 /** Schickt einen JSON-Rumpf; jeder Misserfolg wird zu einem Code mit dem Namen der Art. */
 async function jsonSenden(abh: KanalAbhaengigkeiten, art: 'slack' | 'telegram', url: string, rumpf: unknown): Promise<void> {
   const abbruch = new AbortController();
@@ -143,7 +148,7 @@ async function slackSenden(kanal: GeladenerKanal, inhalt: Zustellinhalt, abh: Ka
   if (!SLACK_WEBHOOK.test(kanal.geheimnis)) {
     throw new ZustellFehler('kanal-ungueltig', true);
   }
-  await jsonSenden(abh, 'slack', kanal.geheimnis, { text: textVon(inhalt) });
+  await jsonSenden(abh, 'slack', kanal.geheimnis, { text: slackMaskieren(textVon(inhalt)) });
 }
 
 async function telegramSenden(kanal: GeladenerKanal, inhalt: Zustellinhalt, abh: KanalAbhaengigkeiten): Promise<void> {
@@ -223,12 +228,12 @@ export function kanalEingabePruefen(eingabe: KanalEingabe, moeglich: KanalMoegli
   const ziel = eingabe.ziel.trim();
   if (art === 'mail') {
     if (!moeglich.mail) {
-      return 'Mailversand ist auf dieser Instanz nicht eingerichtet, ein Mail-Kanal wäre wirkungslos.';
+      return 'Mailversand ist in diesem Cockpit nicht eingerichtet, ein Mail-Kanal wäre wirkungslos.';
     }
     return ziel.length <= MAIL_ZIEL_HOECHSTENS && MAIL_ADRESSE.test(ziel) && eingabe.geheimnis === '' ? { art, name, ziel } : 'Bitte eine gültige Mail-Adresse angeben.';
   }
   if (!moeglich.tresor) {
-    return 'Ohne den Schlüssel der Instanz (COCKPIT_SCHLUESSEL) lässt sich dieser Kanal nicht anlegen.';
+    return 'Ohne den Schlüssel dieses Cockpits (COCKPIT_SCHLUESSEL) lässt sich dieser Kanal nicht anlegen.';
   }
   if (art === 'slack') {
     return SLACK_WEBHOOK.test(eingabe.geheimnis) ? { art, name, geheimnis: eingabe.geheimnis } : 'Bitte die Webhook-Adresse von Slack angeben (sie beginnt mit https://hooks.slack.com/services/).';

@@ -18,8 +18,7 @@ stellen Sie sich eigene Dashboards zusammen.
 
 Sind mehrere Sachen betroffen, steht dort die entsprechende Zahl. **Jetzt ansehen** führt zu den [Meldungen](meldungen.md).
 
-**Darunter: Agenten.** So heißt die Überschrift, die Kästen zeigen aber nicht die KI-Helfer selbst, sondern was regelmäßig geprüft
-wird, zum Beispiel die Datensicherung. Sie lesen dort **Läuft**, **Achtung** oder **Störung** und wann zuletzt geprüft wurde. Die
+**Darunter: Prüfungen.** Die Kästen zeigen, was regelmäßig geprüft wird, zum Beispiel die Datensicherung. Sie lesen dort **Läuft**, **Achtung** oder **Störung** und wann zuletzt geprüft wurde. Die
 KI-Helfer finden Sie unter **Betrieb** → [**Agenten**](agenten-detail.md).
 
 **In der Mitte: was auf Sie wartet.** Unter **Nachrichten** stehen ungelesene Nachrichten, unter **Freigaben** alles, was Ihre
@@ -88,8 +87,10 @@ weg und speichern erneut.
 
 ## Ein Dashboard entfernen
 
-Wählen Sie auf der Seite **Dashboard bearbeiten** ganz unten **Dashboard entfernen**. Das Cockpit fragt nicht nach: Das Dashboard
-verschwindet sofort, auch bei allen, mit denen Sie es geteilt haben.
+1. Wählen Sie auf der Seite **Dashboard bearbeiten** ganz unten **Dashboard entfernen**.
+2. Lesen Sie die Rückfrage und wählen Sie **Dashboard entfernen** oder **Abbrechen**.
+
+Das Dashboard verschwindet dann, auch bei allen, mit denen Sie es geteilt haben. Das lässt sich nicht rückgängig machen.
 
 ## Wenn etwas nicht klappt
 

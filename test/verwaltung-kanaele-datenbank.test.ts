@@ -8,12 +8,14 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Recht } from '../src/auth/berechtigung.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { vapidErzeugen } from '../src/chat/push.js';
 import type { Senden } from '../src/ereignisse/kanaele.js';
 import { tresorAusUmgebung } from '../src/geheimnisse/tresor.js';
 import type { Mailversand, Nachricht } from '../src/mail/versand.js';
 import { buildApp } from '../src/server/app.js';
+import { wegeAbschnitt } from '../src/server/routes/konto-wege.js';
 import { betreuerZugriffeAbraeumen, ereignisseAbraeumen, FORMULAR_KOPF,navModulEinfuegen, formular, kanaeleAbraeumen, kontenLoeschen, kontoEinrichten, protokollMarke, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
 
@@ -211,6 +213,44 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
       expect((await posten('admin', `${SEITE}/${id}/entfernen`)).statusCode).toBe(404);
     });
 
+    it('fragt vor dem Entfernen nach: GET zeigt Name und Folge und ändert nichts', async () => {
+      await mailKanal();
+      const id = await kanalId('Postfach');
+
+      const antwort = await seite('admin', `${SEITE}/${id}/entfernen`);
+
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain('Kanal „Postfach“ entfernen?');
+      expect(antwort.body).toContain('Er bekommt keine Meldungen mehr, auch seine Regeln entfallen.');
+      expect(antwort.body).not.toContain('Ein hinterlegtes Geheimnis');
+      expect(antwort.body).toContain(`<form method="post" action="${SEITE}/${id}/entfernen"`);
+      expect(antwort.body).toContain(`<a href="${SEITE}" class="knopf knopf-sekundaer">Abbrechen</a>`);
+      expect((await pool.query('SELECT 1 FROM cockpit.ereignis_kanal WHERE geloescht_am IS NULL')).rowCount).toBe(1);
+      const liste = (await seite('admin', SEITE)).body;
+      expect(liste).toContain(`href="${SEITE}/${id}/entfernen"`);
+      expect(liste).not.toContain(`action="${SEITE}/${id}/entfernen"`);
+    });
+
+    it('nennt in der Rückfrage das Geheimnis nur bei einem Kanal, der eines hat', async () => {
+      await posten('admin', SEITE, { art: 'slack', name: 'Team-Slack', geheimnis: WEBHOOK });
+
+      const html = (await seite('admin', `${SEITE}/${await kanalId('Team-Slack')}/entfernen`)).body;
+
+      expect(html).toContain('Ein hinterlegtes Geheimnis lässt sich danach nicht mehr verwenden');
+      expect(html).not.toContain('SEHRGEHEIMESTOKEN');
+    });
+
+    it('fragt nicht nach ohne Recht, bei unbekanntem oder schon entferntem Kanal: neutrale 404', async () => {
+      await mailKanal();
+      const id = await kanalId('Postfach');
+      expect((await seite('mitarbeiter', `${SEITE}/${id}/entfernen`)).statusCode).toBe(404);
+      expect((await seite('admin', `${SEITE}/999999/entfernen`)).statusCode).toBe(404);
+      expect((await seite('admin', `${SEITE}/abc/entfernen`)).statusCode).toBe(404);
+      await posten('admin', `${SEITE}/${id}/entfernen`);
+      expect((await seite('admin', `${SEITE}/${id}/entfernen`)).statusCode).toBe(404);
+    });
+
     it('schreibt beim bloßen Ansehen nichts', async () => {
       await mailKanal();
       const vorher = [await anzahl('ereignis_kanal'), await anzahl('ereignis_regel'), await anzahl('konto_weg'), await anzahl('protokoll')];
@@ -291,6 +331,37 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
     });
   });
 
+  describe('Ereignisse mit gleichem Namen aus zwei Modulen (COPI-280)', () => {
+    const neu = { ereignisse: [{ kennung: 'neu', name: 'Neuer Eintrag', schwere: 'info' }] };
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+      for (const kennung of ['lager', 'akten']) {
+        await navModulEinfuegen(pool, kennung, 'fach', 'betriebs_admin', 'fachlich', true, false, neu);
+      }
+    });
+
+    afterAll(async () => {
+      await pool.query('DELETE FROM cockpit.modul');
+    });
+
+    it('Kanalregeln und „Meldungen an Sie“ nennen das Modul, auch für Screenreader; Kern-Ereignisse bleiben ohne Zusatz', async () => {
+      await mailKanal();
+      const regeln = (await seite('admin', SEITE)).body;
+      const konto = (await seite('admin', '/konto')).body;
+      for (const modul of ['lager', 'akten']) {
+        expect(regeln).toContain(`>${modul}: Neuer Eintrag</th>`);
+        expect(regeln).toContain(`>${modul}: Neuer Eintrag an Postfach</label>`);
+        expect(konto).toContain(`>${modul}: Neuer Eintrag</th>`);
+        expect(konto).toContain(`>Mail an mich: ${modul}: Neuer Eintrag</label>`);
+        expect(konto).toContain(`>Push: ${modul}: Neuer Eintrag</label>`);
+      }
+      for (const html of [regeln, konto]) {
+        expect(html).toContain('>Neue Anmeldung</th>');
+      }
+    });
+  });
+
   describe('Mein Konto › Benachrichtigungen', () => {
     const zeilen = (wer: Wer) => pool.query<{ schluessel: string; weg: string; aktiv: boolean }>('SELECT schluessel, weg, aktiv FROM cockpit.konto_weg WHERE benutzer_id = $1 ORDER BY id', [ids[wer]]).then((e) => e.rows);
 
@@ -357,6 +428,14 @@ describe.skipIf(!testDatenbankUrl)('Kanäle, Regeln und persönliche Wege (echte
       } finally {
         await ohneMail.close();
       }
+    });
+
+    it('nennt den Push-Schalter nur für ein Konto mit dem Recht chat_nutzen (COPI-280)', async () => {
+      const zugang = { angemeldet: true, zweiterFaktorAktiv: true, rolle: 'betrieb_mitarbeiter', benutzerId: ids.mitarbeiter } as const;
+      const schalter = async (rechte?: ReadonlySet<Recht>) => (await wegeAbschnitt(pool, { ...zugang, ...(rechte ? { rechte } : {}) }, { mail: true, push: true }, {}))?.pushSchalter;
+
+      expect(await schalter()).toBe(true);
+      expect(await schalter(new Set())).toBe(false);
     });
 
     it('verlangt die Herkunft', async () => {

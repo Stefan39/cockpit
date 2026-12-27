@@ -59,7 +59,7 @@ vergessen noch überschreiben.
 | Kopf (ohne Konto) | `views/partials/kopf.eta` | — (Wortmarke) |
 | App-Rahmen | `views/partials/rahmen.eta` | `nav`, `instanz` (setzt das Layout) |
 | Seitenkopf | `views/partials/seiten-kopf.eta` | `titel`, `instanz`, `pfad`; optional `ansicht` („Ansicht: Betreuer") |
-| Dark Mode | `views/partials/darstellung.eta` | `pfad`, `art` (`breit` oder `rund`) |
+| Hell und Dunkel | `views/partials/darstellung.eta` | `pfad`, `art` (`breit` oder `rund`) |
 | Symbol | `views/partials/symbol.eta` | `name` (Strichzeichnung aus dem Prototyp) |
 | Hinweisbox | `views/partials/hinweis.eta` | `art` (`fehler`, `info`, `ok`), `text` |
 | Formularfeld | `views/partials/feld.eta` | `id`, `label`; optional `name`, `typ`, `wert`, `autocomplete`, `minlength`, `maxlength`, `inputmode`, `autocapitalize`, `spellcheck`, `nurLesen`, `mono`, `pflicht`, `hilfe` |
@@ -76,7 +76,7 @@ Interaktive Teile sind eigene Browser-Skripte ohne Build in `assets/js/`, kein A
 ## App-Rahmen und Navigation
 
 Die angemeldeten Seiten laufen in einem Rahmen nach dem Tailwind-Plus-Muster „Sidebar layout with off-canvas mobile menu":
-**ab 1024 px** eine feste Seitenleiste (Wortmarke, Instanzname, Navigation, unten Version, Dark Mode und Abmelden),
+**ab 1024 px** eine feste Seitenleiste (Wortmarke, Instanzname, Navigation, unten Version, Hell-Dunkel-Schalter und Abmelden),
 **darunter** dieselbe Navigation als **Schublade** von links, die der Menüknopf der Kopfzeile öffnet. Eine Tab-Leiste gibt
 es nicht mehr. Ein Markup für beide Größen (`views/partials/rahmen.eta`, `navigation.eta`), genau eine
 `<nav aria-label="Hauptnavigation">`. Die Kopfzeile (`views/partials/kopfzeile.eta`) trägt mobil Menüknopf, Titel und die
@@ -86,13 +86,13 @@ Die Navigation liefert `navigationFuerZugang('<seite>', zugang, request.url)` (`
 Funktion). `<seite>` ist `dashboard`, `modul`, `betrieb`, `verwaltung`, `konto`, `benachrichtigungen`, `chat` oder
 `meldungen`; markiert wird der Eintrag mit dem längsten Pfad-Präfix von `request.url`. Aufruf aus einer Hilfsfunktion
 ohne `request` (etwa eine Bestätigungsseite nach einem POST): den üblichen Pfad der Seite als dritte Angabe nennen, nie
-die Adresse einer POST-Route (dorthin kehrt der Dark-Mode-Schalter zurück).
+die Adresse einer POST-Route (dorthin kehrt der Hell-Dunkel-Schalter zurück).
 
 | Eintrag | Ziel |
 | --- | --- |
 | Dashboard | `/` |
 | Gruppen | die Menüeinträge der Registry (`zugang.navigation`, `navigation-lesen.ts`): Kerngruppe „Betrieb" (Agenten, Zeitplan, Freigaben), je Modul seine Gruppe |
-| Verwaltung | `/verwaltung`, nur mit einem der Rechte `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben` |
+| Verwaltung | `/verwaltung`, nur mit einem der Rechte `erscheinungsbild_aendern`, `update_beantragen`, `benutzer_sehen`, `betreuer_zugriff_freigeben`, `betriebs_admins_betreuen`, `rollen_verwalten`, `module_installieren`, `technik_sehen`, `einladen` |
 | Mein Konto | `/konto` |
 
 - **Gruppen** sind `<details data-merken="nav-<kennung>">`; der Standard der Instanz steht im Attribut `open`, den Stand je
@@ -121,20 +121,34 @@ die Adresse einer POST-Route (dorthin kehrt der Dark-Mode-Schalter zurück).
   wird nichts (`no-store`, der Service Worker hat keinen `fetch`-Handler). Seiten mit Eingaben oder Einstellungen
   bekommen `aktualisieren` nie. Tests: `test/pwa-skript.test.ts`, `test/aktualisieren.test.ts`, die Modultests.
 
-## Dark Mode
+## Hell und Dunkel
 
-Der Schalter „Dark Mode" ist ein Formular (`POST /darstellung`, `hell` oder `dunkel`), **kein Skript**. Das Cockpit
+Der Hell-Dunkel-Schalter ist ein Formular (`POST /darstellung`, `hell` oder `dunkel`), **kein Skript**. Das Cockpit
 merkt sich die Wahl ein Jahr lang im Browser (Cookie `__Host-darstellung`, `HttpOnly`, `SameSite=Lax` — die Wahl hängt
 am Browser, nicht am Konto) und setzt sie beim Ausliefern jeder HTML-Seite als `data-theme` auf `<html>` (ein
 `onSend`-Haken vor dem ETag, mit `Vary: Cookie`). Ohne Wahl folgt die Seite dem Gerät. Der Rücksprung geht nur auf
-eine eigene Seite, sonst zur Übersicht. Beide Knöpfe („Dark Mode", „Light Mode") stehen im Markup; welcher sichtbar
-ist, entscheidet das CSS über die Variante `dunkel:`.
+eine eigene Seite, sonst zur Übersicht. Beide Knöpfe („Dunkle Ansicht", „Helle Ansicht") stehen im Markup; welcher sichtbar
+ist, entscheidet das CSS über die Variante `dunkel:`. In der Ansicht als Rolle fehlt der Schalter ganz.
+
+## Fehlerseiten und Rückfragen
+
+**Fehlerseiten** (`src/server/fehlerseite.ts`): Wer `text/html` annimmt, bekommt außerhalb von `/intern` und `/api` eine Seite, alle
+anderen (Agenten, `fetch`) dieselbe JSON-Antwort wie bisher. `htmlErwartet` entscheidet das, `fehlerseiteSenden` sendet Seite oder
+JSON (403, 404, 500), `formularAbweisen` die Herkunfts-Abweisung der Formulare. `registriereFehlerseiten` setzt den Handler für
+Fehler und unbekannte Adressen, `adressFehlerSenden` den für unbrauchbare Adressen (`frameworkErrors`). Die 404 ist immer die
+neutrale (`nichtGefunden`): Sie sagt nicht, ob die Seite fehlt oder das Recht. Die übrigen Seiten rendert `views/fehler.eta`, ohne
+Navigation und ohne den Grund; der steht nur im Log.
+
+**Rückfragen** (`src/server/routes/rueckfrage.ts`, `rueckfrageSenden`): Vor Entfernen, Löschen und Sperren fragt `GET` auf derselben
+Adresse, auf der `POST` handelt (eigenes und Rollen-Dashboard, eigene Rolle, Kanal, Betreuer-Person). Die Seite ändert nichts. Die
+Route prüft vorher dasselbe Recht wie der `POST`. Der Kasten ist `views/partials/rueckfrage-kasten.eta`; ihn nutzt auch die
+Rückfrage bei Anmeldung und Sicherheit.
 
 ## Theme-Werte an einer Stelle
 
 Alle Farben und Schriften stehen oben in `assets/css/input.css`, im Block `@theme static`: **je Farbe ein Wert**,
 `light-dark(hell, dunkel)` oder einer für beide. Welcher gilt,
-entscheidet `color-scheme`: ohne Wahl das Gerät, sonst der Dark-Mode-Schalter. Die Namen erscheinen als Klassen
+entscheidet `color-scheme`: ohne Wahl das Gerät, sonst der Hell-Dunkel-Schalter. Die Namen erscheinen als Klassen
 (`bg-page`, `text-ink-2`, `border-line`). `light-dark()` verlangt Safari 17.5, Chrome 123 oder Firefox 120.
 
 Abweichungen vom Prototyp sind reine **Kontrast-Korrekturen** (WCAG AA), im Kopf der Datei begründet:

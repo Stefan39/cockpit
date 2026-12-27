@@ -89,7 +89,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
             return { modul, zeilen: [], verfuegbar: false };
           }
           const bis = await standSichern(db, benutzerId, modulQuelle(modul.kennung), zeitpunkt);
-          const gelesen = await postfachLesen(db, viewZugang, modul, posteingang, { benutzerId, gelesenBis: bis }, log);
+          const gelesen = await postfachLesen(db, viewZugang, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt: zeitpunkt }, log);
           return { modul, zeilen: gelesen.ok ? gelesen.wert : [], verfuegbar: gelesen.ok };
         }),
     );
@@ -151,7 +151,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
         const [a, b] = kanal.agenten;
         return `${kennung} ↔ ${a === kennung ? b : a}`;
       }
-      return kanal.art === 'team' ? 'Team-Kanal' : 'Dein Assistent-Kanal';
+      return kanal.art === 'team' ? 'Team-Kanal' : 'Assistent';
     };
     const id = typeof gewaehlt === 'string' && /^[1-9][0-9]{0,14}$/.test(gewaehlt) ? Number(gewaehlt) : undefined;
     const aktuell = alle.find((gespraech) => gespraech.kanal.id === id) ?? alle[0];

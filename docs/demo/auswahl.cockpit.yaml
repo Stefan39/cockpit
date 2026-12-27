@@ -40,7 +40,7 @@ cockpit:
   agent: assistent
   statuswoerter: { gelb: "Offen", gruen: "Erledigt" }
   entscheidung:
-    titel: "Deine Entscheidung"
+    titel: "Ihre Entscheidung"
     hinweis: "„Vormerken“: Der Assistent schreibt einen Entwurf. „Passt nicht“ sortiert aus und lässt sich zurücknehmen. „Erledigt“ geht auch ohne Entwurf, etwa nach einer Aktion außerhalb des Cockpits; der Assistent legt dann den Eintrag an oder findet den vorhandenen. Alles wird protokolliert."
     optionen:
       - { wert: interessant, label: "Vormerken – Entwurf erstellen", kurz: "Vorgemerkt", primaer: true }

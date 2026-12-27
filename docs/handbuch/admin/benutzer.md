@@ -19,7 +19,7 @@ Einladungen zurück.
 Außerdem sehen Sie die Rolle, die Art des zweiten Faktors und wann sich die Person zuletzt angemeldet hat. Unter **Offene
 Einladungen** steht, wer noch nicht angenommen hat und wie lange der Link gilt. Mit **Zurückziehen**
 [nehmen Sie eine Einladung zurück](einladungen.md#eine-einladung-zurückziehen). Mit **Jemanden einladen** verschicken Sie eine
-[neue Einladung](einladungen.md).
+[neue Einladung](einladungen.md). Ist noch kein E-Mail-Versand eingerichtet, steht statt des Knopfs ein Satz dazu.
 
 ## Wen Sie bearbeiten können
 

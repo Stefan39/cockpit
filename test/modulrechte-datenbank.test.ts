@@ -43,7 +43,7 @@ const MIA: Person = { id: 'konto-mia', name: 'Mia Muster', rolle: 'betrieb_mitar
 /** Der Block der Auswahl mit Recht an der Entscheidung, als Aufgabe, auch für Mitarbeiter sichtbar. */
 function blockMitRecht(): Record<string, unknown> {
   const entscheidung = BLOCK.entscheidung as Record<string, unknown>;
-  return { ...BLOCK, rollen: ['betriebs_admin', 'betrieb_mitarbeiter'], entscheidung: { ...entscheidung, recht: RECHT, aufgabe: true } };
+  return { ...BLOCK, rollen: ['betriebs_admin', 'betrieb_mitarbeiter'], uebersicht: { kurztext: 'plattform' }, entscheidung: { ...entscheidung, recht: RECHT, aufgabe: true } };
 }
 
 function manifest(): Record<string, unknown> {
@@ -187,7 +187,7 @@ describe.skipIf(!datenbankUrl)('Modulrechte (echte Datenbank)', () => {
     const html = await seite(MIA);
     const vonCarla = felder(await seite(CARLA), 'interessant') ?? {};
 
-    expect(html).toContain('Deine Entscheidung');
+    expect(html).toContain('Ihre Entscheidung');
     expect(felder(html, 'interessant')).toBeUndefined();
     expect(await entscheiden(MIA, vonCarla)).toBe(403);
     expect(await entscheiden(MIA, { wert: 'interessant', erwartet: 'offen', bis: '0', token: 'x' })).toBe(403);
@@ -219,6 +219,14 @@ describe.skipIf(!datenbankUrl)('Modulrechte (echte Datenbank)', () => {
     expect(werte).toBeDefined();
     expect(await entscheiden(MIA, werte ?? {})).toBe(303);
     expect(await gespeichert()).toBe(1);
+  });
+
+  it('zeigt an der Aufgabe einen Kurztext, der ein Datum ist, als TT.MM.JJJJ (COPI-280)', async () => {
+    await pool.query(`UPDATE auswahl.treffer SET plattform = '2026-12-30'`);
+    const jetzt = new Date();
+    const teile = await posteingangTeileLesen(pool, viewZugangErstellen({ kern: pool }), await kontoZugangLesen(pool, CARLA.id, false, jetzt), jetzt);
+
+    expect(teile?.freigabe?.eintraege.find((eintrag) => eintrag.kennung === 'auswahl')?.anriss).toBe('30.12.2026');
   });
 
   it('die offene Zeile ist eine Aufgabe unter „Freigaben“ nur für Konten mit dem Recht', async () => {

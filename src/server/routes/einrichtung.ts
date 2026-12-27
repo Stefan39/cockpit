@@ -18,7 +18,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, RouteGenericInterfa
 import type pg from 'pg';
 import { htmlSenden } from '../../auth/antwort.js';
 import { ROLLE_ADMIN, ROLLE_BETREUER, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
-import { aktiverAdminVorhanden, einladbareRollenFuer } from '../../auth/betriebs-admin-einladung.js';
+import { aktiverAdminVorhanden, einladenStand, ohneEinladungsMailSatz } from '../../auth/betriebs-admin-einladung.js';
 import { DOMAIN_WARNUNG, schrittAnsichten } from '../../einrichtung/ansicht.js';
 import { AKTIONEN, domainPasst, einrichtungOffen, istAktion, istSchritt, PFLICHT, type Aktion, type Schritt } from '../../einrichtung/schritte.js';
 import { EINRICHTUNG_PFAD, passkeyVorhanden, schrittErledigen, schritteLesen } from '../../einrichtung/speicher.js';
@@ -39,6 +39,8 @@ export interface EinrichtungAbhaengigkeiten {
   /** Der Koordinator-Agent ist angebunden. */
   readonly koordinatorDa: boolean;
   readonly versand?: Mailversand | undefined;
+  /** Ob Einladungen per Mail gehen (aus `app.ts`). */
+  readonly einladungsMail: boolean;
 }
 
 type Formular = Record<string, unknown> | undefined;
@@ -46,8 +48,8 @@ type Meldung = { readonly art: 'ok' | 'fehler'; readonly text: string };
 
 const TESTMELDUNGEN: Readonly<Record<TestmailAusgang, Meldung>> = {
   'mail-ok': { art: 'ok', text: 'Die Testmail ist abgeschickt. Der Schritt ist erledigt; prüfen Sie Ihr Postfach.' },
-  'mail-aus': { art: 'fehler', text: 'Mailversand ist auf dieser Instanz nicht eingerichtet (mail-aus). Der Schritt bleibt offen.' },
-  'mail-fehler': { art: 'fehler', text: 'Die Testmail ging nicht hinaus (mail-fehler). Der Schritt bleibt offen; die Fehlermeldung des Mailservers steht im Log der Instanz.' },
+  'mail-aus': { art: 'fehler', text: 'Mailversand ist in diesem Cockpit nicht eingerichtet (mail-aus). Der Schritt bleibt offen.' },
+  'mail-fehler': { art: 'fehler', text: 'Die Testmail ging nicht hinaus (mail-fehler). Der Schritt bleibt offen; die Fehlermeldung des Mailservers steht im Log des Cockpits.' },
 };
 
 function testMeldung(code: unknown): Meldung | undefined {
@@ -74,8 +76,8 @@ export function registriereEinrichtungRouten(app: FastifyInstance, abh: Einricht
       passkeyVorhanden: await passkeyVorhanden(pool, konto),
       aktiverAdmin: await aktiverAdminVorhanden(pool),
     };
-    const einladenErlaubt = (await einladbareRollenFuer(pool, zugang)).includes(ROLLE_ADMIN);
-    const schritte = schrittAnsichten({ umgebung, erledigt, host: request.headers.host, einladenErlaubt });
+    const einladen = await einladenStand(pool, zugang, abh.einladungsMail, ROLLE_ADMIN);
+    const schritte = schrittAnsichten({ umgebung, erledigt, host: request.headers.host, einladen, ohneMailSatz: ohneEinladungsMailSatz(zugang) });
     const html = await app.render('einrichtung.eta', {
       titel: 'Ersteinrichtung',
       nav: navigationFuerZugang('dashboard', zugang, EINRICHTUNG_PFAD),

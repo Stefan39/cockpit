@@ -1,5 +1,5 @@
 <%/*
-  Die Kacheln der Wachen (COPI-37), geteilt vom bisherigen Bild der Übersicht („Agenten") und vom Dashboard, wo
+  Die Kacheln der Wachen (COPI-37), geteilt vom bisherigen Bild der Übersicht („Prüfungen") und vom Dashboard, wo
   nur der Betreuer sie sieht („Alle Wachen · nur Betreuer", COPI-81). Angaben: `titel`, `sicht`, `kacheln`.
 */%>
 <% if (it.kacheln.length > 0) { %>

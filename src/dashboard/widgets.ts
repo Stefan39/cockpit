@@ -21,6 +21,7 @@ import pg from 'pg';
 import { hatRecht, type Zugang } from '../auth/berechtigung.js';
 import { standText } from '../chat/ansicht.js';
 import { berlinerTag } from '../chat/tageslimit.js';
+import { datumDeutsch, tagBeiMitternacht } from '../module/ansicht.js';
 import type { WidgetEintrag } from '../module/manifest/registry.js';
 import { dashboardAnsicht, type Dashboard as ModulAnsicht } from '../module/uebersicht-karten.js';
 import { dashboardModuleLesen, kennzahlenKartenLesen } from '../module/uebersicht-lesen.js';
@@ -73,12 +74,12 @@ function text(wert: unknown): string {
     return '';
   }
   if (wert instanceof Date) {
-    return wert.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
+    return tagBeiMitternacht(wert) ?? wert.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
   }
   if (typeof wert === 'number') {
     return wert.toLocaleString('de-DE');
   }
-  return typeof wert === 'string' ? wert : JSON.stringify(wert);
+  return typeof wert === 'string' ? datumDeutsch(wert) : JSON.stringify(wert);
 }
 
 interface VerbrauchSumme {

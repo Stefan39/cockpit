@@ -69,7 +69,7 @@ const STAND_TEXT: ReadonlyMap<unknown, string> = new Map([
 
 const FEHLER = {
   eingabe: 'Es wurde nichts gespeichert. Bitte prüfen Sie die markierten Felder.',
-  schluessel: 'Es wurde nichts gespeichert. Auf dieser Instanz fehlt der Schlüssel zum Verschlüsseln (COCKPIT_SCHLUESSEL), deshalb lässt sich kein Secret speichern. Bitte wenden Sie sich an Ihren Betreuer.',
+  schluessel: 'Es wurde nichts gespeichert. In diesem Cockpit fehlt der Schlüssel zum Verschlüsseln (COCKPIT_SCHLUESSEL), deshalb lässt sich kein Secret speichern. Bitte wenden Sie sich an Ihren Betreuer.',
   veraltet: 'Die Einstellungen wurden inzwischen geändert, es wurde nichts gespeichert. Bitte prüfen Sie die Werte und speichern Sie noch einmal.',
   gescheitert: 'Das hat nicht geklappt, es wurde nichts geändert. Bitte versuchen Sie es später noch einmal.',
 } as const;

@@ -686,7 +686,7 @@ describe.skipIf(!datenbankUrl)('Views installierter Module über die Leserolle (
         views(),
         modul,
         modul.block.posteingang ?? { anriss: '', zeit: '' },
-        { benutzerId: ICH, gelesenBis: jetzt() },
+        { benutzerId: ICH, gelesenBis: jetzt(), jetzt: jetzt() },
         { warn: (_objekt: unknown, text?: string) => warnungen.push(text ?? '') },
       );
       expect(gelesen.ok && gelesen.wert.anzahl).toBe(5000);

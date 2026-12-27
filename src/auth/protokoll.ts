@@ -314,6 +314,11 @@ export async function letzteAnmeldungen(db: Abfrager): Promise<ReadonlyMap<strin
   return new Map(ergebnis.rows.map((zeile) => [zeile.akteur, zeile.zuletzt]));
 }
 
+/** SQL-Ausdruck: wann das Konto `konto` (Spalte) zuletzt die Betreuung übergeben hat, sonst NULL. Für Abfragen, die Konten selbst filtern. */
+export function letzteUebergabeSql(konto: string): string {
+  return `(SELECT max(zeitpunkt) FROM cockpit.protokoll WHERE art = 'betreuer_uebergeben' AND einzelheiten->>'von' = ${konto})`;
+}
+
 /**
  * Wie `protokollSchreiben`, aber ohne Ausnahme: ein Fehler wird laut gemeldet und
  * nicht verschluckt, hält den Ablauf aber nicht an. Für Stellen, an denen ein

@@ -7,9 +7,9 @@
  * Eine Stelle für die Frage: Seite (Knopf), Einladung (GET, POST), Speicher (`einladungAnlegen`, unter Sperre) und das Einlösen.
  */
 import type pg from 'pg';
-import { einladbareRollen, ROLLE_ADMIN, ROLLE_BETREUER, type VergebbareRolle, type Zugang } from './berechtigung.js';
+import { einladbareRollen, ROLLE_ADMIN, ROLLE_BETREUER, ROLLE_DEFAULT, type VergebbareRolle, type Zugang } from './berechtigung.js';
 import { betreuerGueltigSql } from './betreuer-gueltig.js';
-import type { Abfrager } from './protokoll.js';
+import { letzteUebergabeSql, type Abfrager } from './protokoll.js';
 
 /** Sperrschlüssel (advisory, je Transaktion): Einladungen eines Betriebs-Admins durch die Betreuung laufen nacheinander. */
 export const ADMIN_EINLADUNG_SPERRE = 7_412_903;
@@ -35,6 +35,29 @@ export async function einladbareRollenFuer(pool: Pick<pg.Pool, 'query'>, zugang:
     return rollen;
   }
   return rollen.filter((rolle) => rolle !== ROLLE_ADMIN);
+}
+
+/** Ob eine Seite das Einladen anbietet (COPI-280): der Knopf, der Satz zum fehlenden Mailversand oder nichts. */
+export type EinladenStand = 'ja' | 'kein-mailversand' | 'nein';
+
+/**
+ * Die eine Stelle für diese Frage (COPI-280). `einladungsMail`: Mailversand und Basis-URL sind da, nur dann gibt es `/einladung`.
+ * `ziel`: nur, wenn die Seite genau diese Rolle anbietet. Ohne Datenbank (Tests, Entwicklung) zählen die Rollen allein.
+ */
+export async function einladenStand(pool: Pick<pg.Pool, 'query'> | undefined, zugang: Zugang, einladungsMail: boolean, ziel?: VergebbareRolle): Promise<EinladenStand> {
+  const rollen = pool ? await einladbareRollenFuer(pool, zugang) : einladbareRollen(zugang);
+  if (ziel === undefined ? rollen.length === 0 : !rollen.includes(ziel)) {
+    return 'nein';
+  }
+  return einladungsMail ? 'ja' : 'kein-mailversand';
+}
+
+/** Der Satz statt des Knopfs (W3): der Kunde wendet sich an den Betreuer, der Betreuer richtet den Versand selbst ein. */
+export function ohneEinladungsMailSatz(zugang: Zugang): string {
+  const was = 'Einladen geht erst, wenn der E-Mail-Versand eingerichtet ist.';
+  return zugang.rolle === ROLLE_BETREUER && zugang.vorschau?.rolle !== ROLLE_DEFAULT
+    ? `${was} Richten Sie ihn mit den Umgebungsvariablen SMTP_HOST und SMTP_FROM ein, dazu COCKPIT_DOMAIN für die Adresse in den Links, und starten Sie das Cockpit neu.`
+    : `${was} Wenden Sie sich dafür an Ihren Betreuer.`;
 }
 
 /** Eine Einladung eines Betriebs-Admins durch die Betreuung, obwohl schon einer aktiv ist. */
@@ -66,6 +89,8 @@ export type Hinfaellig = 'aktiver-admin' | 'absender';
  *   * eine Betreuer-Einladung verlangt den Hauptbetreuer (`betreuer_art = 'haupt'`) mit gültigem Zugang;
  *   * jede andere verlangt eine gültige Betreuer-Person (nicht gesperrt, abgelaufen, übergeben, gelöscht) oder einen Betriebs-Admin, der
  *     nicht gelöscht ist (I4: er lädt selbst Betriebs-Admins und Mitarbeiter ein).
+ *   * Wer die Betreuung übergeben hat und jetzt Mitarbeiter ist (COPI-280), darf Mitarbeiter einladen: gültig ist, was nach der
+ *     letzten Übergabe (Protokoll) entstand; Einladungen aus der Zeit als Betreuer bleiben, wie sie waren.
  * Eine Einladung ohne Absender (Server-Kommando) betrifft das nicht, die Mitarbeiter-Einladung eines bestehenden Betriebs-Admins auch
  * nicht.
  */
@@ -74,12 +99,13 @@ async function absenderUngueltig(db: Abfrager, einladungId: string, jetzt: Date)
     `SELECT coalesce(u.geloescht_am IS NULL AND (
               (u.rolle = $2 AND ${betreuerGueltigSql('u', 'p', '$3')} AND (e.rolle <> $2 OR u.betreuer_art = 'haupt'))
               OR (e.rolle <> $2 AND u.rolle = $4)
+              OR (e.rolle = $5 AND u.rolle = $5 AND e.erstellt_am > ${letzteUebergabeSql('u.id')})
             ), false) AS gueltig
        FROM cockpit.einladung e
        LEFT JOIN cockpit."user" u ON u.id = e.eingeladen_von
        LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
       WHERE e.id = $1 AND e.eingeladen_von IS NOT NULL AND (u.geloescht_am IS NOT NULL OR e.rolle IN ($2, $4) OR u.rolle = $2 OR p.benutzer_id IS NOT NULL)`,
-    [einladungId, ROLLE_BETREUER, jetzt, ROLLE_ADMIN],
+    [einladungId, ROLLE_BETREUER, jetzt, ROLLE_ADMIN, ROLLE_DEFAULT],
   );
   const zeile = ergebnis.rows[0];
   return zeile !== undefined && !zeile.gueltig;

@@ -53,11 +53,15 @@ Anmeldeseite kennt kein Konto und folgt dem Cookie des Browsers, sonst dem Gerä
 - Ein Widget mit Modulrecht steht im Katalog, wenn die Rolle das Recht ohne eigene Rolle hat (Betriebs-Admin immer, Betreuer in
   Betriebsmodulen und bei „Lesen und entscheiden“, Mitarbeiter nie). Konten mit einer passenden eigenen Rolle können es auf ihrem
   eigenen Dashboard nutzen.
-- Entfernen markiert nur, gelöscht wird nichts. Rollen-Dashboards lassen sich nicht teilen.
+- Entfernen fragt vorher zurück (`GET …/entfernen`), markiert nur, gelöscht wird nichts. Rollen-Dashboards lassen sich nicht teilen.
 - Widgets können Einstellungen deklarieren; bisher tut das keines, das Formular fehlt deshalb noch.
 
 ## Kanäle und Regeln
 
+- „Entfernen“ führt auf eine Rückfrage. Den Satz zum Geheimnis zeigt sie nur, wenn eines hinterlegt ist. Das Geheimnis bleibt
+  verschlüsselt in der markierten Zeile, verwendet wird es nicht mehr.
+- Ereignisse von Modulen heißen in den Regeln, unter „Meldungen an Sie“, in Kanälen, Mails und Push „<Modulname>: <Ereignis>“, außer
+  der Name nennt das Modul schon (`ereignisAnzeigeName` in `src/module/manifest/registry.ts`).
 - Slack und Telegram brauchen `COCKPIT_SCHLUESSEL` ([Geheimnisse](../../betreuer/geheimnisse.md)), Mail braucht `SMTP_HOST` und
   `SMTP_FROM`. Das Geheimnis eines Kanals ist verschlüsselt gespeichert, steht in keinem Log und kommt nie in eine Seite zurück.
 - Ein Test zeigt bei einem Fehler nur einen kurzen Code, etwa `slack-404`, `telegram-401` oder `zeitlimit` (10 Sekunden), nie den Text

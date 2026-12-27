@@ -10,8 +10,8 @@
  *
  * Für Seiten ohne Anmeldung (`rolle: 'abgemeldet'`) läuft statt der Vorschau das Cockpit selbst, gegen dieselbe Datenbank. Was eine
  * Aufnahme darüber hinaus braucht (`ausstattung`), bekommt sie in einem eigenen Prozess: der Chat ein erfundenes Gespräch und einen
- * Koordinator, bei dem niemand zuhört, „Mein Konto“, Kanäle und
- * Betriebs-Admins Anmeldung, Mailversand und Push ohne Versand. Kein Prozess erbt die
+ * Koordinator, bei dem niemand zuhört, „Mein Konto“, Kanäle,
+ * Betriebs-Admins, Verwaltung und Benutzer Anmeldung, Mailversand und Push ohne Versand. Kein Prozess erbt die
  * Betriebswerte der eigenen Umgebung (`prozessUmgebung`), damit nie etwas nach draußen geht.
  *
  * Auf den Bildern steht nur, was die Demodaten enthalten (Präfix `demo-`, Adressen unter `.invalid`).
@@ -94,7 +94,8 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betrieb_mitarbeiter', pfad: '/dashboard/:id', datei: 'dashboard-geteilt-desktop.png', geraet: 'desktop', dashboardTitel: GETEILT_DASHBOARD },
   { rolle: 'betrieb_mitarbeiter', pfad: '/dashboard/:id/bearbeiten', datei: 'dashboard-bearbeiten-desktop.png', geraet: 'desktop', dashboardTitel: DEMO_EIGENES_DASHBOARD },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/dashboards', datei: 'verwaltung-dashboards-desktop.png', geraet: 'desktop' },
-  { rolle: 'betriebs_admin', pfad: '/verwaltung', datei: 'verwaltung-start-desktop.png', geraet: 'desktop' },
+  // Mit Mailversand (COPI-280): ohne ihn stünde statt „Einladen“ nur ein Satz auf dem Bild.
+  { rolle: 'betriebs_admin', ausstattung: 'konto', pfad: '/verwaltung', datei: 'verwaltung-start-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/navigation', datei: 'verwaltung-navigation-desktop.png', geraet: 'desktop' },
   // Etappe 2b (COPI-259): Betriebs-Admins und Betreuer-Personen der Betreuung, Rollen, Vertretung, Ansicht als Rolle.
   { rolle: 'betreuer', ausstattung: 'konto', pfad: '/verwaltung/system/betriebs-admins', datei: 'verwaltung-betriebs-admins-desktop.png', geraet: 'desktop' },
@@ -123,7 +124,7 @@ export const AUFNAHMEN: readonly Aufnahme[] = [
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/updates/module', datei: 'admin-updates-module-desktop.png', geraet: 'desktop' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/module/pruefung/:id', datei: 'admin-modul-pruefung-desktop.png', geraet: 'desktop-lang', pruefungQuelle: DEMO_MODUL_QUELLE },
   // COPI-262: Benutzer, Betreuer-Zugriff und Erscheinungsbild fürs Adminhandbuch.
-  { rolle: 'betriebs_admin', pfad: '/benutzer', datei: 'admin-benutzer-desktop.png', geraet: 'desktop-hoch' },
+  { rolle: 'betriebs_admin', ausstattung: 'konto', pfad: '/benutzer', datei: 'admin-benutzer-desktop.png', geraet: 'desktop-hoch' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/betrieb/betreuung', datei: 'admin-betreuer-zugriff-desktop.png', geraet: 'desktop', abschnitt: 'betreuer-zugriff-titel' },
   { rolle: 'betriebs_admin', pfad: '/verwaltung/system/erscheinungsbild', datei: 'admin-erscheinungsbild-desktop.png', geraet: 'desktop' },
 ];

@@ -2,7 +2,7 @@
 <%/*
   Benutzer (COPI-45, ADR Abschnitt 5): jedes Konto mit Rolle, Stand und zweitem Faktor, dazu die offenen Einladungen.
   Nur für das Recht `benutzer_sehen` (die Route prüft es). Angaben: `liste` (`konten`, `einladungen` aus
-  `benutzerListe`), `einladen` (darf einladen: dann der Knopf dazu). Aufgebaut wie die Seite Agenten: je Konto eine
+  `benutzerListe`), `einladen` (`ja`: der Knopf dazu; `kein-mailversand`: `ohneMailSatz` statt des Knopfs). Aufgebaut wie die Seite Agenten: je Konto eine
   Karte. Der Prototyp hat keinen eigenen Bildschirm dafür.
 
   Alles wird escaped, nichts verlinkt — auch Namen und Adressen nicht: sie stammen aus Einladung und Kontoanlage.
@@ -47,7 +47,9 @@
 <section class="seiten-abschnitt" aria-labelledby="einladungen-titel">
   <h2 id="einladungen-titel">Offene Einladungen</h2>
   <%~ include('partials/einladung-karten', { einladungsKarten: it.liste.einladungen }) %>
-  <% if (it.einladen) { %>
+  <% if (it.einladen === 'ja') { %>
   <div><a href="/einladung" class="knopf knopf-akzent">Jemanden einladen</a></div>
+  <% } else if (it.einladen === 'kein-mailversand') { %>
+  <p class="bereich-satz"><%= it.ohneMailSatz %></p>
   <% } %>
 </section>

@@ -427,7 +427,8 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
     it('zeigt dem Hauptbetreuer „Sperren“ bei einer weiteren Person, nie bei sich selbst', async () => {
       const html = (await seite('haupt', SYSTEM)).body;
 
-      expect(html).toContain(`action="${SYSTEM}/personen/${ids.weitere}/sperren"`);
+      expect(html).toContain(`href="${SYSTEM}/personen/${ids.weitere}/sperren"`);
+      expect(html).not.toContain(`action="${SYSTEM}/personen/`);
       expect(html).not.toContain(`/personen/${ids.haupt}/sperren`);
     });
 
@@ -513,13 +514,60 @@ describe.skipIf(!testDatenbankUrl)('Weitere Betreuer (echte Datenbank)', () => {
     });
   });
 
+  describe('Rückfrage vor dem Sperren (COPI-280)', () => {
+    const gesperrt = async () => (await pool.query('SELECT 1 FROM cockpit.betreuer_person WHERE gesperrt_am IS NOT NULL')).rowCount;
+    const seiten = [
+      ['haupt', SYSTEM],
+      ['admin', BETRIEB],
+    ] as const;
+
+    it.each(seiten)('GET zeigt %s Name und Folge und sperrt nicht', async (wer, pfad) => {
+      const antwort = await seite(wer, `${pfad}/personen/${ids.weitere}/sperren`);
+
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.headers['cache-control']).toBe('no-store');
+      expect(antwort.body).toContain('weitere sperren?');
+      expect(antwort.body).toContain('Die Person hat sofort keinen Zugang mehr. Die Sperre lässt sich nicht zurücknehmen.');
+      expect(antwort.body).toContain('neue Einladung des Hauptbetreuers an eine andere E-Mail-Adresse');
+      expect(antwort.body).toContain(`<form method="post" action="${pfad}/personen/${ids.weitere}/sperren"`);
+      expect(antwort.body).toContain(`<a href="${pfad}" class="knopf knopf-sekundaer">Abbrechen</a>`);
+      expect(await gesperrt()).toBe(0);
+    });
+
+    it('nimmt die Adresse einer gesperrten Person nicht mehr an (belegt den Satz der Rückfrage)', async () => {
+      await senden('haupt', `${SYSTEM}/personen/${ids.weitere}/sperren`);
+
+      const antwort = await senden('haupt', `${SYSTEM}/einladen`, { email: 'weitere@example.org' });
+
+      expect(antwort.headers.location).toBe(`${SYSTEM}?einladung=vorhanden#einladen-titel`);
+    });
+
+    it('ohne Recht: neutrale 404', async () => {
+      for (const wer of ['weitere', 'admin', 'mitarbeiter'] as const) {
+        expect((await seite(wer, `${SYSTEM}/personen/${ids.weitere}/sperren`)).statusCode, wer).toBe(404);
+      }
+      for (const wer of ['haupt', 'weitere', 'mitarbeiter'] as const) {
+        expect((await seite(wer, `${BETRIEB}/personen/${ids.weitere}/sperren`)).statusCode, wer).toBe(404);
+      }
+    });
+
+    it.each(seiten)('führt %s ohne sperrbare Person zum vorhandenen Hinweis', async (wer, pfad) => {
+      expect((await seite(wer, `${pfad}/personen/${ids.haupt}/sperren`)).headers.location).toBe(`${pfad}?person=unbekannt#personen-titel`);
+      expect((await seite(wer, `${pfad}/personen/gibtsnicht/sperren`)).headers.location).toBe(`${pfad}?person=unbekannt#personen-titel`);
+      await senden(wer, `${pfad}/personen/${ids.weitere}/sperren`);
+      expect((await seite(wer, `${pfad}/personen/${ids.weitere}/sperren`)).headers.location).toBe(`${pfad}?person=schon-gesperrt#personen-titel`);
+      expect((await senden(wer, `${pfad}/personen/${ids.weitere}/sperren`)).headers.location).toBe(`${pfad}?person=schon-gesperrt#personen-titel`);
+    });
+  });
+
   describe('Sperren unter Betrieb und Daten', () => {
     it('zeigt dem Betriebs-Admin die Personen und den Knopf nur für weitere, nicht gesperrte Personen', async () => {
       const antwort = await seite('admin', BETRIEB);
 
       expect(antwort.statusCode).toBe(200);
       expect(antwort.body).toContain('haupt@example.org');
-      expect(antwort.body).toContain(`action="${BETRIEB}/personen/${ids.weitere}/sperren"`);
+      expect(antwort.body).toContain(`href="${BETRIEB}/personen/${ids.weitere}/sperren"`);
+      expect(antwort.body).not.toContain(`action="${BETRIEB}/personen/`);
       expect(antwort.body).not.toContain(`/personen/${ids.haupt}/sperren`);
     });
 

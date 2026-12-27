@@ -59,6 +59,9 @@ interface JsonNachricht {
 const TOR_OFFEN: SitzungLesen = () =>
   Promise.resolve({ sitzungVorhanden: true, zweiterFaktorAktiv: true });
 
+/** `POST /einladung` prüft die Herkunft (COPI-280). */
+const EINLADUNG_KOPF = { ...FORMULAR_KOPF, origin: 'https://localhost', host: 'localhost' };
+
 describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
   let pool: pg.Pool;
   let auth: CockpitAuth;
@@ -112,7 +115,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
     const antwort = await app.inject({
       method: 'POST',
       url: '/einladung',
-      headers: { ...FORMULAR_KOPF, cookie: optionen.cookie ?? admin.cookie },
+      headers: { ...EINLADUNG_KOPF, cookie: optionen.cookie ?? admin.cookie },
       payload: formular(optionen.rolle === undefined ? { email } : { email, rolle: optionen.rolle }),
     });
     expect(antwort.statusCode).toBe(200);
@@ -216,7 +219,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const abschicken = await app.inject({
         method: 'POST',
         url: '/einladung',
-        headers: { ...FORMULAR_KOPF, cookie: mitarbeiter.cookie },
+        headers: { ...EINLADUNG_KOPF, cookie: mitarbeiter.cookie },
         payload: formular({ email: 'heimlich@example.org' }),
       });
 
@@ -246,7 +249,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const abschicken = await app.inject({
         method: 'POST',
         url: '/einladung',
-        headers: FORMULAR_KOPF,
+        headers: EINLADUNG_KOPF,
         payload: formular({ email: 'heimlich@example.org' }),
       });
 
@@ -276,7 +279,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const abschickenOhneZweitenFaktor = await appOhneTor.inject({
         method: 'POST',
         url: '/einladung',
-        headers: { ...FORMULAR_KOPF, cookie: adminOhneFaktor.cookie },
+        headers: { ...EINLADUNG_KOPF, cookie: adminOhneFaktor.cookie },
         payload: formular({ email: 'heimlich@example.org' }),
       });
 
@@ -338,7 +341,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const antwort = await app.inject({
         method: 'POST',
         url: '/einladung',
-        headers: { ...FORMULAR_KOPF, cookie: admin.cookie },
+        headers: { ...EINLADUNG_KOPF, cookie: admin.cookie },
         payload: formular({ email: 'keine-adresse' }),
       });
 
@@ -352,7 +355,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const fehler = await app.inject({
         method: 'POST',
         url: '/einladung',
-        headers: { ...FORMULAR_KOPF, cookie: admin.cookie },
+        headers: { ...EINLADUNG_KOPF, cookie: admin.cookie },
         payload: formular({ email: 'keine-adresse' }),
       });
 
@@ -367,7 +370,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const antwort = await app.inject({
         method: 'POST',
         url: '/einladung',
-        headers: { ...FORMULAR_KOPF, cookie: admin.cookie },
+        headers: { ...EINLADUNG_KOPF, cookie: admin.cookie },
         payload: formular({ email: MITARBEITER }),
       });
 
@@ -519,7 +522,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
     const kundeApp = () => buildApp({ nodeEnv: 'test' }, { auth, pool, versand: versandMitErfassung(), basisUrl: BASIS_URL });
     const einladungen = async (): Promise<number> => (await pool.query('SELECT 1 FROM cockpit.einladung')).rowCount ?? 0;
     const posten = (kunde: FastifyInstance, cookie: string, rolle: string) =>
-      kunde.inject({ method: 'POST', url: '/einladung', headers: { ...FORMULAR_KOPF, cookie }, payload: formular({ email: EINGELADEN, rolle }) });
+      kunde.inject({ method: 'POST', url: '/einladung', headers: { ...EINLADUNG_KOPF, cookie }, payload: formular({ email: EINGELADEN, rolle }) });
 
     beforeEach(async () => {
       await pool.query('DELETE FROM cockpit.einladung');
@@ -702,7 +705,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
       const antwort = await app.inject({
         method: 'POST',
         url: '/einladung',
-        headers: { ...FORMULAR_KOPF, cookie },
+        headers: { ...EINLADUNG_KOPF, cookie },
         payload: formular({ email: EINGELADEN, rolle }),
       });
 
@@ -859,7 +862,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
         await app.inject({
           method: 'POST',
           url: '/einladung',
-          headers: { ...FORMULAR_KOPF, cookie: betreuer.cookie },
+          headers: { ...EINLADUNG_KOPF, cookie: betreuer.cookie },
           payload: formular(payload),
         });
       }
@@ -874,7 +877,7 @@ describe.skipIf(!datenbankUrl)('Einladung gegen echte Datenbank', () => {
         const antwort = await app.inject({
           method: 'POST',
           url: '/einladung',
-          headers: { ...FORMULAR_KOPF, cookie: admin.cookie },
+          headers: { ...EINLADUNG_KOPF, cookie: admin.cookie },
           payload: formular({ email: EINGELADEN }),
         });
 

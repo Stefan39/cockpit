@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { einladbareRollen, hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
+import { einladenStand, ohneEinladungsMailSatz } from '../../auth/betriebs-admin-einladung.js';
 import { erlaubteAktionen } from '../../auth/benutzer-bearbeiten.js';
 import { benutzerListe } from '../../auth/benutzer-liste.js';
 import { benutzerDatenLesen } from '../../auth/benutzer-liste-speicher.js';
@@ -17,6 +18,8 @@ export interface BenutzerSeiteAbhaengigkeiten {
   /** Ohne Zugangsleser (keine Anmeldung eingerichtet) hat niemand das Recht: die Seite bleibt zu. */
   readonly zugangLesen?: ZugangLesen;
   readonly jetzt: () => Date;
+  /** Es gibt `/einladung` (Mailversand und Basis-URL). */
+  readonly einladungsMail?: boolean;
 }
 
 /**
@@ -67,7 +70,8 @@ export function registerBenutzerRoute(app: FastifyInstance, abhaengigkeiten: Ben
         },
         zeitpunkt,
       ),
-      einladen: hatRecht(zugang, 'einladen'),
+      einladen: await einladenStand(pool, zugang, abhaengigkeiten.einladungsMail === true),
+      ohneMailSatz: ohneEinladungsMailSatz(zugang),
       einladungsHinweis: zurueckziehenHinweis(request.query.zurueckziehen),
       // Nach dem Entfernen eines Kontos (COPI-46) kommt man hierher zurück.
       erledigt: request.query.entfernt === '1' ? 'Das Konto ist entfernt.' : undefined,

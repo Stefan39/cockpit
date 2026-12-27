@@ -280,3 +280,9 @@ ganz, etwa weil das Modulverzeichnis entfernt wurde, entsteht kein Ereignis; das
 - **Modul abschalten:** Vorher die Token widerrufen. Danach zeigt die Verwaltung sie nicht mehr; sie können dann nichts lesen oder
   ändern, gelten aber wieder, sobald das Modul wieder aktiv ist. Am Server widerruft sie `api-token-widerrufen`
   ([Befehle](../../betreuer/befehle.md)).
+
+## Datum in Textfeldern
+
+Besteht ein Textfeld genau aus einem Datum `2026-12-30`, zeigt das Cockpit `30.12.2026`, ebenso eine Spalte vom Typ `date`. Das gilt
+in Detail, Liste, Kacheln, Kurztext, Anriss und Widgets; Filter, Suche, Sortierung und Links arbeiten mit dem Rohwert. Titel und
+Marken bleiben, wie sie sind.

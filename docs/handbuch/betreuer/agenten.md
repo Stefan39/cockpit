@@ -4,7 +4,7 @@
 
 Zwei Seiten, beide **nur lesend**: **Agenten** (`/agenten`) zeigt je Agent Rolle und Grenzen, **Zeitplan** (`/zeitplan`)
 alle Takte, je Agent unter seiner Rolle. Sie zeigen, was der Admin-Agent per `PUT /intern/agenten` gemeldet hat
-([Agenten-API](../../agenten-api.md)); oben steht der Stand („gemeldet vor 5 Minuten"), ohne Inventar ein Leerzustand. Den
+([Agenten-API](../../agenten-api.md)); oben steht der Stand („gemeldet vor 5 Minuten"), ohne Inventar steht dort „Noch keine Agenten gemeldet“. Den
 Zeitplan ändern, Agenten pausieren oder fortsetzen geht im Cockpit nicht.
 
 | Sicht | Wer | Was sie zeigt |

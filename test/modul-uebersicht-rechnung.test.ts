@@ -367,6 +367,33 @@ describe('dashboardAnsicht — Statuszeile, Bereiche, Team-Listen (COPI-122)', (
   });
 });
 
+describe('dashboardAnsicht — Datum im Kurztext (COPI-280)', () => {
+  const fach = (kurztext: unknown) => ({
+    kennung: 'akten',
+    block: block('akten', 'Akten', { kurztext: 'text', art: 'liste' }),
+    zeilen: [{ werte: { id: '1', titel: 'Frist', status: 'gelb', text: kurztext, aktualisiert_am: null } }],
+    verlauf: undefined,
+  });
+
+  it.each([
+    ['2026-12-30', '30.12.2026'],
+    [new Date(2026, 11, 30), '30.12.2026'],
+    [null, ''],
+  ])('zeigt %j in der Team-Liste als „%s“', (kurztext, erwartet) => {
+    expect(dashboardAnsicht([fach(kurztext)], JETZT).listen[0]?.zeilen[0]?.text).toBe(erwartet);
+  });
+
+  it.each([
+    ['2026-12-30', '30.12.2026'],
+    [new Date(2026, 11, 30), '30.12.2026'],
+    [null, ''],
+  ])('zeigt %j auf der Karte als „%s“', (kurztext, erwartet) => {
+    const karten = dashboardAnsicht([modul('dienste', [{ werte: { id: '1', titel: 'A', status: 'gelb', text: kurztext, aktualisiert_am: null } }])], JETZT).abschnitte[0]?.karten;
+
+    expect(karten?.[0]?.kurztext).toBe(erwartet);
+  });
+});
+
 describe('dashboardAnsicht — Team-Listen zählen nur Rot und Gelb (COPI-125)', () => {
   it('zählt ein eigenes Wort ohne Farbe („Nicht gewählt") nicht als offen und sortiert es hinter die offenen', () => {
     const blog: ModulMitKarten = {

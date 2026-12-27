@@ -1,9 +1,9 @@
 /**
- * Der Schalter „Dark Mode" (COPI-43) und die Wahl je Instanz und Nutzer (COPI-259) — ohne Skript, damit eine strenge
+ * Der Schalter für hell und dunkel (COPI-43) und die Wahl je Instanz und Nutzer (COPI-259) — ohne Skript, damit eine strenge
  * Content-Security-Policy möglich bleibt.
  *
  *   * `POST /darstellung` (ein Formular mit `darstellung` = `hell` | `dunkel` | `auto` und `zurueck`) merkt sich die Wahl ein
- *     Jahr lang in einem Cookie und kehrt zur Seite zurück. `auto` („Wie System", COPI-117) vergisst das Cookie wieder, `instanz` („Wie Instanz", Punkt 81) ebenso und nimmt die
+ *     Jahr lang in einem Cookie und kehrt zur Seite zurück. `auto` („Wie Gerät", COPI-117) vergisst das Cookie wieder, `instanz` („Wie Standard", Punkt 81) ebenso und nimmt die
  *     eigene Wahl des Kontos zurück (es gilt der Standard der Instanz).
  *     Mit Anmeldung schreibt es zusätzlich die Wahl des Kontos (`konto_darstellung`, `auto` als `system`): sie gilt auf
  *     jedem Gerät und schlägt den Standard der Instanz. Dazu muss die Anfrage aus dem Cockpit kommen (`herkunftBelegt`).
@@ -26,6 +26,7 @@ import type pg from 'pg';
 import { ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
 import { herkunftBelegt } from '../auth/herkunft.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
+import { fehlerseiteSenden } from './fehlerseite.js';
 import { darstellungLesen, darstellungWaehlen, kontoDarstellungSetzen, type DarstellungGelesen } from './darstellung-speicher.js';
 
 export const DARSTELLUNG_COOKIE = '__Host-darstellung';
@@ -34,7 +35,7 @@ export const DARSTELLUNGEN = ['hell', 'dunkel'] as const;
 
 export type Darstellung = (typeof DARSTELLUNGEN)[number];
 
-/** „Wie System": keine eigene Wahl, die Seite folgt dem Gerät (COPI-117). Wird nie gespeichert, nur vergessen. */
+/** „Wie Gerät": keine eigene Wahl, die Seite folgt dem Gerät (COPI-117). Wird nie gespeichert, nur vergessen. */
 const WIE_SYSTEM = 'auto';
 
 const EIN_JAHR_SEKUNDEN = 365 * 86_400;
@@ -121,7 +122,7 @@ export function registriereDarstellungsHaken(app: FastifyInstance): void {
     const darstellung = darstellungWaehlen(wahl?.konto, wahl?.instanz, darstellungAusCookie(request.headers.cookie));
     const attribute = [
       darstellung === undefined ? '' : ` data-theme="${darstellung}"`,
-      // Dem CSS: die Instanz hat einen festen Standard (dann kein „Wie System“) und das Konto eine eigene Wahl (dann „Wie Instanz“).
+      // Dem CSS: die Instanz hat einen festen Standard (dann kein „Wie Gerät“) und das Konto eine eigene Wahl (dann „Wie Standard“).
       wahl?.instanz === 'hell' || wahl?.instanz === 'dunkel' ? ` data-standard="${wahl.instanz}"` : '',
       wahl?.konto !== undefined && wahl.konto !== 'instanz' ? ' data-eigene' : '',
     ].join('');
@@ -129,7 +130,7 @@ export function registriereDarstellungsHaken(app: FastifyInstance): void {
   });
 }
 
-/** „Wie Instanz“ (Punkt 81): nimmt die eigene Wahl zurück; im Cookie bleibt nichts, wie bei „Wie System“. */
+/** „Wie Standard“ (Punkt 81): nimmt die eigene Wahl zurück; im Cookie bleibt nichts, wie bei „Wie Gerät“. */
 const WIE_INSTANZ = 'instanz';
 
 interface SchalterFormular {
@@ -157,7 +158,8 @@ export function registriereDarstellungsRoute(app: FastifyInstance, abhaengigkeit
       const { origin, referer, host } = request.headers;
       if (!herkunftBelegt(origin, referer, host)) {
         request.log.warn('Darstellung: Anfrage abgewiesen (Herkunft)');
-        return reply.code(403).header('cache-control', 'no-store').send({ fehler: 'herkunft' });
+        await fehlerseiteSenden(app, request, reply, 403, 'herkunft');
+        return reply;
       }
       await kontoDarstellungSetzen(pool, zugang.benutzerId, modus);
     }

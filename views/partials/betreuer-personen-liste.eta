@@ -21,9 +21,7 @@
       <% } %>
     </dl>
     <% if (it.sperrenPfad && person.sperrbar) { %>
-    <form method="post" action="<%= it.sperrenPfad %>/<%= person.id %>/sperren">
-      <%~ include('knopf', { text: 'Sperren', art: 'sekundaer' }) %>
-    </form>
+    <p class="knopf-reihe"><a href="<%= it.sperrenPfad %>/<%= person.id %>/sperren" class="knopf knopf-sekundaer">Sperren<span class="sr-only">: <%= person.name %></span></a></p>
     <% } %>
   </li>
   <% } %>

@@ -6,10 +6,12 @@
  *
  *   1. `registriereEinladungRouten` — das Formular „Nutzer einladen".
  *      Erreichbar für angemeldete Konten mit aktivem zweitem Faktor, die
- *      überhaupt jemanden einladen dürfen (Betreuer, Betriebs-Admin). Welche
+ *      überhaupt jemanden einladen dürfen (Betreuer, Betriebs-Admin, Mitarbeiter
+ *      mit dem Recht aus einer eigenen Rolle, COPI-280: nur Mitarbeiter). Welche
  *      Rollen sie vergeben dürfen, entscheidet `einladbareRollen`
- *      (`src/auth/berechtigung.ts`): der Betreuer Betriebs-Admins und
- *      Mitarbeiter, der Betriebs-Admin nur Mitarbeiter. Die Bedingung wird über
+ *      (`src/auth/berechtigung.ts`): der Betreuer nur Betriebs-Admins (auf der
+ *      Betreiber-Instanz auch Mitarbeiter), der Betriebs-Admin Mitarbeiter und
+ *      weitere Betriebs-Admins, die Vertretung nur Mitarbeiter. Die Bedingung wird über
  *      genau einen `preHandler` vor **beiden** Routen erzwungen — keine Route
  *      dieses Bereichs prüft für sich selbst, damit keine vergessen werden
  *      kann. Ein Rollenwert, den der Einladende nicht vergeben darf (auch ein
@@ -63,6 +65,8 @@ import {
   rolleSetzen,
 } from '../../auth/einladung-speicher.js';
 import { ZWEI_FAKTOR_PFAD } from '../../auth/zwei-faktor-tor.js';
+import { herkunftBelegt } from '../../auth/herkunft.js';
+import { fehlerseiteSenden } from '../fehlerseite.js';
 import { adminEinladungBeschraenkt, AktiverAdminVorhandenFehler, einladbareRollenFuer, einladungHinfaellig, type Hinfaellig } from '../../auth/betriebs-admin-einladung.js';
 import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
@@ -211,6 +215,13 @@ export function registriereEinladungRouten(
       if (!istVergebbareRolle(rolle) || !rollen.includes(rolle)) {
         request.log.warn('Einladung: nicht erlaubte Rolle abgewiesen');
         return nichtGefunden(app, reply);
+      }
+      // Erst das Recht (neutrale 404), dann die Herkunft, wie bei den anderen Formularen.
+      const { origin, referer, host } = request.headers;
+      if (!herkunftBelegt(origin, referer, host)) {
+        request.log.warn('Einladung: Herkunft nicht belegt');
+        await fehlerseiteSenden(app, request, reply, 403, 'herkunft');
+        return reply;
       }
 
       const email = emailNormalisieren(text(request.body.email));

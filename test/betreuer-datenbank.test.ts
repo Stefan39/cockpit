@@ -15,6 +15,8 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { betreuerUebergeben } from '../src/auth/betreuer.js';
+import { einladungHinfaellig } from '../src/auth/betriebs-admin-einladung.js';
+import { einladungAnlegen } from '../src/auth/einladung-speicher.js';
 import { verfalleneKontenMarkieren } from '../src/auth/konto-verfall.js';
 import { kontenLoeschen, protokollMarke, protokollSchreibenScheitern, protokollSeit } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -536,6 +538,34 @@ describe.skipIf(!datenbankUrl)('Rolle betreuer (echte Datenbank)', () => {
 
       expect(await rolleVon('betreuer')).toBe('betreuer');
       expect(await anzahlBetreuer()).toBe(1);
+    });
+  });
+
+  describe('Einladungen nach der Übergabe (COPI-280)', () => {
+    async function einladen(email: string, von: string): Promise<() => Promise<string | undefined>> {
+      await einladungAnlegen(pool, email, von);
+      const zeile = await pool.query<{ id: string }>('SELECT id::text AS id FROM cockpit.einladung WHERE email = $1', [email]);
+      return () => einladungHinfaellig(pool, zeile.rows[0]?.id ?? '', false, new Date());
+    }
+
+    it('lässt als Mitarbeiter einladen; was aus der Zeit als Betreuer stammt, bleibt hinfällig', async () => {
+      await weitererBetreuer('frueher');
+      await betreuerUebergeben(pool, { an: 'frueher' });
+      await konto('nachfolge', { aktiviert: true });
+      const alsBetreuer = await einladen('vorher@example.org', 'frueher');
+
+      await betreuerUebergeben(pool, { an: 'nachfolge' });
+      const alsMitarbeiter = await einladen('nachher@example.org', 'frueher');
+
+      expect([await alsBetreuer(), await alsMitarbeiter()]).toEqual(['absender', undefined]);
+    });
+
+    it('lässt einen gesperrten weiteren Betreuer auch mit Kundenrolle nicht einladen', async () => {
+      await weitererBetreuer('ausgesperrt');
+      await pool.query(`UPDATE cockpit.betreuer_person SET gesperrt_am = now(), gesperrt_von = benutzer_id WHERE benutzer_id = 'ausgesperrt'`);
+      await pool.query(`UPDATE cockpit."user" SET rolle = 'betrieb_mitarbeiter' WHERE id = 'ausgesperrt'`);
+
+      expect(await (await einladen('spaet@example.org', 'ausgesperrt'))()).toBe('absender');
     });
   });
 });

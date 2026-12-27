@@ -117,6 +117,23 @@ describe.skipIf(!testDatenbankUrl)('GET /widget/:schluessel (echte Datenbank)', 
     expect(unbekannt.body).toBe(ohneRecht.body);
   });
 
+  it('zeigt in einem Manifest-Widget ISO-Text und date-Spalte als TT.MM.JJJJ, einen Zeitpunkt wie bisher (COPI-280)', async () => {
+    await pool.query(`CREATE OR REPLACE VIEW cockpit.v_modul_dash_datum AS
+      SELECT '2026-12-30'::text AS titel, date '2027-01-05' AS wert, ''::text AS einheit, 'Az. 2026-12-30'::text AS hinweis, timestamptz '2026-12-15 08:15:00+01' AS stand`);
+    try {
+      await dashboardModulEinfuegen(pool, 'technik', 'betrieb', 'betreuer', 'v_modul_dash_datum');
+
+      const html = (await holen('/widget/technik.zahlen')).body;
+
+      for (const erwartet of ['30.12.2026', '05.01.2027', 'Az. 2026-12-30', '15.12.26, 08:15']) {
+        expect(html).toContain(erwartet);
+      }
+      expect(html).not.toContain('>2026-12-30');
+    } finally {
+      await pool.query('DROP VIEW cockpit.v_modul_dash_datum');
+    }
+  });
+
   it('ein Fachmodul-Widget: 404 für den Betreuer ohne Freigabe, 200 mit „lesen"', async () => {
     await dashboardModulEinfuegen(pool, 'lager', 'fach', 'betriebs_admin');
     const ohne = await holen('/widget/lager.uebersicht');

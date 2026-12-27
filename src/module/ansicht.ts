@@ -87,13 +87,18 @@ export function modulLink(wert: unknown, domains: readonly string[]): ModulLink 
 }
 
 /**
- * `NULL` als „—"; sonst je Format: Zeitpunkt über `zeitText`, Zahl deutsch formatiert, Text unverändert. Exportiert
+ * `NULL` als „—"; sonst je Format: Zeitpunkt über `zeitText`, Zahl deutsch formatiert, Text unverändert — außer er ist
+ * genau ein Datum (`datumDeutsch`). Ein `Date` in einem Textfeld kommt aus einer `date`- oder Zeit-Spalte (`datumOderZeitpunkt`),
+ * ein ungültiges zeigt „—". Exportiert
  * (COPI-82), damit die Kachel-Darstellung (`modul-kacheln.ts`) dieselbe Formatierung für ihre Felder nutzt statt
  * sie zu kopieren.
  */
 export function wertFormatieren(wert: unknown, format: SpaltenFormat, jetzt: Date): string {
-  if (wert === null || wert === undefined) {
+  if (wert === null || wert === undefined || (wert instanceof Date && Number.isNaN(wert.getTime()))) {
     return '—';
+  }
+  if (format === 'text' && wert instanceof Date) {
+    return datumOderZeitpunkt(wert, jetzt);
   }
   if (format === 'link') {
     // Außerhalb der Detailseite (Kachel) nur der Host, nie die ganze URL; eine ungültige bleibt, wie sie ist.
@@ -114,7 +119,41 @@ export function wertFormatieren(wert: unknown, format: SpaltenFormat, jetzt: Dat
     // Ein Betrag (COPI-137, Finanzen): „12.345,67 €" — dieselbe Schreibweise wie die Kennzahlen.
     return format === 'euro' ? zahl.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : zahl.toLocaleString('de-DE');
   }
-  return String(wert);
+  return format === 'text' ? datumDeutsch(String(wert)) : String(wert);
+}
+
+/** Ein Wert eines Textfelds in Karten, Listen und Anrissen (COPI-280): wie `wertFormatieren`, ohne Wert aber leer statt „—". */
+export function kurzWert(wert: unknown, jetzt: Date): string {
+  return wert === null || wert === undefined ? '' : wertFormatieren(wert, 'text', jetzt);
+}
+
+/** `pg` liefert eine `date`-Spalte als `Date` um lokale Mitternacht: dann nur der Tag, jedes andere `Date` wie ein Zeitpunkt. */
+function datumOderZeitpunkt(wert: Date, jetzt: Date): string {
+  return tagBeiMitternacht(wert) ?? zeitText(wert, jetzt);
+}
+
+/** Der Tag eines `Date` bei lokaler Mitternacht als `TT.MM.JJJJ`; für jede andere Zeit (auch ein ungültiges) `undefined`. */
+export function tagBeiMitternacht(wert: Date): string | undefined {
+  // Grenze: ein `timestamptz` genau um Mitternacht (Prozess-Zeitzone) ist von einem `date` nicht zu unterscheiden und verliert die Uhrzeit.
+  if (wert.getHours() !== 0 || wert.getMinutes() !== 0 || wert.getSeconds() !== 0 || wert.getMilliseconds() !== 0) {
+    return undefined;
+  }
+  const zweistellig = (zahl: number): string => String(zahl).padStart(2, '0');
+  return `${zweistellig(wert.getDate())}.${zweistellig(wert.getMonth() + 1)}.${String(wert.getFullYear())}`;
+}
+
+/**
+ * Ein Text, der genau aus einem gültigen Kalenderdatum `JJJJ-MM-TT` besteht, als `TT.MM.JJJJ` (COPI-280); jeder andere
+ * unverändert. Ohne Zeitzone: die Ziffern werden nur umgestellt.
+ */
+export function datumDeutsch(wert: string): string {
+  const [, jahr, monat, tag] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wert) ?? [];
+  if (jahr === undefined || monat === undefined || tag === undefined) {
+    return wert;
+  }
+  // `Date` rechnet einen 30.02. in den März weiter: gültig ist nur, was unverändert zurückkommt.
+  const probe = new Date(Date.UTC(Number(jahr), Number(monat) - 1, Number(tag)));
+  return probe.toISOString().startsWith(wert) ? `${tag}.${monat}.${jahr}` : wert;
 }
 
 function text(wert: unknown): string {

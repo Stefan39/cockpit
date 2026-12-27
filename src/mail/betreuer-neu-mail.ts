@@ -12,7 +12,7 @@ export function betreuerNeuMailBauen(daten: { readonly name: string; readonly gu
   const befristung = daten.gueltigBis ? `Der Zugang gilt bis zum ${datumText(letzterTag(daten.gueltigBis))}.` : 'Der Zugang ist unbefristet.';
   return mailBauen('Neue Person in der Betreuung', [
     `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr hat „${daten.name}“ eine Einladung als weitere Betreuer-Person eingelöst. ${befristung}`,
-    'Die Person sieht die Betreuung Ihrer Instanz. Fachdaten bleiben ohne Ihre Freigabe verborgen. Unter Verwaltung › Betrieb und Daten › Betreuung können Sie die Person jederzeit sperren.',
+    'Die Person sieht die Betreuung Ihres Cockpits. Fachdaten bleiben ohne Ihre Freigabe verborgen. Unter Verwaltung › Betrieb und Daten › Betreuung können Sie die Person jederzeit sperren.',
     'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
   ]);
 }
@@ -20,7 +20,7 @@ export function betreuerNeuMailBauen(daten: { readonly name: string; readonly gu
 /** Die Sicherheitsmail „Betreuer-Person gesperrt" an alle Betriebs-Admins (Review M3): wer, wann; ohne Link, Code und Adresse. */
 export function betreuerGesperrtMailBauen(daten: { readonly name: string }, zeitpunkt: Date): MailInhalt {
   return mailBauen('Betreuer-Person gesperrt', [
-    `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr wurde „${daten.name}“ aus der Betreuung Ihrer Instanz gesperrt. Die Person hat keinen Zugang mehr; ihre offenen Einladungen gelten nicht mehr, eine Admin-Vertretung endet.`,
+    `am ${datumText(zeitpunkt)} um ${zeitText(zeitpunkt, zeitpunkt)} Uhr wurde „${daten.name}“ aus der Betreuung Ihres Cockpits gesperrt. Die Person hat keinen Zugang mehr; ihre offenen Einladungen gelten nicht mehr, eine Admin-Vertretung endet.`,
     'Haben Sie das nicht erwartet, wenden Sie sich bitte umgehend an Ihre Betreuung.',
   ]);
 }

@@ -1,0 +1,9 @@
+<% layout('layout') %>
+<%/* Fehlerseite (COPI-280, `src/server/fehlerseite.ts`): ohne Navigation, damit sie auch ohne Datenbank erscheint. Angaben: `titel`, `text`, optional `beenden` (Adresse, um die Ansicht zu beenden). */%>
+<h1><%= it.titel %></h1>
+<p><%= it.text %></p>
+<% if (it.beenden) { %>
+<form method="post" action="<%= it.beenden %>" class="formular">
+  <%~ include('partials/knopf', { text: 'Ansicht beenden' }) %>
+</form>
+<% } %>

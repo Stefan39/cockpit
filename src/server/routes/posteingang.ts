@@ -22,6 +22,7 @@ import { registryJeAnfrage } from '../registry-je-anfrage.js';
 import { modulQuelle, QUELLE_MELDUNGEN } from '../../posteingang/posteingang.js';
 import { standSetzen } from '../../posteingang/posteingang-speicher.js';
 import { nichtGefunden } from './neutral.js';
+import { fehlerseiteSenden, htmlErwartet } from '../fehlerseite.js';
 
 export interface PosteingangAbhaengigkeiten {
   readonly pool: pg.Pool;
@@ -67,6 +68,10 @@ export function registrierePosteingangRouten(app: FastifyInstance, abhaengigkeit
     const { origin, referer, host } = request.headers;
     if (!herkunftBelegt(origin, referer, host)) {
       request.log.warn('Posteingang: „Alle als gelesen" abgewiesen (Herkunft)');
+      if (htmlErwartet(request)) {
+        await fehlerseiteSenden(app, request, reply, 403, 'herkunft');
+        return reply;
+      }
       return reply.code(403).type('text/plain; charset=utf-8').header('cache-control', 'no-store').send('Die Anfrage kam nicht aus dem Cockpit.');
     }
     const zeitpunkt = jetzt();

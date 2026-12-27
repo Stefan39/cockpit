@@ -146,7 +146,7 @@ describe('Protokoll', () => {
   });
 
   it('nennt den Stand des Inventars, oder seit wann der Agent fehlt', () => {
-    expect(standText(new Date(JETZT.getTime() - 4 * 60_000), undefined, JETZT)).toEqual({ text: 'Im Inventar · gemeldet vor 4 Min.', aktiv: true });
+    expect(standText(new Date(JETZT.getTime() - 4 * 60_000), undefined, JETZT)).toEqual({ text: 'Gemeldet vor 4 Min.', aktiv: true });
     expect(standText(JETZT, new Date('2026-09-30T08:00:00Z'), JETZT).aktiv).toBe(false);
   });
 });

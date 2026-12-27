@@ -99,7 +99,7 @@ const KANAELE: readonly { readonly wahl: KanalWahl; readonly name: string; reado
 const FEHLER = {
   herkunft: 'Diese Nachricht kam nicht aus dem Cockpit und wurde nicht gespeichert.',
   gescheitert: 'Die Nachricht wurde nicht gespeichert. Bitte später noch einmal versuchen.',
-  keinAssistent: 'Auf dieser Instanz ist noch kein Assistent angebunden.',
+  keinAssistent: 'In diesem Cockpit ist noch kein Assistent angebunden.',
 } as const;
 
 /** Die Meldung des Cockpits im Verlauf, wenn die Weiterleitung scheitert. */
@@ -425,7 +425,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
     const kanaele = await Promise.all(KANAELE.map(async (eintrag) => ({ ...eintrag, kanal: await kanalFuer(eintrag.wahl, benutzerId) })));
     const [staende, gelesen] = await Promise.all([
       Promise.all(kanaele.map((eintrag) => kanalStand(pool, benutzerId, eintrag.kanal.id))),
-      postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis }, request.log),
+      postfachLesen(pool, views, modul, posteingang, { benutzerId, gelesenBis: bis, jetzt: zeitpunkt }, request.log),
     ]);
     const html = await app.render('chat.eta', {
       titel: modul.block.menuename,

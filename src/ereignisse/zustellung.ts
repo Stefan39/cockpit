@@ -24,7 +24,8 @@ import { aktiveAbos } from '../chat/push-speicher.js';
 import { anAbosZustellen, type PushKonfiguration, type Versender } from '../chat/push.js';
 import type { Tresor } from '../geheimnisse/tresor.js';
 import type { Mailversand } from '../mail/versand.js';
-import { ereignisArten, registryLesen, type EreignisArt, type RegistryStand } from '../module/manifest/registry.js';
+import { KERN_KENNUNG } from '../module/manifest/kern.js';
+import { ereignisAnzeigeName, ereignisArten, registryLesen, type EreignisArt, type RegistryStand } from '../module/manifest/registry.js';
 import { ereignisMailBauen } from './ereignis-mail.js';
 import { inhaltAlsMail, kanalSenden, ZEITLIMIT_MS, ZustellFehler, zustellinhaltBauen, type Senden } from './kanaele.js';
 import { kanalLaden, kontoAdresseLesen } from './kanal-speicher.js';
@@ -170,7 +171,9 @@ async function versuchen(lauf: Lauf, zustellung: Zustellung): Promise<Ausgang> {
     return endgueltig('kein-inhalt');
   }
   // Push und Kanal zeigen den Titel zur `aktion` (etwa „Betreuer-Person gesperrt“), nicht den Namen der Ereignisart (N5).
-  const art: EreignisArt = { ...katalogArt, name: ereignisTitel(katalogArt.schluessel, zustellung.ereignis.daten ?? {}, katalogArt.name) };
+  const titel: EreignisArt = { ...katalogArt, name: ereignisTitel(katalogArt.schluessel, zustellung.ereignis.daten ?? {}, katalogArt.name) };
+  // Bei Modulen steht der Modulname davor (COPI-280); der Kern braucht dafür keine Registry.
+  const art: EreignisArt = titel.modul === KERN_KENNUNG ? titel : { ...titel, name: ereignisAnzeigeName(await lauf.registry(), titel) };
   switch (zustellung.weg) {
     case 'mail':
       return mailZustellen(lauf, zustellung, art);

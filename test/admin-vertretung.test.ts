@@ -92,7 +92,8 @@ describe('vertretungAnsicht', () => {
 
     expect(ansicht.kandidaten).toEqual([]);
     expect(ansicht.aktive).toEqual([{ id: 3, name: 'Wim', gilt: 'bis 05.01.2027' }]);
-    expect(ansicht.hoechsterTag).toBe('2027-01-14');
+    // The hint of the date field is visible text, so it reads like every other date (COPI-280).
+    expect(ansicht.hoechsterTag).toBe('14.01.2027');
   });
 
   it('nennt die wählbaren Personen und kennt nur feste Hinweise', () => {

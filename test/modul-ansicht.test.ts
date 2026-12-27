@@ -174,6 +174,39 @@ describe('modulDetailAnsicht', () => {
   });
 });
 
+describe('Datum in Textfeldern (COPI-280)', () => {
+  it('zeigt ein Textfeld, das genau ein Datum ist, als TT.MM.JJJJ', () => {
+    expect(wertFormatieren('2026-12-30', 'text', JETZT)).toBe('30.12.2026');
+    expect(wertFormatieren('2028-02-29', 'text', JETZT)).toBe('29.02.2028');
+  });
+
+  it.each(['2026-13-40', '2026-02-30', '2027-02-29', '2026-12-30 08:00', 'Az. 2026-12-30', '2026-12-30\n'])('lässt %j, wie es ist', (wert) => {
+    expect(wertFormatieren(wert, 'text', JETZT)).toBe(wert);
+  });
+
+  it('formatiert in Detail und Kachel, die Adresse der Zeile bleibt roh', () => {
+    expect(modulDetailAnsicht([{ name: 'frist', label: 'Frist' }], zeile({ frist: '2026-12-30', status: 'gruen' }), JETZT)[1]).toEqual({ label: 'Frist', art: 'text', wert: '30.12.2026' });
+    expect(modulListeAnsicht('akten', [zeile({ id: '2026-12-30', titel: 'Frist', status: 'gruen' })], JETZT)[0]?.href).toBe('/module/akten/2026-12-30');
+  });
+});
+
+describe('date-Spalte in einem Textfeld (COPI-280)', () => {
+  it('zeigt ein Date bei lokaler Mitternacht, wie pg eine date-Spalte liefert, als TT.MM.JJJJ aus den lokalen Teilen', () => {
+    expect(wertFormatieren(new Date(2026, 11, 30), 'text', JETZT)).toBe('30.12.2026');
+    expect(wertFormatieren(new Date(2027, 0, 5), 'text', JETZT)).toBe('05.01.2027');
+  });
+
+  it('zeigt jedes andere Date wie einen Zeitpunkt', () => {
+    const wert = new Date(2026, 11, 30, 8, 15);
+
+    expect(wertFormatieren(wert, 'text', JETZT)).toBe(zeitText(wert, JETZT));
+  });
+
+  it.each(['text', 'zeitpunkt'] as const)('wirft bei einem ungültigen Date im Format %s nicht', (format) => {
+    expect(wertFormatieren(new Date('unsinn'), format, JETZT)).toBe('—');
+  });
+});
+
 describe('Langtext (COPI-103)', () => {
   const NACHRICHT: ModulSpalte = {
     name: 'text',

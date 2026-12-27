@@ -8,12 +8,12 @@
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, ansicht: it.ansicht, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
 <%~ include('partials/updates-reiter', { reiter: it.reiter }) %>
 <section class="seiten-abschnitt" aria-labelledby="inventar-titel">
-  <h2 id="inventar-titel">Gemeldetes Inventar</h2>
+  <h2 id="inventar-titel">Gemeldete Agenten</h2>
   <% if (it.inventar.stand) { %>
   <p class="bereich-satz">Stand: <%= it.inventar.stand %></p>
   <% } %>
   <% if (it.inventar.karten.length === 0) { %>
-  <p class="bereich-satz">Noch kein Inventar gemeldet.</p>
+  <p class="bereich-satz">Noch keine Agenten gemeldet.</p>
   <% } else { %>
   <ul class="bereiche">
     <% for (const karte of it.inventar.karten) { %>

@@ -238,6 +238,30 @@ export function ereignisArten(stand: RegistryStand): EreignisArt[] {
   return [...kern, ...module];
 }
 
+/**
+ * Der Name einer Ereignisart in Listen, Mail, Push und Kanälen (COPI-280): bei Modulen „<Modulname>: <Ereignisname>",
+ * weil zwei Module dasselbe melden können; beim Kern nur der Name, ebenso wenn er das Modul schon als Wort nennt. Die
+ * Glocke zeigt das Modul getrennt und nimmt `art.name`. Leerraum und Zeilenumbrüche aus dem Manifest werden zusammengezogen.
+ */
+export function ereignisAnzeigeName(stand: RegistryStand, art: EreignisArt): string {
+  if (art.modul === KERN_KENNUNG) {
+    return art.name;
+  }
+  const modulName = eineZeile(stand.module.find((modul) => modul.kennung === art.modul)?.manifest.name ?? art.modul);
+  const name = eineZeile(art.name);
+  return nenntAlsWort(name, modulName) ? name : `${modulName}: ${name}`;
+}
+
+function eineZeile(text: string): string {
+  return text.replace(/\s+/gu, ' ').trim();
+}
+
+/** Steht `wort` in `text`, ohne Teil eines längeren Wortes zu sein? */
+function nenntAlsWort(text: string, wort: string): boolean {
+  const muster = wort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${muster}(?![\\p{L}\\p{N}])`, 'u').test(text);
+}
+
 /** Die Rechte, die Module deklarieren (`<modul>.<kennung>`); die Kernrechte stehen in `auth/berechtigung.ts`. */
 export function modulRechte(stand: RegistryStand): { readonly schluessel: string; readonly name: string; readonly beschreibung: string }[] {
   return stand.module.flatMap((modul) =>

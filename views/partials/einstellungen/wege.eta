@@ -1,7 +1,7 @@
 <%/*
   Meldungen an Sie (COPI-259, E8/E9), Abschnitt von Mein Konto: je Ereignis, das das Konto sehen darf, „Mail an mich“ und „Push“.
   `wege` mit `zeilen` (`schluessel`, `name`, `mail` = `fest`, `waehlbar` oder `nein`, `mailAn`, `pushAn`), `mailMoeglich` (SMTP da),
-  `pushMoeglich` (Push eingerichtet und erlaubt), `hinweis` und `fehler` (die Rückmeldung der letzten Wahl).
+  `pushMoeglich` (Push im Cockpit eingerichtet), `pushSchalter` (das Konto kann ihn oben einschalten), `hinweis` und `fehler` (die Rückmeldung der letzten Wahl).
 */%>
 <section class="einstellungen-abschnitt" aria-labelledby="wege-titel">
   <div class="abschnitt-kopf">
@@ -55,7 +55,7 @@
           </tbody>
         </table>
       </div>
-      <p class="hilfe"><% if (it.wege.mailMoeglich) { %>„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% } else { %>Auf dieser Instanz ist kein Mailversand eingerichtet, deshalb gibt es keine Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push richten Sie oben unter „Benachrichtigungen“ ein.<% } %></p>
+      <p class="hilfe"><% if (it.wege.mailMoeglich) { %>„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% } else { %>In diesem Cockpit ist kein Mailversand eingerichtet, deshalb gibt es keine Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push ist in diesem Cockpit nicht eingerichtet.<% } else if (it.wege.pushSchalter) { %> Damit Push ankommt, schalten Sie ihn oben unter „Benachrichtigungen“ auf jedem Gerät ein.<% } %></p>
       <div class="knopf-reihe"><%~ include('../knopf', { text: 'Speichern' }) %></div>
     </form>
     <% } %>

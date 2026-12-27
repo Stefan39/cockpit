@@ -3,7 +3,7 @@
   Verwaltung → System → Betriebs-Admins (COPI-259, F1): die Betriebs-Admins der Instanz, mit dem Notweg „Zugang
   wiederherstellen" (zweiten Faktor zurücksetzen), damit sich kein Betrieb aussperrt, und „Konto entfernen" (COPI-279). Nur für das Recht
   `betriebs_admins_betreuen`; Mitarbeiter und die übrigen Konten erscheinen nie. Angaben: `konten` (aus `benutzerListe`),
-  `zuruecksetzenMoeglich` (Mailversand da: der Link geht nur per Mail), `erledigt` (Satz nach dem Entfernen), `einladen` (darf einen Betriebs-Admin einladen: dann der Link dazu), `einladenGesperrt` (darf es nur nicht, weil einer aktiv ist: dann der Satz dazu), `pfad`, `einladungsKarten` und `einladungsHinweis` (offene Einladungen an Betriebs-Admins, `partials/einladung-karten`).
+  `zuruecksetzenMoeglich` (Mailversand da: der Link geht nur per Mail), `erledigt` (Satz nach dem Entfernen), `einladen` (`ja`: der Link zum Einladen eines Betriebs-Admins; `kein-mailversand`: `ohneMailSatz` statt des Links), `einladenGesperrt` (darf es nur nicht, weil einer aktiv ist: dann der Satz dazu), `pfad`, `einladungsKarten` und `einladungsHinweis` (offene Einladungen an Betriebs-Admins, `partials/einladung-karten`).
 */%>
 <div class="seite-schmal">
 <%~ include('partials/seiten-kopf', { titel: it.titel, instanz: it.instanz, pfad: it.nav.pfad, zurueck: { href: '/verwaltung', ziel: 'Verwaltung' } }) %>
@@ -43,8 +43,10 @@
     <% } %>
   </ul>
   <% } %>
-  <% if (it.einladen) { %>
+  <% if (it.einladen === 'ja') { %>
   <p><a href="/einladung" class="knopf knopf-sekundaer">Betriebs-Admin einladen</a></p>
+  <% } else if (it.einladen === 'kein-mailversand') { %>
+  <p class="bereich-satz"><%= it.ohneMailSatz %></p>
   <% } else if (it.einladenGesperrt) { %>
   <p class="bereich-satz">Einen Betriebs-Admin laden Sie nur ein, solange es keinen aktiven gibt. Ein Betriebs-Admin ist da; verliert er seinen Zugang, stellen Sie ihn hier wieder her.</p>
   <% } %>

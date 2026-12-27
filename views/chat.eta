@@ -111,7 +111,7 @@
     </div>
     <% } else if (!it.angebunden) { %>
     <div class="chat-eingabe">
-      <%~ include('partials/hinweis', { art: 'info', text: 'Auf dieser Instanz ist noch kein Assistent angebunden. Der Team-Kanal funktioniert trotzdem.' }) %>
+      <%~ include('partials/hinweis', { art: 'info', text: 'In diesem Cockpit ist noch kein Assistent angebunden. Der Team-Kanal funktioniert trotzdem.' }) %>
     </div>
     <% } else { %>
     <form method="post" action="<%= it.pfad %>" class="chat-eingabe">

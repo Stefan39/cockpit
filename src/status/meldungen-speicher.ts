@@ -2,8 +2,8 @@
  * Die Abfragen der Meldungen (COPI-43): welche Befunde Wechsel sind, getrennt je Sicht.
  *
  * **Ein Wechsel** ist ein Befund, dessen Status oder Text sich gegenüber dem vorigen derselben Wache geändert hat
- * (`lag` über die Befunde einer Wache, nach `id`, also in der Reihenfolge des Eintreffens). Eine Wache, die alle fünf
- * Minuten dasselbe meldet, ergibt eine Meldung — die erste.
+ * (`lag` über die Befunde einer Wache, nach `gemeldet_am`, bei Gleichstand nach `id`; die Liste folgt derselben
+ * Reihenfolge, neueste zuerst). Eine Wache, die alle fünf Minuten dasselbe meldet, ergibt eine Meldung — die erste.
  *
  * **Die Trennung liegt in der Abfrage**, wie bei der Übersicht (COPI-37): die Kundenabfrage liest nur
  * kundensichtbare Befunde, ihren Klartext und den Anzeigenamen — keinen Rohbefund und keine Kennung, auch nicht für
@@ -61,7 +61,7 @@ function sql(sicht: Sicht): string {
                    lag(b.status) OVER vorher AS status_vorher, lag(${sicht.text}) OVER vorher AS text_vorher
               FROM cockpit.befund b
               ${sicht.nur}
-            WINDOW vorher AS (PARTITION BY b.wache ORDER BY b.id)
+            WINDOW vorher AS (PARTITION BY b.wache ORDER BY b.gemeldet_am, b.id)
           )
           SELECT f.status, f.text, f.gemeldet_am, ${sicht.name} AS name, f.intern
             FROM folge f
@@ -70,7 +70,7 @@ function sql(sicht: Sicht): string {
              AND ($1::text IS NULL OR f.status = $1)
              AND ($2::text IS NULL OR ${suche})
              AND ($4::text IS NULL OR w.agent = $4)
-           ORDER BY f.id DESC
+           ORDER BY f.gemeldet_am DESC, f.id DESC
            LIMIT $3`;
 }
 

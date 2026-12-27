@@ -99,4 +99,7 @@ Das geht nur, solange es keinen aktiven Betriebs-Admin gibt, etwa bei einer neue
 ein. Ein Betriebs-Admin, der sich ausgesperrt hat, zählt als aktiv; stellen Sie seinen Zugang wieder her. Ist er nicht mehr
 da, steht oben, was zu tun ist, [wenn der einzige Betriebs-Admin gegangen ist](#wenn-der-einzige-betriebs-admin-gegangen-ist).
 
+Ohne eingerichteten Mailversand steht statt des Knopfs zum Einladen der Satz „Einladen geht erst, wenn der E-Mail-Versand eingerichtet
+ist. …“. Er nennt die Variablen `SMTP_HOST`, `SMTP_FROM` und `COCKPIT_DOMAIN`. Setzen Sie sie und starten Sie das Cockpit neu.
+
 Die Regeln im Einzelnen stehen unter [Rollen](../entwickler/technik/rollen.md).

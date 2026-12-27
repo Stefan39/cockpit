@@ -28,7 +28,7 @@
 import { standText } from '../chat/ansicht.js';
 import { vorKurz, type BefundStatus } from '../status/zustand.js';
 import { UEBERSICHT_REIHENFOLGE_STANDARD, type ModulBlock } from './block.js';
-import { modulStatusAnsicht, type ModulStatusAnsicht } from './ansicht.js';
+import { modulStatusAnsicht, type ModulStatusAnsicht, kurzWert } from './ansicht.js';
 import type { ModulZeileRoh } from './liste-detail.js';
 import { KARTE_KURVE, messwertAnsicht, zeilenMesswert, type MesswertAnsicht } from './messwert-kurve.js';
 import { vonUebersicht } from './rueckweg.js';
@@ -246,7 +246,7 @@ function karteAus(modul: ModulMitKarten, zeile: ModulZeileRoh, jetzt: Date): Das
     kuerzel: kuerzelAus(titel),
     status,
     wertung,
-    kurztext: text(zeile.werte[block.uebersicht?.kurztext ?? '']),
+    kurztext: kurzWert(zeile.werte[block.uebersicht?.kurztext ?? ''], jetzt),
     // Mit Herkunft: der Zurück-Knopf der Detailseite führt dann zur Übersicht zurück (COPI-100).
     href: vonUebersicht(`/module/${encodeURIComponent(kennung)}/${encodeURIComponent(id)}`),
     band: { segmente, text: bandText('Letzte 24 Stunden', segmente) },
@@ -314,7 +314,7 @@ function listeAus(modul: ModulMitKarten, jetzt: Date): DashboardListe {
       zeitpunkt: aktualisiert?.getTime() ?? Number.NEGATIVE_INFINITY,
       ansicht: {
         titel: text(zeile.werte.titel),
-        text: text(zeile.werte[block.uebersicht?.kurztext ?? '']),
+        text: kurzWert(zeile.werte[block.uebersicht?.kurztext ?? ''], jetzt),
         status,
         zeit: aktualisiert === undefined ? '' : vorKurz(alterSekunden(aktualisiert, jetzt)),
         href: vonUebersicht(`/module/${encodeURIComponent(kennung)}/${encodeURIComponent(text(zeile.werte.id))}`),
