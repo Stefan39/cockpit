@@ -26,6 +26,7 @@ import type pg from 'pg';
 import { ohneSeitenrahmen, type Zugang, type ZugangLesen } from '../auth/berechtigung.js';
 import { herkunftBelegt } from '../auth/herkunft.js';
 import { angemeldetMitFaktor } from '../module/sichtbarkeit.js';
+import { fehlerseiteSenden } from './fehlerseite.js';
 import { darstellungLesen, darstellungWaehlen, kontoDarstellungSetzen, type DarstellungGelesen } from './darstellung-speicher.js';
 
 export const DARSTELLUNG_COOKIE = '__Host-darstellung';
@@ -157,7 +158,8 @@ export function registriereDarstellungsRoute(app: FastifyInstance, abhaengigkeit
       const { origin, referer, host } = request.headers;
       if (!herkunftBelegt(origin, referer, host)) {
         request.log.warn('Darstellung: Anfrage abgewiesen (Herkunft)');
-        return reply.code(403).header('cache-control', 'no-store').send({ fehler: 'herkunft' });
+        await fehlerseiteSenden(app, request, reply, 403, 'herkunft');
+        return reply;
       }
       await kontoDarstellungSetzen(pool, zugang.benutzerId, modus);
     }

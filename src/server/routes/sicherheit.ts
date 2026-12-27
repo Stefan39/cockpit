@@ -80,6 +80,7 @@ import { navigationFuerZugang } from '../navigation.js';
 import { passwortFehler, text } from './formular.js';
 import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
 import { geheimnisAusUri } from './zwei-faktor.js';
+import { formularAbweisen } from '../fehlerseite.js';
 
 export const SICHERHEIT_PFAD = '/sicherheit';
 
@@ -208,7 +209,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
     formular: boolean,
   ): Promise<(Kontext & { readonly bestaetigung: Bestaetigung }) | undefined> {
     if (formular && !herkunftBelegt(request.headers.origin, request.headers.referer, request.headers.host)) {
-      void reply.code(403).header('cache-control', 'no-store').send();
+      await formularAbweisen(app, request, reply);
       return undefined;
     }
     const kontext = await kontextLesen(request);
@@ -306,7 +307,7 @@ export function registriereSicherheitRouten(app: FastifyInstance, abhaengigkeite
     eingabe: { readonly code?: unknown; readonly antwort?: unknown },
   ): Promise<FastifyReply> {
     if (!herkunftBelegt(request.headers.origin, request.headers.referer, request.headers.host)) {
-      return reply.code(403).header('cache-control', 'no-store').send();
+      return formularAbweisen(app, request, reply);
     }
     const kontext = await kontextLesen(request);
     if (kontext === undefined) {

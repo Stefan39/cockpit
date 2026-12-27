@@ -1115,6 +1115,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     hoechstens: 4000,
   },
   'nicht-gefunden.eta': { titel: 'Nicht gefunden' },
+  'fehler.eta': { titel: 'Nicht ausgeführt', text: 'In dieser Ansicht lässt sich nichts ändern.', beenden: '/vorschau/beenden' },
   'update-bestaetigen.eta': UPDATE_BESTAETIGEN,
   'modul-update-bestaetigen.eta': MODUL_UPDATE_BESTAETIGEN,
   'freigabe-bestaetigen.eta': FREIGABE_BESTAETIGEN,

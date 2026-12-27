@@ -31,6 +31,7 @@ import type { CockpitAuth } from '../auth/konfiguration.js';
 import { SIEGEL_HOECHSTENS, siegelBauen, type GeoeffnetesVorhaben } from '../auth/versiegelt.js';
 import { FEHLER_BESTAETIGUNG, faktorNachweisBauen } from './faktor-nachweis.js';
 import { navigationFuerZugang } from './navigation.js';
+import { formularAbweisen } from './fehlerseite.js';
 
 /** Das Feld mit dem Siegel; an ihm erkennt die `kette` die Bestätigungsseite. */
 export const BESTAETIGUNG_FELD = '__bestaetigung';
@@ -162,7 +163,7 @@ export function frischeBauen(app: FastifyInstance, abhaengigkeiten: FrischeAbhae
       return undefined;
     }
     if (!herkunftBelegt(request.headers.origin, request.headers.referer, request.headers.host)) {
-      return reply.code(403).header('cache-control', 'no-store').send();
+      return formularAbweisen(app, request, reply);
     }
     const bezug = await bezugLesen(request);
     if (bezug === undefined || nachweis === undefined) {

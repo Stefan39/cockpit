@@ -1,11 +1,12 @@
 /**
  * Die gemeinsame erste Prüfung der Routen, die mit einer Sitzung etwas ändern und dafür ein Recht brauchen (Push,
  * COPI-59; App-Symbol, COPI-101): Konto mit Recht, sonst die neutrale 404; dann die Herkunft (`herkunftBelegt`), sonst
- * `403` als JSON.
+ * `403` (Seite oder JSON, `fehlerseite.ts`).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Zugang, ZugangLesen } from '../../auth/berechtigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
+import { fehlerseiteSenden } from '../fehlerseite.js';
 import { nichtGefunden } from './neutral.js';
 
 /**
@@ -28,7 +29,7 @@ export async function kontoMitHerkunft(
   const { origin, referer, host } = request.headers;
   if (!herkunftBelegt(origin, referer, host)) {
     request.log.warn(`${bereich}: Anfrage abgewiesen (Herkunft)`);
-    await reply.code(403).header('cache-control', 'no-store').send({ fehler: 'herkunft' });
+    await fehlerseiteSenden(app, request, reply, 403, 'herkunft');
     return undefined;
   }
   return gefunden;

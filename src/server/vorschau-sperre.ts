@@ -1,6 +1,6 @@
 /**
  * Die Sperre der Ansicht als Rolle (COPI-259, E6, Review Focus 4): solange das Vorschau-Cookie für dieses Konto gilt, antwortet jede
- * Anfrage außer GET und HEAD mit `403`, bevor ein Handler läuft — auch an Seiten von Modulen und an `/benutzer/:id/…`. Kein Handler muss
+ * Anfrage außer GET und HEAD mit `403` (Seite oder JSON, `fehlerseite.ts`), bevor ein Handler läuft — auch an Seiten von Modulen und an `/benutzer/:id/…`. Kein Handler muss
  * daran denken. Ausgenommen sind nur das Beenden der Vorschau, das Abmelden und Better Auth (`/api/auth/…`).
  *
  * Ein Cookie, das nicht gilt (abgelaufen, fremdes Konto, verändert), ändert nichts und wird gelöscht. Ohne Cookie kostet der Haken
@@ -9,8 +9,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZugangLesen } from '../auth/berechtigung.js';
 import { VORSCHAU_COOKIE_LOESCHEN, vorschauWertAusKopf } from '../auth/vorschau.js';
+import { fehlerseiteSenden } from './fehlerseite.js';
+import { VORSCHAU_BEENDEN_PFAD } from './vorschau-pfad.js';
 
-export const VORSCHAU_BEENDEN_PFAD = '/vorschau/beenden';
+export { VORSCHAU_BEENDEN_PFAD };
 
 const LESEND = new Set(['GET', 'HEAD']);
 
@@ -53,6 +55,6 @@ export function registriereVorschauSperre(app: FastifyInstance, zugangLesen: Zug
       return;
     }
     request.log.warn('Vorschau: schreibende Anfrage abgewiesen');
-    await reply.code(403).header('cache-control', 'no-store').send({ fehler: 'vorschau' });
+    await fehlerseiteSenden(app, request, reply, 403, 'vorschau');
   });
 }

@@ -81,6 +81,7 @@ import { kernEreignisMelden } from '../../ereignisse/melden.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { text } from './formular.js';
 import { passkeySkriptLesen, skriptAusliefern } from './passkey-skript.js';
+import { fehlerseiteSenden } from '../fehlerseite.js';
 
 export const ANMELDEN_CODE_PFAD = `${ANMELDEN_PFAD}/code`;
 export const ANMELDEN_PASSKEY_PFAD = `${ANMELDEN_PFAD}/passkey`;
@@ -179,15 +180,15 @@ export function registriereAnmeldenRouten(
   }
 
   /**
-   * Fremde Herkunft: nichts tun, nichts zählen, keine Auskunft. Bewusst ohne
-   * HTML-Seite — hierher kommt kein Mensch, sondern ein fremdes Formular.
+   * Fremde Herkunft: nichts tun, nichts zählen, keine Auskunft — nur die allgemeine
+   * Fehlerseite bzw. für das Skript JSON.
    */
-  function herkunftPruefen(request: FastifyRequest, reply: FastifyReply): boolean {
+  async function herkunftPruefen(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
     if (herkunftErlaubt(request.headers.origin, request.headers.referer, request.headers.host)) {
       return true;
     }
     request.log.warn('Anmeldung: Formular von fremder Herkunft abgewiesen');
-    void reply.code(403).send({ fehler: 'ungültige Herkunft' });
+    await fehlerseiteSenden(app, request, reply, 403, 'ungültige Herkunft');
     return false;
   }
 
@@ -277,7 +278,7 @@ export function registriereAnmeldenRouten(
     reply: FastifyReply,
     eingabe: T | undefined,
   ): Promise<{ readonly vorgang: Vorgang; readonly eingabe: T } | undefined> {
-    if (!herkunftPruefen(request, reply)) {
+    if (!(await herkunftPruefen(request, reply))) {
       return undefined;
     }
     const vorgang = await vorgangLesen(request);
@@ -418,7 +419,7 @@ export function registriereAnmeldenRouten(
   app.post(
     ANMELDEN_PFAD,
     async (request: FastifyRequest<{ Body: AnmeldeFormular }>, reply) => {
-      if (!herkunftPruefen(request, reply)) {
+      if (!(await herkunftPruefen(request, reply))) {
         return reply;
       }
       const email = emailNormalisieren(text(request.body.email));
@@ -628,7 +629,7 @@ export function registriereAnmeldenRouten(
     skriptAusliefern(app, `${ANMELDEN_PASSKEY_PFAD}/skript.js`, skript);
 
     app.post(`${ANMELDEN_PASSKEY_PFAD}/optionen`, async (request, reply) => {
-      if (!herkunftPruefen(request, reply)) {
+      if (!(await herkunftPruefen(request, reply))) {
         return reply;
       }
       const vorgang = await vorgangLesen(request);
@@ -699,7 +700,7 @@ export function registriereAnmeldenRouten(
     skriptAusliefern(app, `${ANMELDEN_PASSKEY_DIREKT_PFAD}/skript.js`, passkeySkriptLesen());
 
     app.post(`${ANMELDEN_PASSKEY_DIREKT_PFAD}/optionen`, async (request, reply) => {
-      if (!herkunftPruefen(request, reply)) {
+      if (!(await herkunftPruefen(request, reply))) {
         return reply;
       }
       // Kein Versuch, kein Zähler: Optionen nennen weder Konto noch Passkey. Wie viele offen sein dürfen, begrenzt
@@ -722,7 +723,7 @@ export function registriereAnmeldenRouten(
     app.post(
       `${ANMELDEN_PASSKEY_DIREKT_PFAD}/pruefen`,
       async (request: FastifyRequest<{ Body: PasskeyFormular | undefined }>, reply) => {
-        if (!herkunftPruefen(request, reply)) {
+        if (!(await herkunftPruefen(request, reply))) {
           return reply;
         }
         const antwort = anmeldungsAntwortLesen(text(request.body?.antwort));

@@ -9,6 +9,7 @@ import type pg from 'pg';
 import { registerHealthRoute } from './routes/health.js';
 import { registriereDarstellungsHaken, registriereDarstellungsRoute, zugangLesenMitDarstellung } from './darstellung.js';
 import { registriereSicherheitsHaken } from './sicherheit.js';
+import { adressFehlerSenden, registriereFehlerseiten } from './fehlerseite.js';
 import { registriereAssetsRoute } from './routes/assets.js';
 import { registerUebersichtRoute } from './routes/uebersicht.js';
 import { registerAgentenRoutes } from './routes/agenten.js';
@@ -262,6 +263,7 @@ export function buildApp(
     // Über dem Standard (100): eine Modul-Zeilen-`id` (COPI-78) darf bis zu 200 Zeichen lang sein und soll dafür
     // die eigene, neutrale 404 der Route sehen, nicht Fastifys „414 URI Too Long" vom Router.
     routerOptions: { maxParamLength: 300 },
+    frameworkErrors: adressFehlerSenden,
   });
 
   // Zuerst: ein Haken für Routen wirkt nur auf Routen, die danach registriert werden.
@@ -299,6 +301,9 @@ export function buildApp(
       symbolHash: (await symbole.aktuell()).satz.hash,
     }),
   );
+
+  // Unbekannte Adressen und Fehler (COPI-280), vor allen Plugins; den Zugangsleser gibt es erst weiter unten.
+  registriereFehlerseiten(app, (request) => zugangLesen?.(request) ?? Promise.resolve(OHNE_ZUGANG));
 
   // Sicherheits-Header auf jeder Antwort (COPI-93).
   registriereSicherheitsHaken(app);
