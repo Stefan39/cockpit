@@ -273,7 +273,7 @@ async function vorhabenPruefen(kern: pg.Pool, paket: Paket, fremderCode: readonl
   }
   // Nach allen Prüfungen: Einrichten lohnt sich nur für ein Paket, das sonst passt.
   if (inhalt.code !== undefined && (modulverzeichnis === undefined || !(await verzeichnisBeschreibbar(modulverzeichnis)))) {
-    abbruch('Diese Instanz ist für Module mit Code nicht eingerichtet. Siehe Betreuer-Handbuch, Ersteinrichtung, „Volume für Module mit Code“.');
+    abbruch('Dieses Cockpit ist für Module mit Code nicht eingerichtet. Siehe Betreuer-Handbuch, Ersteinrichtung, „Volume für Module mit Code“.');
   }
   return {
     inhalt,

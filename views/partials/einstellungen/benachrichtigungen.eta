@@ -15,7 +15,7 @@
   <% } %>
   <% if (!it.push.eingerichtet) { %>
   <div class="bereich push-hinweise">
-    <p>Push-Benachrichtigungen sind auf dieser Instanz nicht eingerichtet. Dringende Nachrichten kommen per E-Mail.</p>
+    <p>Push-Benachrichtigungen sind in diesem Cockpit nicht eingerichtet. Dringende Nachrichten kommen per E-Mail.</p>
   </div>
   <% } else { %>
   <%/* COPI-58: welcher Satz gilt, weiß nur der Browser; `pwa.js` macht den passenden sichtbar. Ohne Skript der erste. */%>

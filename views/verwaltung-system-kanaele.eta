@@ -14,17 +14,17 @@
 <section class="seiten-abschnitt" aria-labelledby="smtp-titel">
   <h2 id="smtp-titel">Mail (SMTP)</h2>
   <% if (it.mail.eingerichtet) { %>
-  <p class="bereich-satz">Das Cockpit verschickt Mail über den SMTP-Zugang der Instanz. Er wird bei der Installation gesetzt und lässt sich hier nicht ändern.</p>
+  <p class="bereich-satz">Das Cockpit verschickt Mail über seinen SMTP-Zugang. Er wird bei der Installation gesetzt und lässt sich hier nicht ändern.</p>
   <form method="post" action="<%= it.pfad %>/testmail">
     <%~ include('partials/knopf', { text: 'Testmail an mich senden', art: 'sekundaer' }) %>
   </form>
   <% } else { %>
-  <p class="bereich-satz">Mailversand ist auf dieser Instanz nicht eingerichtet. Der SMTP-Zugang wird bei der Installation gesetzt (SMTP_HOST und SMTP_FROM). Ohne ihn gibt es keine Mails und keine Mail-Kanäle; Ereignisse werden gespeichert und in der Glocke gezeigt.</p>
+  <p class="bereich-satz">Mailversand ist in diesem Cockpit nicht eingerichtet. Der SMTP-Zugang wird bei der Installation gesetzt (SMTP_HOST und SMTP_FROM). Ohne ihn gibt es keine Mails und keine Mail-Kanäle; Ereignisse werden gespeichert und in der Glocke gezeigt.</p>
   <% } %>
 </section>
 <section class="seiten-abschnitt" aria-labelledby="kanaele-titel">
   <h2 id="kanaele-titel">Kanäle</h2>
-  <p class="bereich-satz">Ein Kanal ist ein Ziel für Meldungen der Instanz: ein Postfach, ein Slack-Kanal oder ein Telegram-Chat. Jede Meldung nennt das Ereignis und führt mit einem Link ins Cockpit, ohne Fachdaten.</p>
+  <p class="bereich-satz">Ein Kanal ist ein Ziel für Meldungen dieses Cockpits: ein Postfach, ein Slack-Kanal oder ein Telegram-Chat. Jede Meldung nennt das Ereignis und führt mit einem Link ins Cockpit, ohne Fachdaten.</p>
   <% if (it.kanaele.length === 0) { %>
   <p class="agent-leer">Noch kein Kanal angelegt.</p>
   <% } else { %>
@@ -53,7 +53,7 @@
 <section class="seiten-abschnitt" aria-labelledby="kanal-neu-titel">
   <h2 id="kanal-neu-titel">Kanal anlegen</h2>
   <% if (!it.tresorDa) { %>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Slack und Telegram brauchen den Schlüssel der Instanz (COCKPIT_SCHLUESSEL), mit dem das Cockpit Webhook und Token verschlüsselt. Er ist hier nicht gesetzt, deshalb sind beide ausgegraut. Ein Mail-Kanal geht trotzdem.' }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Slack und Telegram brauchen den Schlüssel dieses Cockpits (COCKPIT_SCHLUESSEL), mit dem es Webhook und Token verschlüsselt. Er ist hier nicht gesetzt, deshalb sind beide ausgegraut. Ein Mail-Kanal geht trotzdem.' }) %>
   <% } %>
   <form method="post" action="<%= it.pfad %>" class="formular">
     <div class="feld">

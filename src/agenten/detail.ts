@@ -274,5 +274,5 @@ export function standText(aktualisiertAm: Date, entferntAm: Date | undefined, je
   if (entferntAm !== undefined) {
     return { text: `Nicht mehr gemeldet seit ${zeitText(entferntAm, jetzt)}`, aktiv: false };
   }
-  return { text: `Im Inventar · gemeldet ${vorKurz(Math.max(0, Math.floor((jetzt.getTime() - aktualisiertAm.getTime()) / 1000)))}`, aktiv: true };
+  return { text: `Gemeldet ${vorKurz(Math.max(0, Math.floor((jetzt.getTime() - aktualisiertAm.getTime()) / 1000)))}`, aktiv: true };
 }

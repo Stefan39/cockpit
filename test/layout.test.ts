@@ -252,7 +252,7 @@ const UEBERSICHT_DASHBOARD = {
       zahlen: { freigabe: 1, chat: 1, postfach: 1, meldung: 0 },
       eintraege: [
         { quelle: 'freigabe', herkunft: 'Freigabe nötig · Kommunikation', titel: 'Antwort an Jana', anriss: '', zeit: 'vor 1 Tag', href: '/module/kommunikation/1', rot: false, kennung: 'kommunikation' },
-        { quelle: 'chat', herkunft: 'Chat · Team', titel: 'Koordinator', anriss: '', zeit: 'vor 2 Tagen', href: '/chat/team', rot: false },
+        { quelle: 'chat', herkunft: 'Chat · Team', titel: 'Assistent', anriss: '', zeit: 'vor 2 Tagen', href: '/chat/team', rot: false },
       ],
       postfaecher: { akquise: 1 },
     },
@@ -746,7 +746,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     offen: true,
     meldung: { art: 'ok', text: 'Die Testmail ist abgeschickt.' },
     schritte: [
-      { schritt: 'domain', titel: 'Domain bestätigen', pflicht: true, zustand: 'offen', zustandText: 'Offen', text: 'Die Instanz ist auf cockpit.example.org festgelegt.', warnung: 'Die Adresse in der Adressleiste ist nicht die der Instanz.', testmail: false, bestaetigen: true, ueberspringen: false },
+      { schritt: 'domain', titel: 'Domain bestätigen', pflicht: true, zustand: 'offen', zustandText: 'Offen', text: 'Dieses Cockpit ist auf cockpit.example.org festgelegt.', warnung: 'Die Adresse in der Adressleiste ist nicht die Ihres Cockpits.', testmail: false, bestaetigen: true, ueberspringen: false },
       { schritt: 'passkey', titel: 'Passkey einrichten', pflicht: false, zustand: 'offen', zustandText: 'Offen', text: 'Ein Passkey ersetzt den Code.', link: { href: '/konto', text: 'Mein Konto öffnen' }, testmail: false, bestaetigen: false, ueberspringen: true },
       { schritt: 'smtp', titel: 'SMTP-Testmail senden', pflicht: true, zustand: 'offen', zustandText: 'Offen', text: 'Das Cockpit schickt eine Testmail.', testmail: true, bestaetigen: false, ueberspringen: false },
       { schritt: 'ki-system', titel: 'KI-System prüfen', pflicht: false, zustand: 'erledigt', zustandText: 'Erledigt', text: 'Der Koordinator-Agent ist angebunden.', testmail: false, bestaetigen: false, ueberspringen: false },
@@ -1061,7 +1061,7 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     ],
     // Entscheiden (COPI-91): geltende Entscheidung, Entwurf zum Kopieren, Optionen und Zurücknehmen.
     entscheidung: {
-      titel: 'Deine Entscheidung',
+      titel: 'Ihre Entscheidung',
       hinweis: 'Jede Entscheidung wird protokolliert.',
       geltend: { kurz: 'Interessant', von: 'Stefan Jacomeit', am: '14:02', wert: 'interessant' },
       entwurf: { titel: 'Bewerbungsentwurf', text: 'Hallo,\nich bewerbe mich.', fassung: 1, hinweis: 'Assistent schickt nichts selbst ab.' },
@@ -1104,8 +1104,8 @@ const DATEN: Readonly<Record<string, Record<string, unknown>>> = {
     ],
     postfaecher: [{ name: 'Kommunikation', kurz: 'Mails', href: '/chat/postfach/kommunikation', aktuell: false, ungelesen: 1 }],
     nachrichten: [
-      { id: 1, eigen: true, absender: 'Du', ki: false, zeit: '10:15', zeitIso: '2026-09-23T08:15:00.000Z', inhalt: 'Frage', dringend: false },
-      { id: 2, eigen: false, absender: 'Koordinator', ki: true, zeit: '10:16', zeitIso: '2026-09-23T08:16:00.000Z', inhalt: 'Antwort', dringend: true },
+      { id: 1, eigen: true, absender: 'Sie', ki: false, zeit: '10:15', zeitIso: '2026-09-23T08:15:00.000Z', inhalt: 'Frage', dringend: false },
+      { id: 2, eigen: false, absender: 'Assistent', ki: true, zeit: '10:16', zeitIso: '2026-09-23T08:16:00.000Z', inhalt: 'Antwort', dringend: true },
       { id: 3, eigen: false, absender: 'Bert', ki: false, zeit: '10:17', zeitIso: '2026-09-23T08:17:00.000Z', inhalt: undefined, dringend: false },
     ],
     aeltere: '/chat?vor=1',
@@ -1515,7 +1515,7 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       const html = await app.render('agenten.eta', AGENTEN_LEER);
 
       expect(karten(html)).toBe(0);
-      expect(html).toContain('Noch kein Inventar gemeldet');
+      expect(html).toContain('Noch keine Agenten gemeldet');
       expect(html).not.toContain('gemeldet vor');
     });
 
@@ -1556,9 +1556,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
       const leer = await app.render('zeitplan.eta', ZEITPLAN_LEER);
       const ohneTakte = await app.render('zeitplan.eta', ZEITPLAN_OHNE_TAKTE);
 
-      expect(leer).toContain('Noch kein Inventar gemeldet');
+      expect(leer).toContain('Noch keine Agenten gemeldet');
       expect(ohneTakte).toContain('Keine Zeitpläne gemeldet');
-      expect(ohneTakte).not.toContain('Noch kein Inventar gemeldet');
+      expect(ohneTakte).not.toContain('Noch keine Agenten gemeldet');
       expect(karten(leer)).toBe(0);
       expect(karten(ohneTakte)).toBe(0);
     });
@@ -1895,9 +1895,9 @@ describe('Smoke: jedes Template rendert mit dem Layout', () => {
 
       expect(fuss).toContain('<form method="post" action="/darstellung" class="darstellung darstellung-breit">');
       expect(fuss).toContain('<input type="hidden" name="zurueck" value="/" />');
-      expect(fuss).toMatch(/<button type="submit" name="darstellung" value="dunkel" class="darstellung-knopf nur-hell">[^]*?Dark Mode/);
-      expect(fuss).toMatch(/<button type="submit" name="darstellung" value="hell" class="darstellung-knopf nur-dunkel">[^]*?Light Mode/);
-      expect(fuss).toMatch(/<button type="submit" name="darstellung" value="auto" class="darstellung-knopf nur-gewaehlt">[^]*?Wie System/);
+      expect(fuss).toMatch(/<button type="submit" name="darstellung" value="dunkel" class="darstellung-knopf nur-hell">[^]*?Dunkle Ansicht/);
+      expect(fuss).toMatch(/<button type="submit" name="darstellung" value="hell" class="darstellung-knopf nur-dunkel">[^]*?Helle Ansicht/);
+      expect(fuss).toMatch(/<button type="submit" name="darstellung" value="auto" class="darstellung-knopf nur-gewaehlt">[^]*?Wie Gerät/);
       expect(fuss).toMatch(/<form method="post" action="\/abmelden">\s*<button type="submit" class="rahmen-knopf">[^]*?<span>Abmelden<\/span>/);
     });
 

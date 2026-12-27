@@ -99,7 +99,7 @@ const KANAELE: readonly { readonly wahl: KanalWahl; readonly name: string; reado
 const FEHLER = {
   herkunft: 'Diese Nachricht kam nicht aus dem Cockpit und wurde nicht gespeichert.',
   gescheitert: 'Die Nachricht wurde nicht gespeichert. Bitte später noch einmal versuchen.',
-  keinAssistent: 'Auf dieser Instanz ist noch kein Assistent angebunden.',
+  keinAssistent: 'In diesem Cockpit ist noch kein Assistent angebunden.',
 } as const;
 
 /** Die Meldung des Cockpits im Verlauf, wenn die Weiterleitung scheitert. */

@@ -129,7 +129,7 @@
   <h2 id="installieren-titel" class="bereich-name">Installieren</h2>
   <p class="bereich-satz">Legen Sie vorher eine Sicherung der Datenbank an.</p>
   <% if (it.pruefung.fremd) { %>
-  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen auf Ihrer Instanz. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen.' + (it.mitCode ? '' : ' Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.') }) %>
+  <%~ include('partials/hinweis', { art: 'info', text: 'Achtung, fremde Quelle: Die Datenbank-Skripte dieses Moduls laufen in Ihrem Cockpit. Name, Herausgeber und Lizenz sind Angaben des Pakets und nicht geprüft. Seine Views könnten außerdem lesen, was andere installierte Module anzeigen.' + (it.mitCode ? '' : ' Installieren Sie es nur, wenn Sie dem Herausgeber vertrauen.') }) %>
   <% } %>
   <%~ include('partials/freigabe-ankuendigung', {
     modus: it.bestaetigen.modus,

@@ -1,5 +1,5 @@
 /**
- * Der Schalter „Dark Mode" (COPI-43) und die Wahl je Instanz und Nutzer (COPI-259) — ohne Skript, damit eine strenge
+ * Der Schalter für hell und dunkel (COPI-43) und die Wahl je Instanz und Nutzer (COPI-259) — ohne Skript, damit eine strenge
  * Content-Security-Policy möglich bleibt.
  *
  *   * `POST /darstellung` (ein Formular mit `darstellung` = `hell` | `dunkel` | `auto` und `zurueck`) merkt sich die Wahl ein

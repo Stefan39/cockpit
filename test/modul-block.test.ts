@@ -350,7 +350,7 @@ describe('modulBlockPruefen — Format link und Statuswörter (COPI-91)', () => 
 
 describe('modulBlockPruefen — Eingriff entscheiden (COPI-91)', () => {
   const ENTSCHEIDUNG = {
-    titel: 'Deine Entscheidung',
+    titel: 'Ihre Entscheidung',
     optionen: [
       { wert: 'interessant', label: 'Interessant', kurz: 'Interessant', primaer: true },
       { wert: 'passt_nicht', label: 'Passt nicht', kurz: 'Passt nicht', wenn: ['offen', 'interessant'] },

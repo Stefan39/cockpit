@@ -228,12 +228,12 @@ export function kanalEingabePruefen(eingabe: KanalEingabe, moeglich: KanalMoegli
   const ziel = eingabe.ziel.trim();
   if (art === 'mail') {
     if (!moeglich.mail) {
-      return 'Mailversand ist auf dieser Instanz nicht eingerichtet, ein Mail-Kanal wäre wirkungslos.';
+      return 'Mailversand ist in diesem Cockpit nicht eingerichtet, ein Mail-Kanal wäre wirkungslos.';
     }
     return ziel.length <= MAIL_ZIEL_HOECHSTENS && MAIL_ADRESSE.test(ziel) && eingabe.geheimnis === '' ? { art, name, ziel } : 'Bitte eine gültige Mail-Adresse angeben.';
   }
   if (!moeglich.tresor) {
-    return 'Ohne den Schlüssel der Instanz (COCKPIT_SCHLUESSEL) lässt sich dieser Kanal nicht anlegen.';
+    return 'Ohne den Schlüssel dieses Cockpits (COCKPIT_SCHLUESSEL) lässt sich dieser Kanal nicht anlegen.';
   }
   if (art === 'slack') {
     return SLACK_WEBHOOK.test(eingabe.geheimnis) ? { art, name, geheimnis: eingabe.geheimnis } : 'Bitte die Webhook-Adresse von Slack angeben (sie beginnt mit https://hooks.slack.com/services/).';

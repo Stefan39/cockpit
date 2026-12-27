@@ -3,9 +3,9 @@
   des Zugangs (Kennung und Version nur mit `technik_sehen`). Angaben: `agenten` (aus `agentenAnsicht`), `sicht`.
 */%>
 <% if (it.agenten.karten.length === 0) { %>
-<p class="letzte letzte-leer">Noch kein Inventar gemeldet.</p>
+<p class="letzte letzte-leer">Noch keine Agenten gemeldet.</p>
 <% } else { %>
-<p class="stand-inventar">Stand des Inventars: <%= it.agenten.stand %></p>
+<p class="stand-inventar">Stand: <%= it.agenten.stand %></p>
 <ul class="agenten">
   <% for (const karte of it.agenten.karten) { %>
   <%~ include('./agent-karte', { karte, sicht: it.sicht }) %>

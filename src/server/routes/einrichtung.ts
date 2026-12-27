@@ -46,8 +46,8 @@ type Meldung = { readonly art: 'ok' | 'fehler'; readonly text: string };
 
 const TESTMELDUNGEN: Readonly<Record<TestmailAusgang, Meldung>> = {
   'mail-ok': { art: 'ok', text: 'Die Testmail ist abgeschickt. Der Schritt ist erledigt; prüfen Sie Ihr Postfach.' },
-  'mail-aus': { art: 'fehler', text: 'Mailversand ist auf dieser Instanz nicht eingerichtet (mail-aus). Der Schritt bleibt offen.' },
-  'mail-fehler': { art: 'fehler', text: 'Die Testmail ging nicht hinaus (mail-fehler). Der Schritt bleibt offen; die Fehlermeldung des Mailservers steht im Log der Instanz.' },
+  'mail-aus': { art: 'fehler', text: 'Mailversand ist in diesem Cockpit nicht eingerichtet (mail-aus). Der Schritt bleibt offen.' },
+  'mail-fehler': { art: 'fehler', text: 'Die Testmail ging nicht hinaus (mail-fehler). Der Schritt bleibt offen; die Fehlermeldung des Mailservers steht im Log des Cockpits.' },
 };
 
 function testMeldung(code: unknown): Meldung | undefined {

@@ -55,7 +55,7 @@
           </tbody>
         </table>
       </div>
-      <p class="hilfe"><% if (it.wege.mailMoeglich) { %>„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% } else { %>Auf dieser Instanz ist kein Mailversand eingerichtet, deshalb gibt es keine Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push ist in diesem Cockpit nicht eingerichtet.<% } else if (it.wege.pushSchalter) { %> Damit Push ankommt, schalten Sie ihn oben unter „Benachrichtigungen“ auf jedem Gerät ein.<% } %></p>
+      <p class="hilfe"><% if (it.wege.mailMoeglich) { %>„immer“: Sicherheitsmeldungen zu Ihrem Zugang bekommen Sie per Mail, das lässt sich nicht abschalten.<% } else { %>In diesem Cockpit ist kein Mailversand eingerichtet, deshalb gibt es keine Mails.<% } %><% if (!it.wege.pushMoeglich) { %> Push ist in diesem Cockpit nicht eingerichtet.<% } else if (it.wege.pushSchalter) { %> Damit Push ankommt, schalten Sie ihn oben unter „Benachrichtigungen“ auf jedem Gerät ein.<% } %></p>
       <div class="knopf-reihe"><%~ include('../knopf', { text: 'Speichern' }) %></div>
     </form>
     <% } %>

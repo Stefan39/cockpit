@@ -182,7 +182,7 @@ describe.skipIf(!datenbankUrl)('Web Push (echte Datenbank, Fake-Push-Dienst)', (
       await ohne.ready();
       try {
         const html = (await ohne.inject({ method: 'GET', url: '/konto' })).body;
-        expect(html).toContain('Push-Benachrichtigungen sind auf dieser Instanz nicht eingerichtet.');
+        expect(html).toContain('Push-Benachrichtigungen sind in diesem Cockpit nicht eingerichtet.');
         expect(html).not.toContain('data-push-schluessel');
         expect((await ohne.inject({ method: 'POST', url: '/push/abo', headers: { 'content-type': 'application/json', ...HERKUNFT }, payload: JSON.stringify(aboJson()) })).statusCode).toBe(404);
       } finally {

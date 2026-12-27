@@ -151,7 +151,7 @@ export function registerAgentDetailRoute(app: FastifyInstance, abhaengigkeiten: 
         const [a, b] = kanal.agenten;
         return `${kennung} ↔ ${a === kennung ? b : a}`;
       }
-      return kanal.art === 'team' ? 'Team-Kanal' : 'Dein Assistent-Kanal';
+      return kanal.art === 'team' ? 'Team-Kanal' : 'Assistent';
     };
     const id = typeof gewaehlt === 'string' && /^[1-9][0-9]{0,14}$/.test(gewaehlt) ? Number(gewaehlt) : undefined;
     const aktuell = alle.find((gespraech) => gespraech.kanal.id === id) ?? alle[0];

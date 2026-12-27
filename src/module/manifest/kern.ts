@@ -57,7 +57,7 @@ export const KERN_MANIFEST: KernManifest = {
   ereignisse: [
     { kennung: 'anmeldung-neu', name: 'Neue Anmeldung', schwere: 'sicherheit' },
     { kennung: 'betreuer-neu', name: 'Neuer Betreuer', schwere: 'sicherheit' },
-    { kennung: 'faktor-geaendert', name: 'Faktor geändert', schwere: 'sicherheit' },
+    { kennung: 'faktor-geaendert', name: 'Zugangsdaten geändert', schwere: 'sicherheit' },
     { kennung: 'admin-vertretung', name: 'Admin-Vertretung erteilt', schwere: 'sicherheit' },
     { kennung: 'agent-token-neu', name: 'Neues Agenten-Token', schwere: 'sicherheit' },
     { kennung: 'update-verfuegbar', name: 'Update verfügbar', schwere: 'info', recht: 'technik_sehen' },

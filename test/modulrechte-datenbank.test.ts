@@ -187,7 +187,7 @@ describe.skipIf(!datenbankUrl)('Modulrechte (echte Datenbank)', () => {
     const html = await seite(MIA);
     const vonCarla = felder(await seite(CARLA), 'interessant') ?? {};
 
-    expect(html).toContain('Deine Entscheidung');
+    expect(html).toContain('Ihre Entscheidung');
     expect(felder(html, 'interessant')).toBeUndefined();
     expect(await entscheiden(MIA, vonCarla)).toBe(403);
     expect(await entscheiden(MIA, { wert: 'interessant', erwartet: 'offen', bis: '0', token: 'x' })).toBe(403);

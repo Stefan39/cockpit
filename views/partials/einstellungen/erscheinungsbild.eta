@@ -82,11 +82,11 @@
     <h2 id="darstellung-standard-titel">Hell und Dunkel</h2>
   </div>
   <div class="bereich">
-    <p class="bereich-satz">Der Standard gilt für alle, die in „Mein Konto“ nichts anderes gewählt haben. „System“ folgt dem Gerät.</p>
+    <p class="bereich-satz">Der Standard gilt für alle, die in „Mein Konto“ nichts anderes gewählt haben. „Wie Gerät“ folgt der Einstellung des jeweiligen Geräts.</p>
     <form method="post" action="/verwaltung/system/erscheinungsbild/darstellung">
       <fieldset class="symbol-rand">
-        <legend>Standard der Instanz</legend>
-        <% for (const [wert, text] of [['system', 'System – folgt dem Gerät'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]) { %>
+        <legend>Standard für dieses Cockpit</legend>
+        <% for (const [wert, text] of [['system', 'Wie Gerät'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]) { %>
         <label for="darstellung-standard-<%= wert %>"><input id="darstellung-standard-<%= wert %>" type="radio" name="modus" value="<%= wert %>"<%~ eb.standard === wert ? ' checked' : '' %> /> <%= text %></label>
         <% } %>
       </fieldset>

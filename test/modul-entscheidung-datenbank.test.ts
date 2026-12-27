@@ -221,7 +221,7 @@ describe.skipIf(!datenbankUrl)('Entscheiden (echte Datenbank)', () => {
   describe('die Karte', () => {
     it('bietet bei einem neuen Treffer „Vormerken", „Passt nicht" und „Erledigt" an, nichts zum Zurücknehmen', async () => {
       const { html } = await seite();
-      expect(html).toContain('Deine Entscheidung');
+      expect(html).toContain('Ihre Entscheidung');
       expect(html).toContain('Wartet auf Sie');
       expect(html).toContain('Vormerken – Entwurf erstellen</button>');
       expect(html).toContain('Passt nicht</button>');

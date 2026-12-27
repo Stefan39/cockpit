@@ -139,7 +139,7 @@ describe.skipIf(!url)('Installer als Dienst (echte Datenbank)', () => {
       };
 
       expect(await pruefen([], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: 'Code aus fremden Quellen erlaubt nur der Server: COCKPIT_FREMDER_CODE.' });
-      expect(await pruefen(['beispiel/modul'], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(/^Diese Instanz ist für Module mit Code nicht eingerichtet\. Siehe Betreuer-Handbuch/) as string });
+      expect(await pruefen(['beispiel/modul'], '1.0.0')).toMatchObject({ status: 'abgelehnt', grund: expect.stringMatching(/^Dieses Cockpit ist für Module mit Code nicht eingerichtet\. Siehe Betreuer-Handbuch/) as string });
     });
 
     it('installiert einen freigegebenen Antrag, und die Seite des Moduls antwortet', async () => {

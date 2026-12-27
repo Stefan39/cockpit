@@ -9,7 +9,7 @@
     * protokoll  — Filter (`protokoll.chips`, bei „Ereignisse" dazu `protokoll.stufen`) und Zeitleiste (`protokoll.zeilen`)
     * verbrauch  — nur mit `technik`: Monat, Balken je Tag, je Modell (`verbrauch`)
 
-  Alles aus Inventar, Chat, Fach-View und Befunden ist Fremdtext: escaped, nie verlinkt (JAC-577).
+  Alles aus der Agentenmeldung, Chat, Fach-View und Befunden ist Fremdtext: escaped, nie verlinkt (JAC-577).
 */%>
 <div class="agent-seite">
 <div class="seiten-kopf agent-kopf">
@@ -85,7 +85,7 @@
         <% } %>
       </ul>
       <% } else { %>
-      <p class="agent-leer agent-karte-leer">Kein Modul nennt diesen Agenten (<code>agent:</code> im Block).</p>
+      <p class="agent-leer agent-karte-leer">Diesem Agenten ist kein Modul zugeordnet.</p>
       <% } %>
     </section>
     <section class="agent-karte" aria-labelledby="agent-zuletzt">
@@ -147,7 +147,7 @@
 </nav>
 <% } %>
 <section class="agent-karte agent-protokoll-karte" aria-labelledby="agent-protokoll-titel">
-  <div class="agent-karte-kopf"><h2 id="agent-protokoll-titel">Protokoll · letzte 30 Tage</h2><span class="marke">gemeldet vom Agenten selbst · keine Container-Logs</span></div>
+  <div class="agent-karte-kopf"><h2 id="agent-protokoll-titel">Protokoll · letzte 30 Tage</h2><span class="marke">vom Agenten gemeldet</span></div>
   <%~ include('partials/agent-protokoll', { zeilen: it.protokoll.zeilen, leer: 'Nichts in den letzten 30 Tagen.' }) %>
 </section>
 <% } else if (it.bereich === 'verbrauch' && it.verbrauch) { %>

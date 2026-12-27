@@ -13,7 +13,7 @@
   <% if (it.betreuerPersonen.hinweis) { %>
   <%~ include('partials/hinweis', { art: it.betreuerPersonen.hinweis.art, text: it.betreuerPersonen.hinweis.text }) %>
   <% } %>
-  <p class="bereich-satz">Wer Ihre Instanz betreut. Eine weitere Person sperren Sie hier; sie hat dann mit der nächsten Anfrage keinen Zugang mehr. Der Hauptbetreuer wechselt nur über die Übergabe am Server.</p>
+  <p class="bereich-satz">Wer Ihr Cockpit betreut. Eine weitere Person sperren Sie hier; sie hat dann mit der nächsten Anfrage keinen Zugang mehr. Der Hauptbetreuer wechselt nur über die Übergabe am Server.</p>
   <%~ include('partials/betreuer-personen-liste', { personen: it.betreuerPersonen.personen, sperrenPfad: '/verwaltung/betrieb/betreuung/personen' }) %>
 </section>
 <%~ include('partials/admin-vertretung', { vertretung: it.betreuerPersonen.vertretung, pfad: '/verwaltung/betrieb/betreuung/vertretung' }) %>

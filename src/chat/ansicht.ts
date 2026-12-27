@@ -56,11 +56,11 @@ export function standText(jetzt: Date): string {
 export function absenderText(nachricht: Nachricht, eigen: boolean): string {
   switch (nachricht.absenderArt) {
     case 'agent':
-      return 'Koordinator';
+      return 'Assistent';
     case 'system':
       return 'Cockpit';
     case 'mensch':
-      return eigen ? 'Du' : (nachricht.absenderName ?? 'Unbekannt');
+      return eigen ? 'Sie' : (nachricht.absenderName ?? 'Unbekannt');
   }
 }
 

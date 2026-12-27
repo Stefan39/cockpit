@@ -64,7 +64,7 @@ function testMeldung(code: unknown): Meldung | undefined {
     return { art: 'ok', text: 'Die Testnachricht ist abgeschickt.' };
   }
   if (code === 'mail-aus') {
-    return { art: 'fehler', text: 'Mailversand ist auf dieser Instanz nicht eingerichtet.' };
+    return { art: 'fehler', text: 'Mailversand ist in diesem Cockpit nicht eingerichtet.' };
   }
   return typeof code === 'string' && TEST_CODE.test(code) ? { art: 'fehler', text: `Der Test ist fehlgeschlagen (${code}).` } : undefined;
 }

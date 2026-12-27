@@ -46,9 +46,9 @@ describe('datumText (COPI-84)', () => {
 
 describe('absenderText', () => {
   it.each<[string, Partial<Nachricht>, boolean, string]>([
-    ['Koordinator', { absenderArt: 'agent', absenderId: undefined, absenderName: undefined }, false, 'Koordinator'],
+    ['Assistent', { absenderArt: 'agent', absenderId: undefined, absenderName: undefined }, false, 'Assistent'],
     ['Cockpit', { absenderArt: 'system', absenderId: undefined, absenderName: undefined }, false, 'Cockpit'],
-    ['eigene Nachricht eines Menschen', {}, true, 'Du'],
+    ['eigene Nachricht eines Menschen', {}, true, 'Sie'],
     ['fremder Mensch mit Namen', {}, false, 'Anna Berg'],
     ['fremder Mensch ohne Namen', { absenderName: undefined }, false, 'Unbekannt'],
   ])('nennt bei %s den richtigen Absender', (_fall, teil, eigen, erwartet) => {
@@ -69,10 +69,10 @@ describe('nachrichtStatus (COPI-69)', () => {
 
 describe('nachrichtAnsicht', () => {
   it.each<[string, Partial<Nachricht>, string, { absender: string; eigen: boolean; ki: boolean }]>([
-    ['eigene', {}, 'anna', { absender: 'Du', eigen: true, ki: false }],
+    ['eigene', {}, 'anna', { absender: 'Sie', eigen: true, ki: false }],
     ['von jemand anderem', {}, 'bert', { absender: 'Anna Berg', eigen: false, ki: false }],
     ['ohne bekannten Namen', { absenderName: undefined }, 'bert', { absender: 'Unbekannt', eigen: false, ki: false }],
-    ['vom Koordinator', { absenderArt: 'agent', absenderId: undefined, absenderName: undefined }, 'anna', { absender: 'Koordinator', eigen: false, ki: true }],
+    ['vom Koordinator', { absenderArt: 'agent', absenderId: undefined, absenderName: undefined }, 'anna', { absender: 'Assistent', eigen: false, ki: true }],
     ['vom Cockpit', { absenderArt: 'system', absenderId: undefined, absenderName: undefined }, 'anna', { absender: 'Cockpit', eigen: false, ki: false }],
   ])('zeigt eine Nachricht %s richtig an', (_fall, teil, betrachter, erwartet) => {
     expect(nachrichtAnsicht(nachricht(teil), betrachter, new Date('2026-09-23T12:00:00.000Z'))).toMatchObject({

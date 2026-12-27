@@ -146,7 +146,7 @@ describe.skipIf(!datenbankUrl)('Chat-Seite (echte Datenbank)', () => {
     it('schreibt in den Team-Kanal, und die anderen sehen es mit Namen', async () => {
       expect((await senden('/chat/team', 'Wer übernimmt heute?')).headers.location).toBe('/chat/team');
 
-      expect((await seite('/chat/team')).body).toMatch(/<article class="chat-nachricht chat-nachricht-eigen" id="nachricht-\d+">[^]*?Du · <time/);
+      expect((await seite('/chat/team')).body).toMatch(/<article class="chat-nachricht chat-nachricht-eigen" id="nachricht-\d+">[^]*?Sie · <time/);
       als('bert');
       const bei = (await seite('/chat/team')).body;
       expect(bei).toContain('Wer übernimmt heute?');
@@ -215,7 +215,7 @@ describe.skipIf(!datenbankUrl)('Chat-Seite (echte Datenbank)', () => {
 
       const html = (await seite('/chat')).body;
       expect(html).toContain('KI-gestützt · Antworten erzeugt eine KI');
-      expect(html).toMatch(/Koordinator · <abbr title="von einer KI erzeugt">KI<\/abbr> · dringend · <time datetime="[^"]+">[^<]+<\/time>/);
+      expect(html).toMatch(/Assistent · <abbr title="von einer KI erzeugt">KI<\/abbr> · dringend · <time datetime="[^"]+">[^<]+<\/time>/);
       expect((await seite('/chat/team')).body).not.toContain('KI-gestützt');
     });
 
@@ -389,7 +389,7 @@ describe.skipIf(!datenbankUrl)('Chat-Seite (echte Datenbank)', () => {
       await ohne.ready();
       try {
         const seiteOhne = (await ohne.inject({ method: 'GET', url: '/chat' })).body;
-        expect(seiteOhne).toContain('Auf dieser Instanz ist noch kein Assistent angebunden.');
+        expect(seiteOhne).toContain('In diesem Cockpit ist noch kein Assistent angebunden.');
         expect(seiteOhne).not.toContain('<textarea');
 
         const abgewiesen = await ohne.inject({ method: 'POST', url: '/chat', headers: { ...FORMULAR_KOPF, ...HERKUNFT }, payload: formular({ inhalt: 'hallo' }) });
