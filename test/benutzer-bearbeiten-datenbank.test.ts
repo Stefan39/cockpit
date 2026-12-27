@@ -133,7 +133,6 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
 
     it.each<[Wer, () => string]>([
       ['betreuer', () => ids.betreuer],
-      ['admin', () => 'ziel-admin'],
       ['admin', () => ids.betreuer],
       ['admin', () => ids.admin],
       ['mitarbeiter', () => 'ziel-mitarbeiter'],
@@ -152,13 +151,13 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
       expect(antworten.every((antwort) => !antwort.body.includes('@example.org'))).toBe(true);
     });
 
-    it('verlinkt „Bearbeiten" in der Liste nur, wo es geht: beim Admin nur an Mitarbeitern', async () => {
+    it('verlinkt „Bearbeiten" in der Liste nur, wo es geht: beim Admin an Mitarbeitern und anderen Admins', async () => {
       const betreuer = await seite('betreuer', '/benutzer');
       const admin = await seite('admin', '/benutzer');
 
       const links = (html: string) => [...html.matchAll(/href="\/benutzer\/([^"]+)"/g)].map((treffer) => treffer[1]).sort();
       expect(links(betreuer.body)).toEqual([ids.admin, ids.mitarbeiter, 'ziel-admin', 'ziel-mitarbeiter'].sort());
-      expect(links(admin.body)).toEqual([ids.mitarbeiter, 'ziel-mitarbeiter'].sort());
+      expect(links(admin.body)).toEqual([ids.mitarbeiter, 'ziel-admin', 'ziel-mitarbeiter'].sort());
     });
 
     it('lässt den Admin keine Rolle vergeben, auch nicht mit einem selbstgebauten Formular', async () => {
@@ -307,13 +306,13 @@ describe.skipIf(!datenbankUrl)('Konten bearbeiten mit echten Sitzungen je Rolle 
     });
 
     it('wenn das Konto zwischen Bestätigung und Ausführung über den Handelnden hinaus befördert wurde', async () => {
-      const { felder } = await vorbereiten('admin', 'ziel-mitarbeiter', 'entfernen');
+      const { felder } = await vorbereiten('admin', 'ziel-mitarbeiter', 'name', 'Anna');
       await pool.query(`UPDATE cockpit."user" SET rolle = 'betriebs_admin' WHERE id = 'ziel-mitarbeiter'`);
 
       const antwort = await senden('admin', '/benutzer/ziel-mitarbeiter/bestaetigen', felder);
 
-      expect(antwort.statusCode).toBe(404);
-      expect(await zeile('ziel-mitarbeiter')).toBeDefined();
+      expect(antwort.statusCode).toBe(403);
+      expect((await zeile('ziel-mitarbeiter'))?.name).toBe('ziel-mitarbeiter');
     });
 
     it('wenn der Handelnde inzwischen herabgestuft wurde: die Rolle kommt aus der Datenbank', async () => {

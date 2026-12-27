@@ -6,7 +6,7 @@
 
 Die Seite **Benutzer** (`/benutzer`, erreichbar über „Verwaltung") zeigt jedes Konto — echte Menschen, keine Agenten
 — und die offenen Einladungen. Bearbeiten (Name, E-Mail-Adresse, Rolle, entfernen, zweiten Faktor
-zurücksetzen) steht unten unter „Konten bearbeiten".
+zurücksetzen) steht unten unter „Konten bearbeiten", das Zurückziehen einer Einladung unter „Einladungen".
 
 | Wer | Was |
 | --- | --- |
@@ -45,13 +45,21 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
 | Name ändern (nur die Anzeige; angemeldet wird mit der E-Mail) | Admins und Mitarbeiter | Mitarbeiter |
 | E-Mail-Adresse ändern (siehe unten) | Admins und Mitarbeiter | Mitarbeiter |
 | Rolle ändern (Recht `rollen_aendern`) | Admin ↔ Mitarbeiter | – |
-| Konto entfernen | Admins und Mitarbeiter | Mitarbeiter |
+| Konto entfernen | Admins und Mitarbeiter | Mitarbeiter und andere Admins |
 | Zweiten Faktor zurücksetzen | Admins und Mitarbeiter | Mitarbeiter |
 
 - **Grundregel** (`src/auth/benutzer-bearbeiten.ts`, Recht `benutzer_bearbeiten`): man bearbeitet nur Konten mit
   **niedrigerer** Rolle als der eigenen. Den Betreuer bearbeitet in der Oberfläche niemand (seine Übergabe bleibt beim
   Server-Kommando), das eigene Konto auch nicht, und Betreuer wird niemand. Passwörter setzt niemand für andere.
-  Die Datenbank schützt den Betreuer zusätzlich (0008).
+  Die Datenbank schützt den Betreuer zusätzlich (0008). Eine Ausnahme: Ein Betriebs-Admin darf einen **anderen** entfernen, und nur
+  das (`erlaubteAktionen`); die Seite des Kontos zeigt dann weder eigene Rollen noch eine beantragte Adresse. Die Vertretung zählt
+  dafür nicht.
+- **Betriebs-Admin entfernen** (`src/auth/admin-entfernen.ts`), von der Seite des Kontos wie von Verwaltung › System ›
+  Betriebs-Admins (`POST …/:id/entfernen`, dann `…/bestaetigen`; Recht `betriebs_admins_betreuen`, auch ohne Mailversand). In einer
+  Transaktion, unter einer Sperre, die gleichzeitige Entfernungen nacheinander laufen lässt: Der Handelnde besteht noch mit
+  zweitem Faktor, das Ziel ist noch Betriebs-Admin, und danach bleibt ein anderer Betriebs-Admin mit zweitem Faktor. Sonst `409`
+  („Das ist der letzte Betriebs-Admin mit Zugang. …“). Nur für den Hauptbetreuer auf der Betreiber-Instanz gilt die letzte Regel
+  nicht. Danach die Sicherheitsmail „Betriebs-Admin entfernt“ an die übrigen.
 - **Zwei Schritte:** `POST /benutzer/:id/aendern` zeigt nur die Bestätigungsseite; erst `POST /benutzer/:id/bestaetigen`
   ändert. Beide verlangen **Herkunft** (`Origin`/`Referer` ist die eigene Adresse) und **frische Anmeldung**. Ist die
   Sitzung älter als 15 Minuten, folgt die [Bestätigung direkt in der Aktion](anmeldung.md#bestätigung-direkt-in-der-aktion); die Seite zeigt ihre Formulare
@@ -63,12 +71,21 @@ Entscheidungen vom 22.09.2026 (Spalte „Betreuer“: der Hauptbetreuer auf der 
 - **Nichts verraten:** ohne Recht, zu einem unbekannten Konto oder einem, an dem der Zugang nichts darf, antwortet jede
   der drei Routen mit derselben neutralen 404.
 - **Zurücksetzen** ist das Entsperren des Server-Kommandos (auch in der Oberfläche):
-  alle Faktoren, das Passwort und die Sitzungen entwertet, und der Link zur Wiederherstellung (3 Stunden) erscheint
+  alle Faktoren, das Passwort und die Sitzungen entwertet, die Push-Abos abgemeldet, und der Link zur Wiederherstellung (3 Stunden)
+  erscheint
   **genau einmal** auf der Ergebnisseite (`no-store`), zur persönlichen Übergabe.
 - **Entfernen** löscht nie physisch, es markiert (siehe [Nie löschen](nie-loeschen.md)): der Zugang wird
   entwertet (Faktoren ins Archiv, Sitzungen beendet, Passwort ohne Urbild), die Adresse durch einen Platzhalter ersetzt
-  und damit wieder frei. Das Konto bleibt im Bestand, das Protokoll auch; Einladungen des Kontos bleiben gültig.
-- **Protokoll:** `name_geaendert`, `rolle_geaendert` (`von`, `an`), `konto_entfernt` (`rolle`), `konto_entsperrt` mit
+  und damit wieder frei. Die Push-Abos sind abgemeldet. Das Konto bleibt im Bestand, das Protokoll auch. In derselben Transaktion
+  verfällt, was das Konto für andere angestoßen hat (`vomKontoAngestossenesVerfallen` in `src/auth/konto-loeschen.ts`): seine
+  offenen Einladungen, die Wiederherstellungs-Links, die es ausgestellt hat (`zugang_wiederherstellung.ausgestellt_von`,
+  Migration `0092`), und die von ihm beantragten Adressänderungen. Links und Anträge eines entfernten Kontos weist auch das
+  Einlösen ab.
+- **Gesperrt** (aktiv gewesen, kein zweiter Faktor mehr; die Seite sagt „wird wiederhergestellt“) heißt überall dasselbe: keine
+  Sicherheitsmail, keine Chat-Mail, kein Push. Eine Ausnahme: die Mail an das Konto, dass sein zweiter Faktor unter Benutzer
+  zurückgesetzt wurde ([Zustellung](../ereignisse.md)).
+- **Protokoll:** `name_geaendert`, `rolle_geaendert` (`von`, `an`), `konto_entfernt` (`rolle`), je verfallene Einladung
+  `einladung_zurueckgezogen`, `konto_entsperrt` mit
   `weg: oberflaeche` — Akteur das handelnde Konto, Ziel das bearbeitete (Migration `0022`).
 - **E-Mail-Adresse ändern** (Migration `0023`): angemeldet wird mit der E-Mail, deshalb **beantragt** die Aktion
   nur. Der erste Schritt prüft die Form und, erst nach der frischen Anmeldung, ob die Adresse frei ist (nicht die bisherige, kein anderes Konto, keine offene
@@ -92,6 +109,7 @@ geänderter Wert, fremdes Ziel, fremde Aktion, fremder Handelnder, Beförderung 
 E-Mail-Adresse: `test/email-aenderung-mail.test.ts` (Mailtexte), `test/email-aenderung-datenbank.test.ts` (Antrag, belegte
 Adressen, einmaliges und gleichzeitiges Einlösen, Ablauf) und `test/email-aendern-datenbank.test.ts` (der ganze Weg mit
 echten Sitzungen und abgefangenen Mails, ohne und mit defektem Mailversand).
+Betriebs-Admins entfernen: `test/admin-entfernen-datenbank.test.ts`. Gesperrte Konten: `test/gesperrte-konten-datenbank.test.ts`.
 
 ## Einladungen
 
@@ -111,6 +129,20 @@ Adresse entwertet. Unter `/einladung/<token>` legt die eingeladene Person Name
 und Passwort fest; das Konto entsteht mit der Rolle **aus der Einladung**, nie mit einem
 Wert aus dem Formular. Ohne Rollenangabe gilt `betrieb_mitarbeiter`.
 Anschließend greift dieselbe 2FA-Pflicht wie beim Erststart.
+
+**Zurückziehen** lässt sich eine offene Einladung auf drei Seiten, immer ohne Bestätigung und ohne Rückfrage
+(`POST <seite>/einladungen/:nummer/zurueckziehen`, `src/server/routes/einladung-zurueckziehen.ts`):
+
+| Seite | welche Einladungen | wer |
+| --- | --- | --- |
+| Benutzer | die Rollen, die der Zugang selbst einladen darf | mit `benutzer_sehen` |
+| Betriebs-Admins | an Betriebs-Admins | mit `betriebs_admins_betreuen` |
+| Betreuer-Personen | in die Betreuung | der Hauptbetreuer; die Liste sieht jede Betreuer-Person |
+
+Eine einzige Anweisung entwertet die Einladung und protokolliert `einladung_zurueckgezogen` (`einladung_id`, `rolle`). Alles,
+was nicht (mehr) zurückzuziehen ist, angenommen, abgelaufen, unbekannt oder nicht erlaubt, meldet „Diese Einladung ist nicht mehr
+offen.“ Der Link antwortet danach wie ein unbekannter. Eine Einladung eines entfernten Kontos gilt beim Einlösen nie. Getestet in
+`test/einladung-zurueckziehen-datenbank.test.ts`.
 
 Rollen sind seit Migration `0003_rollen` ein Feld des Benutzers, unbekannte Werte lässt eine
 CHECK-Bedingung nicht zu; `0008_betreuer` ergänzt `betreuer`.

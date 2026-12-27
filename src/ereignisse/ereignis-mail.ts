@@ -9,7 +9,7 @@ import { agentTokenMailBauen } from '../mail/agent-token-mail.js';
 import { anmeldungMailBauen } from '../mail/anmeldung-mail.js';
 import { vertretungAktionMailBauen, vertretungMailBauen } from '../mail/admin-vertretung-mail.js';
 import { betreuerGesperrtMailBauen, betreuerNeuMailBauen } from '../mail/betreuer-neu-mail.js';
-import { betriebsAdminZugangMailBauen, neuerBetriebsAdminMailBauen } from '../mail/betriebs-admin-zugang-mail.js';
+import { betriebsAdminEntferntMailBauen, betriebsAdminZugangMailBauen, neuerBetriebsAdminMailBauen } from '../mail/betriebs-admin-zugang-mail.js';
 import type { MailInhalt } from '../mail/einladung-mail.js';
 import { faktorMailBauen, type FaktorAenderung } from '../mail/faktor-mail.js';
 import { vertretungsAktion } from './kern-ereignisse.js';
@@ -55,6 +55,8 @@ async function vertretungMail(db: Abfrager, ereignis: GespeichertesEreignis, emp
       return neuerBetriebsAdminMailBauen({ art: 'eingeladen', name: wer }, ereignis.ausgeloestAm);
     case 'admin-angelegt':
       return neuerBetriebsAdminMailBauen({ art: 'angelegt', name: wer }, ereignis.ausgeloestAm);
+    case 'admin-entfernt':
+      return betriebsAdminEntferntMailBauen({ name: wer }, ereignis.ausgeloestAm);
     case undefined:
       return undefined;
   }

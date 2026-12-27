@@ -200,7 +200,8 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
       await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
       const token = tokenAusMail();
 
-      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org', 'ziel-admin@example.org']);
+      // Das eben gesperrte Konto bekommt nur noch den Link, keine Sicherheitsmail (COPI-279).
+      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org']);
       for (const mail of gesendet.filter((eintrag) => eintrag !== linkMail())) {
         expect(mail.betreff).toContain('wiederhergestellt');
         expect(mail.text).toContain('Sie');
@@ -216,7 +217,7 @@ describe.skipIf(!testDatenbankUrl)('Betriebs-Admins betreuen (echte Datenbank)',
 
       await senden('betreuer', `${SEITE}/ziel-admin/bestaetigen`, felder);
 
-      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org', 'ziel-admin@example.org']);
+      expect(gesendet.map((mail) => mail.an).sort()).toEqual(['admin@example.org', 'ziel-admin@example.org']);
     });
 
     it('bietet ohne Mailversand nichts an: Hinweis statt Aktion, beide Schritte 403, nichts geändert', async () => {

@@ -48,6 +48,9 @@ entfernen, einen Passkey entfernen, zehn neue Ersatzcodes erzeugen.
   steht dort ohnehin bereit.
 - **Nie der letzte Faktor:** Passkeys und eine geprüfte App zählen, Ersatzcodes nicht. Gezählt und
   entfernt wird in einer Transaktion nach einer Sperre auf das Konto (`src/auth/faktoren.ts`).
+- **Entfernen meldet andere Geräte ab:** In derselben Transaktion enden alle Sitzungen des Kontos außer der eigenen
+  (`src/auth/andere-sitzungen.ts`, wie beim Passwortwechsel), auch wenn die eigene mit dem entfernten Passkey begann. Die
+  Rückfrage sagt das vorher. Protokoll `sitzungen_beendet` mit `anzahl`, nur wenn welche endeten. Push-Abos bleiben bestehen.
 - **Nie löschen:** Passkey und App gehen über den Trigger aus `0025` ohne Geheimnis ins
   `zugangsmittel_archiv`, wer entfernt hat, steht im Protokoll. Ersatzcodes werden entwertet
   (`entwertet_am`, Migration `0042`), nicht gelöscht.

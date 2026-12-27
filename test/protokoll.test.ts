@@ -68,6 +68,8 @@ describe('PROTOKOLL_ARTEN', () => {
         'zweiter_faktor_entfernt',
         'ersatzcodes_erneuert',
         'faktor_bestaetigt',
+        'einladung_zurueckgezogen',
+        'sitzungen_beendet',
         'anhang_heruntergeladen',
         'entscheidung_getroffen',
         'entscheidung_zurueckgenommen',

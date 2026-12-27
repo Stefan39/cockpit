@@ -26,6 +26,7 @@ interface KontoSpalten {
 }
 
 interface EinladungSpalten {
+  readonly id: string;
   readonly email: string;
   readonly rolle: string;
   readonly von: string | null;
@@ -67,27 +68,29 @@ export async function kontenLesen(pool: pg.Pool, nurId?: string): Promise<KontoD
   );
 }
 
+/** Die offenen Einladungen (nicht verbraucht, nicht abgelaufen): alle, oder nur die für diese Rolle. */
+export async function einladungenLesen(pool: pg.Pool, jetzt: Date, nurRolle?: string): Promise<EinladungDaten[]> {
+  const einladungen = await pool.query<EinladungSpalten>(
+    `SELECT e.id::text AS id, e.email, e.rolle, v.name AS von, e.ablauf_am
+       FROM cockpit.einladung e
+       LEFT JOIN cockpit."user" v ON v.id = e.eingeladen_von
+      WHERE e.verbraucht_am IS NULL
+        AND e.ablauf_am > $1
+        AND ($2::text IS NULL OR e.rolle = $2)`,
+    [jetzt, nurRolle ?? null],
+  );
+  return einladungen.rows.map(
+    (zeile): EinladungDaten => ({
+      id: zeile.id,
+      email: zeile.email,
+      rolle: zeile.rolle,
+      eingeladenVon: zeile.von ?? undefined,
+      ablaufAm: zeile.ablauf_am,
+    }),
+  );
+}
+
 export async function benutzerDatenLesen(pool: pg.Pool, jetzt: Date): Promise<Omit<BenutzerDaten, 'selbstId'>> {
-  const [konten, einladungen] = await Promise.all([
-    kontenLesen(pool),
-    pool.query<EinladungSpalten>(
-      `SELECT e.email, e.rolle, v.name AS von, e.ablauf_am
-         FROM cockpit.einladung e
-         LEFT JOIN cockpit."user" v ON v.id = e.eingeladen_von
-        WHERE e.verbraucht_am IS NULL
-          AND e.ablauf_am > $1`,
-      [jetzt],
-    ),
-  ]);
-  return {
-    konten,
-    einladungen: einladungen.rows.map(
-      (zeile): EinladungDaten => ({
-        email: zeile.email,
-        rolle: zeile.rolle,
-        eingeladenVon: zeile.von ?? undefined,
-        ablaufAm: zeile.ablauf_am,
-      }),
-    ),
-  };
+  const [konten, einladungen] = await Promise.all([kontenLesen(pool), einladungenLesen(pool, jetzt)]);
+  return { konten, einladungen };
 }

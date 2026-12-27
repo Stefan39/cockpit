@@ -29,7 +29,7 @@ import { ereignisMailBauen } from './ereignis-mail.js';
 import { inhaltAlsMail, kanalSenden, ZEITLIMIT_MS, ZustellFehler, zustellinhaltBauen, type Senden } from './kanaele.js';
 import { kanalLaden, kontoAdresseLesen } from './kanal-speicher.js';
 import { kontoZugangLesen } from './konto-zugang.js';
-import { ereignisTitel, KERN_KATALOG } from './kern-ereignisse.js';
+import { ereignisTitel, KERN_KATALOG, mailTrotzSperre } from './kern-ereignisse.js';
 import { istPersoenlicherWeg, wegErlaubt } from './regeln.js';
 import { zustellStandSetzen, zustellungenAbbrechen, zustellungenBeanspruchen, type ZustellStand, type Zustellung } from './speicher.js';
 
@@ -110,7 +110,8 @@ async function mailZustellen(lauf: Lauf, zustellung: Zustellung, art: EreignisAr
   if (abh.versand === undefined) {
     return endgueltig('kein-versand');
   }
-  const adresse = await kontoAdresseLesen(abh.pool, zustellung.ziel);
+  const { schluessel, daten, betrifft } = zustellung.ereignis;
+  const adresse = await kontoAdresseLesen(abh.pool, zustellung.ziel, mailTrotzSperre(schluessel, daten, zustellung.ziel, betrifft));
   if (adresse === undefined) {
     return endgueltig('kein-ziel');
   }

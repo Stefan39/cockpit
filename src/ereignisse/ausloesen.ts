@@ -12,10 +12,11 @@
 import { istKennung, type Abfrager } from '../auth/protokoll.js';
 import { ROLLE_ADMIN, type Zugang } from '../auth/berechtigung.js';
 import { sichtbareModulKennungen } from '../auth/eigene-rollen.js';
+import { nichtGesperrtSql } from '../auth/zweiter-faktor.js';
 import { registryLesen, type EreignisArt } from '../module/manifest/registry.js';
 import { freitextZeichenGueltig } from '../module/freitext.js';
 import { KERN_KENNUNG } from '../module/manifest/kern.js';
-import { mailEmpfaenger, type KernEreignis } from './kern-ereignisse.js';
+import { mailEmpfaenger, mailTrotzSperre, type KernEreignis } from './kern-ereignisse.js';
 import { kontoZugangLesen } from './konto-zugang.js';
 import { regelnLesen, wegeLesen } from './kanal-speicher.js';
 import { aktiveWege, geltendeKanaele, wegErlaubt } from './regeln.js';
@@ -144,14 +145,15 @@ async function speichern(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis
   const empfaenger = mailEmpfaenger(ereignis.schluessel, daten);
   const anBetrifft = mitMail && empfaenger.betrifft && ereignis.betrifft !== undefined;
   const anAdmins = mitMail && empfaenger.admins;
+  const trotzSperre = ereignis.betrifft !== undefined && mailTrotzSperre(ereignis.schluessel, daten, ereignis.betrifft, ereignis.betrifft);
   const weitere = await weitereZiele(db, art, ereignis, optionen);
   const ergebnis = await db.query<{ id: string }>(
     `WITH e AS (
        INSERT INTO cockpit.ereignis (schluessel, schwere, betrifft, daten) VALUES ($1, $2, $3, $4::jsonb) RETURNING id
      ), ziele AS (
-       SELECT u.id FROM cockpit."user" u WHERE $5::boolean AND u.id = $3 AND u.geloescht_am IS NULL
+       SELECT u.id FROM cockpit."user" u WHERE $5::boolean AND u.id = $3 AND u.geloescht_am IS NULL AND ($10::boolean OR ${nichtGesperrtSql('u')})
        UNION
-       SELECT u.id FROM cockpit."user" u WHERE $6::boolean AND u.rolle = $7 AND u.geloescht_am IS NULL AND u.aktiviert_am IS NOT NULL
+       SELECT u.id FROM cockpit."user" u WHERE $6::boolean AND u.rolle = $7 AND u.geloescht_am IS NULL AND u.aktiviert_am IS NOT NULL AND ${nichtGesperrtSql('u')}
      ), z AS (
        INSERT INTO cockpit.ereignis_zustellung (ereignis_id, weg, ziel)
        SELECT e.id, a.weg, a.ziel
@@ -164,7 +166,7 @@ async function speichern(db: Abfrager, art: EreignisArt, ereignis: NeuesEreignis
        ON CONFLICT (ereignis_id, weg, ziel) DO NOTHING RETURNING 1
      )
      SELECT id FROM e`,
-    [ereignis.schluessel, art.schwere, ereignis.betrifft ?? null, JSON.stringify(daten), anBetrifft, anAdmins, ROLLE_ADMIN, weitere.map((ziel) => ziel.weg), weitere.map((ziel) => ziel.ziel)],
+    [ereignis.schluessel, art.schwere, ereignis.betrifft ?? null, JSON.stringify(daten), anBetrifft, anAdmins, ROLLE_ADMIN, weitere.map((ziel) => ziel.weg), weitere.map((ziel) => ziel.ziel), trotzSperre],
   );
   const zeile = ergebnis.rows[0];
   return zeile === undefined ? undefined : Number(zeile.id);

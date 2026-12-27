@@ -121,6 +121,27 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     return ergebnis.rows.map((zeile) => zeile.name);
   }
 
+  /** Legt mit bestätigtem Cookie einen zweiten Passkey an. */
+  async function zweitenPasskeyAnlegen(cookie: string, name: string): Promise<SoftwareAuthenticator> {
+    const geraet = new SoftwareAuthenticator();
+    const optionen = await senden(cookie, '/sicherheit/passkey/optionen');
+    await senden(cookie, '/sicherheit/passkey/pruefen', {
+      antwort: JSON.stringify(geraet.registrieren(optionen.json<PublicKeyCredentialCreationOptionsJSON>(), BASIS_URL)),
+      name,
+    });
+    return geraet;
+  }
+
+  async function passkeyId(benutzerId: string, name: string): Promise<string> {
+    const ergebnis = await pool.query<{ id: string }>('SELECT id FROM cockpit.passkey WHERE benutzer_id = $1 AND name = $2', [benutzerId, name]);
+    return ergebnis.rows[0]?.id ?? '';
+  }
+
+  /** Ob die Sitzung dieses Cookies noch gilt. */
+  async function angemeldet(cookie: string): Promise<boolean> {
+    return (await holen(cookie, '/sicherheit')).statusCode === 200;
+  }
+
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: datenbankUrl });
     auth = erzeugeAuth({ databaseUrl: datenbankUrl ?? '', basisUrl: BASIS_URL, secret: 'test-geheimnis-mit-mehr-als-32-zeichen-laenge', pool });
@@ -280,12 +301,8 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     it('entfernt einen von zwei Passkeys nach Rückfrage, mit Hinweis-Mail', async () => {
       const { konto, adresse, ersatzcodes } = await imacKonto();
       const cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '');
-      const optionen = await senden(cookie, '/sicherheit/passkey/optionen');
-      await senden(cookie, '/sicherheit/passkey/pruefen', {
-        antwort: JSON.stringify(new SoftwareAuthenticator().registrieren(optionen.json<PublicKeyCredentialCreationOptionsJSON>(), BASIS_URL)),
-        name: 'iPhone',
-      });
-      const id = (await pool.query<{ id: string }>("SELECT id FROM cockpit.passkey WHERE benutzer_id = $1 AND name = 'Testgerät'", [konto.id])).rows[0]?.id ?? '';
+      await zweitenPasskeyAnlegen(cookie, 'iPhone');
+      const id = await passkeyId(konto.id, 'Testgerät');
 
       const frage = await holen(cookie, `/sicherheit/passkey/${id}/entfernen`);
       expect(frage.statusCode).toBe(200);
@@ -296,10 +313,30 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
       expect(await passkeyNamen(konto.id)).toEqual(['iPhone']);
       expect(mails.at(-1)).toEqual({ an: adresse, betreff: 'Passkey aus Ihrem Cockpit-Zugang entfernt' });
     });
+
+    it('meldet andere Geräte ab, auch wenn man den Passkey entfernt, mit dem man angemeldet ist (COPI-279)', async () => {
+      const { konto, adresse, imac, ersatzcodes } = await imacKonto();
+      const iphone = await zweitenPasskeyAnlegen(await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? ''), 'iPhone');
+      const amImac = (await anmelden(adresse, imac)) ?? '';
+      const amIphone = (await anmelden(adresse, iphone)) ?? '';
+      const id = await passkeyId(konto.id, 'Testgerät');
+      const pfad = `/sicherheit/passkey/${id}/entfernen`;
+
+      // Ohne Bestätigung führt auch das Formular erst zur Bestätigung und dann wieder zur Rückfrage.
+      expect((await senden(amImac, pfad)).headers.location).toBe(`/sicherheit/bestaetigen?weiter=${encodeURIComponent(pfad)}`);
+      expect(await angemeldet(amIphone)).toBe(true);
+      const cookie = await mitCodeBestaetigen(amImac, ersatzcodes[1] ?? '', pfad);
+      expect((await holen(cookie, pfad)).body).toContain('Alle anderen Geräte werden dabei abgemeldet.');
+      await senden(cookie, pfad);
+
+      expect(await angemeldet(cookie)).toBe(true);
+      expect(await angemeldet(amIphone)).toBe(false);
+      expect(await angemeldet(konto.cookie)).toBe(false);
+    });
   });
 
   it('richtet die Authenticator-App neben dem Passkey ein und entfernt sie wieder', async () => {
-    const { konto, ersatzcodes } = await imacKonto();
+    const { konto, adresse, imac, ersatzcodes } = await imacKonto();
     let cookie = await mitCodeBestaetigen(konto.cookie, ersatzcodes[0] ?? '');
 
     expect((await holen(cookie, '/sicherheit/totp')).statusCode).toBe(200);
@@ -317,10 +354,14 @@ describe.skipIf(!datenbankUrl)('Anmeldung & Sicherheit (echte Datenbank)', () =>
     // Die Codes der App, die dabei entstanden, sieht niemand: die bisherigen Ersatzcodes zählen allein.
     expect(seite.body).toContain('9 von 10 übrig');
 
+    const anderesGeraet = (await anmelden(adresse, imac)) ?? '';
+    expect(await angemeldet(anderesGeraet)).toBe(true);
     cookie = await mitCodeBestaetigen(cookie, await totpCode(auth, geheimnis), '/sicherheit/totp/entfernen');
+    expect((await holen(cookie, '/sicherheit/totp/entfernen')).body).toContain('Alle anderen Geräte werden dabei abgemeldet.');
     const entfernt = await senden(cookie, '/sicherheit/totp/entfernen');
     expect(entfernt.headers.location).toBe('/sicherheit?hinweis=totp-entfernt');
     expect((await holen(cookie, '/sicherheit')).body).toContain('Nicht eingerichtet');
+    expect(await angemeldet(anderesGeraet)).toBe(false);
   });
 
   it('zeigt nach dem Entfernen der App neue Ersatzcodes, wenn sonst keine blieben (Konto, das mit der App begann)', async () => {

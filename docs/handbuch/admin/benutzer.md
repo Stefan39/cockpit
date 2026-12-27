@@ -3,7 +3,8 @@
 [Zurück zum Handbuch](../README.md)
 
 Unter **Verwaltung → Benutzer** sehen Sie, wer Zugang zu Ihrem Cockpit hat, auch die Personen der Betreuung. Von hier aus ändern
-Sie Namen und Adressen, vergeben eigene Rollen, helfen bei einem verlorenen zweiten Faktor und entfernen Konten.
+Sie Namen und Adressen, vergeben eigene Rollen, helfen bei einem verlorenen zweiten Faktor, entfernen Konten und ziehen
+Einladungen zurück.
 
 ![Die Seite Benutzer: je Konto eine Karte mit Rolle, zweitem Faktor, Stand und letzter Anmeldung](../bilder/admin-benutzer-desktop.png)
 
@@ -16,16 +17,18 @@ Sie Namen und Adressen, vergeben eigene Rollen, helfen bei einem verlorenen zwei
 | **wird wiederhergestellt** | Der zweite Faktor wurde zurückgesetzt und noch nicht neu eingerichtet. |
 
 Außerdem sehen Sie die Rolle, die Art des zweiten Faktors und wann sich die Person zuletzt angemeldet hat. Unter **Offene
-Einladungen** steht, wer noch nicht angenommen hat und wie lange der Link gilt. Mit **Jemanden einladen** verschicken Sie eine
+Einladungen** steht, wer noch nicht angenommen hat und wie lange der Link gilt. Mit **Zurückziehen**
+[nehmen Sie eine Einladung zurück](einladungen.md#eine-einladung-zurückziehen). Mit **Jemanden einladen** verschicken Sie eine
 [neue Einladung](einladungen.md).
 
 ## Wen Sie bearbeiten können
 
-Den Knopf **Bearbeiten** gibt es nur bei Mitarbeitern:
+Den Knopf **Bearbeiten** gibt es bei Mitarbeitern und bei anderen Betriebs-Admins:
 
 - **Ihr eigenes Konto:** Passwort und zweiten Faktor ändern Sie unter [Mein Konto](../benutzer/mein-konto.md). Name und E-Mail-Adresse
   eines Betriebs-Admins lassen sich bisher nicht ändern, auch nicht dort.
-- **Andere Betriebs-Admins** können Sie nicht ändern. Hat einer seinen zweiten Faktor verloren, hilft Ihr Betreuer.
+- **Andere Betriebs-Admins** können Sie [entfernen](#ein-konto-entfernen), aber sonst nicht ändern. Hat einer seinen zweiten Faktor
+  verloren, hilft Ihr Betreuer.
 - **Personen der Betreuung** verwalten Sie unter [Was der Betreuer sehen darf](betreuer-zugriff.md).
 
 Aus einem Mitarbeiter lässt sich kein Betriebs-Admin machen. Soll jemand mehr dürfen, geben Sie ihm eine
@@ -59,59 +62,57 @@ Hat jemand sein Handy verloren oder den zweiten Faktor nicht mehr, setzen Sie ih
 Bis dahin kommt die Person nicht ins Cockpit, denn auch ihr altes Passwort gilt nicht mehr. Ist der Link abgelaufen, setzen Sie den
 zweiten Faktor noch einmal zurück.
 
+Solange das Konto gesperrt ist, bekommt es keine Sicherheitsmails, keine Mails zu Meldungen oder Nachrichten und keinen Push. Eine
+Ausnahme gibt es: die E-Mail, dass der zweite Faktor zurückgesetzt wurde. Push muss die Person danach auf jedem Gerät
+[neu einschalten](../benutzer/mein-konto.md#hinweise-auf-handy-oder-rechner).
+
 ## Ein Konto entfernen
 
 1. Wählen Sie beim Konto **Bearbeiten** und ganz unten **Konto entfernen**.
-2. Lesen Sie die Seite „Bitte bestätigen“ und wählen Sie **Bestätigen**.
+2. Liegt Ihre Anmeldung länger als 15 Minuten zurück, [bestätigen Sie zuerst, dass Sie es sind](verwaltung.md#bitte-bestätigen-sie-dass-sie-es-sind).
+3. Lesen Sie die Seite „Bitte bestätigen“ und wählen Sie **Bestätigen**.
 
-Die Person wird sofort abgemeldet und kann sich nicht mehr anmelden. Rückgängig machen lässt sich das nicht. Sie können dieselbe
-Adresse aber neu einladen, dann entsteht ein neues Konto. Was die Person früher getan hat, bleibt
-[nachvollziehbar](nie-loeschen.md).
+Die Person wird sofort abgemeldet und kann sich nicht mehr anmelden. Auf ihren Geräten erscheint auch kein Push mehr. Rückgängig
+machen lässt sich das nicht. Sie können dieselbe Adresse aber neu einladen, dann entsteht ein neues Konto. Was die Person früher
+getan hat, bleibt [nachvollziehbar](nie-loeschen.md).
+
+Mit dem Konto verfällt, was die Person angestoßen hat: ihre offenen Einladungen, die Links zur Wiederherstellung, die sie für andere
+ausgestellt hat, und noch offene Änderungen einer E-Mail-Adresse, die sie beantragt hat.
 
 ## Wenn ein Betriebs-Admin den Betrieb verlässt
 
-**Bitten Sie sofort Ihren Betreuer, den Zugang zurückzusetzen.** Bis dahin bleibt die Person angemeldet und darf alles. Danach ist sie
-überall abgemeldet, und ihr Passwort und ihr zweiter Faktor gelten nicht mehr. Entfernen kann das Konto bisher niemand. Es bleibt in
-der Liste stehen und bekommt weiter die [Sicherheitsmails an alle Betriebs-Admins](protokoll.md#welche-sicherheitsmails-sie-bekommen).
-Kann die Person ihr Postfach noch lesen, liest sie also mit.
+**Entfernen Sie das Konto sofort,** so [wie oben](#ein-konto-entfernen). Bis dahin bleibt die Person angemeldet und darf alles. Ihr
+Betreuer kann das auch für Sie tun. Alle übrigen Betriebs-Admins mit Zugang bekommen die Sicherheitsmail **Betriebs-Admin
+entfernt**. Die entfernte Person bekommt keine.
 
-### Welchen Weg der Betreuer nimmt
-
-Sagen Sie ihm, ob die Person ihr E-Mail-Postfach noch lesen kann. Gemeint ist die Adresse, mit der sie sich anmeldet.
-
-| Postfach der Person | Was der Betreuer tut |
-| --- | --- |
-| **Noch lesbar oder unklar,** etwa bei einer privaten Adresse oder einer Weiterleitung | Er setzt den Zugang **am Server** zurück. Dabei geht keine E-Mail hinaus. |
-| **Sicher gesperrt** | Er kann den Knopf **Zugang wiederherstellen** nehmen. Das Cockpit schickt dann einen Link an dieses Postfach. |
-
-**Nehmen Sie im Zweifel den Weg über den Server.** Mit dem Link aus der E-Mail könnte sich die Person sonst selbst wieder Zugang
-verschaffen. Die Schritte für den Betreuer stehen unter
-[Wenn ein Betriebs-Admin geht](../betreuer/betriebs-admins.md#wenn-ein-betriebs-admin-geht).
-
-Meldet der Knopf, dass sich die E-Mail nicht verschicken ließ, ist der Zugang trotzdem gesperrt.
+Setzen Sie den Zugang nicht nur zurück. Ein gesperrtes Konto besteht weiter, und was die Person angestoßen hat, gilt dann noch.
 
 ### Was Sie danach prüfen
 
-Das Zurücksetzen sperrt nur dieses eine Konto. Was die Person vorher angelegt hat, gilt weiter:
+Was die Person schon fertig angelegt hat, gilt weiter:
 
-1. **Offene Einladungen:** Sehen Sie unter **Verwaltung → Benutzer** nach, wen die Person eingeladen hat. Kennen Sie eine Adresse nicht,
-   bitten Sie den Betreuer, diese Einladung am Server ungültig zu machen.
-2. **Neue Konten:** Prüfen Sie dort auch, ob Ihnen jedes Konto bekannt ist. Einen fremden Mitarbeiter
-   [entfernen Sie](#ein-konto-entfernen). Einen fremden Betriebs-Admin muss der Betreuer sofort am Server zurücksetzen.
-3. **Mitarbeiter ohne Zugang:** Steht jemand auf **wird wiederhergestellt**, oder kommt jemand plötzlich nicht mehr hinein? Dann hat die
-   Person vielleicht noch dessen Link. [Setzen Sie den zweiten Faktor noch einmal zurück](#zugang-wiederherstellen). Der alte Link gilt
-   danach nicht mehr. Den neuen geben Sie dem Mitarbeiter persönlich.
+1. **Neue Konten:** Sehen Sie unter **Verwaltung → Benutzer** nach, ob Ihnen jedes Konto bekannt ist.
+   [Entfernen Sie](#ein-konto-entfernen) fremde Konten, auch fremde Betriebs-Admins.
+2. **Offene Einladungen:** Die Einladungen der entfernten Person sind verfallen. Kennen Sie eine der übrigen nicht,
+   [ziehen Sie sie zurück](einladungen.md#eine-einladung-zurückziehen). Eine fremde Einladung als Betriebs-Admin kann auch der Betreuer
+   zurückziehen.
+3. **Mitarbeiter ohne Zugang:** Steht jemand auf **wird wiederhergestellt**, oder kommt jemand plötzlich nicht mehr hinein?
+   [Setzen Sie den zweiten Faktor zurück](#zugang-wiederherstellen) und geben Sie den neuen Link persönlich weiter. Ein Link, den die
+   entfernte Person ausgestellt hat, gilt nicht mehr.
 4. **Token der Agenten:** Wer ein Token kopiert hat, kommt damit weiter an die Daten des Moduls. Kannte die Person eines, wählen Sie unter
    **Verwaltung → Module → Einrichten** beim alten **Widerrufen** und
    [erzeugen Sie ein neues](module.md#agenten-anbinden). Token, die am Server angelegt wurden, prüft Ihr Betreuer.
 5. **Kanäle:** Sehen Sie unter **Verwaltung → Kanäle** nach, ob Meldungen an ein privates Postfach oder einen privaten Chat der Person
    gehen, und [entfernen Sie](kanaele.md) solche Kanäle.
-6. **Nach 3 Stunden:** Sehen Sie die Konten noch einmal durch. So lange kann jemand eine offene Einladung annehmen.
 
 ### Wenn es der einzige Betriebs-Admin war
 
 Geht die Person im Guten, lädt sie vorher noch ihre Nachfolge [als Betriebs-Admin ein](einladungen.md#einen-betriebs-admin-einladen).
-Ist sie schon weg, kann der Betreuer am Server einen neuen Betriebs-Admin einladen. Dieser übernimmt dann die Prüfung oben.
+Die neue Person entfernt danach das alte Konto.
+
+Ist die Person schon weg, sperrt der Betreuer das alte Konto am Server und lädt dort eine neue Person ein. Entfernen lässt sich das
+alte Konto erst, wenn die neue ihren zweiten Faktor eingerichtet hat. Bis dahin bleibt es gesperrt. Die Schritte stehen unter
+[Wenn der einzige Betriebs-Admin gegangen ist](../betreuer/betriebs-admins.md#wenn-der-einzige-betriebs-admin-gegangen-ist).
 
 ## Wenn etwas nicht klappt
 

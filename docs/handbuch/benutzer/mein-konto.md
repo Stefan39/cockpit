@@ -47,13 +47,24 @@ Auf allen anderen Geräten werden Sie dabei abgemeldet.
 
 Die Codes werden nur dieses eine Mal angezeigt. Alle alten gelten ab sofort nicht mehr.
 
-### Ein Gerät ist weg
+### Einen Passkey oder die Authenticator-App entfernen
 
-1. Wählen Sie bei dem Passkey dieses Geräts **Entfernen** und bestätigen Sie, dass Sie es sind.
-2. Wählen Sie auf der Rückfrage noch einmal **Entfernen**. Niemand kann sich damit mehr anmelden.
-3. Ändern Sie Ihr Passwort, wie oben beschrieben. Damit werden Sie auf dem verlorenen Gerät auch abgemeldet.
+1. Wählen Sie bei dem Passkey oder bei **Authenticator-App** den Knopf **Entfernen** und bestätigen Sie, dass Sie es sind.
+2. Lesen Sie die Rückfrage und wählen Sie noch einmal **Entfernen**. Damit kann sich niemand mehr anmelden.
+
+**Alle anderen Geräte werden dabei abgemeldet.** Auf dem Gerät, an dem Sie gerade sitzen, bleiben Sie angemeldet, auch wenn Sie genau
+den Passkey entfernen, mit dem Sie sich hier angemeldet haben. Beim nächsten Anmelden brauchen Sie dann einen anderen Faktor.
 
 Ihren einzigen zweiten Faktor können Sie nicht entfernen. Richten Sie dann zuerst einen anderen ein.
+
+### Ein Gerät ist weg
+
+1. [Entfernen Sie](#einen-passkey-oder-die-authenticator-app-entfernen) den Passkey dieses Geräts. Lief darauf Ihre
+   Authenticator-App, entfernen Sie auch diese. Damit ist das verlorene Gerät abgemeldet.
+2. Ändern Sie Ihr Passwort, wie oben beschrieben. Vielleicht ist es auf dem Gerät gespeichert. Hatte das verlorene Gerät weder Passkey
+   noch App, meldet erst der Passwortwechsel es ab.
+3. Hatte das Gerät Hinweise eingeschaltet, nehmen Sie es unter **Benachrichtigungen** bei **Geräte mit Benachrichtigungen** mit
+   **Entfernen** heraus. Das Abmelden allein beendet die Hinweise nicht.
 
 ## Hinweise auf Handy oder Rechner
 
@@ -71,6 +82,8 @@ Nachrichten kommen sofort. Wer geschrieben hat und worum es geht, steht nie im H
 
 Mit **Auf diesem Gerät ausschalten** beenden Sie die Hinweise wieder. Ein Gerät, das Sie nicht mehr haben, nehmen Sie unter **Geräte
 mit Benachrichtigungen** mit **Entfernen** heraus.
+
+Wurde Ihr zweiter Faktor zurückgesetzt, sind die Hinweise auf allen Geräten aus. Schalten Sie sie nach der Wiederherstellung neu ein.
 
 ## Meldungen an Sie
 

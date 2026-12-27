@@ -3,7 +3,8 @@
 [Zurück zum Handbuch](../README.md)
 
 Die Mitarbeiter eines Kunden sehen Sie als Betreuer nicht. Damit sich kein Betrieb aussperrt, gibt es einen Notweg: Unter
-**Verwaltung → Betriebs-Admins** sehen Sie die Betriebs-Admins und helfen, wenn einer seinen Zugang verloren hat.
+**Verwaltung → Betriebs-Admins** sehen Sie die Betriebs-Admins. Sie helfen, wenn einer seinen Zugang verloren hat, und Sie
+entfernen das Konto, wenn jemand den Betrieb verlässt.
 
 ![Die Seite Betriebs-Admins unter Verwaltung](../bilder/verwaltung-betriebs-admins-desktop.png)
 
@@ -20,56 +21,82 @@ Voraussetzung ist ein eingerichteter Mailversand, denn der Link geht nur per Mai
 Lässt sich die Mail nicht verschicken, meldet die Seite das. Der Zugang ist dann trotzdem gesperrt, bis Sie das Zurücksetzen später
 noch einmal auslösen.
 
-**Nehmen Sie diesen Knopf nicht, wenn die Person keinen Zugang mehr haben soll.** Dann gilt der
-[Weg am Server](#wenn-ein-betriebs-admin-geht).
+**Nehmen Sie diesen Knopf nicht, wenn die Person keinen Zugang mehr haben soll.** Denn der Link geht an ihr Postfach. Dann
+[entfernen Sie das Konto](#wenn-ein-betriebs-admin-geht).
 
-Alle Betriebs-Admins bekommen dazu eine Sicherheitsmail, und der Vorgang steht im Protokoll. Ohne Mailversand bleibt am Server der
-Befehl `entsperren` ([Server-Kommando](befehle.md)).
+Die anderen Betriebs-Admins mit Zugang bekommen dazu eine Sicherheitsmail, und der Vorgang steht im Protokoll. Das zurückgesetzte
+Konto bekommt nur die Mail mit dem Link. Ohne Mailversand bleibt am Server der Befehl `entsperren`
+([Server-Kommando](befehle.md#zweiter-faktor-verloren)).
 
 ## Wenn ein Betriebs-Admin geht
 
-Verlässt ein Betriebs-Admin den Betrieb oder hat ein Fremder eine Einladung als Betriebs-Admin angenommen, sperren Sie das Konto am
-Server. Entfernen lässt es sich nicht. Den Knopf **Zugang wiederherstellen** nehmen Sie nur, wenn die Person ihr Postfach sicher nicht
-mehr lesen kann, denn der Link geht dorthin.
+Verlässt ein Betriebs-Admin den Betrieb oder hat ein Fremder eine Einladung als Betriebs-Admin angenommen, entfernen Sie das Konto.
+Ein anderer Betriebs-Admin kann das auch selbst, unter [Benutzer](../admin/benutzer.md#wenn-ein-betriebs-admin-den-betrieb-verlässt).
+Ein Mailversand ist dafür nicht nötig.
 
 1. Vergewissern Sie sich über einen bekannten Weg, etwa am Telefon, dass der Auftrag wirklich vom Betrieb kommt.
-2. Führen Sie am Server aus:
+2. Wählen Sie beim Betriebs-Admin **Konto entfernen**. Liegt Ihre Anmeldung länger als 15 Minuten zurück,
+   [bestätigen Sie zuerst, dass Sie es sind](sicherheit.md#bestätigung-bei-heiklen-aktionen).
+3. Wählen Sie auf der nächsten Seite **Bestätigen**.
+
+Die Person ist sofort überall abgemeldet und kommt nicht mehr hinein. Rückgängig machen lässt sich das nicht. Mit dem Konto verfällt,
+was die Person angestoßen hat:
+
+- die offenen Einladungen, die sie verschickt hat,
+- die Links zur Wiederherstellung, die sie für andere ausgestellt hat. Diese Konten bleiben gesperrt, bis sie jemand neu zurücksetzt.
+- die noch offenen Änderungen einer E-Mail-Adresse, die sie beantragt hat.
+
+Ist Mailversand eingerichtet, bekommen die anderen Betriebs-Admins die Sicherheitsmail **Betriebs-Admin entfernt**.
+
+**Was weiter gilt:** Kannte die Person Token, die am Server erzeugt wurden, widerrufen Sie diese mit `api-token-widerrufen` und legen
+neue an ([Server-Kommando](befehle.md)). Was der Betrieb selbst prüft, steht im Handbuch für Administratoren unter
+[Was Sie danach prüfen](../admin/benutzer.md#was-sie-danach-prüfen).
+
+### Ein Betriebs-Admin mit Zugang muss bleiben
+
+Ohne ihn könnte im Betrieb niemand mehr einladen, Konten verwalten oder festlegen, was Sie sehen. Deshalb lehnt das Cockpit ab, wenn
+nach dem Entfernen kein anderer Betriebs-Admin mit eingerichtetem zweitem Faktor bliebe: „Das ist der letzte Betriebs-Admin mit
+Zugang. Laden Sie zuerst einen weiteren ein.“ Ein gesperrtes Konto oder eines, dessen Einrichtung noch offen ist, zählt nicht. Nur
+der Hauptbetreuer auf der Betreiber-Instanz darf auch den letzten entfernen.
+
+### Wenn der einzige Betriebs-Admin gegangen ist
+
+Als Hauptbetreuer auf der Betreiber-Instanz brauchen Sie diesen Umweg nicht: Entfernen Sie das Konto [wie oben](#wenn-ein-betriebs-admin-geht),
+auch als letztes, und [laden Sie die neue Person ein](#einen-betriebs-admin-einladen).
+
+Sonst können Sie in der Verwaltung keinen neuen einladen, solange das alte Konto besteht, und entfernen lässt es sich noch nicht.
+Gehen Sie so vor:
+
+1. Sperren Sie das alte Konto am Server:
 
    ```bash
    docker compose exec cockpit node dist/cli/index.js entsperren --konto <adresse>
    ```
 
-   Passwort, zweite Faktoren und Sitzungen des Kontos gelten sofort nicht mehr. Dabei geht keine Mail hinaus, auch nicht an die anderen
-   Betriebs-Admins. Sagen Sie ihnen selbst Bescheid. Spätere Sicherheitsmails an alle Betriebs-Admins bekommt das gesperrte Konto
-   weiterhin.
-3. Der Befehl zeigt einen Link zur Wiederherstellung. **Benutzen Sie ihn nicht und geben Sie ihn nicht weiter.** Er verfällt nach
-   3 Stunden, das Konto bleibt danach gesperrt.
-4. Machen Sie offene Einladungen ungültig, die der Betrieb nicht kennt. Dazu laden Sie dieselbe Adresse am Server noch einmal ein:
+   Passwort, zweite Faktoren und Sitzungen des Kontos gelten sofort nicht mehr. Niemand bekommt eine Sicherheitsmail, das sagt der
+   Befehl auch. **Den angezeigten Link benutzen Sie nicht und geben ihn nicht weiter.** Er verfällt nach 3 Stunden.
+
+   Einladungen und Links, die die Person vorher verschickt hat, gelten noch, bis das Konto entfernt ist. Einladungen an
+   Betriebs-Admins ziehen Sie [unten auf der Seite](#offene-einladungen) zurück.
+2. Laden Sie die neue Person am Server ein und übergeben Sie ihr den Link persönlich:
 
    ```bash
-   docker compose exec cockpit node dist/cli/index.js einladung --email <adresse> --rolle betrieb_mitarbeiter
+   docker compose exec cockpit node dist/cli/index.js einladung --email <adresse> --rolle betriebs_admin
    ```
 
-   Der alte Link gilt dann nicht mehr. Auch hier geht keine Mail hinaus, und den neuen Link benutzen Sie nicht. Meldet der Befehl, dass
-   es für die Adresse schon einen Zugang gibt, wurde die Einladung angenommen. Einen Mitarbeiter entfernt dann der Betriebs-Admin, einen
-   Betriebs-Admin sperren Sie wie in Schritt 2.
-5. Kannte die Person Token, die am Server erzeugt wurden, widerrufen Sie diese mit `api-token-widerrufen` und legen neue an
-   ([Server-Kommando](befehle.md)).
-6. Hat die Person kurz vorher einen Mitarbeiter zurückgesetzt, kennt sie womöglich dessen Link. Ein Betriebs-Admin setzt den Mitarbeiter
-   dann noch einmal zurück, damit der alte Link nicht mehr gilt. Gibt es keinen Betriebs-Admin mehr, geht das mit dem Befehl aus
-   Schritt 2. Diesen Link übergeben Sie dem Mitarbeiter persönlich.
+3. Sobald sie Passwort und zweiten Faktor eingerichtet hat, entfernen Sie das alte Konto wie oben. Die neue Person kann das auch
+   selbst.
 
-Was der Betrieb selbst prüft, steht im Handbuch für Administratoren unter
-[Was Sie danach prüfen](../admin/benutzer.md#was-sie-danach-prüfen).
+## Offene Einladungen
 
-**War es der einzige Betriebs-Admin?** Das gesperrte Konto zählt weiter als aktiv, deshalb können Sie in der Verwaltung keinen neuen
-einladen. Am Server geht es: `einladung --email <adresse> --rolle betriebs_admin`. Diesen Link übergeben Sie der neuen Person
-persönlich.
+Unten auf der Seite stehen die Einladungen an Betriebs-Admins, die noch niemand angenommen hat. Kennt der Betrieb eine davon nicht,
+wählen Sie **Zurückziehen**. Der Link gilt dann sofort nicht mehr. Einladungen an Mitarbeiter zieht ein Betriebs-Admin unter
+**Benutzer** zurück.
 
 ## Einen Betriebs-Admin einladen
 
 Das geht nur, solange es keinen aktiven Betriebs-Admin gibt, etwa bei einer neuen Instanz. Gibt es schon einen, lädt er weitere selbst
 ein. Ein Betriebs-Admin, der sich ausgesperrt hat, zählt als aktiv; stellen Sie seinen Zugang wieder her. Ist er nicht mehr
-da, hilft der [Weg am Server](#wenn-ein-betriebs-admin-geht).
+da, steht oben, was zu tun ist, [wenn der einzige Betriebs-Admin gegangen ist](#wenn-der-einzige-betriebs-admin-gegangen-ist).
 
 Die Regeln im Einzelnen stehen unter [Rollen](../entwickler/technik/rollen.md).

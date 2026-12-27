@@ -32,7 +32,9 @@
  * Kanals, jede als fertig escaptes HTML-Fragment (dasselbe Partial wie die Seite) mit ihrer ID als Ereignis-ID. Rechte
  * wie die Seite; die Sitzung prüft das Tor. Wer neu verbindet, bekommt Verpasstes aus der Datenbank nach
  * (`Last-Event-ID`, beim ersten Öffnen `?seit=`), erst dann Neues — abonniert wird vorher, damit dazwischen nichts
- * verloren geht, und eine ID kommt nie zweimal. Heartbeat alle 25 s, höchstens fünf Streams je Konto (`429`). Das
+ * verloren geht, und eine ID kommt nie zweimal. Heartbeat alle 25 s, höchstens fünf Streams je Konto (`429`).
+ * **Der Strom endet mit dem Zugang (COPI-279):** vor jeder Nachricht und bei jedem Puls wird wie beim Öffnen geprüft;
+ * gilt der Zugang nicht mehr, endet die Antwort. Der Browser verbindet einmal neu, bekommt keinen Stream und gibt auf. Das
  * Skript dazu (`/chat/skript.js`) hängt neue Nachrichten an; ohne Skript bleibt die Seite, wie sie ist.
  *
  * **Postfächer (COPI-112):** Module mit `posteingang:` (etwa die Mails des Moduls Kommunikation) stehen als zweite Gruppe
@@ -45,7 +47,7 @@
  * Datenbank. Ist das Limit erreicht, wird die Nachricht weder gespeichert noch weitergeleitet (`429`, die Eingabe bleibt
  * im Feld), und die Seite sagt, ab wann es wieder geht; ab 80 % zeigt sie den Rest. Der Team-Kanal zählt nicht.
  */
-import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { hatRecht, type Zugang, type ZugangLesen } from '../../auth/berechtigung.js';
 import { herkunftBelegt } from '../../auth/herkunft.js';
@@ -282,6 +284,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
    * Verpasstes aus der Datenbank senden, dann das Wartende — jede ID höchstens einmal, in aufsteigender Folge.
    */
   async function stromOeffnen(reply: FastifyReply, log: FastifyBaseLogger, wahl: KanalWahl, benutzerId: string, seit: number | undefined) {
+    const { request } = reply;
     if (!stroeme.belegen(benutzerId)) {
       return reply.code(429).header('retry-after', '30').header('cache-control', 'no-store').type('text/plain; charset=utf-8').send('Zu viele offene Verbindungen.');
     }
@@ -292,11 +295,18 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
     const wartend: Nachricht[] = [];
     // Eine Kette statt paralleler Sendungen: das Rendern ist asynchron, die Reihenfolge soll trotzdem stimmen.
     let kette = Promise.resolve();
+    let pulsWartet = false;
     let abmelden = (): void => undefined;
     const puls = setInterval(() => {
-      if (offen) {
-        raw.write(PULS);
+      // Höchstens ein Puls in der Kette: hängt die Prüfung, staut sich nichts an.
+      if (pulsWartet) {
+        return;
       }
+      pulsWartet = true;
+      anhaengen(async () => {
+        await schreiben(PULS);
+        pulsWartet = false;
+      });
     }, abhaengigkeiten.pulsMs ?? PULS_MS);
     const schliessen = (): void => {
       if (!offen) {
@@ -308,6 +318,38 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
       stroeme.freigeben(benutzerId);
     };
     raw.on('close', schliessen);
+    /** Von sich aus beenden: aufräumen allein ließe die Antwort offen. */
+    const beenden = (): void => {
+      schliessen();
+      raw.end();
+    };
+
+    /** Dieselbe Prüfung wie beim Öffnen. Ein neues Objekt je Prüfung: was an der Anfrage zwischengespeichert ist, gilt nicht. */
+    async function zugangGilt(): Promise<boolean> {
+      return chatKonto(await zugangLesen(Object.create(request) as FastifyRequest)) === benutzerId;
+    }
+
+    /** Alles nach dem Öffnen geht hier durch: ohne Zugang, auch wenn er sich nicht prüfen lässt, endet der Stream. */
+    async function schreiben(text: string): Promise<void> {
+      if (!offen) {
+        return;
+      }
+      const gilt = await zugangGilt().catch((fehler: unknown) => {
+        log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Chat: Zugang des Streams nicht prüfbar');
+        return false;
+      });
+      if (!gilt) {
+        beenden();
+      } else if (offen) {
+        raw.write(text);
+      }
+    }
+
+    function anhaengen(arbeit: () => Promise<void>): void {
+      kette = kette.then(arbeit).catch((fehler: unknown) => {
+        log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Chat: Ereignis nicht gesendet');
+      });
+    }
 
     async function senden(nachricht: Nachricht): Promise<void> {
       if (!offen || (letzte !== undefined && nachricht.id <= letzte)) {
@@ -315,16 +357,10 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
       }
       letzte = nachricht.id;
       const html = await app.render('partials/chat-nachricht.eta', { nachricht: nachrichtAnsicht(nachricht, benutzerId, jetzt(), wahl === 'assistent' ? nachrichtStatus(nachricht, false) : undefined) });
-      if (offen) {
-        raw.write(ereignisText({ id: nachricht.id, art: 'nachricht', daten: html.trim() }));
-      }
+      await schreiben(ereignisText({ id: nachricht.id, art: 'nachricht', daten: html.trim() }));
     }
 
-    function einreihen(nachricht: Nachricht): void {
-      kette = kette.then(() => senden(nachricht)).catch((fehler: unknown) => {
-        log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Chat: Ereignis nicht gesendet');
-      });
-    }
+    const einreihen = (nachricht: Nachricht): void => anhaengen(() => senden(nachricht));
 
     reply.hijack();
     raw.writeHead(200, {
@@ -360,11 +396,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
         }
         if (verpasst.length === SEITE_HOECHSTENS) {
           // Mehr verpasst, als eine Seite fasst: die Seite lädt neu, statt eine Lücke zu zeigen.
-          kette = kette.then(() => {
-            if (offen) {
-              raw.write(ereignisText({ art: 'neuladen', daten: 'mehr als eine Seite verpasst' }));
-            }
-          });
+          anhaengen(() => schreiben(ereignisText({ art: 'neuladen', daten: 'mehr als eine Seite verpasst' })));
         }
       }
       bereit = true;
@@ -373,8 +405,7 @@ export function registriereChatRouten(app: FastifyInstance, abhaengigkeiten: Cha
       }
     } catch (fehler) {
       log.error({ grund: fehler instanceof Error ? fehler.message : 'unbekannt' }, 'Chat: Stream nicht geöffnet');
-      schliessen();
-      raw.end();
+      beenden();
     }
     return reply;
   }

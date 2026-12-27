@@ -361,7 +361,6 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
     ['ein unbekanntes Modul', 'betriebs_admin', `${MODULE}/gibt-es-nicht/einrichten`, {}],
     ['eine unbekannte Prüfung', 'betriebs_admin', `${MODULE}/pruefung/999999/installieren`, {}],
     ['ein unbekanntes Konto', 'betriebs_admin', '/benutzer/gibt-es-nicht/aendern', { aktion: 'name', wert: 'X Y' }],
-    ['ein Konto gleicher Rolle', 'betriebs_admin', '/benutzer/ziel-a/bestaetigen', { aktion: 'name', wert: 'X Y' }],
     ['Rollen an einem unbekannten Konto', 'betriebs_admin', '/benutzer/gibt-es-nicht/rollen/vergeben', { rolle: '1' }],
     ['Rollen an der Betreuung', 'betriebs_admin', '/benutzer/ziel-b/rollen/entziehen', { rolle: '1' }],
     ['einen Mitarbeiter wiederherstellen', 'betreuer', `${BETRIEBS_ADMINS}/ziel-m/zuruecksetzen`, {}],
@@ -371,6 +370,7 @@ describe.skipIf(!testDatenbankUrl)('Bestätigung direkt in jeder Aktion (echte D
   });
 
   it.each([
+    ['anderes als Entfernen am Betriebs-Admin', 'betriebs_admin', '/benutzer/ziel-a/bestaetigen', { aktion: 'name', wert: 'X Y' }, 403, 'Es wurde nichts geändert'],
     ['ungültiger Name', 'betriebs_admin', `${ZIEL}/aendern`, { aktion: 'name', wert: 'x' }, 400, ''],
     ['ungültige Bestätigung am Konto', 'betriebs_admin', `${ZIEL}/bestaetigen`, { aktion: 'name', wert: 'X Y', bis: '1', token: 'x' }, 403, 'abgelaufen oder ungültig'],
     ['Rolle, die es nicht gibt', 'betriebs_admin', `${ZIEL}/rollen/vergeben`, { rolle: '999999' }, 422, 'nicht vergeben'],

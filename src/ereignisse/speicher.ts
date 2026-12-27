@@ -87,6 +87,16 @@ export async function modulGlockenEreignisseLesen(db: Abfrager, benutzerId: stri
 
 export type ZustellZustand = 'offen' | 'zugestellt' | 'fehlgeschlagen';
 
+/** Wie viele Mails zu diesem Ereignis angelegt und wie viele davon zugestellt sind: für das Server-Kommando. */
+export async function mailZustellungenZaehlen(db: Abfrager, ereignisId: number): Promise<{ readonly angelegt: number; readonly zugestellt: number }> {
+  const ergebnis = await db.query<{ angelegt: number; zugestellt: number }>(
+    `SELECT count(*)::int AS angelegt, count(*) FILTER (WHERE zustand = 'zugestellt')::int AS zugestellt
+       FROM cockpit.ereignis_zustellung WHERE ereignis_id = $1 AND weg = 'mail'`,
+    [ereignisId],
+  );
+  return ergebnis.rows[0] ?? { angelegt: 0, zugestellt: 0 };
+}
+
 export interface Zustellung {
   readonly id: number;
   readonly weg: string;

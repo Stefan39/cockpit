@@ -34,6 +34,8 @@ nach „Zum Home-Bildschirm".
   „Neue Antwort des Assistenten" bzw. „Dringende Nachricht im Chat", **nie der Text**; der Klick öffnet immer `/chat`.
   Abos, die der Dienst nicht mehr kennt (404/410), werden abgemeldet, nicht gelöscht; ins Log kommt nur der Dienst, nie
   der Endpoint. Verschlüsselung und Signatur übernimmt `web-push`.
+  Wird ein Zugang zurückgesetzt oder entfernt, sind alle Abos des Kontos abgemeldet; an ein gesperrtes Konto geht kein Push. Das
+  Ende einer Sitzung allein (Abmelden, Passwortwechsel, Entfernen eines Faktors) meldet kein Abo ab.
 - **Push bei neuen Einträgen im Posteingang:** ein Takt im Prozess (eine Minute, nur mit VAPID, kein eigener
   Dienst) liest je Konto mit aktivem Abo den Posteingang wie der Badge — dieselben Abfragen, dieselben Rechte — und
   vergleicht mit dem zuletzt gemeldeten Stand (`cockpit.posteingang_push`, Migration `0041`: Gesamtzahl und gekürzte

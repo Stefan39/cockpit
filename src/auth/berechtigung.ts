@@ -195,7 +195,7 @@ export const OHNE_ZUGANG: Zugang = {
  *
  * `benutzer_bearbeiten` (COPI-46): Konten mit **niedrigerer** Rolle bearbeiten — Name, entfernen, zweiten Faktor
  * zurücksetzen. Betriebs-Admin, der Betreuer wie bei `benutzer_sehen` nur auf der Betreiber-Instanz und in der Vertretung;
- * an wem, regelt `benutzer-bearbeiten.ts`.
+ * an wem, regelt `benutzer-bearbeiten.ts` (samt der Ausnahme COPI-279: andere Betriebs-Admins entfernen).
  *
  * `rollen_aendern` (COPI-46): die Rolle eines Kontos zwischen Betriebs-Admin und Mitarbeiter wechseln. Nur der
  * Betreuer (Stefans Entscheidung vom 22.09.2026), und er nur dort, wo er die Benutzerverwaltung hat (Betreiber-Instanz,
@@ -462,6 +462,8 @@ export function ohneSeitenrahmen(request: FastifyRequest): boolean {
  * Die Rolle kommt bewusst aus der Datenbank und nicht aus der Sitzung: eine
  * Rollenänderung wirkt damit sofort und nicht erst nach dem nächsten
  * Anmelden. Ohne Sitzungs-Cookie wird die Datenbank gar nicht erst gefragt.
+ * Anfragen ohne Seitenrahmen lesen die Sitzung nur: ein offener Chat-Stream fragt laufend nach (COPI-279) und darf sie
+ * dabei nicht verlängern. Beim Öffnen hat das Tor sie ohnehin schon gelesen und, wenn fällig, verlängert.
  * `bestaetigungVon` bekommt Sitzung und Konto, wie Better Auth sie liefert, nie Werte aus der Anfrage.
  */
 export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInstanz = false, bestaetigungVon?: BestaetigungVon): ZugangLesen {
@@ -471,6 +473,7 @@ export function zugangLeserBauen(auth: CockpitAuth, pool: pg.Pool, betreiberInst
     }
     const sitzung = await auth.api.getSession({
       headers: fromNodeHeaders(request.headers),
+      query: { disableRefresh: ohneSeitenrahmen(request) },
     });
     if (!sitzung) {
       return OHNE_ZUGANG;

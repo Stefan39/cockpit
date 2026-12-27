@@ -18,6 +18,7 @@ import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zugangsZustandLesen } from '../src/auth/berechtigung.js';
 import { zweiterFaktorAktiv } from '../src/auth/zweiter-faktor.js';
 import { mailversandBauen } from '../src/mail/versand.js';
+import { zustellungenAbwarten } from '../src/ereignisse/melden.js';
 import { buildApp } from '../src/server/app.js';
 import { kontenLoeschen, kontoEinrichten } from './hilfen.js';
 import { testDatenbankUrl } from './testdatenbank.js';
@@ -150,6 +151,8 @@ describe.skipIf(!datenbankUrl)('Zweiter Faktor aktiv (echte Datenbank)', () => {
   describe('Kosten: die Funktion wird je Prüfung genau einmal gefragt', () => {
     /** Zählt die Abfragen, in denen die Funktion vorkommt (Better Auth nutzt denselben Pool über Kysely). */
     async function funktionsabfragen(aufruf: () => Promise<unknown>): Promise<number> {
+      // Die Mails aus dem Einrichten des Kontos fragen beim Zustellen selbst (COPI-279): erst abwarten, dann zählen.
+      await zustellungenAbwarten();
       const original = pg.Client.prototype.query as unknown as (...argumente: unknown[]) => unknown;
       const spion = vi
         .spyOn(pg.Client.prototype as unknown as { query: (...argumente: unknown[]) => unknown }, 'query')

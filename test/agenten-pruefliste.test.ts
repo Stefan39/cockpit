@@ -144,7 +144,7 @@ describe.skipIf(!testDatenbankUrl)('Prüfliste der Agenten (echte Datenbank)', (
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: testDatenbankUrl });
     await pool.query(
-      `INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle, aktiviert_am) VALUES ($1, 'Liste Test', $2, true, 'betriebs_admin', now()) ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO cockpit."user" (id, name, email, "emailVerified", rolle, aktiviert_am, "twoFactorEnabled") VALUES ($1, 'Liste Test', $2, true, 'betriebs_admin', now(), true) ON CONFLICT (id) DO NOTHING`,
       [KONTO, `${KONTO}@example.org`],
     );
   });

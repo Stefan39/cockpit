@@ -44,6 +44,8 @@ describe.skipIf(!testDatenbankUrl)('Migration 0091', { timeout: LEERE_DATENBANK_
 
   it('lässt sich nicht zurücknehmen, solange eine Zeile ohne Block da ist', async () => {
     await zeile(null, null, { code: {} });
+    // Erst die jüngere Migration, dann ist 0091 an der Reihe.
+    expect(await migrationZuruecknehmen(pool)).toBe('0092_zugaenge');
 
     await expect(migrationZuruecknehmen(pool)).rejects.toThrow(/block/);
     expect(await blockPflicht()).toEqual({ is_nullable: 'YES' });

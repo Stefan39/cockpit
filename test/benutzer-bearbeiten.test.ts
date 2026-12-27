@@ -31,7 +31,7 @@ describe('erlaubteAktionen — die Matrix', () => {
     ['betreuer', 'betriebs_admin', ALLES],
     ['betreuer', 'betrieb_mitarbeiter', ALLES],
     ['betriebs_admin', 'betreuer', []],
-    ['betriebs_admin', 'betriebs_admin', []],
+    ['betriebs_admin', 'betriebs_admin', ['entfernen']],
     ['betriebs_admin', 'betrieb_mitarbeiter', OHNE_ROLLE],
     ['betrieb_mitarbeiter', 'betreuer', []],
     ['betrieb_mitarbeiter', 'betriebs_admin', []],

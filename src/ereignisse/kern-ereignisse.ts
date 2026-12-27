@@ -17,9 +17,10 @@ export const KERN_KATALOG: readonly EreignisArt[] = KERN_MANIFEST.ereignisse.map
 /**
  * Was `kern.admin-vertretung` meldet (Feld `aktion`): die Vertretung selbst, Aktionen der Vertretung, Zugang eines Betriebs-Admins, und
  * neue Betriebs-Admins (Schlussreview I4): `admin-eingeladen` (ein Betriebs-Admin lädt einen ein; `betrifft` ist der Einladende) und
- * `admin-angelegt` (eine Betriebs-Admin-Einladung ist eingelöst; `betrifft` ist das neue Konto). Mail an alle Betriebs-Admins.
+ * `admin-angelegt` (eine Betriebs-Admin-Einladung ist eingelöst; `betrifft` ist das neue Konto), dazu `admin-entfernt` (COPI-279;
+ * `betrifft` ist das entfernte Konto). Mail an alle Betriebs-Admins.
  */
-export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung', 'admin-eingeladen', 'admin-angelegt'] as const;
+export const VERTRETUNG_AKTIONEN = ['erteilt', 'beendet', 'einladung', 'zuruecksetzen', 'email', 'wiederherstellung', 'admin-eingeladen', 'admin-angelegt', 'admin-entfernt'] as const;
 export type VertretungsAktion = (typeof VERTRETUNG_AKTIONEN)[number];
 
 /** Die Aktionen der vertretenden Person selbst (der Rest von `VERTRETUNG_AKTIONEN` betrifft die Vertretung als Ganzes). */
@@ -61,6 +62,16 @@ export function mailEmpfaenger(schluessel: string, daten: Readonly<Record<string
   }
 }
 
+/**
+ * Die einzige Mail, die auch ein gesperrtes Konto bekommt (COPI-279): „Zweiter Faktor zurückgesetzt“ an das Konto, das es
+ * betrifft. Das Zurücksetzen sperrt das Konto selbst; die Mail ist die einzige Warnung an die Person, wenn es missbräuchlich
+ * geschieht. Ausgenommen ist nur die Sperre: ein entferntes Konto bekommt auch sie nicht, ein Mitempfänger und jeder Push
+ * auch nicht. Gefragt beim Auswählen (`ausloesen.ts`) und bei jedem Zustellversuch (`zustellung.ts`).
+ */
+export function mailTrotzSperre(schluessel: string, daten: Readonly<Record<string, string | number | boolean>>, empfaenger: string, betrifft: string | undefined): boolean {
+  return schluessel === 'kern.faktor-geaendert' && daten.art === 'zurueckgesetzt' && empfaenger === betrifft;
+}
+
 /** Die Ereignisse, die die Glocke dem betroffenen Konto zeigt (Quelle `kern`, unter Meldungen): nur Sicherheitsereignisse. */
 export const GLOCKE_SCHLUESSEL: readonly string[] = ['kern.anmeldung-neu', 'kern.faktor-geaendert', 'kern.admin-vertretung'];
 
@@ -85,7 +96,7 @@ export function glockenRechtZiel(schluessel: string, daten: Readonly<Record<stri
 
 /** Eigene Titel je `aktion`, wo der Name der Ereignisart nicht passt (Glocke, Push, Kanal; Schlussreview N5). */
 const AKTION_TITEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'kern.admin-vertretung': { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin' },
+  'kern.admin-vertretung': { beendet: 'Admin-Vertretung beendet', 'admin-eingeladen': 'Betriebs-Admin eingeladen', 'admin-angelegt': 'Neuer Betriebs-Admin', 'admin-entfernt': 'Betriebs-Admin entfernt' },
   'kern.betreuer-neu': { gesperrt: 'Betreuer-Person gesperrt' },
 };
 

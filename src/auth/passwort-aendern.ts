@@ -6,11 +6,10 @@
  * In **einer** Transaktion: der neue Hash in `account.password` (nur der Zugang mit Passwort, `providerId =
  * 'credential'`), alle **anderen** Sitzungen des Kontos beendet (wer das alte Passwort kannte, ist danach draußen; die
  * eigene Sitzung bleibt), und der Protokolleintrag. Gilt eines nicht, gilt keins.
- *
- * Sitzungen sind technische Kurzzeitdaten und dürfen gelöscht werden (Ausnahme in Migration 0025).
  */
 import type pg from 'pg';
 import { inTransaktion } from '../datenbank/transaktion.js';
+import { andereSitzungenBeenden } from './andere-sitzungen.js';
 import { protokollSchreiben } from './protokoll.js';
 
 export interface PasswortGeaendert {
@@ -37,13 +36,13 @@ export async function passwortAendern(
     if (gesetzt.rowCount !== 1) {
       return undefined;
     }
-    const beendet = await client.query('DELETE FROM cockpit.session WHERE "userId" = $1 AND id <> $2', [benutzerId, eigeneSitzungId]);
+    const beendet = await andereSitzungenBeenden(client, benutzerId, eigeneSitzungId);
     await protokollSchreiben(client, {
       art: 'passwort_geaendert',
       akteur: benutzerId,
       // Nur wie viele, nie welche: Sitzungen sind keine Protokollgegenstände.
-      einzelheiten: { anzahl: beendet.rowCount ?? 0 },
+      einzelheiten: { anzahl: beendet },
     });
-    return { beendeteSitzungen: beendet.rowCount ?? 0 };
+    return { beendeteSitzungen: beendet };
   });
 }

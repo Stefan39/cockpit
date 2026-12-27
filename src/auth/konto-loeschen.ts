@@ -3,7 +3,8 @@
  *
  * `zugangEntwerten` ist der gemeinsame Kern von Entsperren (COPI-28) und Löschen: alle zweiten Faktoren weg (die
  * Datenbank archiviert sie ohne Geheimnis), alle Sitzungen und offenen Anmeldungen beendet, das Passwort durch einen
- * Hash ohne Urbild ersetzt, ein offener Wiederherstellungs-Link entwertet. Danach öffnet nichts von vorher das Konto.
+ * Hash ohne Urbild ersetzt, ein offener Wiederherstellungs-Link entwertet, die Push-Abos abgemeldet. Danach öffnet nichts
+ * von vorher das Konto.
  *
  * `kontoAlsGeloeschtMarkieren` entwertet den Zugang und markiert das Konto: die Adresse wird durch einen Platzhalter
  * ersetzt und in `geloescht_email` festgehalten. Anmeldung, Einladung und Adressprüfung suchen über die Adresse und
@@ -14,6 +15,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type pg from 'pg';
+import { offeneEinladungenVerfallen } from './einladung-speicher.js';
 import { passwortHashen } from './passwort.js';
 
 /**
@@ -46,7 +48,31 @@ export async function zugangEntwerten(client: pg.PoolClient, benutzerId: string,
     'UPDATE cockpit.zugang_wiederherstellung SET verbraucht_am = now() WHERE benutzer_id = $1 AND verbraucht_am IS NULL',
     [benutzerId],
   );
+  // Ein verlorenes oder abgegebenes Gerät zeigt nichts mehr an (COPI-279, K6); wer zurückkommt, schaltet Push neu ein.
+  await client.query('UPDATE cockpit.push_abo SET abgemeldet_am = now() WHERE benutzer_id = $1 AND abgemeldet_am IS NULL', [benutzerId]);
   return passwort.rowCount ?? 0;
+}
+
+/**
+ * SQL-Bedingung: Der Aussteller in `spalte` ist kein entferntes Konto (leer: kein Konto, etwa der Server). Sie gilt beim
+ * Prüfen und Einlösen, weil ein Link im selben Moment entstehen kann, in dem sein Aussteller entfernt wird.
+ */
+export function ausstellerNichtEntferntSql(spalte: string): string {
+  return `NOT EXISTS (SELECT 1 FROM cockpit."user" aussteller WHERE aussteller.id = ${spalte} AND aussteller.geloescht_am IS NOT NULL)`;
+}
+
+/**
+ * Was das Konto **für andere** angestoßen hat und ihm noch einen Weg offen ließe (COPI-279), beim Entfernen in derselben
+ * Transaktion: seine offenen Einladungen (mit Protokoll), die Wiederherstellungs-Links, die es für andere Konten
+ * ausgestellt hat (deren Konto bleibt gesperrt, bis jemand neu zurücksetzt), und die von ihm beantragten Adressänderungen.
+ */
+export async function vomKontoAngestossenesVerfallen(client: pg.PoolClient, kontoId: string, akteur: string): Promise<void> {
+  await offeneEinladungenVerfallen(client, kontoId, akteur);
+  await client.query(
+    'UPDATE cockpit.zugang_wiederherstellung SET verbraucht_am = now() WHERE ausgestellt_von = $1 AND verbraucht_am IS NULL',
+    [kontoId],
+  );
+  await client.query('UPDATE cockpit.email_aenderung SET verbraucht_am = now() WHERE beantragt_von = $1 AND verbraucht_am IS NULL', [kontoId]);
 }
 
 /**

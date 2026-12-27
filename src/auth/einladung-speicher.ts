@@ -9,6 +9,7 @@
  * Instanz hinein, in der schon Konten existieren.
  */
 import type pg from 'pg';
+import { inTransaktion } from '../datenbank/transaktion.js';
 import {
   istVergebbareRolle,
   ROLLE_BETREUER,
@@ -236,6 +237,50 @@ export async function einladungEinloesen(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Entwertet die offenen (nicht verbrauchten, nicht abgelaufenen) Einladungen, die `bedingung` trifft, in der Transaktion des
+ * Aufrufers, mit einem Protokolleintrag je Einladung. Liefert, wie viele es waren. Eine einzige bedingte Anweisung: gegen
+ * ein gleichzeitiges Einlösen gewinnt genau eines. `bedingung` ist fester Text mit den Platzhaltern für `werte`.
+ */
+async function offeneZurueckziehen(client: pg.PoolClient, bedingung: string, werte: readonly unknown[], akteur: string): Promise<number> {
+  const verfallen = await client.query<{ id: string; rolle: string }>(
+    `UPDATE cockpit.einladung SET verbraucht_am = now()
+      WHERE ${bedingung} AND verbraucht_am IS NULL AND ablauf_am > now()
+      RETURNING id::text AS id, rolle`,
+    [...werte],
+  );
+  for (const einladung of verfallen.rows) {
+    await protokollSchreiben(client, {
+      art: 'einladung_zurueckgezogen',
+      akteur,
+      einzelheiten: { einladung_id: Number(einladung.id), rolle: einladung.rolle },
+    });
+  }
+  return verfallen.rows.length;
+}
+
+/**
+ * Lässt alle offenen Einladungen verfallen, die dieses Konto verschickt hat (COPI-279, K3), in der Transaktion des
+ * Aufrufers. Liefert, wie viele es waren.
+ */
+export async function offeneEinladungenVerfallen(client: pg.PoolClient, kontoId: string, akteur: string): Promise<number> {
+  return offeneZurueckziehen(client, 'eingeladen_von = $1', [kontoId], akteur);
+}
+
+/**
+ * Zieht eine offene Einladung zurück (COPI-279, K4). `rollen` sind die Rollen, deren Einladungen der Akteur zurückziehen
+ * darf: eine andere antwortet wie eine unbekannte Nummer mit `nicht-offen`.
+ */
+export async function einladungZurueckziehen(
+  pool: pg.Pool,
+  id: number,
+  akteur: string,
+  rollen: readonly EinladungsRolle[],
+): Promise<'zurueckgezogen' | 'nicht-offen'> {
+  const anzahl = await inTransaktion(pool, (client) => offeneZurueckziehen(client, 'id = $1 AND rolle = ANY($2)', [id, rollen], akteur));
+  return anzahl === 1 ? 'zurueckgezogen' : 'nicht-offen';
 }
 
 /** Setzt die Rolle eines frisch angelegten Kontos ausdrücklich. */

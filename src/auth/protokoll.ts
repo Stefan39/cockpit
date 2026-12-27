@@ -116,6 +116,9 @@ export const PROTOKOLL_ARTEN = [
   'modul_meldung',
   // COPI-261, Migration 0089: „Jetzt prüfen“ für die Lizenzdatei angestoßen.
   'modul_lizenz_angefordert',
+  // COPI-279, Migration 0092: eine offene Einladung zurückgezogen oder mit ihrem Absender verfallen; andere Sitzungen beendet.
+  'einladung_zurueckgezogen',
+  'sitzungen_beendet',
 ] as const;
 
 export type ProtokollArt = (typeof PROTOKOLL_ARTEN)[number];

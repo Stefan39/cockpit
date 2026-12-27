@@ -60,12 +60,14 @@ export async function ohneAktivenAdminSicherstellen(client: pg.PoolClient): Prom
 export type Hinfaellig = 'aktiver-admin' | 'absender';
 
 /**
- * Darf der Absender diese Einladung nicht mehr ausstellen (Review I2, N2, N4)? Geprüft werden Einladungen mit erhöhter Rolle und jede
- * Einladung einer Betreuer-Person (auch eine Mitarbeiter-Einladung aus der Vertretung):
+ * Darf der Absender diese Einladung nicht mehr ausstellen (Review I2, N2, N4)? Die Einladung eines gelöschten Kontos gilt nie
+ * (COPI-279, auch wenn sie im selben Moment wie seine Entfernung entstand). Sonst geprüft werden Einladungen mit erhöhter Rolle und
+ * jede Einladung einer Betreuer-Person (auch eine Mitarbeiter-Einladung aus der Vertretung):
  *   * eine Betreuer-Einladung verlangt den Hauptbetreuer (`betreuer_art = 'haupt'`) mit gültigem Zugang;
  *   * jede andere verlangt eine gültige Betreuer-Person (nicht gesperrt, abgelaufen, übergeben, gelöscht) oder einen Betriebs-Admin, der
  *     nicht gelöscht ist (I4: er lädt selbst Betriebs-Admins und Mitarbeiter ein).
- * Eine Einladung ohne Absender (Server-Kommando) und die Mitarbeiter-Einladung eines Betriebs-Admins betrifft das nicht.
+ * Eine Einladung ohne Absender (Server-Kommando) betrifft das nicht, die Mitarbeiter-Einladung eines bestehenden Betriebs-Admins auch
+ * nicht.
  */
 async function absenderUngueltig(db: Abfrager, einladungId: string, jetzt: Date): Promise<boolean> {
   const ergebnis = await db.query<{ gueltig: boolean }>(
@@ -76,7 +78,7 @@ async function absenderUngueltig(db: Abfrager, einladungId: string, jetzt: Date)
        FROM cockpit.einladung e
        LEFT JOIN cockpit."user" u ON u.id = e.eingeladen_von
        LEFT JOIN cockpit.betreuer_person p ON p.benutzer_id = u.id
-      WHERE e.id = $1 AND e.eingeladen_von IS NOT NULL AND (e.rolle IN ($2, $4) OR u.rolle = $2 OR p.benutzer_id IS NOT NULL)`,
+      WHERE e.id = $1 AND e.eingeladen_von IS NOT NULL AND (u.geloescht_am IS NOT NULL OR e.rolle IN ($2, $4) OR u.rolle = $2 OR p.benutzer_id IS NOT NULL)`,
     [einladungId, ROLLE_BETREUER, jetzt, ROLLE_ADMIN],
   );
   const zeile = ergebnis.rows[0];

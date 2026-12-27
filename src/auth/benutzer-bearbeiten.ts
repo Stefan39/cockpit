@@ -3,7 +3,9 @@
  * Bestätigung und Ausführung fragen alle hier.
  *
  * **Die Grundregel: man bearbeitet nur Konten mit niedrigerer Rolle als der eigenen.** Der Betreuer also Betriebs-Admins
- * und Mitarbeiter, der Betriebs-Admin nur Mitarbeiter. Daraus folgt ohne eigene Sonderfälle:
+ * und Mitarbeiter, der Betriebs-Admin nur Mitarbeiter. Eine Ausnahme (COPI-279, K1): Ein Betriebs-Admin darf einen
+ * **anderen** Betriebs-Admin entfernen, und nur das; ausgeführt wird es von `adminEntfernen`. Die Vertretung zählt dafür
+ * nicht (die Betreuung nimmt die Seite Betriebs-Admins). Aus der Grundregel folgt ohne eigene Sonderfälle:
  *
  *   * **Den Betreuer bearbeitet niemand** in der Oberfläche — es gibt keine höhere Rolle. Seine Übergabe bleibt beim
  *     Server-Kommando (ADR 13.1).
@@ -26,7 +28,7 @@
  * mit einem zweiten Faktor (COPI-277, direkt in der Aktion). Wer eine fremde Sitzung übernommen hat, hat sie meist nicht gerade
  * erst mit Passwort und zweitem Faktor geöffnet und hat auch den Faktor nicht.
  */
-import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, ROLLEN_RANG, type VergebbareRolle, type Zugang } from './berechtigung.js';
+import { hatRecht, istRolle, istVergebbareRolle, kontoRolle, ROLLE_ADMIN, ROLLE_BETREUER, ROLLEN_RANG, type VergebbareRolle, type Zugang } from './berechtigung.js';
 
 export const BEARBEITEN_AKTIONEN = ['name', 'email', 'rolle', 'entfernen', 'zuruecksetzen'] as const;
 
@@ -60,12 +62,27 @@ function darueber(akteur: Zugang, ziel: BearbeitenZiel): boolean {
   );
 }
 
+/** Darf dieser Zugang das Konto **ändern** (Grundregel)? Entfernen allein (K1) zählt nicht, auch nicht für eigene Rollen. */
+export function darfKontoAendern(akteur: Zugang, ziel: BearbeitenZiel): boolean {
+  return hatRecht(akteur, 'benutzer_bearbeiten') && darueber(akteur, ziel);
+}
+
+/** K1: ein Betriebs-Admin an einem anderen. Es zählt die eigene Rolle, nicht `kontoRolle` (die Vertretung nicht). */
+function adminAnAdmin(akteur: Zugang, ziel: BearbeitenZiel): boolean {
+  return akteur.rolle === ROLLE_ADMIN && ziel.rolle === ROLLE_ADMIN && akteur.benutzerId !== undefined && ziel.id !== akteur.benutzerId;
+}
+
 /** Was dieser Zugang an diesem Konto tun darf, in fester Reihenfolge; leer, wenn nichts. Ohne Blick auf die Uhr. */
 export function erlaubteAktionen(akteur: Zugang, ziel: BearbeitenZiel): readonly BearbeitenAktion[] {
-  if (!hatRecht(akteur, 'benutzer_bearbeiten') || !darueber(akteur, ziel)) {
-    return [];
+  if (darfKontoAendern(akteur, ziel)) {
+    return BEARBEITEN_AKTIONEN.filter((aktion) => aktion !== 'rolle' || hatRecht(akteur, 'rollen_aendern'));
   }
-  return BEARBEITEN_AKTIONEN.filter((aktion) => aktion !== 'rolle' || hatRecht(akteur, 'rollen_aendern'));
+  return hatRecht(akteur, 'benutzer_bearbeiten') && adminAnAdmin(akteur, ziel) ? ['entfernen'] : [];
+}
+
+/** Gilt K2 für diesen Zugang nicht? Nur für den Hauptbetreuer auf der Betreiber-Instanz. */
+export function adminAusnahme(akteur: Zugang): boolean {
+  return akteur.rolle === ROLLE_BETREUER && akteur.betreiberInstanz === true;
 }
 
 /** Die Rollen, die dieser Zugang diesem Konto geben darf: niedriger als die eigene, vergebbar, nicht die bisherige. */

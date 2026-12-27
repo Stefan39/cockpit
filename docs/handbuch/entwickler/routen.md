@@ -60,6 +60,7 @@ HEAD verhält sich wie GET.
 | `POST /benutzer/:id/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /benutzer/:id/rollen/vergeben` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /benutzer/:id/rollen/entziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /benutzer/einladungen/:nummer/zurueckziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /zeitplan` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /module/:kennung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
@@ -115,12 +116,15 @@ HEAD verhält sich wie GET.
 | `GET /verwaltung/system/betreuung` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betreuung/einladen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betreuung/personen/:id/sperren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/betreuung/einladungen/:nummer/zurueckziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/betrieb/betreuung/personen/:id/sperren` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/betrieb/betreuung/vertretung/erteilen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/betrieb/betreuung/vertretung/:id/beenden` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/betriebs-admins` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betriebs-admins/:id/zuruecksetzen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/betriebs-admins/:id/bestaetigen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/betriebs-admins/:id/entfernen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
+| `POST /verwaltung/system/betriebs-admins/einladungen/:nummer/zurueckziehen` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `GET /verwaltung/system/navigation` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/gruppe` | → `/anmelden` | → `/zwei-faktor` | erreichbar |
 | `POST /verwaltung/system/navigation/modul` | → `/anmelden` | → `/zwei-faktor` | erreichbar |

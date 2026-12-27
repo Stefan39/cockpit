@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ersatzcodeEinloesen } from '../src/auth/ersatzcode.js';
-import { ersatzcodesErneuern, faktorEntfernen, faktorenLesen } from '../src/auth/faktoren.js';
+import { ersatzcodesErneuern, faktorEntfernen, faktorenLesen, type EntfernenErgebnis, type ZuEntfernen } from '../src/auth/faktoren.js';
 import { erzeugeAuth, type CockpitAuth } from '../src/auth/konfiguration.js';
 import { zweiterFaktorAktiv } from '../src/auth/zweiter-faktor.js';
 import { buildApp } from '../src/server/app.js';
@@ -53,6 +53,31 @@ describe.skipIf(!datenbankUrl)('Zweite Faktoren verwalten (echte Datenbank)', ()
       [benutzerId],
     );
     return ergebnis.rows;
+  }
+
+  /** Die Nummer der Sitzung, mit der das Konto gerade handelt. */
+  async function eigeneSitzung(k: Konto): Promise<string> {
+    const sitzung = await auth.api.getSession({ headers: new Headers({ cookie: k.cookie }) });
+    return sitzung?.session.id ?? '';
+  }
+
+  /** Entfernen, wie die Route es tut: mit der eigenen Sitzung, die bleibt. */
+  async function entfernen(k: Konto, ziel: ZuEntfernen): Promise<EntfernenErgebnis> {
+    return faktorEntfernen(pool, k.id, ziel, await eigeneSitzung(k));
+  }
+
+  /** Ein zweites Gerät: eine weitere Sitzung, direkt in der Tabelle. */
+  async function sitzungDazu(benutzerId: string, id: string): Promise<void> {
+    await pool.query(
+      `INSERT INTO cockpit.session (id, "userId", token, "expiresAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $1, now() + interval '1 day', now(), now())`,
+      [id, benutzerId],
+    );
+  }
+
+  async function sitzungen(benutzerId: string): Promise<string[]> {
+    const ergebnis = await pool.query<{ id: string }>('SELECT id FROM cockpit.session WHERE "userId" = $1 ORDER BY id', [benutzerId]);
+    return ergebnis.rows.map((zeile) => zeile.id);
   }
 
   beforeAll(async () => {
@@ -99,14 +124,14 @@ describe.skipIf(!datenbankUrl)('Zweite Faktoren verwalten (echte Datenbank)', ()
       const { konto: k } = await kontoMitPasskey();
       const id = (await faktorenLesen(pool, auth, k.id)).passkeys[0]?.id ?? '';
 
-      expect(await faktorEntfernen(pool, k.id, { art: 'passkey', id })).toEqual({ ok: false, grund: 'letzter' });
+      expect(await entfernen(k, { art: 'passkey', id })).toEqual({ ok: false, grund: 'letzter' });
       expect((await faktorenLesen(pool, auth, k.id)).passkeys).toHaveLength(1);
     });
 
     it('entfernt nie den letzten Faktor: die einzige App bleibt', async () => {
       const k = await konto(true);
 
-      expect(await faktorEntfernen(pool, k.id, { art: 'totp' })).toEqual({ ok: false, grund: 'letzter' });
+      expect(await entfernen(k, { art: 'totp' })).toEqual({ ok: false, grund: 'letzter' });
       expect((await faktorenLesen(pool, auth, k.id)).totp).toBe(true);
     });
 
@@ -115,7 +140,7 @@ describe.skipIf(!datenbankUrl)('Zweite Faktoren verwalten (echte Datenbank)', ()
       await passkeyDazu(k.id, 'zweiter-passkey', 'iPhone');
       const marke = await protokollMarke(pool);
 
-      expect(await faktorEntfernen(pool, k.id, { art: 'passkey', id: 'zweiter-passkey' })).toEqual({ ok: true, name: 'iPhone' });
+      expect(await entfernen(k, { art: 'passkey', id: 'zweiter-passkey' })).toEqual({ ok: true, name: 'iPhone' });
 
       expect((await faktorenLesen(pool, auth, k.id)).passkeys.map((p) => p.name)).toEqual(['Testgerät']);
       expect(await archiv(k.id)).toContainEqual({ art: 'passkey', ursprung_id: 'zweiter-passkey' });
@@ -128,7 +153,7 @@ describe.skipIf(!datenbankUrl)('Zweite Faktoren verwalten (echte Datenbank)', ()
       const k = await konto(true);
       await passkeyDazu(k.id, 'passkey-neben-app', 'iMac');
 
-      expect(await faktorEntfernen(pool, k.id, { art: 'totp' })).toEqual({ ok: true });
+      expect(await entfernen(k, { art: 'totp' })).toEqual({ ok: true });
 
       const faktoren = await faktorenLesen(pool, auth, k.id);
       expect(faktoren.totp).toBe(false);
@@ -143,8 +168,8 @@ describe.skipIf(!datenbankUrl)('Zweite Faktoren verwalten (echte Datenbank)', ()
       await passkeyDazu(a.id, 'dritter', 'Laptop');
       const fremd = (await faktorenLesen(pool, auth, b.id)).passkeys[0]?.id ?? '';
 
-      expect(await faktorEntfernen(pool, a.id, { art: 'passkey', id: fremd })).toEqual({ ok: false, grund: 'unbekannt' });
-      expect(await faktorEntfernen(pool, a.id, { art: 'totp' })).toEqual({ ok: false, grund: 'unbekannt' });
+      expect(await entfernen(a, { art: 'passkey', id: fremd })).toEqual({ ok: false, grund: 'unbekannt' });
+      expect(await entfernen(a, { art: 'totp' })).toEqual({ ok: false, grund: 'unbekannt' });
       expect((await faktorenLesen(pool, auth, b.id)).passkeys).toHaveLength(1);
     });
 
@@ -154,12 +179,59 @@ describe.skipIf(!datenbankUrl)('Zweite Faktoren verwalten (echte Datenbank)', ()
       const erster = (await faktorenLesen(pool, auth, k.id)).passkeys.find((p) => p.id !== 'gleichzeitig')?.id ?? '';
 
       const ergebnisse = await Promise.all([
-        faktorEntfernen(pool, k.id, { art: 'passkey', id: erster }),
-        faktorEntfernen(pool, k.id, { art: 'passkey', id: 'gleichzeitig' }),
+        entfernen(k, { art: 'passkey', id: erster }),
+        entfernen(k, { art: 'passkey', id: 'gleichzeitig' }),
       ]);
 
       expect(ergebnisse.filter((e) => e.ok)).toHaveLength(1);
       expect((await faktorenLesen(pool, auth, k.id)).passkeys).toHaveLength(1);
+    });
+  });
+
+  describe('faktorEntfernen: andere Geräte (COPI-279)', () => {
+    /** Ein Konto mit App und Passkey, angemeldet auf drei Geräten. */
+    async function aufDreiGeraeten(): Promise<{ konto: Konto; eigene: string }> {
+      const k = await konto(true);
+      await passkeyDazu(k.id, `passkey-${k.id}`, 'iMac');
+      await sitzungDazu(k.id, `handy-${k.id}`);
+      await sitzungDazu(k.id, `laptop-${k.id}`);
+      return { konto: k, eigene: await eigeneSitzung(k) };
+    }
+
+    it.each(['passkey', 'totp'] as const)('beendet beim Entfernen (%s) alle anderen Sitzungen, die eigene bleibt', async (art) => {
+      const { konto: k, eigene } = await aufDreiGeraeten();
+      const fremdes = await aufDreiGeraeten();
+      const marke = await protokollMarke(pool);
+
+      const ergebnis = await entfernen(k, art === 'totp' ? { art } : { art, id: `passkey-${k.id}` });
+
+      expect(ergebnis.ok).toBe(true);
+      expect(await sitzungen(k.id)).toEqual([eigene]);
+      expect(await sitzungen(fremdes.konto.id)).toHaveLength(3);
+      expect(await protokollSeit(pool, marke)).toEqual([
+        { art: 'zweiter_faktor_entfernt', akteur: k.id, ziel: null, einzelheiten: { faktor: art } },
+        { art: 'sitzungen_beendet', akteur: k.id, ziel: null, einzelheiten: { anzahl: 2 } },
+      ]);
+    });
+
+    it('beendet beim letzten Faktor keine Sitzung und protokolliert nichts', async () => {
+      const k = await konto(true);
+      await sitzungDazu(k.id, 'zweites-geraet');
+      const vorher = await sitzungen(k.id);
+      const marke = await protokollMarke(pool);
+
+      expect(await entfernen(k, { art: 'totp' })).toEqual({ ok: false, grund: 'letzter' });
+
+      expect(await sitzungen(k.id)).toEqual(vorher);
+      expect(await protokollSeit(pool, marke)).toEqual([]);
+    });
+
+    it('beendet bei einem unbekannten Passkey keine Sitzung', async () => {
+      const { konto: k } = await aufDreiGeraeten();
+
+      expect(await entfernen(k, { art: 'passkey', id: 'gibt-es-nicht' })).toEqual({ ok: false, grund: 'unbekannt' });
+
+      expect(await sitzungen(k.id)).toHaveLength(3);
     });
   });
 

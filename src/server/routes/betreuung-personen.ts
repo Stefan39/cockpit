@@ -11,6 +11,9 @@
  *   * `POST /verwaltung/system/betreuung/personen/:id/sperren` — dasselbe für den Hauptbetreuer (Review I2): er nimmt einer weiteren
  *     Person den Zugang, auch wenn es noch keinen Betriebs-Admin gibt. Eine Einschränkung, keine Ausweitung.
  *
+ *   * `POST /verwaltung/system/betreuung/einladungen/:nummer/zurueckziehen` — nur der Hauptbetreuer: zieht eine offene
+ *     Einladung in die Betreuung zurück (COPI-279, K4, `einladung-zurueckziehen.ts`).
+ *
  * Eine Sperre meldet sich bei allen Betriebs-Admins (`kern.betreuer-neu`, `aktion: gesperrt`) und beendet eine laufende
  * Admin-Vertretung der Person mit der Mail an beide Seiten.
  *
@@ -23,12 +26,15 @@ import { hatRecht, ROLLE_BETREUER, type Zugang, type ZugangLesen } from '../../a
 import { frischAngemeldet } from '../../auth/benutzer-bearbeiten.js';
 import { festerHinweis, personenZeilen, SPERREN_HINWEISE, tagesendeLesen, type Hinweis } from '../../auth/betreuer-personen-ansicht.js';
 import { BetreuerEinladungFehler, betreuerEinladen, betreuerPersonenLesen, betreuerSperrenMitFolgen } from '../../auth/betreuer-personen.js';
+import { einladungsZeilen } from '../../auth/benutzer-liste.js';
+import { einladungenLesen } from '../../auth/benutzer-liste-speicher.js';
 import { emailNormalisieren, kontoVorhanden } from '../../auth/einladung-speicher.js';
 import { EINLADUNG_GUELTIGKEIT_MS } from '../../auth/einladung-token.js';
 import { einladungsMailBauen } from '../../mail/einladung-mail.js';
 import type { Mailversand } from '../../mail/versand.js';
 import { betreuungsWechselMelden } from '../../ereignisse/vertretung-melden.js';
 import { EINLADUNG_PFAD } from './einladung.js';
+import { registriereEinladungZurueckziehen, zurueckziehenHinweis } from './einladung-zurueckziehen.js';
 import { BETREUUNG_PFAD } from './einstellungen.js';
 import { emailPlausibel, text } from './formular.js';
 import { kontoMitHerkunft } from './konto-pruefen.js';
@@ -75,6 +81,11 @@ function istHauptbetreuer(zugang: Zugang): boolean {
   return istBetreuerPerson(zugang) && zugang.betreuerArt === 'haupt';
 }
 
+/** Von hier aus zieht nur der Hauptbetreuer zurück, und nur Einladungen in die Betreuung (K4). */
+function zurueckziehbareRollen(zugang: Zugang): readonly (typeof ROLLE_BETREUER)[] | undefined {
+  return istHauptbetreuer(zugang) ? [ROLLE_BETREUER] : undefined;
+}
+
 function zuruecksenden(reply: FastifyReply, pfad: string, abfrage: string, anker: string): FastifyReply {
   return reply.code(303).header('location', `${pfad}?${abfrage}#${anker}`).header('cache-control', 'no-store').send();
 }
@@ -83,16 +94,21 @@ export function registriereBetreuungPersonenRouten(app: FastifyInstance, abh: Be
   const { pool, zugangLesen, jetzt, frische, versand, basisUrl } = abh;
   const einladenMoeglich = versand !== undefined && basisUrl !== undefined;
 
-  app.get<{ Querystring: { einladung?: unknown; person?: unknown } }>(BETREUUNG_SYSTEM_PFAD, async (request, reply) => {
+  registriereEinladungZurueckziehen(app, { pool, zugangLesen }, { seite: BETREUUNG_SYSTEM_PFAD, bereich: 'Betreuung', rollen: zurueckziehbareRollen });
+
+  app.get<{ Querystring: { einladung?: unknown; person?: unknown; zurueckziehen?: unknown } }>(BETREUUNG_SYSTEM_PFAD, async (request, reply) => {
     const zugang = await zugangLesen(request);
     if (!istBetreuerPerson(zugang)) {
       request.log.warn('Betreuung: Zugriff ohne Berechtigung abgewiesen');
       return nichtGefunden(app, reply);
     }
+    const zeitpunkt = jetzt();
     const seite = await app.render('verwaltung-system-betreuung.eta', {
       titel: 'Betreuer-Personen',
       nav: navigationFuerZugang('verwaltung', zugang, request.url),
-      personen: personenZeilen(await betreuerPersonenLesen(pool), jetzt(), zugang.benutzerId),
+      personen: personenZeilen(await betreuerPersonenLesen(pool), zeitpunkt, zugang.benutzerId),
+      einladungsKarten: einladungsZeilen(await einladungenLesen(pool, zeitpunkt, ROLLE_BETREUER), zeitpunkt, { seite: BETREUUNG_SYSTEM_PFAD, rollen: zurueckziehbareRollen(zugang) ?? [] }),
+      einladungsHinweis: zurueckziehenHinweis(request.query.zurueckziehen),
       einladen: istHauptbetreuer(zugang) && einladenMoeglich,
       sperrenPfad: istHauptbetreuer(zugang) ? `${BETREUUNG_SYSTEM_PFAD}/personen` : undefined,
       hinweis: festerHinweis(EINLADEN_HINWEISE, request.query.einladung),

@@ -7,6 +7,7 @@
  */
 import type pg from 'pg';
 import type { Abfrager } from '../auth/protokoll.js';
+import { nichtGesperrtSql } from '../auth/zweiter-faktor.js';
 
 export interface NeuesAbo {
   readonly endpoint: string;
@@ -54,11 +55,12 @@ export async function aboSpeichern(pool: pg.Pool, benutzerId: string, abo: Neues
   }
 }
 
-/** Die aktiven Abos eines Kontos, ältestes zuerst. */
+/** Die aktiven Abos eines Kontos, ältestes zuerst; bei einem gesperrten Konto keine (`nichtGesperrtSql`), auch nicht für Wartendes. */
 export async function aktiveAbos(db: Abfrager, benutzerId: string): Promise<PushAbo[]> {
   const ergebnis = await db.query<Zeile>(
-    `SELECT id::int AS id, endpoint, schluessel_p256dh, schluessel_auth, angelegt_am, zuletzt_erfolgreich_am
-       FROM cockpit.push_abo WHERE benutzer_id = $1 AND abgemeldet_am IS NULL ORDER BY id`,
+    `SELECT a.id::int AS id, a.endpoint, a.schluessel_p256dh, a.schluessel_auth, a.angelegt_am, a.zuletzt_erfolgreich_am
+       FROM cockpit.push_abo a JOIN cockpit."user" u ON u.id = a.benutzer_id
+      WHERE a.benutzer_id = $1 AND a.abgemeldet_am IS NULL AND ${nichtGesperrtSql('u')} ORDER BY a.id`,
     [benutzerId],
   );
   return ergebnis.rows.map((zeile) => ({

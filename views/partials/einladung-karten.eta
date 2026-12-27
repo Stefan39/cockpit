@@ -1,0 +1,30 @@
+<%/*
+  Offene Einladungen (COPI-45, COPI-279): je Einladung eine Karte, mit „Zurückziehen“, wenn der Ansehende es darf. Für die
+  Seiten Benutzer, Betriebs-Admins und Betreuer-Personen, in einem Abschnitt mit der Überschrift `einladungen-titel`.
+  Angaben: `einladungsKarten` (aus `einladungsZeilen`) und `einladungsHinweis` (Ergebnis des letzten Zurückziehens). Die
+  Namen sind eigen, weil `include` die Angaben der Seite ins Partial mischt. Adressen werden escaped, nie verlinkt.
+*/%>
+<% if (it.einladungsHinweis) { %>
+<%~ include('hinweis', { art: it.einladungsHinweis.art, text: it.einladungsHinweis.text }) %>
+<% } %>
+<% if (it.einladungsKarten.length === 0) { %>
+<p class="agent-leer">Keine offenen Einladungen.</p>
+<% } else { %>
+<ul class="konten">
+  <% for (const einladung of it.einladungsKarten) { %>
+  <li class="konto">
+    <h3 class="agent-name konto-adresse-name"><%= einladung.email %></h3>
+    <dl class="werte">
+      <div><dt>Rolle</dt><dd><%= einladung.rolle %></dd></div>
+      <div><dt>Eingeladen von</dt><dd><%= einladung.von %></dd></div>
+      <div><dt>Gültigkeit</dt><dd><%= einladung.ablauf %></dd></div>
+    </dl>
+    <% if (einladung.zurueckziehen) { %>
+    <form method="post" action="<%= einladung.zurueckziehen %>">
+      <%~ include('knopf', { text: 'Zurückziehen', art: 'sekundaer', knopfAnsage: 'Zurückziehen: Einladung an ' + einladung.email }) %>
+    </form>
+    <% } %>
+  </li>
+  <% } %>
+</ul>
+<% } %>

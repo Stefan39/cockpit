@@ -207,6 +207,8 @@ export async function kontenLoeschen(pool: pg.Pool): Promise<void> {
     await client.query('DELETE FROM cockpit.auftrag');
     // Und Betreuer-Zugriffe, die ein Konto in der Oberfläche gesetzt hat (COPI-134); die per Server-Kommando bleiben.
     await client.query('DELETE FROM cockpit.modul_betreuer_zugriff WHERE gesetzt_von IS NOT NULL');
+    // Und Wiederherstellungs-Links, die ein Konto in der Oberfläche ausgestellt hat (COPI-279).
+    await client.query('DELETE FROM cockpit.zugang_wiederherstellung WHERE ausgestellt_von IS NOT NULL');
     // Und der Freigabemodus für Updates (COPI-141): ihn setzt immer ein Konto.
     await client.query('DELETE FROM cockpit.update_freigabemodus');
     // Und die Einstellungen der Navigation (COPI-259).
@@ -613,4 +615,37 @@ export async function wissenModulEinspielen(pool: pg.Pool, view: string): Promis
   if (!eingespielt.ok) {
     throw new Error(eingespielt.grund);
   }
+}
+
+/**
+ * Wartet, bis genau `anzahl` Verbindungen dieser Testdatenbank an einer Sperre hängen (`pg_stat_activity`): der Nachweis für
+ * Gleichzeitigkeit, ohne auf Zeit zu warten. Wirft, wenn es nach 5 Sekunden nicht so weit ist.
+ */
+export async function bisWartend(db: Pick<pg.Pool, 'query'>, anzahl: number): Promise<void> {
+  const wartende = async (): Promise<number> =>
+    (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0]?.n ?? 0;
+  for (let versuch = 0; versuch < 500 && (await wartende()) < anzahl; versuch += 1) {
+    await new Promise((weiter) => setTimeout(weiter, 10));
+  }
+  const stand = await wartende();
+  if (stand !== anzahl) {
+    throw new Error(`Erwartet ${String(anzahl)} wartende Verbindungen, gezählt ${String(stand)}.`);
+  }
+}
+
+/**
+ * Ein aktiviertes Konto mit Passwort, direkt in der Datenbank und ohne Sitzung. `faktor: false` ist ein gesperrtes: aktiv
+ * gewesen, jetzt ohne zweiten Faktor.
+ */
+export async function kontoOhneSitzung(db: Pick<pg.Pool, 'query'>, id: string, rolle: string, faktor = true): Promise<void> {
+  await db.query(
+    `INSERT INTO cockpit."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", rolle, aktiviert_am, "twoFactorEnabled")
+     VALUES ($1, $1, $1 || '@example.org', true, now(), now(), $2, now(), $3)`,
+    [id, rolle, faktor],
+  );
+  await db.query(
+    `INSERT INTO cockpit.account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+     VALUES ($1 || '-konto', $1, 'credential', $1, 'altes-passwort', now(), now())`,
+    [id],
+  );
 }

@@ -38,7 +38,7 @@ try {
     fehlerausgabe: (zeile) => process.stderr.write(`${zeile}\n`),
     // `modul-einspielen` liest den Block von hier; jeder andere Befehl ruft es nie auf.
     eingabeLesen: () => text(process.stdin),
-    // Nur die Übergabe braucht beides: Sicherheitsmails, wenn sie eine Admin-Vertretung beendet.
+    // Für die Sicherheitsmails von `entsperren` und der Übergabe (wenn sie eine Admin-Vertretung beendet).
     versand: mailversandAusEnv(env),
     betreiberInstanz: env.betreiberInstanz,
     // Nur hier gelesen: die Anwendung kennt den Zugang des Installers nicht.
